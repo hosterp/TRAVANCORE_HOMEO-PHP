@@ -1,0 +1,111 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
+
+class SupplierInvoice extends Model
+{
+    protected static function booted(): void
+    {
+        static::creating(function (SupplierInvoice $invoice): void {
+            if ($invoice->pharmacy_inv_no) {
+                return;
+            }
+
+            $invoice->pharmacy_inv_no = static::nextPharmacyInvNo(
+                $invoice->invoice_date?->toDateString() ?? now()->toDateString()
+            );
+        });
+    }
+
+    public static function financialYearLabel(?string $date = null): string
+    {
+        $timestamp = strtotime($date ?: now()->toDateString());
+        $year = (int) date('Y', $timestamp);
+        $month = (int) date('n', $timestamp);
+
+        if ($month >= 4) {
+            return sprintf('%d-%02d', $year, ($year + 1) % 100);
+        }
+
+        return sprintf('%d-%02d', $year - 1, $year % 100);
+    }
+
+    /**
+     * Next continuous series number for the financial year (reuses discarded latest numbers).
+     */
+    public static function nextPharmacyInvNo(?string $date = null): string
+    {
+        $fy = static::financialYearLabel($date);
+        $suffix = '/'.$fy;
+
+        return DB::transaction(function () use ($suffix): string {
+            $existing = static::query()
+                ->where('pharmacy_inv_no', 'like', '%'.$suffix)
+                ->lockForUpdate()
+                ->pluck('pharmacy_inv_no');
+
+            $max = 0;
+            foreach ($existing as $pharmacyInvNo) {
+                $sequence = (int) strtok((string) $pharmacyInvNo, '/');
+                if ($sequence > $max) {
+                    $max = $sequence;
+                }
+            }
+
+            return str_pad((string) ($max + 1), 4, '0', STR_PAD_LEFT).$suffix;
+        });
+    }
+
+    public function displayNumber(): string
+    {
+        return $this->pharmacy_inv_no ?: ($this->supplier_invoice_no ?: '#'.$this->id);
+    }
+
+    protected $fillable = [
+        'pharmacy_inv_no',
+        'pharmacy_supplier_id',
+        'supplier_invoice_no',
+        'po_number',
+        'invoice_date',
+        'delivery_date',
+        'invoice_amount',
+        'previous_invoice',
+        'address',
+        'state',
+        'tax',
+        'subtotal',
+        'bill_discount',
+        'discount_total',
+        'total',
+        'balance',
+        'remarks',
+        'validated_by',
+    ];
+
+    protected $casts = [
+        'invoice_date' => 'date',
+        'delivery_date' => 'date',
+        'invoice_amount' => 'float',
+        'tax' => 'float',
+        'subtotal' => 'float',
+        'bill_discount' => 'float',
+        'discount_total' => 'float',
+        'total' => 'float',
+        'balance' => 'float',
+    ];
+
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(PharmacySupplier::class, 'pharmacy_supplier_id');
+    }
+
+    public function lines(): HasMany
+    {
+        return $this->hasMany(SupplierInvoiceLine::class);
+    }
+}

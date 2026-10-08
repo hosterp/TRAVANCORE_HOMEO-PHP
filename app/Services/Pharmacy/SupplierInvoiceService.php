@@ -1,0 +1,157 @@
+<?php
+
+namespace App\Services\Pharmacy;
+
+use App\Models\EntryStock;
+use App\Models\SupplierInvoice;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class SupplierInvoiceService
+{
+    public function __construct(private readonly GstCalculator $gst) {}
+
+    public function recalculate(SupplierInvoice $invoice): void
+    {
+        $this->recomputeTotals($invoice);
+    }
+
+    public function recomputeTotals(SupplierInvoice $invoice): void
+    {
+        $invoice->loadMissing('lines');
+
+        $subtotal = 0.0;
+        $tax = 0.0;
+        $discountTotal = 0.0;
+        $inclusiveTotal = 0.0;
+
+        foreach ($invoice->lines as $line) {
+            $qty = (float) ($line->received_qty ?: $line->ordered_qty ?: $line->qty);
+            $line->qty = $qty;
+            if ((float) $line->received_qty <= 0 && $qty > 0) {
+                $line->received_qty = $qty;
+            }
+
+            $mrp = (float) $line->mrp;
+            $discountPercent = (float) $line->discount_percent;
+
+            // Unit price from MRP and Dis%: MRP × (1 − Dis%/100) — tax-inclusive rate
+            if ($mrp > 0) {
+                $line->u_price = round($mrp * (1 - ($discountPercent / 100)), 2);
+            }
+
+            $gross = $mrp > 0 ? $mrp * $qty : ((float) $line->u_price * $qty);
+            // Tax added on top (GST plus): Subtotal = Qty × U Price, Total = Subtotal + Tax.
+            $calc = $this->gst->lineTotals((float) $line->u_price, $qty, 0.0, (float) $line->tax_percent, 'plus');
+            $discountAmount = $gross - $calc['base'];
+
+            $line->tax_amt = $calc['tax'];
+            $line->grand_total = $calc['total'];
+            $line->save();
+
+            $subtotal += $calc['base'];
+            $tax += $calc['tax'];
+            $discountTotal += $discountAmount;
+            $inclusiveTotal += $calc['total'];
+        }
+
+        $invoice->subtotal = round($subtotal, 2);
+        $invoice->tax = round($tax, 2);
+        $invoice->discount_total = round($discountTotal, 2);
+        $invoice->total = (float) round($inclusiveTotal - (float) $invoice->bill_discount, 2);
+        $invoice->balance = $invoice->total;
+        $invoice->invoice_amount = $invoice->total;
+        $invoice->save();
+    }
+
+    public function applyGroupDiscount(SupplierInvoice $invoice, int $groupId, float $percent): void
+    {
+        if ($invoice->state !== 'draft') {
+            throw new \InvalidArgumentException('Group discount can only be applied on draft invoices.');
+        }
+
+        foreach ($invoice->lines as $line) {
+            if ((int) $line->group_id === $groupId) {
+                $line->discount_percent = $percent;
+                $line->save();
+            }
+        }
+
+        $this->recomputeTotals($invoice->fresh('lines'));
+    }
+
+    public function post(SupplierInvoice $invoice): void
+    {
+        if ($invoice->state !== 'draft') {
+            throw new \InvalidArgumentException('Only draft invoices can be posted.');
+        }
+
+        $this->postAndCreateStock($invoice);
+    }
+
+    public function pay(SupplierInvoice $invoice): void
+    {
+        if (! in_array($invoice->state, ['draft', 'posted'], true)) {
+            throw new \InvalidArgumentException('Only draft or posted invoices can be paid.');
+        }
+
+        if ($invoice->state === 'draft') {
+            $this->postAndCreateStock($invoice);
+        }
+
+        $invoice->state = 'paid';
+        $invoice->balance = 0;
+        $invoice->save();
+    }
+
+    public function cancel(SupplierInvoice $invoice): void
+    {
+        if (! in_array($invoice->state, ['draft', 'posted'], true)) {
+            throw new \InvalidArgumentException('Only draft or posted invoices can be cancelled.');
+        }
+
+        $invoice->state = 'cancelled';
+        $invoice->save();
+    }
+
+    public function postAndCreateStock(SupplierInvoice $invoice): void
+    {
+        DB::transaction(function () use ($invoice) {
+            $this->recomputeTotals($invoice->fresh('lines'));
+
+            foreach ($invoice->lines as $line) {
+                if (! $line->line_uid) {
+                    $line->line_uid = (string) Str::uuid();
+                    $line->qr_payload = 'SUPPLIER:'.$line->line_uid;
+                    $line->save();
+                }
+
+                $qty = (float) ($line->received_qty ?: $line->qty);
+
+                EntryStock::query()->create([
+                    'medicine_id' => $line->medicine_id,
+                    'potency_id' => $line->potency_id,
+                    'packing_id' => $line->packing_id,
+                    'company_id' => $line->company_id,
+                    'group_id' => $line->group_id,
+                    'rack_id' => $line->rack_id,
+                    'item_qty' => $qty,
+                    'stock' => $qty,
+                    'hold_qty' => 0,
+                    'stock_date' => $invoice->invoice_date ?: now()->toDateString(),
+                    'mrp' => $line->mrp,
+                    'unit_price' => $line->u_price,
+                    'batch' => $line->batch,
+                    'mfd_date' => $line->mfd,
+                    'exp_date' => $line->exp,
+                    'hsn_code' => $line->hsn,
+                    'gst_percent' => $line->tax_percent,
+                    'line_uid' => $line->line_uid,
+                ]);
+            }
+
+            $invoice->state = 'posted';
+            $invoice->save();
+        });
+    }
+}

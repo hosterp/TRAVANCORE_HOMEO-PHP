@@ -1,0 +1,120 @@
+<?php
+
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\ChequeEntryController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Master\AccountPeriodController;
+use App\Http\Controllers\Master\BankDetailController;
+use App\Http\Controllers\Master\CompanyController;
+use App\Http\Controllers\Master\CustomerController;
+use App\Http\Controllers\Master\CustomerDiscountController;
+use App\Http\Controllers\Master\CustomerGroupDiscountController;
+use App\Http\Controllers\Master\FiscalYearController;
+use App\Http\Controllers\Master\GroupController;
+use App\Http\Controllers\Master\MedicineController;
+use App\Http\Controllers\Master\PackingController;
+use App\Http\Controllers\Master\PotencyController;
+use App\Http\Controllers\Master\RackController;
+use App\Http\Controllers\Master\ResponsibleController;
+use App\Http\Controllers\Master\StockLocationController;
+use App\Http\Controllers\Master\SupplierAdditionalDiscountController;
+use App\Http\Controllers\Master\SupplierController;
+use App\Http\Controllers\Master\SupplierDiscountController;
+use App\Http\Controllers\PartnerPaymentController;
+use App\Http\Controllers\PaymentBookController;
+use App\Http\Controllers\Pharmacy\CustomerInvoiceController;
+use App\Http\Controllers\Pharmacy\HoldingInvoiceController;
+use App\Http\Controllers\Pharmacy\PackingSlipController;
+use App\Http\Controllers\Pharmacy\QuotationController;
+use App\Http\Controllers\Pharmacy\StockExpiryController;
+use App\Http\Controllers\Pharmacy\StockSearchController;
+use App\Http\Controllers\Pharmacy\StockTransferController;
+use App\Http\Controllers\Pharmacy\SupplierInvoiceController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\StockAlertController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', fn () => redirect()->route('login'));
+
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [LoginController::class, 'show'])->name('login');
+    Route::post('/login', [LoginController::class, 'store']);
+});
+
+Route::middleware('auth')->group(function () {
+    Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
+    Route::get('/home', [DashboardController::class, 'index'])->name('pharmacy.home');
+    Route::get('/payment-book', [PaymentBookController::class, 'index'])->name('payment-book.index');
+    Route::post('/payment-book/search', [PaymentBookController::class, 'search'])->name('payment-book.search');
+
+    Route::prefix('masters')->name('masters.')->group(function () {
+        Route::resource('medicines', MedicineController::class)->except(['show']);
+        Route::resource('potencies', PotencyController::class)->except(['show']);
+        Route::resource('packings', PackingController::class)->except(['show']);
+        Route::resource('companies', CompanyController::class)->except(['show']);
+        Route::resource('racks', RackController::class)->except(['show']);
+        Route::resource('groups', GroupController::class)->except(['show']);
+        Route::resource('stock-locations', StockLocationController::class)->except(['show']);
+        Route::resource('customers', CustomerController::class)->except(['show']);
+        Route::resource('suppliers', SupplierController::class)->except(['show']);
+        Route::resource('responsibles', ResponsibleController::class)->except(['show']);
+        Route::resource('bank-details', BankDetailController::class)->except(['show']);
+        Route::resource('customer-discounts', CustomerDiscountController::class)->except(['show']);
+        Route::resource('customer-group-discounts', CustomerGroupDiscountController::class)->except(['show']);
+        Route::resource('supplier-discounts', SupplierDiscountController::class)->except(['show']);
+        Route::resource('supplier-additional-discounts', SupplierAdditionalDiscountController::class)->except(['show']);
+        Route::resource('fiscal-years', FiscalYearController::class)->except(['show']);
+        Route::resource('account-periods', AccountPeriodController::class)->except(['show']);
+    });
+
+    Route::get('/stock/search', [StockSearchController::class, 'index'])->name('stock.search');
+    Route::get('/stock/expiry', [StockExpiryController::class, 'index'])->name('stock.expiry');
+    Route::resource('stock/transfers', StockTransferController::class)
+        ->only(['index', 'create', 'store', 'show'])
+        ->names('stock.transfers');
+    Route::post('/stock/transfers/{transfer}/confirm', [StockTransferController::class, 'confirm'])
+        ->name('stock.transfers.confirm');
+
+    Route::resource('customer-invoices', CustomerInvoiceController::class)->except(['destroy']);
+    Route::post('/customer-invoices/{customer_invoice}/verify', [CustomerInvoiceController::class, 'verify'])->name('customer-invoices.verify');
+    Route::post('/customer-invoices/{customer_invoice}/hold', [CustomerInvoiceController::class, 'hold'])->name('customer-invoices.hold');
+    Route::post('/customer-invoices/{customer_invoice}/post', [CustomerInvoiceController::class, 'post'])->name('customer-invoices.post');
+    Route::get('/customer-invoices/{customer_invoice}/print', [CustomerInvoiceController::class, 'print'])->name('customer-invoices.print');
+
+    Route::resource('holding-invoices', HoldingInvoiceController::class)->except(['destroy']);
+    Route::resource('packing-slips', PackingSlipController::class)->except(['destroy']);
+    Route::resource('quotations', QuotationController::class)->except(['destroy']);
+
+    // Nav aliases used by layout
+    Route::redirect('/invoices/customer', '/customer-invoices')->name('invoices.customer.index');
+    Route::redirect('/invoices/holding', '/holding-invoices')->name('invoices.holding.index');
+    Route::redirect('/invoices/packing', '/packing-slips')->name('invoices.packing.index');
+    Route::redirect('/invoices/quotation', '/quotations')->name('invoices.quotation.index');
+
+    Route::resource('supplier-invoices', SupplierInvoiceController::class)->except(['destroy']);
+    Route::post('/supplier-invoices/{supplier_invoice}/post', [SupplierInvoiceController::class, 'post'])->name('supplier-invoices.post');
+    Route::post('/supplier-invoices/{supplier_invoice}/pay', [SupplierInvoiceController::class, 'pay'])->name('supplier-invoices.pay');
+    Route::post('/supplier-invoices/{supplier_invoice}/cancel', [SupplierInvoiceController::class, 'cancel'])->name('supplier-invoices.cancel');
+    Route::post('/supplier-invoices/{supplier_invoice}/group-discount', [SupplierInvoiceController::class, 'groupDiscount'])->name('supplier-invoices.group-discount');
+    Route::get('/supplier-invoices/{supplier_invoice}/lines/{line}/qr', [SupplierInvoiceController::class, 'downloadQr'])->name('supplier-invoices.qr');
+
+    Route::resource('partner-payments', PartnerPaymentController::class);
+    Route::post('/partner-payments/{partner_payment}/allocate', [PartnerPaymentController::class, 'allocate'])->name('partner-payments.allocate');
+    Route::post('/partner-payments/{partner_payment}/confirm', [PartnerPaymentController::class, 'confirm'])->name('partner-payments.confirm');
+    Route::resource('cheque-entries', ChequeEntryController::class);
+    Route::post('/cheque-entries/{cheque_entry}/post', [ChequeEntryController::class, 'post'])->name('cheque-entries.post');
+    Route::post('/cheque-entries/{cheque_entry}/clear', [ChequeEntryController::class, 'clear'])->name('cheque-entries.clear');
+    Route::post('/cheque-entries/{cheque_entry}/bounce', [ChequeEntryController::class, 'bounce'])->name('cheque-entries.bounce');
+
+    Route::get('/reports/tax', [ReportController::class, 'tax'])->name('reports.tax');
+    Route::get('/reports/tax/export', [ReportController::class, 'taxExport'])->name('reports.tax.export');
+    Route::get('/reports/cashbook', [ReportController::class, 'cashbook'])->name('reports.cashbook');
+
+    Route::get('/unpaid-dues', [StockAlertController::class, 'unpaidDues'])->name('unpaid-dues.index');
+    Route::get('/employee-performance', [StockAlertController::class, 'employeePerformance'])->name('employee-performance.index');
+    Route::get('/stock-alerts', [StockAlertController::class, 'lowStock'])->name('stock-alerts.index');
+    Route::get('/stock-alerts/expired', [StockAlertController::class, 'expired'])->name('stock-alerts.expired');
+    Route::get('/stock-alerts/nearest', [StockAlertController::class, 'nearest'])->name('stock-alerts.nearest');
+    Route::get('/stock-alerts/item-to-expire', [StockAlertController::class, 'itemToExpire'])->name('stock-alerts.item-to-expire');
+    Route::get('/stock-alerts/low-stock', [StockAlertController::class, 'lowStock'])->name('stock-alerts.low-stock');
+});

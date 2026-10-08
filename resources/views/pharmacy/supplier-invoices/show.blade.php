@@ -1,0 +1,127 @@
+@extends('layouts.pharmacy')
+
+@section('title', 'Supplier Invoice')
+
+@section('content')
+@php $invoiceState = strtolower((string) ($invoice->state ?? 'draft')); @endphp
+<div class="list-page invoice-page">
+    <div class="list-page-header">
+        <div>
+            <h1 class="list-page-title">{{ $invoice->displayNumber() }}</h1>
+            <p class="list-page-subtitle">
+                {{ $invoice->supplier?->name }}
+                · {{ optional($invoice->invoice_date)->format('d M Y') }}
+                @if ($invoice->supplier_invoice_no)
+                    · Inv {{ $invoice->supplier_invoice_no }}
+                @endif
+            </p>
+        </div>
+        <div class="header-actions">
+            <span class="badge badge-{{ $invoiceState }} badge-lg">{{ $invoice->state }}</span>
+            <a class="btn-ghost" href="{{ route('supplier-invoices.index') }}">Back</a>
+            @if ($invoiceState === 'draft')
+                <a class="btn-ghost" href="{{ route('supplier-invoices.edit', $invoice) }}">Edit</a>
+                <form method="post" action="{{ route('supplier-invoices.post', $invoice) }}" style="display:inline">@csrf<button class="btn-primary" type="submit">Post</button></form>
+            @endif
+            @if (in_array($invoiceState, ['draft', 'posted'], true))
+                <form method="post" action="{{ route('supplier-invoices.pay', $invoice) }}" style="display:inline">@csrf<button class="btn-primary" type="submit">Pay</button></form>
+                <form method="post" action="{{ route('supplier-invoices.cancel', $invoice) }}" style="display:inline">@csrf<button class="btn-danger" type="submit">Cancel Invoice</button></form>
+            @endif
+        </div>
+    </div>
+
+    @if (session('status') || session('success'))
+        <div class="flash flash-success">{{ session('status') ?? session('success') }}</div>
+    @endif
+    @if ($errors->any())
+        <div class="flash flash-error"><ul>@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
+    @endif
+
+    <div class="invoice-summary-cards">
+        <div class="summary-card">
+            <span class="summary-label">Subtotal</span>
+            <strong>₹ {{ number_format($invoice->subtotal, 2) }}</strong>
+        </div>
+        <div class="summary-card">
+            <span class="summary-label">Discount Total</span>
+            <strong>₹ {{ number_format($invoice->discount_total ?? 0, 2) }}</strong>
+        </div>
+        <div class="summary-card">
+            <span class="summary-label">Tax</span>
+            <strong>₹ {{ number_format($invoice->tax, 2) }}</strong>
+        </div>
+        <div class="summary-card highlight">
+            <span class="summary-label">Total</span>
+            <strong>₹ {{ number_format($invoice->total, 2) }}</strong>
+        </div>
+        <div class="summary-card">
+            <span class="summary-label">Balance</span>
+            <strong>₹ {{ number_format($invoice->balance ?? $invoice->total, 2) }}</strong>
+        </div>
+    </div>
+
+    @if ($invoiceState === 'draft')
+        <form method="post" action="{{ route('supplier-invoices.group-discount', $invoice) }}" class="toolbar">
+            @csrf
+            <label>Group
+                <select name="group_id" required>
+                    @foreach ($groups as $g)
+                        <option value="{{ $g->id }}">{{ $g->name }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label>Discount % <input type="number" step="0.01" name="discount_percent" value="5" required></label>
+            <button type="submit" class="btn-secondary">Apply Group Discount</button>
+        </form>
+    @endif
+
+    <div class="list-panel">
+        <div class="table-scroll">
+            <table class="pro-table">
+                <thead>
+                <tr>
+                    <th>Product</th>
+                    <th>Potency</th>
+                    <th>Company</th>
+                    <th>Batch</th>
+                    <th>Pack</th>
+                    <th>Group</th>
+                    <th class="num">Ordered</th>
+                    <th class="num">Received</th>
+                    <th class="num">Free</th>
+                    <th class="num">U Price</th>
+                    <th class="num">Dis%</th>
+                    <th class="num">Tax</th>
+                    <th class="num">Total</th>
+                    <th>Rack</th>
+                    <th class="actions-col">QR</th>
+                </tr>
+                </thead>
+                <tbody>
+                @forelse ($invoice->lines as $line)
+                    <tr>
+                        <td class="cell-strong">{{ $line->medicine?->name }}</td>
+                        <td>{{ $line->potency?->name }}</td>
+                        <td>{{ $line->company?->name }}</td>
+                        <td>{{ $line->batch }}</td>
+                        <td>{{ $line->packing?->name }}</td>
+                        <td>{{ $line->group?->name }}</td>
+                        <td class="num">{{ number_format($line->ordered_qty ?? 0, 2) }}</td>
+                        <td class="num">{{ number_format($line->received_qty ?? $line->qty, 2) }}</td>
+                        <td class="num">{{ number_format($line->free_qty ?? 0, 2) }}</td>
+                        <td class="num">{{ number_format($line->u_price, 2) }}</td>
+                        <td class="num">{{ number_format($line->discount_percent, 2) }}</td>
+                        <td class="num">{{ number_format($line->tax_amt, 2) }}</td>
+                        <td class="num cell-strong">{{ number_format($line->grand_total, 2) }}</td>
+                        <td>{{ $line->rack?->name }}</td>
+                        <td class="actions-col"><a class="btn-ghost" href="{{ route('supplier-invoices.qr', [$invoice, $line->id]) }}">Download</a></td>
+                    </tr>
+                @empty
+                    <tr><td colspan="15" class="empty-row">No line items.</td></tr>
+                @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+@endsection

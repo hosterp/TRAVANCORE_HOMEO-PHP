@@ -1,0 +1,51 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CustomerInvoice;
+use App\Models\CustomerInvoiceLine;
+use App\Services\Pharmacy\CustomerInvoiceService;
+use Tests\TestCase;
+
+class CustomerInvoiceCalcTest extends TestCase
+{
+    public function test_qty_and_mrp_auto_calculate_unit_tp_tax_and_total_for_gst_minus(): void
+    {
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'status' => 'draft',
+            'expense' => 0,
+            'subtotal' => 0,
+            'tax_total' => 0,
+            'total' => 0,
+            'balance' => 0,
+        ]);
+
+        CustomerInvoiceLine::query()->create([
+            'customer_invoice_id' => $invoice->id,
+            'qty' => 10,
+            'mrp' => 100,
+            'discount_percent' => 0,
+            'tax_percent' => 5,
+            'unit_p' => 0,
+            'unit_tp' => 0,
+            'tax_amt' => 0,
+            'total' => 0,
+        ]);
+
+        $recalculated = app(CustomerInvoiceService::class)->recalculate($invoice->fresh('lines'));
+        $line = $recalculated->lines->first();
+
+        $this->assertSame(100.0, (float) $line->unit_p);
+        $this->assertSame(95.24, (float) $line->unit_tp);
+        $this->assertSame(47.62, (float) $line->tax_amt);
+        $this->assertSame(1000.0, (float) $line->total);
+        $this->assertSame(952.38, (float) $recalculated->subtotal);
+        $this->assertSame(47.62, (float) $recalculated->tax_total);
+        $this->assertSame(1000.0, (float) $recalculated->total);
+        $this->assertSame(0.0, (float) $recalculated->balance);
+    }
+}

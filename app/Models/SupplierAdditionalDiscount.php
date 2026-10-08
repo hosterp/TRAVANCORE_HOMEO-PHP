@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class SupplierAdditionalDiscount extends Model
+{
+    protected $fillable = [
+        'pharmacy_supplier_id',
+        'group_id',
+        'potency_id',
+        'packing_id',
+        'discount_percent',
+        'expiry_months',
+    ];
+
+    protected $casts = [
+        'discount_percent' => 'float',
+    ];
+
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(PharmacySupplier::class, 'pharmacy_supplier_id');
+    }
+}

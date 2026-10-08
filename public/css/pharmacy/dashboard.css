@@ -1,0 +1,444 @@
+/* HOMEO pharmacy shell + premium executive dashboard */
+:root {
+    --homeo-blue: #1e5a8a;
+    --nav-ink: #0f2d4a;
+    --nav-green: #1b4332;
+    --page-bg: #e8eef5;
+    --card-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+    --card-shadow-hover: 0 16px 36px rgba(15, 23, 42, 0.18);
+}
+
+body.pharmacy-app {
+    margin: 0;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--page-bg);
+    color: #0f172a;
+    min-height: 100vh;
+}
+
+/* —— Top navigation —— */
+.pharmacy-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    background: linear-gradient(90deg, #0f2d4a 0%, #1b4332 55%, #14532d 100%);
+    color: #fff;
+    padding: 0.7rem 1.4rem;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.2);
+    position: sticky;
+    top: 0;
+    z-index: 40;
+}
+.pharmacy-nav a { color: #fff; text-decoration: none; }
+.pharmacy-nav .brand {
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    margin-right: auto;
+    font-size: 1.02rem;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+}
+.pharmacy-nav .nav-logo {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #fff;
+    box-shadow: 0 0 0 2px rgba(255,255,255,0.35);
+}
+.logout-form { margin-left: 0.25rem; }
+.logout-form button {
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    color: #fff;
+    cursor: pointer;
+    padding: 0.35rem 0.85rem;
+    border-radius: 8px;
+    font: inherit;
+    transition: background 0.2s ease;
+}
+.logout-form button:hover { background: rgba(255, 255, 255, 0.22); }
+
+.nav-dropdown { position: relative; display: inline-block; }
+.nav-dropdown-toggle {
+    background: transparent;
+    border: none;
+    color: #fff;
+    cursor: pointer;
+    padding: 0.4rem 0.7rem;
+    font: inherit;
+    border-radius: 8px;
+}
+.nav-dropdown:hover > .nav-dropdown-toggle,
+.nav-dropdown:focus-within > .nav-dropdown-toggle,
+.pharmacy-nav > a:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+.pharmacy-nav > a {
+    padding: 0.4rem 0.7rem;
+    border-radius: 8px;
+}
+.nav-dropdown-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    min-width: 200px;
+    background: #fff;
+    color: #0f172a;
+    padding: 0.35rem 0;
+    z-index: 50;
+    border-radius: 4px;
+    box-shadow: 0 6px 24px rgba(15, 23, 42, 0.18);
+    border: 1px solid #e2e8f0;
+}
+.nav-dropdown:hover .nav-dropdown-menu,
+.nav-dropdown:focus-within .nav-dropdown-menu { display: block; }
+.nav-dropdown-menu a {
+    display: block;
+    padding: 0.42rem 1rem;
+    margin: 0;
+    color: #212529 !important;
+    font-size: 0.92rem;
+    font-weight: 400;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+.nav-dropdown-menu a:hover { background: #f5f5f5; color: #111 !important; }
+
+/* Master menu — Odoo / Athurasramam style */
+.nav-dropdown-master .master-menu {
+    min-width: 248px;
+    max-height: min(78vh, 560px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0.25rem 0;
+    border-radius: 2px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+    border: 1px solid #d4d4d4;
+}
+.nav-dropdown-master .master-menu a {
+    padding: 0.48rem 1.1rem;
+    font-size: 0.9rem;
+    color: #2c2c2c !important;
+}
+.nav-dropdown-master .master-menu a:hover {
+    background: #e9ecef;
+    color: #111 !important;
+}
+.master-menu-section {
+    display: block;
+    margin: 0.15rem 0 0;
+    padding: 0.48rem 1.1rem;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #3d9b4a;
+    background: #eaf7ec;
+    border-top: 1px solid #d7edd9;
+    border-bottom: 1px solid #d7edd9;
+    cursor: default;
+    user-select: none;
+}
+.master-menu-section + a { margin-top: 0; }
+.master-menu a.master-menu-accent {
+    color: #3d9b4a !important;
+    font-weight: 600;
+}
+.master-menu a.master-menu-accent:hover {
+    background: #f0faf1;
+    color: #2f7a39 !important;
+}
+
+.pharmacy-main {
+    padding: 1.25rem 1.5rem;
+    max-width: 1600px;
+    margin: 0 auto;
+}
+
+/* Dashboard uses full-bleed background */
+.pharmacy-main:has(.pharmacy-dashboard-view) {
+    padding: 0;
+    max-width: none;
+    margin: 0;
+}
+
+/* Invoice form needs full viewport width for line columns */
+.pharmacy-main:has(.invoice-form-page) {
+    max-width: none;
+    width: 100%;
+}
+.status-msg { background: #dcfce7; color: #166534; padding: 0.5rem 0.75rem; border-radius: 8px; }
+
+/* —— Executive dashboard —— */
+.pharmacy-dashboard-view {
+    position: relative;
+    min-height: calc(100vh - 56px);
+    background-image: url("/images/login/dashboard_bg.jpg");
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+    padding: 28px 36px 40px;
+}
+
+.pharmacy-dashboard-view::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(248, 250, 252, 0.78) 0%, rgba(241, 245, 249, 0.88) 100%);
+    pointer-events: none;
+}
+
+.dashboard-hero,
+.dashboard-grid {
+    position: relative;
+    z-index: 1;
+}
+
+.dashboard-hero {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 22px;
+    max-width: 1440px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.dashboard-eyebrow {
+    margin: 0 0 4px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #047857;
+}
+
+.dashboard-title {
+    margin: 0;
+    font-size: 1.85rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: #0f172a;
+}
+
+.dashboard-subtitle {
+    margin: 6px 0 0;
+    color: #64748b;
+    font-size: 0.95rem;
+}
+
+.dashboard-date {
+    display: inline-block;
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    padding: 0.45rem 0.85rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #334155;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 18px;
+    max-width: 1440px;
+    margin: 0 auto;
+    align-items: stretch;
+}
+
+.pharmacy-premium-card {
+    background: #ffffff;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    min-height: 200px;
+    box-shadow: var(--card-shadow);
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.pharmacy-premium-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 4px;
+    background: linear-gradient(90deg, #1e3a8a, #3b82f6, #06b6d4);
+    z-index: 2;
+    transition: height 0.3s ease;
+}
+
+.pharmacy-premium-card.accent-sales::before { background: linear-gradient(90deg, #047857, #10b981, #34d399); }
+.pharmacy-premium-card.accent-invoice::before { background: linear-gradient(90deg, #1d4ed8, #3b82f6, #60a5fa); }
+.pharmacy-premium-card.accent-payment::before { background: linear-gradient(90deg, #6d28d9, #8b5cf6, #a78bfa); }
+.pharmacy-premium-card.accent-dues::before { background: linear-gradient(90deg, #c2410c, #f97316, #fb923c); }
+.pharmacy-premium-card.accent-stock::before { background: linear-gradient(90deg, #0f766e, #14b8a6, #2dd4bf); }
+.pharmacy-premium-card.accent-expiry::before { background: linear-gradient(90deg, #b45309, #f59e0b, #fbbf24); }
+.pharmacy-premium-card.accent-store::before { background: linear-gradient(90deg, #334155, #64748b, #94a3b8); }
+.pharmacy-premium-card.accent-default::before { background: linear-gradient(90deg, #475569, #64748b, #94a3b8); }
+
+.pharmacy-premium-card:hover {
+    transform: translateY(-6px);
+    box-shadow: var(--card-shadow-hover);
+}
+
+.pharmacy-premium-card:hover::before { height: 5px; }
+
+.card-content-wrapper {
+    padding: 20px 18px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    flex-grow: 1;
+    height: 100%;
+    position: relative;
+    z-index: 3;
+    gap: 10px;
+}
+
+.premium-card-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.premium-card-icon-wrap {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #eff6ff, #dbeafe);
+    box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.15);
+}
+
+.accent-sales .premium-card-icon-wrap {
+    background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+    box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.2);
+}
+.accent-invoice .premium-card-icon-wrap { background: linear-gradient(135deg, #eff6ff, #dbeafe); }
+.accent-payment .premium-card-icon-wrap {
+    background: linear-gradient(135deg, #f5f3ff, #ede9fe);
+    box-shadow: inset 0 0 0 1px rgba(139, 92, 246, 0.2);
+}
+.accent-dues .premium-card-icon-wrap {
+    background: linear-gradient(135deg, #fff7ed, #ffedd5);
+    box-shadow: inset 0 0 0 1px rgba(249, 115, 22, 0.2);
+}
+.accent-stock .premium-card-icon-wrap {
+    background: linear-gradient(135deg, #f0fdfa, #ccfbf1);
+    box-shadow: inset 0 0 0 1px rgba(20, 184, 166, 0.2);
+}
+.accent-expiry .premium-card-icon-wrap {
+    background: linear-gradient(135deg, #fffbeb, #fef3c7);
+    box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.2);
+}
+.accent-store .premium-card-icon-wrap {
+    background: linear-gradient(135deg, #f8fafc, #e2e8f0);
+    box-shadow: inset 0 0 0 1px rgba(100, 116, 139, 0.25);
+}
+
+.premium-card-icon { font-size: 22px; color: #1e40af; }
+.accent-sales .premium-card-icon { color: #047857; }
+.accent-invoice .premium-card-icon { color: #1d4ed8; }
+.accent-payment .premium-card-icon { color: #6d28d9; }
+.accent-dues .premium-card-icon { color: #c2410c; }
+.accent-stock .premium-card-icon { color: #0f766e; }
+.accent-expiry .premium-card-icon { color: #b45309; }
+.accent-store .premium-card-icon { color: #475569; }
+
+.premium-card-title {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    color: #475569;
+    text-transform: uppercase;
+    text-align: center;
+    line-height: 1.35;
+    min-height: 34px;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.premium-card-count {
+    font-size: 2rem;
+    font-weight: 800;
+    text-align: center;
+    color: #0f172a;
+    margin: 2px 0 6px;
+    line-height: 1.1;
+    letter-spacing: -0.5px;
+    word-break: break-word;
+}
+
+.premium-card-btn {
+    display: block;
+    text-align: center;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 13px;
+    padding: 11px 16px;
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #ffffff !important;
+    border: none;
+    text-decoration: none;
+    box-shadow: 0 8px 16px rgba(37, 99, 235, 0.25);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.premium-card-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 20px rgba(37, 99, 235, 0.35);
+}
+.premium-card-btn.muted {
+    background: #e2e8f0;
+    color: #64748b !important;
+    box-shadow: none;
+    cursor: default;
+}
+
+.accent-sales .premium-card-btn { background: linear-gradient(135deg, #059669, #047857); box-shadow: 0 8px 16px rgba(5, 150, 105, 0.25); }
+.accent-dues .premium-card-btn { background: linear-gradient(135deg, #ea580c, #c2410c); box-shadow: 0 8px 16px rgba(234, 88, 12, 0.25); }
+.accent-payment .premium-card-btn { background: linear-gradient(135deg, #7c3aed, #6d28d9); box-shadow: 0 8px 16px rgba(124, 58, 237, 0.25); }
+.accent-expiry .premium-card-btn { background: linear-gradient(135deg, #d97706, #b45309); box-shadow: 0 8px 16px rgba(217, 119, 6, 0.25); }
+.accent-stock .premium-card-btn { background: linear-gradient(135deg, #0d9488, #0f766e); box-shadow: 0 8px 16px rgba(13, 148, 136, 0.25); }
+
+/* Shared list pages still use these */
+.btn-primary { background: var(--homeo-blue); color: #fff; border: none; padding: 0.5rem 1rem; cursor: pointer; border-radius: 8px; }
+.errors { color: #b91c1c; font-size: 0.9rem; }
+.payment-book .toolbar,
+.stock-page .toolbar,
+.invoice-page .toolbar { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem; align-items: end; }
+.data-table { width: 100%; border-collapse: collapse; background: #fff; }
+.data-table th, .data-table td { border: 1px solid #ddd; padding: 0.4rem 0.6rem; text-align: left; font-size: 0.9rem; }
+.flash { color: #166534; background: #dcfce7; padding: 0.5rem 0.75rem; border-radius: 8px; }
+.expiry-expired { background: #fee2e2; }
+.expiry-expiring_soon { background: #ffedd5; }
+.expiry-valid { background: #ecfdf5; }
+
+@media (max-width: 1280px) {
+    .dashboard-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+    .pharmacy-dashboard-view { padding: 18px 14px 28px; background-attachment: scroll; }
+    .dashboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .dashboard-hero { flex-direction: column; align-items: flex-start; }
+    .premium-card-count { font-size: 1.65rem; }
+}
+@media (max-width: 560px) {
+    .dashboard-grid { grid-template-columns: 1fr; }
+    .dashboard-title { font-size: 1.45rem; }
+}

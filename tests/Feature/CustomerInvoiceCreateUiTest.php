@@ -1,0 +1,89 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Tests\TestCase;
+
+class CustomerInvoiceCreateUiTest extends TestCase
+{
+    public function test_new_invoice_customer_defaults_to_empty(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $response = $this->followingRedirects()->get(route('customer-invoices.create'));
+        $response->assertOk();
+        $response->assertSee('CASH/CREDIT TAX INVOICE');
+        $this->assertMatchesRegularExpression('/R\d{4,}/', $response->getContent());
+        $response->assertDontSee('>NEW</span>', false);
+        $response->assertSee('name="pharmacy_customer_id"', false);
+        $response->assertSee('id="invoice-customer"', false);
+        $response->assertSee('autofocus', false);
+        $response->assertSee('name="pharmacy_doctor_id"', false);
+        $response->assertSee('id="invoice-doctor"', false);
+        $response->assertSee('Doctor');
+        $response->assertSee('invoice-doctor', false);
+        $response->assertSee('js-line-medicine', false);
+        $response->assertSee('Expiry Medicine');
+        $response->assertSee('invoice-header-table', false);
+        $response->assertSee('keydown', false);
+        $response->assertSee('<option value="">—</option>', false);
+        $response->assertDontSee('>Walk-in</option>', false);
+        $response->assertSee('Dr. Priya Nair');
+        $response->assertSee('Dr. Ramesh Kumar');
+        $response->assertSee('>Product</th>', false);
+        $response->assertSee('>Potency</th>', false);
+        $response->assertSee('>Company</th>', false);
+        $response->assertSee('>BATCH</th>', false);
+        $response->assertSee('>MFG</th>', false);
+        $response->assertSee('>EXP</th>', false);
+        $response->assertSee('>Pack</th>', false);
+        $response->assertSee('>Group</th>', false);
+        $response->assertSee('>Unit TP</th>', false);
+        $response->assertSee('>Unit P</th>', false);
+        $response->assertSee('>Tax Amt</th>', false);
+        $response->assertSee('>Hsn</th>', false);
+        $response->assertSee('name="lines[0][potency_id]"', false);
+        $response->assertSee('name="lines[0][company_id]"', false);
+        $response->assertSee('name="lines[0][packing_id]"', false);
+        $response->assertSee('name="lines[0][group_id]"', false);
+        $response->assertSee('name="lines[0][unit_tp]"', false);
+        $response->assertSee('js-line-qty', false);
+        $response->assertSee('js-line-mrp', false);
+        $response->assertSee('js-line-unit-tp', false);
+        $response->assertSee('js-line-unit-p', false);
+        $response->assertSee('js-line-tax-amt', false);
+        $response->assertSee('js-line-total', false);
+        $response->assertSee('summary-subtotal', false);
+        $response->assertSee('lineTotals', false);
+        $response->assertSee('recalcInvoice', false);
+        $response->assertSee('focusNextRowProduct', false);
+        $response->assertSee('js-line-rack', false);
+        $response->assertSee('js-line-check', false);
+        $response->assertSee('select-all-lines', false);
+        $response->assertSee('delete-selected-line', false);
+        $response->assertSee('name="lines[0][hsn]"', false);
+        $response->assertDontSee('>Stock</th>', false);
+        $response->assertDontSee('Stock in Hand');
+        $response->assertSee('>Rack</th>', false);
+        $response->assertSee('name="lines[0][rack_id]"', false);
+        $response->assertSee('Add a line');
+        $response->assertSee('Select Hold Bill');
+        $response->assertSee('Select Customer Invoice');
+        $response->assertSee('Discount Type');
+        $response->assertSee('Discount Rate');
+        $response->assertSee('Billed By');
+        $response->assertSee('Verified By');
+        $response->assertSee('Expense Amt');
+        $response->assertSee('Open Search');
+        $response->assertSee('js-open-stock-wizard', false);
+        $response->assertSee('stock-wizard', false);
+        $response->assertSee('wizard=1', false);
+        $response->assertDontSee('target="_blank">Search Stock', false);
+        $response->assertSee('name="discount_type"', false);
+        $response->assertSee('name="expense_amt"', false);
+    }
+}

@@ -1,0 +1,171 @@
+<?php
+
+namespace App\Services\Pharmacy;
+
+use App\Models\ChequeEntry;
+use App\Models\CustomerInvoice;
+use App\Models\EntryStock;
+use App\Models\PartnerPayment;
+use App\Models\PharmacyHomeCard;
+use Illuminate\Support\Carbon;
+
+/**
+ * Port of Odoo pharmacy.home KPI cards (counts + styling).
+ */
+class DashboardCardService
+{
+    private const STYLE_MAP = [
+        'STORE' => ['icon' => 'fa-building', 'accent' => 'accent-store'],
+        'NET AMOUNT' => ['icon' => 'fa-line-chart', 'accent' => 'accent-sales'],
+        'CREDIT PAYMENT' => ['icon' => 'fa-credit-card', 'accent' => 'accent-payment'],
+        'PAYMENT BOOK' => ['icon' => 'fa-book', 'accent' => 'accent-payment'],
+        'PAYMENT HISTORY' => ['icon' => 'fa-file-text-o', 'accent' => 'accent-invoice'],
+        'UNPAID DUES' => ['icon' => 'fa-exclamation-circle', 'accent' => 'accent-dues'],
+        'LOW STOCK' => ['icon' => 'fa-cubes', 'accent' => 'accent-stock'],
+        'EXPIRING' => ['icon' => 'fa-clock-o', 'accent' => 'accent-expiry'],
+        'EXPIRY' => ['icon' => 'fa-calendar-times-o', 'accent' => 'accent-expiry'],
+        'NEAREST EXPIRY' => ['icon' => 'fa-hourglass-start', 'accent' => 'accent-expiry'],
+        'ITEM TO EXPIRE' => ['icon' => 'fa-hourglass-half', 'accent' => 'accent-expiry'],
+        'CHEQUE CLEARANCE' => ['icon' => 'fa-university', 'accent' => 'accent-payment'],
+        'EMPLOYEE PERFORMANCE' => ['icon' => 'fa-users', 'accent' => 'accent-payment'],
+    ];
+
+    public function getCards(): array
+    {
+        return PharmacyHomeCard::orderBy('sequence')->orderBy('id')->get()
+            ->map(function (PharmacyHomeCard $card) {
+                $style = $this->resolveStyle($card->name);
+                $count = $this->computeCount($card->name);
+
+                return [
+                    'id' => $card->id,
+                    'name' => $card->name,
+                    'sequence' => $card->sequence,
+                    'icon' => $style['icon'],
+                    'accent' => $style['accent'],
+                    'count_display' => $count,
+                    'detail_route' => $this->detailRoute($card->name),
+                ];
+            })
+            ->all();
+    }
+
+    private function resolveStyle(string $name): array
+    {
+        $upper = strtoupper($name);
+        foreach (self::STYLE_MAP as $keyword => $style) {
+            if (str_contains($upper, $keyword)) {
+                return $style;
+            }
+        }
+
+        return ['icon' => 'fa-bar-chart', 'accent' => 'accent-default'];
+    }
+
+    private function baseCustomerInvoices()
+    {
+        return CustomerInvoice::query()
+            ->where('is_holding_invoice', false)
+            ->where('is_packing_invoice', false)
+            ->where('is_quotation_invoice', false);
+    }
+
+    private function computeCount(string $name): string
+    {
+        $upper = strtoupper($name);
+
+        if (str_contains($upper, 'NET AMOUNT')) {
+            $yesterday = Carbon::yesterday()->toDateString();
+            $total = $this->baseCustomerInvoices()
+                ->whereDate('invoice_date', $yesterday)
+                ->where('state', 'posted')
+                ->whereIn('payment_state', ['paid', 'in_payment'])
+                ->where('payment_mode', '!=', 'credit')
+                ->sum('total');
+
+            return '₹ '.number_format((float) $total, 2);
+        }
+        if (str_contains($upper, 'PAYMENT BOOK') || (str_contains($upper, 'PAYMENT HISTORY') && ! str_contains($upper, 'CREDIT'))) {
+            return (string) $this->baseCustomerInvoices()->count();
+        }
+        if (str_contains($upper, 'UNPAID DUES')) {
+            return (string) $this->baseCustomerInvoices()
+                ->where('state', 'posted')
+                ->whereNotIn('payment_state', ['paid', 'in_payment', 'reversed'])
+                ->count();
+        }
+        if (str_contains($upper, 'CHEQUE CLEARANCE') || str_contains($upper, 'TODAY CHEQUE')) {
+            return (string) ChequeEntry::query()
+                ->whereDate('deposit_date', Carbon::today())
+                ->whereIn('state', ['posted', 'paid'])
+                ->count();
+        }
+        if (str_contains($upper, 'CREDIT PAYMENT')) {
+            return (string) PartnerPayment::query()->where('state', 'confirmed')->count();
+        }
+        if (str_contains($upper, 'EMPLOYEE PERFORMANCE')) {
+            return (string) $this->baseCustomerInvoices()
+                ->where('state', 'posted')
+                ->whereDate('invoice_date', Carbon::today())
+                ->count();
+        }
+        if (str_contains($upper, 'COUNT OF EXPIRING') || (str_contains($upper, 'EXPIRING ITEMS') && ! str_contains($upper, 'NEAREST') && ! str_contains($upper, 'ITEM TO'))) {
+            return (string) EntryStock::query()->whereDate('exp_date', '<', Carbon::today())->count();
+        }
+        if (str_contains($upper, 'NEAREST EXPIRY')) {
+            return (string) EntryStock::query()
+                ->whereBetween('exp_date', [Carbon::today(), Carbon::today()->addDays(40)])
+                ->count();
+        }
+        if (str_contains($upper, 'ITEM TO EXPIRE')) {
+            return (string) EntryStock::query()
+                ->whereBetween('exp_date', [Carbon::today()->addDays(60), Carbon::today()->addDays(120)])
+                ->count();
+        }
+        if (str_contains($upper, 'LOW STOCK')) {
+            return (string) EntryStock::query()->where('stock', '<', 50)->count();
+        }
+        if (str_contains($upper, 'STORE')) {
+            return 'Offline';
+        }
+
+        return '0';
+    }
+
+    private function detailRoute(string $name): ?string
+    {
+        $upper = strtoupper($name);
+        if (str_contains($upper, 'PAYMENT BOOK')) {
+            return route('payment-book.index');
+        }
+        if (str_contains($upper, 'PAYMENT HISTORY') || str_contains($upper, 'NET AMOUNT')) {
+            return route('customer-invoices.index');
+        }
+        if (str_contains($upper, 'UNPAID DUES')) {
+            return route('unpaid-dues.index');
+        }
+        if (str_contains($upper, 'CHEQUE')) {
+            return route('cheque-entries.index', ['filter' => 'today_clearance']);
+        }
+        if (str_contains($upper, 'CREDIT PAYMENT')) {
+            return route('partner-payments.index', ['state' => 'confirmed']);
+        }
+        if (str_contains($upper, 'NEAREST EXPIRY')) {
+            return route('stock-alerts.nearest');
+        }
+        if (str_contains($upper, 'ITEM TO EXPIRE')) {
+            return route('stock-alerts.item-to-expire');
+        }
+        if (str_contains($upper, 'EXPIRING')) {
+            return route('stock-alerts.expired');
+        }
+        if (str_contains($upper, 'LOW STOCK')) {
+            return route('stock-alerts.low-stock');
+        }
+        if (str_contains($upper, 'EMPLOYEE')) {
+            return route('employee-performance.index');
+        }
+
+        return null;
+    }
+}

@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Http\Controllers\Master;
+
+use App\Http\Controllers\Controller;
+use App\Models\CustomerDiscount;
+use App\Models\PharmacySupplier;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+class SupplierController extends Controller
+{
+    private const GST_REGEX = '/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/';
+
+    public function index(): View
+    {
+        return view('pharmacy.masters.suppliers.index', [
+            'items' => PharmacySupplier::query()->orderBy('name')->paginate(20),
+        ]);
+    }
+
+    public function create(): View
+    {
+        return view('pharmacy.masters.suppliers.form', [
+            'item' => new PharmacySupplier,
+            'discounts' => CustomerDiscount::orderBy('name')->get(),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        PharmacySupplier::create($this->validated($request));
+
+        return redirect()->route('masters.suppliers.index')->with('success', 'Supplier created.');
+    }
+
+    public function edit(PharmacySupplier $supplier): View
+    {
+        return view('pharmacy.masters.suppliers.form', [
+            'item' => $supplier,
+            'discounts' => CustomerDiscount::orderBy('name')->get(),
+        ]);
+    }
+
+    public function update(Request $request, PharmacySupplier $supplier): RedirectResponse
+    {
+        $supplier->update($this->validated($request));
+
+        return redirect()->route('masters.suppliers.index')->with('success', 'Supplier updated.');
+    }
+
+    public function destroy(PharmacySupplier $supplier): RedirectResponse
+    {
+        $supplier->delete();
+
+        return redirect()->route('masters.suppliers.index')->with('success', 'Supplier deleted.');
+    }
+
+    private function validated(Request $request): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'place' => ['nullable', 'string', 'max:255'],
+            'is_b2b' => ['sometimes', 'boolean'],
+            'is_b2c' => ['sometimes', 'boolean'],
+            'gst_no' => ['nullable', 'string', 'max:20'],
+            'address' => ['nullable', 'string'],
+            'mobile' => ['nullable', 'string', 'max:20'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'credit_limit_amount' => ['nullable', 'numeric', 'min:0'],
+            'credit_limit_days' => ['nullable', 'integer', 'min:0'],
+            'discount_category_id' => ['nullable', 'exists:customer_discounts,id'],
+        ]);
+
+        $data['is_b2b'] = $request->boolean('is_b2b');
+        $data['is_b2c'] = $request->boolean('is_b2c');
+
+        if ($data['is_b2b']) {
+            $gst = strtoupper((string) ($data['gst_no'] ?? ''));
+            if ($gst === '' || ! preg_match(self::GST_REGEX, $gst)) {
+                throw ValidationException::withMessages([
+                    'gst_no' => 'A valid Indian GST number is required for B2B suppliers.',
+                ]);
+            }
+            $data['gst_no'] = $gst;
+        }
+
+        return $data;
+    }
+}

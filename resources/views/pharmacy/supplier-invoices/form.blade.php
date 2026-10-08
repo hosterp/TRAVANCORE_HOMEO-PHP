@@ -1,0 +1,1020 @@
+@extends('layouts.pharmacy')
+
+@section('title', 'Supplier Invoice Form')
+
+@push('styles')
+<style>
+    .pharmacy-main:has(.invoice-form-page) {
+        max-width: none !important;
+        width: 100% !important;
+        padding: 0.85rem 1.25rem 1.5rem !important;
+        box-sizing: border-box !important;
+    }
+    .invoice-form-page {
+        max-width: none !important;
+        width: 100% !important;
+        margin: 0 !important;
+    }
+    .invoice-form-page .form-panel {
+        overflow: visible !important;
+        padding: 1.1rem 1.35rem 1.25rem !important;
+        box-sizing: border-box !important;
+    }
+
+    .invoice-form-page .cci-actions {
+        gap: 0.5rem;
+        align-items: center;
+    }
+    .invoice-form-page .cci-actions .btn-primary,
+    .invoice-form-page .cci-actions .btn-secondary,
+    .invoice-form-page .cci-actions .btn-ghost,
+    .invoice-form-page .cci-actions .btn-danger {
+        min-height: 34px;
+        padding: 0.35rem 0.85rem;
+        font-size: 0.82rem;
+        font-weight: 600;
+        border-radius: 8px;
+        white-space: nowrap;
+    }
+    .invoice-form-page .cci-action-sep {
+        width: 1px;
+        height: 1.5rem;
+        background: #e2e8f0;
+        margin: 0 0.15rem;
+    }
+
+    .si-odoo-header {
+        display: grid;
+        grid-template-columns: minmax(14rem, 1.1fr) minmax(12rem, 1.2fr) minmax(11rem, 0.9fr) minmax(11rem, 0.9fr) auto;
+        gap: 0.65rem 0.85rem;
+        align-items: stretch;
+        margin-bottom: 0.9rem;
+        padding: 0.75rem 0.85rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        background: #fff;
+    }
+    .si-odoo-col {
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+        min-width: 0;
+    }
+    .si-odoo-field {
+        display: grid;
+        grid-template-columns: 6.5rem 1fr;
+        gap: 0.4rem;
+        align-items: center;
+    }
+    .si-odoo-field label {
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #334155;
+        margin: 0;
+    }
+    .si-odoo-field input,
+    .si-odoo-field select,
+    .si-odoo-field textarea {
+        width: 100%;
+        min-height: 34px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 0.3rem 0.5rem;
+        font-size: 0.85rem;
+        background: #fff;
+        color: #0f172a;
+        box-sizing: border-box;
+    }
+    .invoice-form-page input:focus,
+    .invoice-form-page select:focus,
+    .invoice-form-page textarea:focus {
+        outline: none !important;
+        border-color: #7c3aed !important;
+        background: #f3e8ff !important;
+        box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.35) !important;
+        position: relative;
+        z-index: 2;
+    }
+    .invoice-form-page input:focus-visible,
+    .invoice-form-page select:focus-visible,
+    .invoice-form-page textarea:focus-visible {
+        outline: none !important;
+    }
+    .invoice-form-page .invoice-lines-table td:has(input:focus),
+    .invoice-form-page .invoice-lines-table td:has(select:focus) {
+        background: #ede9fe;
+        box-shadow: inset 0 0 0 2px #7c3aed;
+    }
+    .si-odoo-address {
+        height: 100%;
+        align-items: stretch;
+    }
+    .si-odoo-address textarea {
+        height: 100%;
+        min-height: 7.2rem;
+        resize: vertical;
+    }
+    .si-odoo-side-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+        justify-content: flex-start;
+        padding-top: 0.1rem;
+    }
+    .si-odoo-side-actions .btn-primary,
+    .si-odoo-side-actions .btn-secondary {
+        min-height: 34px;
+        white-space: nowrap;
+        font-size: 0.8rem;
+        font-weight: 600;
+        border-radius: 8px;
+        padding: 0.35rem 0.75rem;
+    }
+
+    .invoice-form-page .table-scroll {
+        overflow-x: auto;
+        width: 100%;
+        border: 1px solid #bfdbfe;
+        border-radius: 10px;
+    }
+    .invoice-form-page .invoice-lines-table {
+        width: 100% !important;
+        min-width: 1120px;
+        table-layout: fixed !important;
+        border-collapse: collapse !important;
+        margin: 0 !important;
+    }
+    .invoice-form-page .invoice-lines-table th,
+    .invoice-form-page .invoice-lines-table td {
+        padding: 0.28rem 0.22rem !important;
+        vertical-align: middle !important;
+        overflow: hidden;
+    }
+    .invoice-form-page .invoice-lines-table th {
+        white-space: nowrap !important;
+        font-size: 0.68rem !important;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: #fff !important;
+        background: #2563eb !important;
+        border-bottom: 1px solid #1d4ed8;
+    }
+    .invoice-form-page .invoice-lines-table input,
+    .invoice-form-page .invoice-lines-table select {
+        min-width: 0 !important;
+        max-width: 100% !important;
+        width: 100% !important;
+        height: 32px !important;
+        font-size: 0.78rem !important;
+        padding: 0 0.3rem !important;
+        box-sizing: border-box !important;
+        border-radius: 6px !important;
+        border: 1px solid #dbe3ee;
+        background: #fff;
+    }
+    .invoice-form-page .invoice-lines-table input:focus,
+    .invoice-form-page .invoice-lines-table select:focus {
+        background: #f3e8ff !important;
+        border-color: #7c3aed !important;
+        box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.45) !important;
+    }
+    .invoice-form-page .invoice-lines-table input[type="number"] {
+        -moz-appearance: textfield;
+        text-align: right;
+    }
+    .invoice-form-page .invoice-lines-table input[type="number"]::-webkit-outer-spin-button,
+    .invoice-form-page .invoice-lines-table input[type="number"]::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+    .invoice-form-page .invoice-lines-table input[readonly] {
+        background: #f8fafc;
+    }
+    .invoice-form-page .invoice-lines-table .actions-col,
+    .invoice-form-page .invoice-lines-table .qr-col {
+        width: 2.2rem !important;
+        text-align: center;
+    }
+    .invoice-form-page .invoice-lines-table .actions-col .btn-sm,
+    .invoice-form-page .invoice-lines-table .qr-col .btn-sm {
+        min-width: 0;
+        width: 1.75rem;
+        height: 1.75rem;
+        padding: 0;
+    }
+
+    .si-footer-row {
+        display: grid;
+        grid-template-columns: minmax(16rem, 22rem) minmax(14rem, 18rem);
+        justify-content: space-between;
+        gap: 1.25rem;
+        margin-top: 1rem;
+        align-items: start;
+    }
+    .si-footer-left .cci-summary-table {
+        width: 100%;
+    }
+    .si-footer-left .cci-summary-table input {
+        max-width: 10rem;
+    }
+    .si-footer-actions {
+        display: flex;
+        gap: 0.45rem;
+        margin-top: 0.65rem;
+    }
+    .group-discount-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.65rem;
+        align-items: end;
+        margin-bottom: 0.75rem;
+        padding: 0.65rem 0.85rem;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+    }
+    .group-discount-bar label {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #475569;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+    .group-discount-bar select,
+    .group-discount-bar input {
+        min-height: 34px;
+        min-width: 140px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 0.25rem 0.5rem;
+        font-size: 0.85rem;
+        background: #fff;
+    }
+    .text-muted { color: #94a3b8; font-size: 0.75rem; }
+
+    @media (max-width: 1100px) {
+        .si-odoo-header {
+            grid-template-columns: 1fr 1fr;
+        }
+        .si-odoo-side-actions {
+            grid-column: 1 / -1;
+            flex-direction: row;
+            flex-wrap: wrap;
+        }
+    }
+    @media (max-width: 900px) {
+        .invoice-form-page .cci-action-sep { display: none; }
+        .si-odoo-header { grid-template-columns: 1fr; }
+        .si-odoo-field { grid-template-columns: 1fr; }
+        .si-footer-row { grid-template-columns: 1fr; }
+    }
+</style>
+@endpush
+
+@section('content')
+@php
+    $invoiceState = strtolower((string) ($invoice->state ?? 'draft'));
+    $invoiceDateValue = old('invoice_date', optional($invoice->invoice_date)->toDateString() ?? now()->toDateString());
+    $deliveryDateValue = old('delivery_date', optional($invoice->delivery_date)->toDateString() ?? now()->toDateString());
+    $selectedSupplierId = old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id);
+    $selectedSupplier = $suppliers->firstWhere('id', (int) $selectedSupplierId);
+    $addressValue = old('address', $invoice->address ?: ($selectedSupplier->address ?? ''));
+@endphp
+<div class="list-page invoice-page invoice-form-page">
+    @if (session('status') || session('success'))
+        <div class="flash flash-success">{{ session('status') ?? session('success') }}</div>
+    @endif
+    @if ($errors->any())
+        <div class="flash flash-error">
+            <ul>@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul>
+        </div>
+    @endif
+
+    <form method="post" action="{{ $invoice->exists ? route('supplier-invoices.update', $invoice) : route('supplier-invoices.store') }}" id="invoice-form" class="invoice-form">
+        @csrf
+        @if ($invoice->exists) @method('PUT') @endif
+
+        <div class="list-panel form-panel cash-credit-invoice">
+            <div class="cci-topbar">
+                <div class="cci-status">
+                    <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                    <span class="cci-status-pill {{ in_array($invoiceState, ['posted', 'paid'], true) ? 'is-active' : '' }}">Posted</span>
+                    <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
+                </div>
+                <div class="cci-title-block">
+                    <div class="cci-title">SUPPLIER INVOICE</div>
+                    <div class="cci-meta-chips">
+                        <span class="cci-chip">{{ $invoice->exists ? $invoice->displayNumber() : 'NEW' }}</span>
+                    </div>
+                </div>
+                <div class="cci-actions">
+                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'posted'], true))
+                        <button form="pay-form" class="btn-primary" type="submit">Pay</button>
+                        <button form="cancel-form" class="btn-danger" type="submit">Cancel Invoice</button>
+                    @endif
+                    @if ($invoice->exists)
+                        <a class="btn-secondary" href="{{ route('supplier-invoices.show', $invoice) }}">Print Invoice (F10)</a>
+                    @endif
+                    <span class="cci-action-sep" aria-hidden="true"></span>
+                    <a class="btn-ghost" href="{{ route('supplier-invoices.index') }}">Back</a>
+                    @if ($invoice->exists && $invoiceState === 'draft')
+                        <button form="discard-form" class="btn-ghost" type="submit">Discard</button>
+                    @endif
+                    <button class="btn-primary" type="submit">Save</button>
+                </div>
+            </div>
+
+            <div class="si-odoo-header">
+                <div class="si-odoo-col">
+                    <div class="si-odoo-field">
+                        <label for="invoice-supplier">Supplier *</label>
+                        <select name="pharmacy_supplier_id" id="invoice-supplier" autofocus required>
+                            <option value="">—</option>
+                            @foreach ($suppliers as $s)
+                                <option
+                                    value="{{ $s->id }}"
+                                    data-address="{{ $s->address }}"
+                                    @selected($selectedSupplierId == $s->id)
+                                >{{ $s->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="si-odoo-field">
+                        <label for="supplier-invoice-no">Invoice No</label>
+                        <input id="supplier-invoice-no" name="supplier_invoice_no" value="{{ old('supplier_invoice_no', $invoice->supplier_invoice_no) }}" placeholder="Supplier bill no">
+                    </div>
+                    <div class="si-odoo-field">
+                        <label for="po-number">PO Number</label>
+                        <input id="po-number" name="po_number" value="{{ old('po_number', $invoice->po_number) }}" placeholder="Select PO">
+                    </div>
+                </div>
+
+                <div class="si-odoo-col">
+                    <div class="si-odoo-field si-odoo-address">
+                        <label for="invoice-address">Address</label>
+                        <textarea id="invoice-address" name="address" rows="4">{{ $addressValue }}</textarea>
+                    </div>
+                </div>
+
+                <div class="si-odoo-col">
+                    <div class="si-odoo-field">
+                        <label for="invoice-date">Inv Date</label>
+                        <input id="invoice-date" type="date" name="invoice_date" value="{{ $invoiceDateValue }}">
+                    </div>
+                    <div class="si-odoo-field">
+                        <label for="invoice-amount">Inv Amount</label>
+                        <input id="invoice-amount" type="number" step="0.01" name="invoice_amount" value="{{ number_format((float) old('invoice_amount', $invoice->invoice_amount ?? $invoice->total ?? 0), 2, '.', '') }}" readonly>
+                    </div>
+                </div>
+
+                <div class="si-odoo-col">
+                    <div class="si-odoo-field">
+                        <label for="previous-invoice">Previous Inv</label>
+                        <input id="previous-invoice" name="previous_invoice" value="{{ old('previous_invoice', $invoice->previous_invoice) }}">
+                    </div>
+                    <div class="si-odoo-field">
+                        <label for="delivery-date">Delivery Date</label>
+                        <input id="delivery-date" type="date" name="delivery_date" value="{{ $deliveryDateValue }}">
+                    </div>
+                </div>
+
+                <div class="si-odoo-side-actions">
+                    <button type="button" class="btn-primary" id="load-invoice-line">Load Invoice Line</button>
+                    @if ($invoice->exists && $invoiceState === 'draft')
+                        <button type="button" class="btn-primary" id="toggle-group-discount">Group Discount</button>
+                    @endif
+                </div>
+            </div>
+
+            @if ($invoice->exists && $invoiceState === 'draft')
+                <div id="group-discount-panel" class="group-discount-bar" style="display:none">
+                    <label>Group
+                        <select name="group_id" form="group-discount-form" required>
+                            @foreach ($groups as $g)
+                                <option value="{{ $g->id }}">{{ $g->name }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>Discount %
+                        <input type="number" step="0.01" name="discount_percent" form="group-discount-form" value="5" required>
+                    </label>
+                    <button type="submit" form="group-discount-form" class="btn-secondary btn-sm">Apply Group Discount</button>
+                </div>
+            @endif
+
+            <div class="cci-lines-toolbar">
+                <div class="cci-lines-tools">
+                    <strong>Invoice Lines</strong>
+                </div>
+            </div>
+
+            <div class="table-scroll">
+                <table class="pro-table invoice-lines-table" id="invoice-lines-table">
+                    <thead>
+                    <tr>
+                        <th style="width:11%">Product</th>
+                        <th style="width:7%">Potency</th>
+                        <th style="width:7%">Company</th>
+                        <th style="width:5.5%">Batch</th>
+                        <th style="width:6.5%">Pack</th>
+                        <th style="width:6.5%">Group</th>
+                        <th style="width:5.5%">Mfd</th>
+                        <th style="width:7%">Exp</th>
+                        <th class="num" style="width:5%">Mrp</th>
+                        <th class="num" style="width:4.5%">Ord</th>
+                        <th class="num" style="width:4.5%">Rec</th>
+                        <th class="num" style="width:4.5%">Free</th>
+                        <th class="num" style="width:4.5%">Dis%</th>
+                        <th class="num" style="width:5.5%">U Price</th>
+                        <th class="num" style="width:4.5%">Tax</th>
+                        <th class="num" style="width:5.5%">Total</th>
+                        <th style="width:6%">Rack</th>
+                        <th class="qr-col">QR</th>
+                        <th class="actions-col"></th>
+                    </tr>
+                    </thead>
+                    <tbody id="invoice-lines-body">
+                    @php $existing = $invoice->lines ?? collect(); @endphp
+                    @for ($i = 0; $i < max(5, $existing->count()); $i++)
+                        @php $line = $existing[$i] ?? null; @endphp
+                        @include('pharmacy.supplier-invoices.partials.line-row', ['i' => $i, 'line' => $line, 'invoice' => $invoice])
+                    @endfor
+                    </tbody>
+                </table>
+            </div>
+            <button type="button" class="cci-add-line" id="add-invoice-line">Add a line</button>
+
+            <div class="si-footer-row">
+                <div class="si-footer-left">
+                    <table class="cci-summary-table">
+                        <tr>
+                            <td class="cci-summary-label">Bill Discount</td>
+                            <td><input type="number" step="0.01" id="bill-discount" name="bill_discount" value="{{ number_format((float) old('bill_discount', $invoice->bill_discount ?? 0), 2, '.', '') }}"></td>
+                        </tr>
+                        <tr>
+                            <td class="cci-summary-label">Validated By</td>
+                            <td><input name="validated_by" value="{{ old('validated_by', $invoice->validated_by) }}"></td>
+                        </tr>
+                    </table>
+                    <div class="si-footer-actions">
+                        <a class="btn-primary btn-sm" href="{{ route('stock.search') }}" target="_blank">Open Search</a>
+                    </div>
+                </div>
+
+                <table class="cci-summary-table">
+                    <tr>
+                        <td class="cci-summary-label">Subtotal</td>
+                        <td class="num"><input type="number" step="0.01" id="summary-subtotal" value="{{ number_format((float) ($invoice->subtotal ?? 0), 2, '.', '') }}" readonly></td>
+                    </tr>
+                    <tr>
+                        <td class="cci-summary-label">Discount Total</td>
+                        <td class="num"><input type="number" step="0.01" id="summary-discount-total" value="{{ number_format((float) ($invoice->discount_total ?? 0), 2, '.', '') }}" readonly></td>
+                    </tr>
+                    <tr>
+                        <td class="cci-summary-label">Tax</td>
+                        <td class="num"><input type="number" step="0.01" id="summary-tax" value="{{ number_format((float) ($invoice->tax ?? 0), 2, '.', '') }}" readonly></td>
+                    </tr>
+                    <tr>
+                        <td class="cci-summary-label">Total</td>
+                        <td class="num"><input type="number" step="0.01" id="summary-total" value="{{ number_format((float) ($invoice->total ?? 0), 2, '.', '') }}" readonly></td>
+                    </tr>
+                    <tr>
+                        <td class="cci-summary-label">Balance</td>
+                        <td class="num"><input type="number" step="0.01" id="summary-balance" value="{{ number_format((float) ($invoice->balance ?? $invoice->total ?? 0), 2, '.', '') }}" readonly></td>
+                    </tr>
+                </table>
+            </div>
+
+            <div class="cci-footer-actions">
+                @if ($invoice->exists && $invoiceState === 'draft')
+                    <button form="discard-form" class="btn-ghost" type="submit">Discard</button>
+                @endif
+                <button class="btn-primary" type="submit">Save Invoice</button>
+            </div>
+        </div>
+    </form>
+
+    @if ($invoice->exists && in_array($invoiceState, ['draft', 'posted'], true))
+        <form id="pay-form" method="post" action="{{ route('supplier-invoices.pay', $invoice) }}" style="display:none">@csrf</form>
+        <form id="cancel-form" method="post" action="{{ route('supplier-invoices.cancel', $invoice) }}" style="display:none">@csrf</form>
+    @endif
+    @if ($invoice->exists && $invoiceState === 'draft')
+        <form
+            id="discard-form"
+            method="post"
+            action="{{ route('supplier-invoices.discard', $invoice) }}"
+            style="display:none"
+            onsubmit="return confirm('Discard this draft invoice and all changes?')"
+        >@csrf</form>
+        <form id="group-discount-form" method="post" action="{{ route('supplier-invoices.group-discount', $invoice) }}" style="display:none">@csrf</form>
+    @endif
+</div>
+
+@php
+    $lineRowTemplateHtml = view('pharmacy.supplier-invoices.partials.line-row', [
+        'i' => '__I__',
+        'line' => null,
+        'invoice' => $invoice,
+        'medicines' => $medicines,
+        'potencies' => $potencies,
+        'companies' => $companies,
+        'packings' => $packings,
+        'groups' => $groups,
+        'racks' => $racks,
+    ])->render();
+@endphp
+<template id="invoice-line-row-tpl">{!! $lineRowTemplateHtml !!}</template>
+@endsection
+
+@push('scripts')
+<script>
+(function () {
+    var form = document.getElementById('invoice-form');
+    if (!form) {
+        return;
+    }
+
+    var supplierField = document.getElementById('invoice-supplier');
+    var addressField = document.getElementById('invoice-address');
+    if (supplierField) {
+        supplierField.focus();
+        supplierField.addEventListener('change', function () {
+            if (!addressField) {
+                return;
+            }
+            var option = supplierField.options[supplierField.selectedIndex];
+            addressField.value = option ? (option.getAttribute('data-address') || '') : '';
+        });
+    }
+
+    function num(el) {
+        if (!el) {
+            return 0;
+        }
+        var value = parseFloat(String(el.value || '').replace(/,/g, ''));
+        return Number.isFinite(value) ? value : 0;
+    }
+
+    function round2(value) {
+        return Math.round((value + Number.EPSILON) * 100) / 100;
+    }
+
+    function setVal(el, value) {
+        if (!el) {
+            return;
+        }
+        el.value = round2(value).toFixed(2);
+    }
+
+    function calcLineRow(row) {
+        if (!row) {
+            return { base: 0, tax: 0, total: 0, discountAmount: 0 };
+        }
+
+        var qtyEl = row.querySelector('.js-line-received');
+        var orderedEl = row.querySelector('.js-line-ordered');
+        var priceEl = row.querySelector('.js-line-uprice');
+        var mrpEl = row.querySelector('.js-line-mrp');
+        var discEl = row.querySelector('.js-line-disc');
+        var taxEl = row.querySelector('.js-line-tax');
+        var totalEl = row.querySelector('.js-line-total');
+
+        var qty = num(qtyEl);
+        if (qty <= 0) {
+            qty = num(orderedEl);
+            if (qty > 0 && qtyEl && String(qtyEl.value || '').trim() === '') {
+                qtyEl.value = String(qty);
+            }
+        }
+
+        var mrp = num(mrpEl);
+        var disc = num(discEl);
+        var taxPercent = num(taxEl);
+        var price = num(priceEl);
+
+        // Dis% / MRP onchange → unit price = MRP × (1 − Dis%/100)
+        if (mrp > 0) {
+            price = round2(mrp * (1 - (disc / 100)));
+            setVal(priceEl, price);
+        } else if (price <= 0) {
+            price = 0;
+        }
+
+        var gross = round2(mrp > 0 ? mrp * qty : price * qty);
+        // Tax exclusive (GST plus): Subtotal = Qty × U Price; Total = Subtotal + Tax.
+        var base = round2(price * qty);
+        var tax = round2(base * (taxPercent / 100));
+        var total = round2(base + tax);
+        var discountAmount = round2(gross - base);
+
+        setVal(totalEl, total);
+
+        return {
+            base: base,
+            tax: tax,
+            total: total,
+            discountAmount: discountAmount
+        };
+    }
+
+    function recalcInvoice() {
+        var subtotal = 0;
+        var taxTotal = 0;
+        var discountTotal = 0;
+        var linesTotal = 0;
+
+        form.querySelectorAll('.invoice-line-row').forEach(function (row) {
+            var line = calcLineRow(row);
+            subtotal += line.base;
+            taxTotal += line.tax;
+            discountTotal += line.discountAmount;
+            linesTotal += line.total;
+        });
+
+        subtotal = round2(subtotal);
+        taxTotal = round2(taxTotal);
+        discountTotal = round2(discountTotal);
+        linesTotal = round2(linesTotal);
+
+        var billDiscount = num(document.getElementById('bill-discount'));
+        var total = round2(linesTotal - billDiscount);
+
+        setVal(document.getElementById('summary-subtotal'), subtotal);
+        setVal(document.getElementById('summary-discount-total'), discountTotal);
+        setVal(document.getElementById('summary-tax'), taxTotal);
+        setVal(document.getElementById('summary-total'), total);
+        setVal(document.getElementById('summary-balance'), total);
+        setVal(document.getElementById('invoice-amount'), total);
+    }
+
+    function focusables() {
+        return Array.prototype.slice.call(form.querySelectorAll(
+            'input:not([type="hidden"]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])'
+        )).filter(function (el) {
+            return el.offsetParent !== null || el.type === 'checkbox';
+        });
+    }
+
+    function isRequiredEmpty(el) {
+        if (!el || !el.required) {
+            return false;
+        }
+        if (el.type === 'checkbox') {
+            return !el.checked;
+        }
+        return String(el.value || '').trim() === '';
+    }
+
+    function focusField(el) {
+        if (!el) {
+            return;
+        }
+        el.focus();
+        if (typeof el.select === 'function' && el.type !== 'checkbox' && el.type !== 'date') {
+            el.select();
+        }
+    }
+
+    var lineFieldClasses = [
+        'js-line-medicine',
+        'js-line-potency',
+        'js-line-company',
+        'js-line-batch',
+        'js-line-packing',
+        'js-line-group',
+        'js-line-mfd',
+        'js-line-exp',
+        'js-line-mrp',
+        'js-line-ordered',
+        'js-line-received',
+        'js-line-free',
+        'js-line-disc',
+        'js-line-uprice',
+        'js-line-tax',
+        'js-line-rack'
+    ];
+
+    function lineFieldInRow(row, className) {
+        return row ? row.querySelector('.' + className) : null;
+    }
+
+    function focusNextLineProduct(row) {
+        var next = row ? row.nextElementSibling : null;
+        if (!next || !next.classList.contains('invoice-line-row')) {
+            next = addLine();
+        }
+        if (next) {
+            focusField(next.querySelector('.js-line-medicine'));
+        }
+    }
+
+    function focusPrevLineRack(row) {
+        var prev = row ? row.previousElementSibling : null;
+        if (!prev || !prev.classList.contains('invoice-line-row')) {
+            return false;
+        }
+        var rack = lineFieldInRow(prev, 'js-line-rack') || lineFieldInRow(prev, 'js-line-disc');
+        if (rack) {
+            focusField(rack);
+            return true;
+        }
+        return false;
+    }
+
+    function isCaretAtStart(target) {
+        if (!target || target.tagName === 'SELECT' || target.tagName === 'BUTTON') {
+            return true;
+        }
+        if (typeof target.selectionStart !== 'number') {
+            return true;
+        }
+        return target.selectionStart === 0 && target.selectionEnd === 0;
+    }
+
+    function moveFromLineField(target) {
+        var row = target.closest('.invoice-line-row');
+        if (!row) {
+            return false;
+        }
+
+        // Dis% → Rack (if present) → next row Product
+        if (target.classList.contains('js-line-disc')) {
+            var rackFromDisc = lineFieldInRow(row, 'js-line-rack');
+            if (rackFromDisc) {
+                focusField(rackFromDisc);
+            } else {
+                focusNextLineProduct(row);
+            }
+            return true;
+        }
+
+        if (target.classList.contains('js-line-rack')) {
+            focusNextLineProduct(row);
+            return true;
+        }
+
+        var currentClass = lineFieldClasses.find(function (className) {
+            return target.classList.contains(className);
+        });
+        if (!currentClass) {
+            return false;
+        }
+
+        var currentIndex = lineFieldClasses.indexOf(currentClass);
+        for (var i = currentIndex + 1; i < lineFieldClasses.length; i++) {
+            // Dis% jumps to Rack (or next row); skip U Price / Tax on the normal Enter path.
+            if (
+                currentClass !== 'js-line-uprice'
+                && currentClass !== 'js-line-tax'
+                && (lineFieldClasses[i] === 'js-line-uprice' || lineFieldClasses[i] === 'js-line-tax')
+            ) {
+                continue;
+            }
+            var nextField = lineFieldInRow(row, lineFieldClasses[i]);
+            if (nextField) {
+                focusField(nextField);
+                return true;
+            }
+        }
+
+        focusNextLineProduct(row);
+        return true;
+    }
+
+    function moveBackFromLineField(target) {
+        var row = target.closest('.invoice-line-row');
+        if (!row) {
+            return false;
+        }
+
+        // Reverse of Enter: Rack → Dis%, Product → previous row Rack
+        if (target.classList.contains('js-line-rack')) {
+            var disc = lineFieldInRow(row, 'js-line-disc');
+            if (disc) {
+                focusField(disc);
+                return true;
+            }
+        }
+
+        if (target.classList.contains('js-line-medicine')) {
+            if (focusPrevLineRack(row)) {
+                return true;
+            }
+            var deliveryDate = document.getElementById('delivery-date');
+            if (deliveryDate) {
+                focusField(deliveryDate);
+                return true;
+            }
+            return true;
+        }
+
+        var currentClass = lineFieldClasses.find(function (className) {
+            return target.classList.contains(className);
+        });
+        if (!currentClass) {
+            return false;
+        }
+
+        var currentIndex = lineFieldClasses.indexOf(currentClass);
+        for (var i = currentIndex - 1; i >= 0; i--) {
+            // Match Enter path: skip U Price / Tax when moving back from Dis% / later fields
+            if (
+                currentClass !== 'js-line-uprice'
+                && currentClass !== 'js-line-tax'
+                && (lineFieldClasses[i] === 'js-line-uprice' || lineFieldClasses[i] === 'js-line-tax')
+            ) {
+                continue;
+            }
+            var prevField = lineFieldInRow(row, lineFieldClasses[i]);
+            if (prevField) {
+                focusField(prevField);
+                return true;
+            }
+        }
+
+        return focusPrevLineRack(row);
+    }
+
+    form.addEventListener('keydown', function (e) {
+        var target = e.target;
+        if (!target) {
+            return;
+        }
+
+        if (e.key === 'ArrowLeft') {
+            if (target.tagName === 'BUTTON' || (target.tagName === 'INPUT' && target.type === 'submit')) {
+                return;
+            }
+            if (!isCaretAtStart(target)) {
+                return;
+            }
+            if (target.closest('.invoice-line-row')) {
+                e.preventDefault();
+                moveBackFromLineField(target);
+                return;
+            }
+            var fieldsLeft = focusables();
+            var leftIndex = fieldsLeft.indexOf(target);
+            if (leftIndex > 0) {
+                e.preventDefault();
+                focusField(fieldsLeft[leftIndex - 1]);
+            }
+            return;
+        }
+
+        if (e.key !== 'Enter') {
+            return;
+        }
+        // Address stays multiline only with Shift+Enter; plain Enter goes to next field.
+        if (target.tagName === 'TEXTAREA' && target.id !== 'invoice-address') {
+            return;
+        }
+        if (target.tagName === 'TEXTAREA' && target.id === 'invoice-address' && e.shiftKey) {
+            return;
+        }
+        if (target.tagName === 'BUTTON' || (target.tagName === 'INPUT' && target.type === 'submit')) {
+            return;
+        }
+        e.preventDefault();
+        if (isRequiredEmpty(target)) {
+            focusField(target);
+            if (typeof target.reportValidity === 'function') {
+                target.reportValidity();
+            }
+            return;
+        }
+        if (target.id === 'delivery-date') {
+            var firstProduct = form.querySelector('#invoice-lines-body .js-line-medicine');
+            if (firstProduct) {
+                focusField(firstProduct);
+                return;
+            }
+        }
+        if (target.closest('.invoice-line-row') && moveFromLineField(target)) {
+            return;
+        }
+        var fields = focusables();
+        var index = fields.indexOf(target);
+        if (index === -1) {
+            return;
+        }
+        focusField(fields[index + 1]);
+    });
+
+    form.addEventListener('input', function (e) {
+        var target = e.target;
+        if (!target) {
+            return;
+        }
+        if (
+            target.classList.contains('js-line-received')
+            || target.classList.contains('js-line-ordered')
+            || target.classList.contains('js-line-uprice')
+            || target.classList.contains('js-line-mrp')
+            || target.classList.contains('js-line-disc')
+            || target.classList.contains('js-line-tax')
+            || target.classList.contains('js-line-free')
+            || target.id === 'bill-discount'
+        ) {
+            recalcInvoice();
+        }
+    });
+
+    form.addEventListener('change', function (e) {
+        var target = e.target;
+        if (!target) {
+            return;
+        }
+        if (
+            target.classList.contains('js-line-received')
+            || target.classList.contains('js-line-ordered')
+            || target.classList.contains('js-line-uprice')
+            || target.classList.contains('js-line-mrp')
+            || target.classList.contains('js-line-disc')
+            || target.classList.contains('js-line-tax')
+            || target.classList.contains('js-line-free')
+            || target.id === 'bill-discount'
+        ) {
+            recalcInvoice();
+        }
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'F10') {
+            e.preventDefault();
+            @if ($invoice->exists)
+                window.open(@json(route('supplier-invoices.show', $invoice)), '_blank');
+            @endif
+        }
+    });
+
+    function bindRemoveLine(root) {
+        root.querySelectorAll('.js-remove-line').forEach(function (btn) {
+            btn.onclick = function () {
+                var tbody = document.getElementById('invoice-lines-body');
+                var row = btn.closest('tr');
+                if (!tbody || !row) {
+                    return;
+                }
+                if (tbody.querySelectorAll('tr').length > 1) {
+                    row.remove();
+                    recalcInvoice();
+                }
+            };
+        });
+    }
+
+    form.querySelectorAll('.invoice-line-row').forEach(bindRemoveLine);
+
+    function addLine() {
+        var tbody = document.getElementById('invoice-lines-body');
+        var tpl = document.getElementById('invoice-line-row-tpl');
+        if (!tbody || !tpl) {
+            return null;
+        }
+        var idx = tbody.querySelectorAll('tr').length;
+        var html = tpl.innerHTML.replace(/__I__/g, String(idx));
+        tbody.insertAdjacentHTML('beforeend', html);
+        var row = tbody.lastElementChild;
+        bindRemoveLine(row);
+        recalcInvoice();
+        return row;
+    }
+
+    var addLineBtn = document.getElementById('add-invoice-line');
+    if (addLineBtn) {
+        addLineBtn.addEventListener('click', function () {
+            var row = addLine();
+            if (row) {
+                focusField(row.querySelector('.js-line-medicine'));
+            }
+        });
+    }
+
+    var loadLineBtn = document.getElementById('load-invoice-line');
+    if (loadLineBtn) {
+        loadLineBtn.addEventListener('click', function () {
+            var row = addLine();
+            if (row) {
+                focusField(row.querySelector('.js-line-medicine'));
+            }
+        });
+    }
+
+    var toggleGroup = document.getElementById('toggle-group-discount');
+    var groupBar = document.getElementById('group-discount-panel');
+    if (toggleGroup && groupBar) {
+        toggleGroup.addEventListener('click', function () {
+            groupBar.style.display = groupBar.style.display === 'none' ? 'flex' : 'none';
+        });
+    }
+
+    recalcInvoice();
+})();
+</script>
+@endpush

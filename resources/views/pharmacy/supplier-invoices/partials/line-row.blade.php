@@ -1,0 +1,82 @@
+@php
+    $medicines = $medicines ?? collect();
+    $potencies = $potencies ?? collect();
+    $companies = $companies ?? collect();
+    $packings = $packings ?? collect();
+    $groups = $groups ?? collect();
+    $racks = $racks ?? collect();
+    $invoice = $invoice ?? null;
+@endphp
+<tr class="invoice-line-row">
+    <td>
+        <select name="lines[{{ $i }}][medicine_id]" class="js-line-medicine">
+            <option value="">—</option>
+            @foreach ($medicines as $m)
+                <option value="{{ $m->id }}" @selected(($line->medicine_id ?? null) == $m->id)>{{ $m->name }}</option>
+            @endforeach
+        </select>
+    </td>
+    <td>
+        <select name="lines[{{ $i }}][potency_id]" class="js-line-potency">
+            <option value="">—</option>
+            @foreach ($potencies as $p)
+                <option value="{{ $p->id }}" @selected(($line->potency_id ?? null) == $p->id)>{{ $p->name }}</option>
+            @endforeach
+        </select>
+    </td>
+    <td>
+        <select name="lines[{{ $i }}][company_id]" class="js-line-company">
+            <option value="">—</option>
+            @foreach ($companies as $c)
+                <option value="{{ $c->id }}" @selected(($line->company_id ?? null) == $c->id)>{{ $c->name }}</option>
+            @endforeach
+        </select>
+    </td>
+    <td><input name="lines[{{ $i }}][batch]" class="js-line-batch" value="{{ $line->batch ?? '' }}"></td>
+    <td>
+        <select name="lines[{{ $i }}][packing_id]" class="js-line-packing">
+            <option value="">—</option>
+            @foreach ($packings as $p)
+                <option value="{{ $p->id }}" @selected(($line->packing_id ?? null) == $p->id)>{{ $p->name }}</option>
+            @endforeach
+        </select>
+    </td>
+    <td>
+        <select name="lines[{{ $i }}][group_id]" class="js-line-group">
+            <option value="">—</option>
+            @foreach ($groups as $g)
+                <option value="{{ $g->id }}" @selected(($line->group_id ?? null) == $g->id)>{{ $g->name }}</option>
+            @endforeach
+        </select>
+    </td>
+    <td><input name="lines[{{ $i }}][mfd]" class="js-line-mfd" placeholder="MM/YYYY" value="{{ $line->mfd ?? '' }}"></td>
+    <td><input type="date" name="lines[{{ $i }}][exp]" class="js-line-exp" value="{{ optional($line->exp ?? null)->toDateString() }}"></td>
+    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][mrp]" class="js-line-mrp" value="{{ $line->mrp ?? '' }}"></td>
+    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][ordered_qty]" class="js-line-ordered" value="{{ $line->ordered_qty ?? '0' }}"></td>
+    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][received_qty]" class="js-line-received" value="{{ $line->received_qty ?? ($line->qty ?? '') }}"></td>
+    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][free_qty]" class="js-line-free" value="{{ $line->free_qty ?? '0' }}"></td>
+    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][discount_percent]" class="js-line-disc" value="{{ $line->discount_percent ?? '0' }}"></td>
+    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][u_price]" class="js-line-uprice" value="{{ $line->u_price ?? '' }}"></td>
+    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][tax_percent]" class="js-line-tax" value="{{ $line->tax_percent ?? '5' }}"></td>
+    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][grand_total]" class="js-line-total" value="{{ $line->grand_total ?? '' }}" readonly></td>
+    <td>
+        <select name="lines[{{ $i }}][rack_id]" class="js-line-rack">
+            <option value="">—</option>
+            @foreach ($racks as $rack)
+                <option value="{{ $rack->id }}" @selected(($line->rack_id ?? null) == $rack->id)>{{ $rack->name }}</option>
+            @endforeach
+        </select>
+    </td>
+    <td class="qr-col">
+        @if (! empty($line?->id) && $invoice?->exists)
+            <a class="btn-ghost btn-sm" href="{{ route('supplier-invoices.qr', [$invoice, $line->id]) }}" title="Download QR">QR</a>
+        @else
+            <span class="text-muted">—</span>
+        @endif
+    </td>
+    <td class="actions-col">
+        <button type="button" class="btn-ghost btn-sm js-remove-line" title="Delete line">
+            <i class="fa fa-trash"></i>
+        </button>
+    </td>
+</tr>
