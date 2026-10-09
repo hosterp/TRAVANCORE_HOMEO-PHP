@@ -22,7 +22,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
         ]);
     }
 
-    public function create(): View
+    public function create(): View|RedirectResponse
     {
         $invoice = new CustomerInvoice([
             'invoice_date' => now()->toDateString(),
@@ -39,6 +39,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
     public function store(Request $request): RedirectResponse
     {
         $header = $this->validatedHeader($request);
+        $lines = $this->validatedLines($request);
         $invoice = CustomerInvoice::query()->create($header + [
             'state' => 'draft',
             'status' => 'draft',
@@ -48,7 +49,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
             'is_quotation_invoice' => false,
             'sequence_name' => 'HOLD/',
         ]);
-        $this->syncLines($invoice, $request->input('lines', []));
+        $this->syncLines($invoice, $lines);
         $this->service->recalculate($invoice);
 
         return redirect()->route('holding-invoices.show', $invoice)->with('status', 'Holding invoice created.');
@@ -73,14 +74,15 @@ class HoldingInvoiceController extends CustomerInvoiceController
 
     public function update(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
     {
+        $lines = $this->validatedLines($request);
         $customerInvoice->update($this->validatedHeader($request) + [
             'is_holding_invoice' => true,
             'holding_is_open' => true,
         ]);
         $customerInvoice->lines()->delete();
-        $this->syncLines($customerInvoice, $request->input('lines', []));
+        $this->syncLines($customerInvoice, $lines);
         $this->service->recalculate($customerInvoice);
 
-        return redirect()->route('holding-invoices.show', $customerInvoice)->with('status', 'Updated.');
+        return redirect()->route('holding-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
     }
 }

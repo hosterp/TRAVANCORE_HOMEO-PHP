@@ -1,0 +1,372 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CustomerInvoice;
+use App\Models\CustomerInvoiceLine;
+use App\Models\EntryStock;
+use App\Models\PharmacyCustomer;
+use App\Models\PharmacyMedicine;
+use App\Models\PharmacyResponsible;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class CustomerInvoiceHeaderActionsTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    private function staffUser(): User
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create([
+                'email' => 'admin@homeo.local',
+                'password' => Hash::make('password'),
+            ]);
+
+        if (! $user->staff_password) {
+            $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+        }
+
+        return $user;
+    }
+
+    public function test_edit_form_exposes_header_action_buttons(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $response = $this->get(route('customer-invoices.edit', $invoice));
+        $response->assertOk();
+        $response->assertSee('id="btn-save-invoice"', false);
+        $response->assertSee('Save As Hold Bill');
+        $response->assertSee('Print Invoice(F10)');
+        $response->assertSee('js-open-hold-wizard', false);
+        $response->assertSee('hold-password-wizard', false);
+        $response->assertSee("e.key === 'F10'", false);
+        $response->assertSee(route('customer-invoices.print', $invoice), false);
+    }
+
+    public function test_save_keeps_user_on_edit_form(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Save Customer '.uniqid(),
+            'is_credit_customer' => false,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $response = $this->put(route('customer-invoices.update', $invoice), [
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'discount_total' => 0,
+            'expense' => 0,
+            'expense_amt' => 0,
+            'lines' => [],
+        ]);
+
+        $response->assertRedirect(route('customer-invoices.edit', $invoice));
+        $response->assertSessionHas('status');
+    }
+
+    public function test_save_requires_line_master_fields_but_not_customer(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $withoutCustomer = $this->from(route('customer-invoices.edit', $invoice))
+            ->put(route('customer-invoices.update', $invoice), [
+                'payment_mode' => 'cash',
+                'gst_type' => 'minus',
+                'invoice_date' => now()->toDateString(),
+                'lines' => [],
+            ]);
+        $withoutCustomer->assertRedirect(route('customer-invoices.edit', $invoice));
+        $withoutCustomer->assertSessionDoesntHaveErrors(['pharmacy_customer_id']);
+        $withoutCustomer->assertSessionHas('status');
+
+        $incompleteLine = $this->from(route('customer-invoices.edit', $invoice))
+            ->put(route('customer-invoices.update', $invoice), [
+                'payment_mode' => 'cash',
+                'gst_type' => 'minus',
+                'invoice_date' => now()->toDateString(),
+                'lines' => [
+                    [
+                        'qty' => 2,
+                        'mrp' => 50,
+                    ],
+                ],
+            ]);
+        $incompleteLine->assertSessionHasErrors([
+            'lines.0.medicine_id',
+            'lines.0.potency_id',
+            'lines.0.company_id',
+            'lines.0.packing_id',
+            'lines.0.group_id',
+        ]);
+
+        $edit = $this->get(route('customer-invoices.edit', $invoice));
+        $edit->assertOk();
+        $edit->assertDontSee('Customer *');
+        $edit->assertSee('js-line-required', false);
+        $edit->assertSee('data-required-label="Group"', false);
+        $edit->assertSee('validateRequiredLineFields', false);
+        $edit->assertSee('syncResponsibleRequired', false);
+    }
+
+    public function test_credit_payment_requires_responsible_person(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $missing = $this->from(route('customer-invoices.edit', $invoice))
+            ->put(route('customer-invoices.update', $invoice), [
+                'payment_mode' => 'credit',
+                'gst_type' => 'minus',
+                'invoice_date' => now()->toDateString(),
+                'lines' => [],
+            ]);
+        $missing->assertSessionHasErrors(['responsible_person_id']);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Credit Resp Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit' => 1000,
+            'credit_limit_amount' => 1000,
+            'credit_remaining_amount' => 1000,
+            'credit_used_amount' => 0,
+        ]);
+        $responsible = PharmacyResponsible::query()->create([
+            'name' => 'Credit Responsible '.uniqid(),
+        ]);
+
+        $ok = $this->put(route('customer-invoices.update', $invoice), [
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'responsible_person_id' => $responsible->id,
+            'lines' => [],
+        ]);
+        $ok->assertRedirect(route('customer-invoices.edit', $invoice));
+        $ok->assertSessionHas('status');
+        $this->assertSame($responsible->id, (int) $invoice->fresh()->responsible_person_id);
+    }
+
+    public function test_save_as_hold_bill_requires_password_and_parks_holding_invoice(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Hold Medicine '.uniqid(),
+            'can_be_sold' => true,
+        ]);
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'stock' => 20,
+            'hold_qty' => 0,
+            'mrp' => 10,
+            'batch' => 'HB1',
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+        CustomerInvoiceLine::query()->create([
+            'customer_invoice_id' => $invoice->id,
+            'medicine_id' => $medicine->id,
+            'entry_stock_id' => $stock->id,
+            'batch' => 'HB1',
+            'qty' => 3,
+            'mrp' => 10,
+            'unit_p' => 10,
+            'unit_tp' => 10,
+            'tax_percent' => 0,
+            'tax_amt' => 0,
+            'total' => 30,
+            'discount_percent' => 0,
+        ]);
+
+        $bad = $this->from(route('customer-invoices.edit', $invoice))
+            ->post(route('customer-invoices.hold', $invoice), [
+                'password' => 'wrong',
+            ]);
+        $bad->assertRedirect(route('customer-invoices.edit', $invoice));
+        $bad->assertSessionHasErrors('password');
+        $this->assertSame('draft', $invoice->fresh()->state);
+
+        $ok = $this->post(route('customer-invoices.hold', $invoice), [
+            'password' => 'staff123',
+        ]);
+        $ok->assertRedirect(route('holding-invoices.show', $invoice));
+        $ok->assertSessionHas('status');
+
+        $invoice->refresh();
+        $this->assertTrue((bool) $invoice->is_holding_invoice);
+        $this->assertSame('holding', $invoice->state);
+        $this->assertStringStartsWith('HOLD/', (string) $invoice->invoice_number);
+        $this->assertSame(3.0, (float) $stock->fresh()->hold_qty);
+    }
+
+    public function test_print_invoice_renders_printable_template(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'total' => 50,
+        ]);
+
+        $response = $this->get(route('customer-invoices.print', $invoice));
+        $response->assertOk();
+        $response->assertSee('Athurasramam Homeo');
+        $response->assertSee('window.print()', false);
+        $response->assertSee($invoice->displayNumber());
+    }
+
+    public function test_cancel_posted_invoice_restores_stock_with_staff_password(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Cancel Medicine '.uniqid(),
+            'can_be_sold' => true,
+        ]);
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'stock' => 7,
+            'hold_qty' => 0,
+            'mrp' => 20,
+            'batch' => 'CB1',
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'paid',
+            'total' => 40,
+            'balance' => 0,
+        ]);
+        CustomerInvoiceLine::query()->create([
+            'customer_invoice_id' => $invoice->id,
+            'medicine_id' => $medicine->id,
+            'entry_stock_id' => $stock->id,
+            'batch' => 'CB1',
+            'qty' => 2,
+            'mrp' => 20,
+            'unit_p' => 20,
+            'unit_tp' => 20,
+            'tax_percent' => 0,
+            'tax_amt' => 0,
+            'total' => 40,
+            'discount_percent' => 0,
+        ]);
+
+        $bad = $this->from(route('customer-invoices.show', $invoice))
+            ->post(route('customer-invoices.cancel', $invoice), [
+                'password' => 'wrong',
+            ]);
+        $bad->assertSessionHasErrors('password');
+        $this->assertSame('posted', $invoice->fresh()->state);
+        $this->assertSame(7.0, (float) $stock->fresh()->stock);
+
+        $ok = $this->post(route('customer-invoices.cancel', $invoice), [
+            'password' => 'staff123',
+        ]);
+        $ok->assertRedirect(route('customer-invoices.show', $invoice));
+        $ok->assertSessionHas('status');
+
+        $invoice->refresh();
+        $this->assertSame('cancelled', $invoice->state);
+        $this->assertSame(9.0, (float) $stock->fresh()->stock);
+    }
+
+    public function test_cancel_reverses_credit_usage_for_credit_invoice(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Cancel Credit Customer',
+            'is_credit_customer' => true,
+            'credit_limit' => 500,
+            'credit_limit_amount' => 500,
+            'credit_used_amount' => 120,
+            'credit_remaining_amount' => 380,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+            'total' => 120,
+            'balance' => 120,
+        ]);
+
+        $this->post(route('customer-invoices.cancel', $invoice), [
+            'password' => 'staff123',
+        ])->assertRedirect(route('customer-invoices.show', $invoice));
+
+        $customer->refresh();
+        $this->assertSame(0.0, (float) $customer->credit_used_amount);
+        $this->assertSame(500.0, (float) $customer->credit_remaining_amount);
+        $this->assertSame('cancelled', $invoice->fresh()->state);
+    }
+}

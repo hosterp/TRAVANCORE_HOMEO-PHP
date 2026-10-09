@@ -64,6 +64,8 @@ class MasterInvoiceLineLinkTest extends TestCase
         $customerForm->assertSee($rack->name);
         $customerForm->assertSee('data-group-id="'.$group->id.'"', false);
         $customerForm->assertSee('applyMedicineMasterDefaults', false);
+        $customerForm->assertSee('js-line-required', false);
+        $customerForm->assertSee('data-required-label="Group"', false);
 
         $supplierForm = $this->get(route('supplier-invoices.edit', $supplierInvoice));
         $supplierForm->assertOk();

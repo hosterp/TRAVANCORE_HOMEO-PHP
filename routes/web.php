@@ -80,6 +80,7 @@ Route::middleware('auth')->group(function () {
     Route::resource('customer-invoices', CustomerInvoiceController::class)->except(['destroy']);
     Route::post('/customer-invoices/{customer_invoice}/verify', [CustomerInvoiceController::class, 'verify'])->name('customer-invoices.verify');
     Route::post('/customer-invoices/{customer_invoice}/hold', [CustomerInvoiceController::class, 'hold'])->name('customer-invoices.hold');
+    Route::post('/customer-invoices/{customer_invoice}/cancel', [CustomerInvoiceController::class, 'cancel'])->name('customer-invoices.cancel');
     Route::post('/customer-invoices/{customer_invoice}/post', [CustomerInvoiceController::class, 'post'])->name('customer-invoices.post');
     Route::get('/customer-invoices/{customer_invoice}/print', [CustomerInvoiceController::class, 'print'])->name('customer-invoices.print');
 

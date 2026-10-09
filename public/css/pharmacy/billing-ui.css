@@ -96,6 +96,72 @@ body.pharmacy-app {
     box-sizing: border-box;
 }
 
+/* Required fields: light green background (customer + supplier invoice forms). */
+.invoice-form-page .js-line-required,
+.invoice-form-page input[required],
+.invoice-form-page select[required],
+.invoice-form-page textarea[required],
+.si-odoo-header input[required],
+.si-odoo-header select[required],
+.cash-credit-invoice .js-line-required,
+.cash-credit-invoice input[required],
+.cash-credit-invoice select[required] {
+    background-color: #dcfce7 !important;
+    border-color: #86efac;
+}
+
+.invoice-form-page .js-line-required:focus,
+.invoice-form-page input[required]:focus,
+.invoice-form-page select[required]:focus,
+.invoice-form-page textarea[required]:focus,
+.si-odoo-header input[required]:focus,
+.si-odoo-header select[required]:focus,
+.cash-credit-invoice .js-line-required:focus,
+.cash-credit-invoice input[required]:focus,
+.cash-credit-invoice select[required]:focus {
+    background-color: #bbf7d0 !important;
+    border-color: #22c55e !important;
+    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.35) !important;
+}
+
+/* Strong highlight for the field under the cursor (and its cell/row). */
+.invoice-form-page .invoice-lines-table tbody tr.invoice-line-row:focus-within {
+    background: #eff6ff;
+}
+
+.invoice-form-page .invoice-lines-table tbody td:focus-within {
+    background: #dbeafe;
+    box-shadow: inset 0 0 0 2px #2563eb;
+    border-radius: 6px;
+    position: relative;
+    z-index: 1;
+}
+
+.invoice-form-page .invoice-lines-table input:focus,
+.invoice-form-page .invoice-lines-table select:focus,
+.invoice-form-page .invoice-header-value input:focus,
+.invoice-form-page .invoice-header-value select:focus,
+.invoice-form-page .cci-footer-block input:focus,
+.invoice-form-page .cci-footer-block select:focus {
+    outline: none !important;
+    border-color: #1d4ed8 !important;
+    background: #fffbeb !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.45) !important;
+    position: relative;
+    z-index: 2;
+}
+
+/* Keep required fields green even when focused (overrides yellow focus fill). */
+.invoice-form-page .invoice-lines-table .js-line-required:focus,
+.invoice-form-page .invoice-lines-table input[required]:focus,
+.invoice-form-page .invoice-lines-table select[required]:focus,
+.invoice-form-page .invoice-header-value input[required]:focus,
+.invoice-form-page .invoice-header-value select[required]:focus {
+    border-color: #22c55e !important;
+    background: #bbf7d0 !important;
+    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.35) !important;
+}
+
 .invoice-form-page .invoice-lines-table th {
     font-size: 0.78rem;
     font-weight: 800;
@@ -283,8 +349,9 @@ body.pharmacy-app {
 .invoice-header-value input:focus,
 .invoice-header-value select:focus {
     outline: none;
-    border-color: #4facfe;
-    box-shadow: 0 0 0 3px rgba(79, 172, 254, 0.15);
+    border-color: #1d4ed8;
+    background: #fffbeb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.45);
 }
 
 .invoice-header-check {

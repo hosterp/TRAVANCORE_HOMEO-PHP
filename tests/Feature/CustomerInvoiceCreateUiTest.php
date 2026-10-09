@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\PharmacyDoctor;
 use App\Models\User;
 use Tests\TestCase;
 
@@ -11,6 +12,9 @@ class CustomerInvoiceCreateUiTest extends TestCase
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        PharmacyDoctor::query()->firstOrCreate(['name' => 'Dr. Priya Nair']);
+        PharmacyDoctor::query()->firstOrCreate(['name' => 'Dr. Ramesh Kumar']);
 
         $this->actingAs($user);
 
@@ -80,6 +84,14 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('Billed By');
         $response->assertSee('Verified By');
         $response->assertSee('Expense Amt');
+        $response->assertSee('Save');
+        $response->assertSee('Save As Hold Bill');
+        $response->assertSee('Print Invoice(F10)');
+        $response->assertDontSee('Customer *');
+        $response->assertSee('js-line-required', false);
+        $response->assertSee('data-required-label="Group"', false);
+        $response->assertSee('js-open-hold-wizard', false);
+        $response->assertSee("e.key === 'F10'", false);
         $response->assertSee('Open Search');
         $response->assertSee('js-open-stock-wizard', false);
         $response->assertSee('stock-wizard', false);

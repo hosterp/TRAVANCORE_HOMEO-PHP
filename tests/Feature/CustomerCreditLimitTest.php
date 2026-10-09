@@ -3,7 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\CustomerInvoice;
+use App\Models\PharmacyCompany;
 use App\Models\PharmacyCustomer;
+use App\Models\PharmacyGroup;
+use App\Models\PharmacyMedicine;
+use App\Models\PharmacyPacking;
+use App\Models\PharmacyPotency;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
@@ -116,6 +121,20 @@ class CustomerCreditLimitTest extends TestCase
             'credit_used_amount' => 0,
         ]);
 
+        $group = PharmacyGroup::query()->create([
+            'name' => 'Credit Line Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Credit Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Credit Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'Credit Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Credit Medicine '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_sold' => true,
+        ]);
+
         $invoice = CustomerInvoice::query()->create([
             'pharmacy_customer_id' => $customer->id,
             'invoice_date' => now()->toDateString(),
@@ -138,6 +157,11 @@ class CustomerCreditLimitTest extends TestCase
                 'expense_amt' => 0,
                 'lines' => [
                     [
+                        'medicine_id' => $medicine->id,
+                        'potency_id' => $potency->id,
+                        'company_id' => $company->id,
+                        'packing_id' => $packing->id,
+                        'group_id' => $group->id,
                         'qty' => 5,
                         'mrp' => 100,
                         'discount_percent' => 0,

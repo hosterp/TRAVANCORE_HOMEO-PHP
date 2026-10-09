@@ -229,6 +229,9 @@
     $invoiceDateValue = old('invoice_date', optional($invoice->invoice_date)->toDateString() ?? now()->toDateString());
 @endphp
 <div class="list-page invoice-page invoice-form-page">
+    @if (session('status') || session('success'))
+        <div class="flash flash-success">{{ session('status') ?? session('success') }}</div>
+    @endif
     @if ($errors->any())
         <div class="flash flash-error">
             <ul>@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul>
@@ -243,8 +246,10 @@
             <div class="cci-topbar">
                 <div class="cci-status">
                     <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                    <span class="cci-status-pill {{ $invoiceState === 'holding' ? 'is-active' : '' }}">Hold</span>
                     <span class="cci-status-pill {{ in_array($invoiceState, ['open', 'posted'], true) ? 'is-active' : '' }}">Open</span>
                     <span class="cci-status-pill {{ in_array($invoiceState, ['paid'], true) || ($invoice->payment_state ?? '') === 'paid' ? 'is-active' : '' }}">Paid</span>
+                    <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
                 </div>
                 <div class="cci-title-block">
                     <div class="cci-title">CASH/CREDIT TAX INVOICE</div>
@@ -257,13 +262,20 @@
                 </div>
                 <div class="cci-actions">
                     <a class="btn-ghost" href="{{ route($prefix.'.index') }}">Back</a>
-                    <button class="btn-primary" type="submit">Save</button>
-                    @if ($invoice->exists && $invoiceState !== 'posted')
-                        <a class="btn-primary" href="{{ route($prefix.'.show', $invoice) }}">Verify</a>
-                        <a class="btn-secondary" href="{{ route($prefix.'.show', $invoice) }}">Save As Hold Bill</a>
+                    @if (! in_array($invoiceState, ['posted', 'cancelled', 'paid'], true))
+                        <button class="btn-primary" type="submit" id="btn-save-invoice">Save</button>
+                    @endif
+                    @if ($invoice->exists && $invoiceState !== 'cancelled' && (in_array($invoiceState, ['posted', 'paid'], true) || ($invoice->payment_state ?? '') === 'paid'))
+                        <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
+                    @endif
+                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice)
+                        <button type="button" class="btn-secondary js-open-hold-wizard" id="btn-hold-invoice">Save As Hold Bill</button>
                     @endif
                     @if ($invoice->exists)
-                        <a class="btn-secondary" href="{{ route('customer-invoices.print', $invoice) }}" target="_blank">Print Invoice</a>
+                        <a class="btn-secondary" id="btn-print-invoice" href="{{ route('customer-invoices.print', $invoice) }}" target="_blank">Print Invoice(F10)</a>
+                    @endif
+                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true))
+                        <a class="btn-primary" href="{{ route($prefix.'.show', $invoice) }}">Verify</a>
                     @endif
                 </div>
             </div>
@@ -318,9 +330,9 @@
                             @endforeach
                         </select>
                     </td>
-                    <td class="invoice-header-label">Responsible</td>
+                    <td class="invoice-header-label" id="responsible-label">Responsible</td>
                     <td class="invoice-header-value">
-                        <select name="responsible_person_id">
+                        <select name="responsible_person_id" id="invoice-responsible">
                             <option value="">—</option>
                             @foreach ($responsibles as $r)
                                 <option value="{{ $r->id }}" @selected(old('responsible_person_id', $invoice->responsible_person_id) == $r->id)>{{ $r->name }}</option>
@@ -568,6 +580,25 @@
         </div>
     </form>
 
+    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice)
+        @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
+            'wizardId' => 'hold-password-wizard',
+            'title' => 'Save As Hold Bill',
+            'formId' => 'hold-password-form',
+            'action' => route('customer-invoices.hold', $invoice),
+            'submitLabel' => 'Hold Bill',
+        ])
+    @endif
+    @if ($invoice->exists && $invoiceState !== 'cancelled' && (in_array($invoiceState, ['posted', 'paid'], true) || ($invoice->payment_state ?? '') === 'paid'))
+        @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
+            'wizardId' => 'cancel-password-wizard',
+            'title' => 'Cancel Invoice',
+            'formId' => 'cancel-password-form',
+            'action' => route('customer-invoices.cancel', $invoice),
+            'submitLabel' => 'Cancel Invoice',
+        ])
+    @endif
+
     <div class="stock-wizard" id="stock-wizard" hidden aria-hidden="true">
         <div class="stock-wizard-backdrop js-close-stock-wizard"></div>
         <div class="stock-wizard-dialog" role="dialog" aria-modal="true" aria-labelledby="stock-wizard-title">
@@ -753,8 +784,28 @@
         });
     }
 
+    function isLineRequiredEmpty(el) {
+        if (!el || !el.classList.contains('js-line-required')) {
+            return false;
+        }
+        var val = String(el.value || '').trim();
+        if (val === '') {
+            return true;
+        }
+        if (el.classList.contains('js-line-mrp') || el.classList.contains('js-line-qty')) {
+            return !(parseFloat(val) > 0);
+        }
+        return false;
+    }
+
     function isRequiredEmpty(el) {
-        if (!el || !el.required) {
+        if (!el) {
+            return false;
+        }
+        if (el.classList.contains('js-line-required')) {
+            return isLineRequiredEmpty(el);
+        }
+        if (!el.required) {
             return false;
         }
         if (el.type === 'checkbox') {
@@ -762,6 +813,88 @@
         }
         return String(el.value || '').trim() === '';
     }
+
+    function firstIncompleteRequiredInRow(row) {
+        if (!row) {
+            return null;
+        }
+        var fields = row.querySelectorAll('.js-line-required');
+        for (var i = 0; i < fields.length; i++) {
+            if (isLineRequiredEmpty(fields[i])) {
+                return fields[i];
+            }
+        }
+        return null;
+    }
+
+    function lineRowHasAnyValue(row) {
+        if (!row) {
+            return false;
+        }
+        var markers = [
+            '.js-line-medicine',
+            '.js-line-potency',
+            '.js-line-company',
+            '.js-line-packing',
+            '.js-line-group',
+            '.js-line-batch',
+            '.js-line-mfg',
+            '.js-line-exp',
+            '.js-line-mrp',
+            '.js-line-qty',
+            '.js-line-rack'
+        ];
+        for (var i = 0; i < markers.length; i++) {
+            var el = row.querySelector(markers[i]);
+            if (!el) {
+                continue;
+            }
+            var val = String(el.value || '').trim();
+            if (val === '' || val === '0' || val === '0.00') {
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    function syncLineRequiredFlags(row) {
+        if (!row) {
+            return;
+        }
+        var active = lineRowHasAnyValue(row);
+        row.querySelectorAll('.js-line-required').forEach(function (el) {
+            if (active) {
+                el.setAttribute('required', 'required');
+            } else {
+                el.removeAttribute('required');
+            }
+        });
+    }
+
+    function validateRequiredLineFields() {
+        var rows = form.querySelectorAll('#invoice-lines-body .invoice-line-row');
+        for (var r = 0; r < rows.length; r++) {
+            var row = rows[r];
+            syncLineRequiredFlags(row);
+            if (!lineRowHasAnyValue(row)) {
+                continue;
+            }
+            var missing = firstIncompleteRequiredInRow(row);
+            if (missing) {
+                focusField(missing);
+                if (typeof missing.reportValidity === 'function') {
+                    missing.reportValidity();
+                } else {
+                    var label = missing.getAttribute('data-required-label') || 'This field';
+                    alert(label + ' is required.');
+                }
+                return false;
+            }
+        }
+        return true;
+    }
+
 
     function focusField(el) {
         if (!el) {
@@ -788,12 +921,47 @@
 
         e.preventDefault();
 
+        if (target.classList.contains('js-line-required')) {
+            target.setAttribute('required', 'required');
+        }
+
         if (isRequiredEmpty(target)) {
             focusField(target);
             if (typeof target.reportValidity === 'function') {
                 target.reportValidity();
             }
             return;
+        }
+
+        var currentRow = target.closest ? target.closest('.invoice-line-row') : null;
+        if (currentRow && lineRowHasAnyValue(currentRow)) {
+            var incomplete = firstIncompleteRequiredInRow(currentRow);
+            if (incomplete && incomplete !== target) {
+                // Stay on the row until Product/Potency/Company/Pack/Group/Qty/MRP are filled.
+                var lineOrder = [
+                    'js-line-medicine', 'js-line-potency', 'js-line-company',
+                    'js-line-packing', 'js-line-group', 'js-line-qty', 'js-line-mrp'
+                ];
+                var targetIdx = -1;
+                var incompleteIdx = -1;
+                lineOrder.forEach(function (cls, idx) {
+                    if (target.classList.contains(cls)) {
+                        targetIdx = idx;
+                    }
+                    if (incomplete.classList.contains(cls)) {
+                        incompleteIdx = idx;
+                    }
+                });
+                if (incompleteIdx !== -1 && (targetIdx === -1 || incompleteIdx < targetIdx || incompleteIdx > targetIdx)) {
+                    if (incompleteIdx < targetIdx || !target.classList.contains('js-line-required')) {
+                        focusField(incomplete);
+                        if (typeof incomplete.reportValidity === 'function') {
+                            incomplete.reportValidity();
+                        }
+                        return;
+                    }
+                }
+            }
         }
 
         // From Doctor, Enter jumps straight to first invoice-line Product field
@@ -805,6 +973,16 @@
 
         // From Rack, Enter jumps to next row Product (adds a line if needed)
         if (target.classList.contains('js-line-rack') || (target.name && target.name.indexOf('[rack_id]') !== -1)) {
+            if (currentRow && lineRowHasAnyValue(currentRow)) {
+                var rowMissing = firstIncompleteRequiredInRow(currentRow);
+                if (rowMissing) {
+                    focusField(rowMissing);
+                    if (typeof rowMissing.reportValidity === 'function') {
+                        rowMissing.reportValidity();
+                    }
+                    return;
+                }
+            }
             focusNextRowProduct(target);
             return;
         }
@@ -1042,12 +1220,52 @@
         gstSelect.addEventListener('change', recalcInvoice);
     }
     var paymentSelect = form.querySelector('select[name="payment_mode"]');
+    var responsibleSelect = document.getElementById('invoice-responsible');
+    var responsibleLabel = document.getElementById('responsible-label');
+
+    function syncResponsibleRequired() {
+        var credit = paymentMode() === 'credit';
+        if (responsibleSelect) {
+            if (credit) {
+                responsibleSelect.setAttribute('required', 'required');
+            } else {
+                responsibleSelect.removeAttribute('required');
+            }
+        }
+        if (responsibleLabel) {
+            responsibleLabel.textContent = credit ? 'Responsible *' : 'Responsible';
+        }
+    }
+
+    function validateResponsibleForCredit() {
+        if (paymentMode() !== 'credit') {
+            return true;
+        }
+        if (responsibleSelect && String(responsibleSelect.value || '').trim() !== '') {
+            return true;
+        }
+        if (responsibleSelect) {
+            responsibleSelect.setAttribute('required', 'required');
+            focusField(responsibleSelect);
+            if (typeof responsibleSelect.reportValidity === 'function') {
+                responsibleSelect.setCustomValidity('Responsible person is required for Credit payment mode.');
+                responsibleSelect.reportValidity();
+                responsibleSelect.setCustomValidity('');
+            } else {
+                alert('Responsible person is required for Credit payment mode.');
+            }
+        }
+        return false;
+    }
+
     if (paymentSelect) {
         paymentSelect.addEventListener('change', function () {
             recalcInvoice();
             syncCreditBanner();
+            syncResponsibleRequired();
         });
     }
+    syncResponsibleRequired();
     if (customerField) {
         customerField.addEventListener('change', function () {
             refreshLiveCredit();
@@ -1062,6 +1280,11 @@
     });
 
     form.addEventListener('submit', function (e) {
+        if (!validateRequiredLineFields() || !validateResponsibleForCredit()) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
         if (paymentMode() !== 'credit') {
             return;
         }
@@ -1072,6 +1295,20 @@
             if (paymentSelect) {
                 paymentSelect.focus();
             }
+        }
+    });
+
+    form.querySelectorAll('.invoice-line-row').forEach(syncLineRequiredFlags);
+    form.addEventListener('input', function (e) {
+        var row = e.target && e.target.closest ? e.target.closest('.invoice-line-row') : null;
+        if (row) {
+            syncLineRequiredFlags(row);
+        }
+    });
+    form.addEventListener('change', function (e) {
+        var row = e.target && e.target.closest ? e.target.closest('.invoice-line-row') : null;
+        if (row) {
+            syncLineRequiredFlags(row);
         }
     });
 
@@ -1086,6 +1323,7 @@
         tbody.insertAdjacentHTML('beforeend', html);
         var row = tbody.lastElementChild;
         bindLineRow(row);
+        syncLineRequiredFlags(row);
         return row;
     }
 
@@ -1234,9 +1472,58 @@
         el.addEventListener('click', closeStockWizard);
     });
 
+    function bindPasswordWizard(openSelector, wizardId) {
+        var wizard = document.getElementById(wizardId);
+        if (!wizard) {
+            return;
+        }
+        var passwordInput = document.getElementById(wizardId + '-password');
+
+        function openWizard() {
+            wizard.hidden = false;
+            wizard.setAttribute('aria-hidden', 'false');
+            document.body.classList.add('pay-modal-open');
+            if (passwordInput) {
+                passwordInput.value = '';
+                passwordInput.focus();
+            }
+        }
+
+        function closeWizard() {
+            wizard.hidden = true;
+            wizard.setAttribute('aria-hidden', 'true');
+            document.body.classList.remove('pay-modal-open');
+        }
+
+        document.querySelectorAll(openSelector).forEach(function (btn) {
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                openWizard();
+            });
+        });
+        document.querySelectorAll('.js-close-' + wizardId).forEach(function (el) {
+            el.addEventListener('click', closeWizard);
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && wizard && !wizard.hidden) {
+                closeWizard();
+            }
+        });
+    }
+
+    bindPasswordWizard('.js-open-hold-wizard', 'hold-password-wizard');
+    bindPasswordWizard('.js-open-cancel-wizard', 'cancel-password-wizard');
+
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && stockWizard && !stockWizard.hidden) {
             closeStockWizard();
+        }
+        if (e.key === 'F10') {
+            e.preventDefault();
+            var printBtn = document.getElementById('btn-print-invoice');
+            if (printBtn && printBtn.href) {
+                window.open(printBtn.href, '_blank');
+            }
         }
     });
 })();

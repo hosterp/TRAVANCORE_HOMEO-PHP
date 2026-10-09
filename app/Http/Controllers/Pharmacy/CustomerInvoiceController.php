@@ -18,6 +18,7 @@ use App\Models\PharmacyResponsible;
 use App\Services\Pharmacy\CustomerInvoiceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -40,7 +41,7 @@ class CustomerInvoiceController extends Controller
         ]);
     }
 
-    public function create(): RedirectResponse
+    public function create(): View|RedirectResponse
     {
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
@@ -64,6 +65,7 @@ class CustomerInvoiceController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $header = $this->validatedHeader($request);
+        $lines = $this->validatedLines($request);
         $invoice = CustomerInvoice::query()->create($header + [
             'state' => 'draft',
             'status' => 'draft',
@@ -71,7 +73,7 @@ class CustomerInvoiceController extends Controller
             'is_packing_invoice' => false,
             'is_quotation_invoice' => false,
         ]);
-        $this->syncLines($invoice, $request->input('lines', []));
+        $this->syncLines($invoice, $lines);
 
         try {
             $this->service->recalculate($invoice);
@@ -84,7 +86,7 @@ class CustomerInvoiceController extends Controller
                 ->withErrors(['credit' => $e->getMessage()]);
         }
 
-        return redirect()->route('customer-invoices.show', $invoice)->with('status', 'Invoice saved.');
+        return redirect()->route('customer-invoices.edit', $invoice)->with('status', 'Invoice saved.');
     }
 
     public function show(CustomerInvoice $customerInvoice): View
@@ -112,9 +114,10 @@ class CustomerInvoiceController extends Controller
         if ($customerInvoice->state === 'posted') {
             return back()->withErrors(['state' => 'Posted invoices cannot be edited.']);
         }
+        $lines = $this->validatedLines($request);
         $customerInvoice->update($this->validatedHeader($request));
         $customerInvoice->lines()->delete();
-        $this->syncLines($customerInvoice, $request->input('lines', []));
+        $this->syncLines($customerInvoice, $lines);
 
         try {
             $this->service->recalculate($customerInvoice);
@@ -125,41 +128,73 @@ class CustomerInvoiceController extends Controller
             return back()->withInput()->withErrors(['credit' => $e->getMessage()]);
         }
 
-        return redirect()->route('customer-invoices.show', $customerInvoice)->with('status', 'Updated.');
+        return redirect()->route('customer-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
     }
 
     public function verify(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
     {
         $data = $request->validate(['password' => ['required', 'string']]);
 
-        $this->service->verifyAndPost(
-            $customerInvoice->fresh('lines'),
-            $request->user(),
-            $data['password']
-        );
+        try {
+            $this->service->verifyAndPost(
+                $customerInvoice->fresh('lines'),
+                $request->user(),
+                $data['password']
+            );
+        } catch (ValidationException $e) {
+            return back()->withInput()->withErrors($e->errors());
+        }
 
-        return back()->with('status', 'Invoice verified and posted.');
+        return redirect()->route('customer-invoices.show', $customerInvoice)
+            ->with('status', 'Invoice verified and posted.');
     }
 
     public function hold(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
     {
         $data = $request->validate(['password' => ['required', 'string']]);
 
-        $this->service->saveAsHolding(
-            $customerInvoice->fresh('lines'),
-            $request->user(),
-            $data['password']
-        );
+        try {
+            $this->service->saveAsHolding(
+                $customerInvoice->fresh('lines'),
+                $request->user(),
+                $data['password']
+            );
+        } catch (ValidationException $e) {
+            return back()->withInput()->withErrors($e->errors());
+        }
 
         return redirect()->route('holding-invoices.show', $customerInvoice)
             ->with('status', 'Bill held; stock reserved.');
     }
 
+    public function cancel(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
+    {
+        $data = $request->validate(['password' => ['required', 'string']]);
+
+        try {
+            $this->service->cancel(
+                $customerInvoice->fresh('lines'),
+                $request->user(),
+                $data['password']
+            );
+        } catch (ValidationException $e) {
+            return back()->withInput()->withErrors($e->errors());
+        }
+
+        return redirect()->route('customer-invoices.show', $customerInvoice)
+            ->with('status', 'Invoice cancelled; stock adjusted.');
+    }
+
     public function post(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
     {
-        $this->service->post($customerInvoice->fresh('lines'), $request->user());
+        try {
+            $this->service->post($customerInvoice->fresh('lines'), $request->user());
+        } catch (ValidationException $e) {
+            return back()->withInput()->withErrors($e->errors());
+        }
 
-        return back()->with('status', 'Invoice posted.');
+        return redirect()->route('customer-invoices.show', $customerInvoice)
+            ->with('status', 'Invoice posted.');
     }
 
     public function print(CustomerInvoice $customerInvoice): View
@@ -213,7 +248,11 @@ class CustomerInvoiceController extends Controller
             'phone_no' => ['nullable', 'string', 'max:30'],
             'address' => ['nullable', 'string'],
             'gst_type' => ['required', 'in:plus,minus'],
-            'responsible_person_id' => ['nullable', 'exists:pharmacy_responsibles,id'],
+            'responsible_person_id' => [
+                Rule::requiredIf(fn () => $request->input('payment_mode') === 'credit'),
+                'nullable',
+                'exists:pharmacy_responsibles,id',
+            ],
             'pharmacy_doctor_id' => ['nullable', 'exists:pharmacy_doctors,id'],
             'discount_category_id' => ['nullable', 'exists:customer_discounts,id'],
             'discount_type' => ['nullable', 'in:percentage,amount'],
@@ -221,10 +260,14 @@ class CustomerInvoiceController extends Controller
             'discount_total' => ['nullable', 'numeric', 'min:0'],
             'invoice_date' => ['nullable', 'date'],
             'delivery_date' => ['nullable', 'date'],
-            'payment_mode' => ['nullable', 'in:cash,credit,upi,card,cheque'],
+            'payment_mode' => ['required', 'in:cash,credit,upi,card,cheque'],
             'expense' => ['nullable', 'numeric', 'min:0'],
             'expense_amt' => ['nullable', 'numeric', 'min:0'],
             'is_credit_customer' => ['nullable', 'boolean'],
+        ], [
+            'pharmacy_customer_id.exists' => 'Select a valid customer.',
+            'payment_mode.required' => 'Payment mode is required.',
+            'responsible_person_id.required' => 'Responsible person is required for Credit payment mode.',
         ]);
         $header['expiry_medicine'] = $request->boolean('expiry_medicine');
         $header['discount_type'] = $header['discount_type'] ?? 'percentage';
@@ -238,10 +281,89 @@ class CustomerInvoiceController extends Controller
         return $header;
     }
 
+    /**
+     * Non-blank lines must include product, potency, company, pack, group, qty, MRP.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function validatedLines(Request $request): array
+    {
+        $raw = $request->input('lines', []);
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $lines = [];
+        foreach ($raw as $index => $line) {
+            if (! is_array($line) || $this->isBlankLine($line)) {
+                continue;
+            }
+            $lines[$index] = $line;
+        }
+
+        if ($lines === []) {
+            return [];
+        }
+
+        return validator(
+            ['lines' => $lines],
+            [
+                'lines' => ['array'],
+                'lines.*.medicine_id' => ['required', 'exists:pharmacy_medicines,id'],
+                'lines.*.potency_id' => ['required', 'exists:pharmacy_potencies,id'],
+                'lines.*.company_id' => ['required', 'exists:pharmacy_companies,id'],
+                'lines.*.packing_id' => ['required', 'exists:pharmacy_packings,id'],
+                'lines.*.group_id' => ['required', 'exists:pharmacy_groups,id'],
+                'lines.*.qty' => ['required', 'numeric', 'gt:0'],
+                'lines.*.mrp' => ['required', 'numeric', 'gt:0'],
+                'lines.*.rack_id' => ['nullable', 'exists:pharmacy_racks,id'],
+                'lines.*.entry_stock_id' => ['nullable', 'exists:entry_stocks,id'],
+                'lines.*.batch' => ['nullable', 'string', 'max:100'],
+                'lines.*.mfg' => ['nullable', 'string', 'max:20'],
+                'lines.*.exp' => ['nullable', 'date'],
+                'lines.*.discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+                'lines.*.tax_percent' => ['nullable', 'numeric', 'min:0'],
+                'lines.*.unit_tp' => ['nullable', 'numeric', 'min:0'],
+                'lines.*.unit_p' => ['nullable', 'numeric', 'min:0'],
+                'lines.*.tax_amt' => ['nullable', 'numeric', 'min:0'],
+                'lines.*.total' => ['nullable', 'numeric', 'min:0'],
+                'lines.*.hsn' => ['nullable', 'string', 'max:50'],
+                'lines.*.stock_in_hand' => ['nullable', 'numeric', 'min:0'],
+            ],
+            [
+                'lines.*.medicine_id.required' => 'Product is required.',
+                'lines.*.potency_id.required' => 'Potency is required.',
+                'lines.*.company_id.required' => 'Company is required.',
+                'lines.*.packing_id.required' => 'Pack is required.',
+                'lines.*.group_id.required' => 'Group is required.',
+                'lines.*.qty.required' => 'Qty is required.',
+                'lines.*.qty.gt' => 'Qty must be greater than zero.',
+                'lines.*.mrp.required' => 'MRP is required.',
+                'lines.*.mrp.gt' => 'MRP must be greater than zero.',
+            ]
+        )->validate()['lines'];
+    }
+
+    /**
+     * @param  array<string, mixed>  $line
+     */
+    protected function isBlankLine(array $line): bool
+    {
+        return empty($line['medicine_id'])
+            && empty($line['entry_stock_id'])
+            && empty($line['potency_id'])
+            && empty($line['company_id'])
+            && empty($line['packing_id'])
+            && empty($line['group_id'])
+            && (empty($line['mrp']) || (float) $line['mrp'] == 0.0)
+            && (empty($line['qty']) || (float) $line['qty'] == 0.0)
+            && empty($line['batch']);
+    }
+
     protected function syncLines(CustomerInvoice $invoice, array $lines): void
     {
         foreach ($lines as $line) {
-            if (empty($line['medicine_id']) && empty($line['entry_stock_id']) && empty($line['qty'])) {
+            if ($this->isBlankLine($line)) {
                 continue;
             }
 

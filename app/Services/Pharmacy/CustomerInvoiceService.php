@@ -76,12 +76,25 @@ class CustomerInvoiceService
     {
         $this->assertStaffPassword($user, $password);
 
+        $invoice = $invoice->fresh('lines') ?? $invoice;
+        if (in_array($invoice->state, ['posted', 'cancelled'], true)) {
+            throw ValidationException::withMessages([
+                'hold' => 'Posted or cancelled invoices cannot be held.',
+            ]);
+        }
+        if ($invoice->is_holding_invoice) {
+            throw ValidationException::withMessages([
+                'hold' => 'This bill is already on hold.',
+            ]);
+        }
+
         return DB::transaction(function () use ($invoice) {
             $invoice->is_holding_invoice = true;
             $invoice->holding_is_open = true;
             $invoice->sequence_name = 'HOLD/'.str_pad((string) $invoice->id, 4, '0', STR_PAD_LEFT).'/'.now()->format('Y');
             $invoice->invoice_number = $invoice->sequence_name;
             $invoice->state = 'holding';
+            $invoice->status = 'holding';
             $invoice->save();
 
             foreach ($invoice->lines as $line) {
@@ -94,7 +107,66 @@ class CustomerInvoiceService
                 }
             }
 
-            return $invoice;
+            return $invoice->fresh('lines');
+        });
+    }
+
+    /**
+     * Cancel a posted/paid customer invoice: restore stock and reverse credit usage.
+     */
+    public function cancel(CustomerInvoice $invoice, User $user, string $password): CustomerInvoice
+    {
+        $this->assertStaffPassword($user, $password);
+
+        $invoice = $invoice->fresh('lines') ?? $invoice;
+        $isPosted = $invoice->state === 'posted';
+        $isPaid = ($invoice->payment_state ?? '') === 'paid' || $invoice->state === 'paid';
+
+        if (! $isPosted && ! $isPaid) {
+            throw ValidationException::withMessages([
+                'cancel' => 'Only posted or paid invoices can be cancelled.',
+            ]);
+        }
+        if ($invoice->state === 'cancelled') {
+            throw ValidationException::withMessages([
+                'cancel' => 'Invoice is already cancelled.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($invoice) {
+            foreach ($invoice->lines as $line) {
+                if (! $line->entry_stock_id) {
+                    continue;
+                }
+                $stock = EntryStock::query()->lockForUpdate()->find($line->entry_stock_id);
+                if ($stock) {
+                    $stock->stock = (float) $stock->stock + (float) $line->qty;
+                    $stock->save();
+                }
+            }
+
+            if ($invoice->payment_mode === 'credit' && $invoice->pharmacy_customer_id) {
+                $customer = PharmacyCustomer::query()->lockForUpdate()->find($invoice->pharmacy_customer_id);
+                if ($customer) {
+                    $customer->credit_used_amount = max(
+                        0.0,
+                        round((float) $customer->credit_used_amount - (float) $invoice->total, 2)
+                    );
+                    $customer->credit_remaining_amount = max(
+                        0.0,
+                        round($customer->creditLimitValue() - (float) $customer->credit_used_amount, 2)
+                    );
+                    $customer->save();
+                }
+            }
+
+            $invoice->state = 'cancelled';
+            $invoice->status = 'cancelled';
+            $invoice->payment_state = 'cancelled';
+            $invoice->balance = 0;
+            $invoice->save();
+
+            return $invoice->fresh('lines');
         });
     }
 
