@@ -18,6 +18,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class SupplierInvoiceController extends Controller
@@ -48,8 +49,9 @@ class SupplierInvoiceController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $invoice = SupplierInvoice::query()->create($this->validatedHeader($request) + ['state' => 'draft']);
-        $this->syncLines($invoice, $request->input('lines', []));
+        $this->syncLines($invoice, $this->validatedLines($request));
         $this->service->recalculate($invoice);
+        $this->service->syncStockFromInvoice($invoice->fresh('lines'));
 
         return redirect()->route('supplier-invoices.edit', $invoice)->with('status', 'Supplier invoice created.');
     }
@@ -132,10 +134,19 @@ class SupplierInvoiceController extends Controller
             return back()->withErrors(['state' => 'Cancelled invoices cannot be edited.']);
         }
 
-        $supplierInvoice->update($this->validatedHeader($request));
+        // Validate before deleting lines — otherwise a failed save wipes the grid.
+        $header = $this->validatedHeader($request);
+        $lines = $this->validatedLines($request);
+        $previousUids = $supplierInvoice->lines()->pluck('line_uid')->filter()->values();
+
+        $supplierInvoice->update($header);
         $supplierInvoice->lines()->delete();
-        $this->syncLines($supplierInvoice, $this->validatedLines($request));
+        $this->syncLines($supplierInvoice, $lines);
         $this->service->recalculate($supplierInvoice->fresh());
+        $this->service->syncStockFromInvoice($supplierInvoice->fresh('lines'));
+
+        $keptUids = $supplierInvoice->lines()->pluck('line_uid')->filter();
+        $this->service->removeOrphanStock($previousUids->diff($keptUids));
 
         return redirect()->route('supplier-invoices.edit', $supplierInvoice)->with('status', 'Updated.');
     }
@@ -298,9 +309,20 @@ class SupplierInvoiceController extends Controller
             'invoice' => $invoice,
             'suppliers' => PharmacySupplier::orderBy('name')->get(),
             // Master → supplier invoice lines (Product, Potency, Pack, Company, Group, Rack).
+            // Keep medicines already on this invoice even if can_be_purchased was turned off.
             'medicines' => PharmacyMedicine::query()
-                ->where(function ($query) {
+                ->where(function ($query) use ($invoice) {
                     $query->where('can_be_purchased', true)->orWhereNull('can_be_purchased');
+                    if ($invoice->exists) {
+                        $selectedIds = $invoice->lines()
+                            ->whereNotNull('medicine_id')
+                            ->pluck('medicine_id')
+                            ->unique()
+                            ->filter();
+                        if ($selectedIds->isNotEmpty()) {
+                            $query->orWhereIn('id', $selectedIds);
+                        }
+                    }
                 })
                 ->orderBy('name')
                 ->get(),
@@ -409,6 +431,7 @@ class SupplierInvoiceController extends Controller
                 'lines.*.mrp' => ['required', 'numeric', 'gt:0'],
                 'lines.*.received_qty' => ['required', 'numeric', 'gt:0'],
                 'lines.*.rack_id' => ['nullable', 'exists:pharmacy_racks,id'],
+                'lines.*.line_uid' => ['nullable', 'string', 'max:64'],
                 'lines.*.batch' => ['nullable', 'string', 'max:100'],
                 'lines.*.mfd' => ['nullable', 'string', 'max:20'],
                 'lines.*.exp' => ['nullable', 'date'],
@@ -434,19 +457,28 @@ class SupplierInvoiceController extends Controller
     }
 
     /**
+     * Truly empty template rows are skipped. Rows with qty/MRP/masters but no product
+     * are NOT blank — validation must report the missing product instead of wiping them.
+     *
      * @param  array<string, mixed>  $line
      */
     private function isBlankLine(array $line): bool
     {
-        return empty($line['medicine_id'])
-            && empty($line['potency_id'])
-            && empty($line['company_id'])
-            && empty($line['packing_id'])
-            && empty($line['group_id'])
-            && (empty($line['mrp']) || (float) $line['mrp'] == 0.0)
-            && (empty($line['received_qty']) || (float) $line['received_qty'] == 0.0)
-            && empty($line['qty'])
-            && empty($line['batch']);
+        if (! empty($line['medicine_id'])) {
+            return false;
+        }
+
+        $received = (float) ($line['received_qty'] ?? $line['qty'] ?? 0);
+        $mrp = (float) ($line['mrp'] ?? 0);
+        $ordered = (float) ($line['ordered_qty'] ?? 0);
+        $hasMasters = ! empty($line['potency_id'])
+            || ! empty($line['company_id'])
+            || ! empty($line['packing_id'])
+            || ! empty($line['group_id'])
+            || ! empty($line['rack_id'])
+            || filled($line['batch'] ?? null);
+
+        return $received <= 0 && $mrp <= 0 && $ordered <= 0 && ! $hasMasters;
     }
 
     /**
@@ -455,7 +487,14 @@ class SupplierInvoiceController extends Controller
     private function syncLines(SupplierInvoice $invoice, array $lines): void
     {
         foreach ($lines as $line) {
+            if ($this->isBlankLine($line)) {
+                continue;
+            }
+
             $receivedQty = (float) ($line['received_qty'] ?? $line['qty'] ?? 0);
+            $lineUid = filled($line['line_uid'] ?? null)
+                ? (string) $line['line_uid']
+                : (string) Str::uuid();
 
             $invoice->lines()->create([
                 'medicine_id' => $line['medicine_id'] ?? null,
@@ -476,6 +515,8 @@ class SupplierInvoiceController extends Controller
                 'discount_percent' => $line['discount_percent'] ?? 0,
                 'tax_percent' => $line['tax_percent'] ?? 0,
                 'hsn' => $line['hsn'] ?? null,
+                'line_uid' => $lineUid,
+                'qr_payload' => 'SUPPLIER:'.$lineUid,
             ]);
         }
     }

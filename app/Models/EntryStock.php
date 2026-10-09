@@ -37,16 +37,23 @@ class EntryStock extends Model
         if (! $this->exp_date) {
             return 'no_expiry';
         }
+
         $exp = Carbon::parse($this->exp_date)->startOfDay();
         $today = Carbon::today();
         if ($exp->lt($today)) {
             return 'expired';
         }
-        if ($exp->lte($today->copy()->addMonths(6))) {
-            return 'expiring_soon';
+        if ($exp->lte($today->copy()->addDays(60))) {
+            return 'expiring_60';
+        }
+        if ($exp->lte($today->copy()->addDays(90))) {
+            return 'expiring_90';
+        }
+        if ($exp->lte($today->copy()->addDays(120))) {
+            return 'expiring_120';
         }
 
-        return 'valid';
+        return 'safe';
     }
 
     public function medicine(): BelongsTo

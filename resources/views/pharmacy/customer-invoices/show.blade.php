@@ -7,7 +7,7 @@
     $prefix = $routePrefix ?? 'customer-invoices';
     $invoiceState = strtolower((string) ($invoice->state ?? 'draft'));
     $canCancel = $invoiceState !== 'cancelled'
-        && (in_array($invoiceState, ['posted', 'paid'], true) || ($invoice->payment_state ?? '') === 'paid');
+        && (in_array($invoiceState, ['draft', 'holding', 'posted', 'paid'], true) || ($invoice->payment_state ?? '') === 'paid');
 @endphp
 <div class="list-page invoice-page">
     <div class="list-page-header">

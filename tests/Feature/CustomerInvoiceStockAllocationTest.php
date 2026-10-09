@@ -1,0 +1,223 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CustomerInvoice;
+use App\Models\EntryStock;
+use App\Models\PharmacyCompany;
+use App\Models\PharmacyGroup;
+use App\Models\PharmacyMedicine;
+use App\Models\PharmacyPacking;
+use App\Models\PharmacyPotency;
+use App\Models\User;
+use App\Services\Pharmacy\CustomerInvoiceService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class CustomerInvoiceStockAllocationTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    private function staffUser(): User
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        if (! $user->staff_password) {
+            $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+        }
+
+        return $user;
+    }
+
+    public function test_saving_qty_reduces_stock_and_deleting_line_restores_it(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'Alloc Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Alloc Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Alloc Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'Alloc Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Alloc Medicine '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_sold' => true,
+        ]);
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'group_id' => $group->id,
+            'stock' => 10,
+            'item_qty' => 10,
+            'hold_qty' => 0,
+            'mrp' => 50,
+            'batch' => 'ALLOC-1',
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $linePayload = [
+            'medicine_id' => $medicine->id,
+            'entry_stock_id' => $stock->id,
+            'potency_id' => $potency->id,
+            'company_id' => $company->id,
+            'packing_id' => $packing->id,
+            'group_id' => $group->id,
+            'batch' => 'ALLOC-1',
+            'qty' => 1,
+            'mrp' => 50,
+            'discount_percent' => 0,
+            'tax_percent' => 0,
+        ];
+
+        $this->put(route('customer-invoices.update', $invoice), [
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'lines' => [$linePayload],
+        ])->assertRedirect(route('customer-invoices.edit', $invoice));
+
+        $this->assertSame(9.0, (float) $stock->fresh()->stock);
+
+        // Delete the line by saving with no product lines — qty returns to stock.
+        $this->put(route('customer-invoices.update', $invoice), [
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'lines' => [],
+        ])->assertRedirect(route('customer-invoices.edit', $invoice));
+
+        $this->assertSame(10.0, (float) $stock->fresh()->stock);
+        $this->assertCount(0, $invoice->fresh()->lines);
+    }
+
+    public function test_saving_with_entry_stock_id_only_reduces_stock(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'Pick Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Pick Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Pick Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'Pick Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Pick Medicine '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_sold' => true,
+        ]);
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'group_id' => $group->id,
+            'stock' => 101,
+            'item_qty' => 101,
+            'hold_qty' => 0,
+            'mrp' => 10,
+            'batch' => '586DSFD',
+            'gst_percent' => 5,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        // Mimic stock-wizard pick: entry_stock_id + qty, selects left empty.
+        $this->put(route('customer-invoices.update', $invoice), [
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'lines' => [[
+                'entry_stock_id' => $stock->id,
+                'medicine_id' => '',
+                'potency_id' => '',
+                'company_id' => '',
+                'packing_id' => '',
+                'group_id' => '',
+                'qty' => 1,
+                'mrp' => '',
+            ]],
+        ])->assertRedirect(route('customer-invoices.edit', $invoice));
+
+        $this->assertSame(100.0, (float) $stock->fresh()->stock);
+        $line = $invoice->fresh('lines')->lines->first();
+        $this->assertNotNull($line);
+        $this->assertSame($medicine->id, (int) $line->medicine_id);
+        $this->assertSame($stock->id, (int) $line->entry_stock_id);
+        $this->assertSame(1.0, (float) $line->qty);
+    }
+
+    public function test_cancel_draft_invoice_returns_stock_qty(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Cancel Draft Med '.uniqid(),
+            'can_be_sold' => true,
+        ]);
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'stock' => 5,
+            'item_qty' => 5,
+            'hold_qty' => 0,
+            'mrp' => 20,
+            'batch' => 'CD1',
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+        $invoice->lines()->create([
+            'medicine_id' => $medicine->id,
+            'entry_stock_id' => $stock->id,
+            'batch' => 'CD1',
+            'qty' => 2,
+            'mrp' => 20,
+            'unit_p' => 20,
+            'unit_tp' => 20,
+            'tax_percent' => 0,
+            'tax_amt' => 0,
+            'total' => 40,
+            'discount_percent' => 0,
+        ]);
+
+        app(CustomerInvoiceService::class)
+            ->allocateStockForInvoice($invoice->fresh('lines'));
+        $this->assertSame(3.0, (float) $stock->fresh()->stock);
+
+        $this->post(route('customer-invoices.cancel', $invoice), [
+            'password' => 'staff123',
+        ])->assertRedirect(route('customer-invoices.show', $invoice));
+
+        $this->assertSame('cancelled', $invoice->fresh()->state);
+        $this->assertSame(5.0, (float) $stock->fresh()->stock);
+    }
+}

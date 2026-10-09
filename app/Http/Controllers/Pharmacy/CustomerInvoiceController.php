@@ -78,6 +78,7 @@ class CustomerInvoiceController extends Controller
         try {
             $this->service->recalculate($invoice);
             $this->service->assertCreditLimit($invoice->fresh());
+            $this->service->allocateStockForInvoice($invoice->fresh('lines'));
         } catch (ValidationException $e) {
             return redirect()->route('customer-invoices.edit', $invoice)
                 ->withErrors($e->errors());
@@ -115,6 +116,9 @@ class CustomerInvoiceController extends Controller
             return back()->withErrors(['state' => 'Posted invoices cannot be edited.']);
         }
         $lines = $this->validatedLines($request);
+        $customerInvoice->loadMissing('lines');
+        $previousAllocations = $this->service->stockAllocationSnapshot($customerInvoice);
+
         $customerInvoice->update($this->validatedHeader($request));
         $customerInvoice->lines()->delete();
         $this->syncLines($customerInvoice, $lines);
@@ -122,6 +126,8 @@ class CustomerInvoiceController extends Controller
         try {
             $this->service->recalculate($customerInvoice);
             $this->service->assertCreditLimit($customerInvoice->fresh());
+            // Deleted lines return qty; new/updated lines reduce stock again.
+            $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
         } catch (ValidationException $e) {
             return back()->withInput()->withErrors($e->errors());
         } catch (\InvalidArgumentException $e) {
@@ -244,6 +250,7 @@ class CustomerInvoiceController extends Controller
     protected function validatedHeader(Request $request): array
     {
         $header = $request->validate([
+            // Optional — walk-in / cash bills may omit customer name.
             'pharmacy_customer_id' => ['nullable', 'exists:pharmacy_customers,id'],
             'phone_no' => ['nullable', 'string', 'max:30'],
             'address' => ['nullable', 'string'],
@@ -298,6 +305,28 @@ class CustomerInvoiceController extends Controller
             if (! is_array($line) || $this->isBlankLine($line)) {
                 continue;
             }
+
+            // Stock-search picks may post entry_stock_id with empty selects — fill from batch.
+            if (! empty($line['entry_stock_id'])) {
+                $stock = EntryStock::query()->find($line['entry_stock_id']);
+                if ($stock) {
+                    $line['medicine_id'] = ($line['medicine_id'] ?? null) ?: $stock->medicine_id;
+                    $line['potency_id'] = ($line['potency_id'] ?? null) ?: $stock->potency_id;
+                    $line['company_id'] = ($line['company_id'] ?? null) ?: $stock->company_id;
+                    $line['packing_id'] = ($line['packing_id'] ?? null) ?: $stock->packing_id;
+                    $line['group_id'] = ($line['group_id'] ?? null) ?: $stock->group_id;
+                    $line['rack_id'] = ($line['rack_id'] ?? null) ?: $stock->rack_id;
+                    $line['batch'] = ($line['batch'] ?? null) ?: $stock->batch;
+                    $line['mrp'] = ($line['mrp'] ?? null) !== null && $line['mrp'] !== ''
+                        ? $line['mrp']
+                        : $stock->mrp;
+                    $line['hsn'] = ($line['hsn'] ?? null) ?: $stock->hsn_code;
+                    $line['tax_percent'] = ($line['tax_percent'] ?? null) !== null && $line['tax_percent'] !== ''
+                        ? $line['tax_percent']
+                        : ($stock->gst_percent ?? 0);
+                }
+            }
+
             $lines[$index] = $line;
         }
 
@@ -345,19 +374,27 @@ class CustomerInvoiceController extends Controller
     }
 
     /**
+     * Truly empty template rows are skipped. Rows with qty/MRP but no product
+     * are validated so the user gets a clear error (customer itself is optional).
+     *
      * @param  array<string, mixed>  $line
      */
     protected function isBlankLine(array $line): bool
     {
-        return empty($line['medicine_id'])
-            && empty($line['entry_stock_id'])
-            && empty($line['potency_id'])
-            && empty($line['company_id'])
-            && empty($line['packing_id'])
-            && empty($line['group_id'])
-            && (empty($line['mrp']) || (float) $line['mrp'] == 0.0)
-            && (empty($line['qty']) || (float) $line['qty'] == 0.0)
-            && empty($line['batch']);
+        if (! empty($line['medicine_id']) || ! empty($line['entry_stock_id'])) {
+            return false;
+        }
+
+        $qty = (float) ($line['qty'] ?? 0);
+        $mrp = (float) ($line['mrp'] ?? 0);
+        $hasMasters = ! empty($line['potency_id'])
+            || ! empty($line['company_id'])
+            || ! empty($line['packing_id'])
+            || ! empty($line['group_id'])
+            || ! empty($line['rack_id'])
+            || filled($line['batch'] ?? null);
+
+        return $qty <= 0 && $mrp <= 0 && ! $hasMasters;
     }
 
     protected function syncLines(CustomerInvoice $invoice, array $lines): void
@@ -366,14 +403,27 @@ class CustomerInvoiceController extends Controller
             if ($this->isBlankLine($line)) {
                 continue;
             }
+            if (empty($line['medicine_id']) && empty($line['entry_stock_id'])) {
+                continue;
+            }
 
             $stock = null;
             if (! empty($line['entry_stock_id'])) {
                 $stock = EntryStock::query()->find($line['entry_stock_id']);
             }
 
+            $medicineId = ! empty($line['medicine_id']) ? $line['medicine_id'] : $stock?->medicine_id;
+            // Pick a batch automatically when product is set without stock id.
+            if (! $stock && $medicineId) {
+                $stock = EntryStock::query()
+                    ->where('medicine_id', $medicineId)
+                    ->whereRaw('(stock - hold_qty) > 0')
+                    ->orderByRaw('exp_date nulls last')
+                    ->orderBy('id')
+                    ->first();
+            }
+
             $mrp = (float) ($line['mrp'] ?? $stock?->mrp ?? 0);
-            $medicineId = $line['medicine_id'] ?? $stock?->medicine_id;
             $stockInHand = $line['stock_in_hand'] ?? null;
             if ($stockInHand === null || $stockInHand === '') {
                 $stockInHand = $medicineId

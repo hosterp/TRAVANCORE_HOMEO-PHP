@@ -1,0 +1,356 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\EntryStock;
+use App\Models\PharmacyCompany;
+use App\Models\PharmacyGroup;
+use App\Models\PharmacyMedicine;
+use App\Models\PharmacyPacking;
+use App\Models\PharmacyPotency;
+use App\Models\PharmacyRack;
+use App\Models\PharmacySupplier;
+use App\Models\SupplierInvoice;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class StockEntryPageTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    public function test_stock_search_opens_stock_entry_page(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $this->get(route('stock.search'))
+            ->assertRedirect(route('stock.entries.index'));
+
+        $wizard = $this->get(route('stock.entries.index', ['wizard' => 1]));
+        $wizard->assertOk();
+        $wizard->assertSee('Stock Search');
+        $wizard->assertSee('Live batch inventory across racks');
+        $wizard->assertSee('stock-entry-q', false);
+        $wizard->assertSee('js-stock-pick-qty', false);
+        $wizard->assertSee('js-stock-pick-add', false);
+        $wizard->assertSee('>Qty</th>', false);
+
+        $ajax = $this->getJson(route('stock.entries.index', ['wizard' => 1, 'ajax' => 1]));
+        $ajax->assertOk();
+        $this->assertStringContainsString('js-stock-pick-qty', (string) $ajax->json('html'));
+        $this->assertStringContainsString('js-stock-pick-add', (string) $ajax->json('html'));
+
+        $menu = $this->get(route('stock.entries.index'));
+        $menu->assertOk();
+        $menu->assertDontSee('stock-entry-qty-input', false);
+        $menu->assertDontSee('js-stock-pick-add', false);
+    }
+
+    public function test_stock_menu_page_lists_entry_stocks_with_expiry_legend(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Stock Entry Med '.uniqid(),
+            'can_be_purchased' => true,
+        ]);
+
+        EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'stock' => 12,
+            'item_qty' => 12,
+            'hold_qty' => 0,
+            'mrp' => 25,
+            'batch' => 'SE-BATCH',
+            'stock_date' => now()->toDateString(),
+            'exp_date' => now()->addDays(30)->toDateString(),
+            'line_uid' => (string) Str::uuid(),
+        ]);
+
+        $response = $this->get(route('stock.entries.index'));
+        $response->assertOk();
+        $response->assertSee('Stock Entry');
+        $response->assertSee('Color & Status Reference');
+        $response->assertSee('Expiring in 60 Days');
+        $response->assertSee('Safe Medicine');
+        $response->assertSee($medicine->name);
+        $response->assertSee('SE-BATCH');
+    }
+
+    public function test_saving_supplier_invoice_creates_stock_entry_rows(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplierId = PharmacySupplier::query()->value('id')
+            ?? PharmacySupplier::query()->create(['name' => 'Stock Supplier '.uniqid()])->id;
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'Stock Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Stock Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Stock Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'Stock Co '.uniqid()]);
+        $rack = PharmacyRack::query()->create(['name' => 'Stock Rack '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Saved Bill Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_purchased' => true,
+        ]);
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplierId,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $lineUid = (string) Str::uuid();
+
+        $response = $this->put(route('supplier-invoices.update', $invoice), [
+            'pharmacy_supplier_id' => $supplierId,
+            'invoice_date' => now()->toDateString(),
+            'lines' => [
+                [
+                    'line_uid' => $lineUid,
+                    'medicine_id' => $medicine->id,
+                    'potency_id' => $potency->id,
+                    'company_id' => $company->id,
+                    'packing_id' => $packing->id,
+                    'group_id' => $group->id,
+                    'rack_id' => $rack->id,
+                    'batch' => 'SAVE-1',
+                    'mrp' => 100,
+                    'received_qty' => 8,
+                    'ordered_qty' => 8,
+                    'free_qty' => 0,
+                    'discount_percent' => 0,
+                    'tax_percent' => 5,
+                    'hsn' => '3004',
+                    'exp' => now()->addYear()->toDateString(),
+                ],
+            ],
+        ]);
+
+        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
+        $response->assertSessionHas('status');
+
+        $this->assertDatabaseHas('entry_stocks', [
+            'line_uid' => $lineUid,
+            'medicine_id' => $medicine->id,
+            'batch' => 'SAVE-1',
+            'stock' => 8,
+            'item_qty' => 8,
+        ]);
+
+        $page = $this->get(route('stock.entries.index', ['q' => $medicine->name]));
+        $page->assertOk();
+        $page->assertSee($medicine->name);
+        $page->assertSee('SAVE-1');
+    }
+
+    public function test_stock_entry_filters_letter_by_letter_via_ajax(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $alpha = PharmacyMedicine::query()->create([
+            'name' => 'Arnica Live Filter '.uniqid(),
+            'can_be_purchased' => true,
+        ]);
+        $beta = PharmacyMedicine::query()->create([
+            'name' => 'Belladonna Live Filter '.uniqid(),
+            'can_be_purchased' => true,
+        ]);
+
+        EntryStock::query()->create([
+            'medicine_id' => $alpha->id,
+            'stock' => 5,
+            'item_qty' => 5,
+            'batch' => 'A-LIVE',
+            'line_uid' => (string) Str::uuid(),
+        ]);
+        EntryStock::query()->create([
+            'medicine_id' => $beta->id,
+            'stock' => 3,
+            'item_qty' => 3,
+            'batch' => 'B-LIVE',
+            'line_uid' => (string) Str::uuid(),
+        ]);
+
+        $page = $this->get(route('stock.entries.index'));
+        $page->assertOk();
+        $page->assertSee('stock-entry-q', false);
+        $page->assertSee('Type letter by letter', false);
+        $page->assertSee('fetchFiltered', false);
+
+        $letter = $this->getJson(route('stock.entries.index', ['q' => 'A', 'ajax' => 1]));
+        $letter->assertOk();
+        $letter->assertJsonPath('q', 'A');
+        $this->assertStringContainsString($alpha->name, $letter->json('html'));
+        $this->assertStringNotContainsString($beta->name, $letter->json('html'));
+
+        $typed = $this->getJson(route('stock.entries.index', ['q' => 'Arn', 'ajax' => 1]));
+        $typed->assertOk();
+        $this->assertStringContainsString($alpha->name, $typed->json('html'));
+        $this->assertStringNotContainsString($beta->name, $typed->json('html'));
+
+        // Case must not matter: lowercase query still finds "Arnica…".
+        $lower = $this->getJson(route('stock.entries.index', ['q' => 'arn', 'ajax' => 1]));
+        $lower->assertOk();
+        $this->assertStringContainsString($alpha->name, $lower->json('html'));
+
+        $upper = $this->getJson(route('stock.entries.index', ['q' => 'ARN', 'ajax' => 1]));
+        $upper->assertOk();
+        $this->assertStringContainsString($alpha->name, $upper->json('html'));
+    }
+
+    public function test_blank_or_productless_supplier_lines_are_not_saved_to_stock(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplierId = PharmacySupplier::query()->value('id')
+            ?? PharmacySupplier::query()->create(['name' => 'Blank Line Supplier '.uniqid()])->id;
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'Blank Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Blank Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Blank Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'Blank Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Real Product '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_purchased' => true,
+        ]);
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplierId,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $before = EntryStock::query()->count();
+
+        $this->put(route('supplier-invoices.update', $invoice), [
+            'pharmacy_supplier_id' => $supplierId,
+            'invoice_date' => now()->toDateString(),
+            'lines' => [
+                [
+                    // blank row — must be ignored
+                    'medicine_id' => '',
+                    'mrp' => '',
+                    'received_qty' => '',
+                ],
+                [
+                    'line_uid' => (string) Str::uuid(),
+                    'medicine_id' => $medicine->id,
+                    'potency_id' => $potency->id,
+                    'company_id' => $company->id,
+                    'packing_id' => $packing->id,
+                    'group_id' => $group->id,
+                    'batch' => 'KEEP-1',
+                    'mrp' => 40,
+                    'received_qty' => 3,
+                    'tax_percent' => 5,
+                ],
+            ],
+        ])->assertRedirect(route('supplier-invoices.edit', $invoice));
+
+        $invoice->refresh()->load('lines');
+        $this->assertCount(1, $invoice->lines);
+        $this->assertSame($medicine->id, (int) $invoice->lines->first()->medicine_id);
+        $this->assertSame($before + 1, EntryStock::query()->count());
+        $this->assertDatabaseHas('entry_stocks', [
+            'medicine_id' => $medicine->id,
+            'batch' => 'KEEP-1',
+            'stock' => 3,
+        ]);
+    }
+
+    public function test_supplier_line_with_qty_but_no_product_keeps_existing_lines(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplierId = PharmacySupplier::query()->value('id')
+            ?? PharmacySupplier::query()->create(['name' => 'Keep Line Supplier '.uniqid()])->id;
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'Keep Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Keep Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Keep Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'Keep Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Keep Product '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_purchased' => true,
+        ]);
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplierId,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+        $invoice->lines()->create([
+            'line_uid' => (string) Str::uuid(),
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'company_id' => $company->id,
+            'packing_id' => $packing->id,
+            'group_id' => $group->id,
+            'batch' => 'KEEP-EXISTING',
+            'mrp' => 100,
+            'received_qty' => 10,
+            'qty' => 10,
+            'u_price' => 100,
+            'tax_percent' => 5,
+        ]);
+
+        $this->from(route('supplier-invoices.edit', $invoice))
+            ->put(route('supplier-invoices.update', $invoice), [
+                'pharmacy_supplier_id' => $supplierId,
+                'invoice_date' => now()->toDateString(),
+                'lines' => [[
+                    'medicine_id' => '',
+                    'potency_id' => '',
+                    'company_id' => '',
+                    'packing_id' => '',
+                    'group_id' => '',
+                    'mrp' => 100,
+                    'received_qty' => 10,
+                    'u_price' => 100,
+                    'tax_percent' => 5,
+                ]],
+            ])
+            ->assertRedirect(route('supplier-invoices.edit', $invoice))
+            ->assertSessionHasErrors();
+
+        $invoice->refresh()->load('lines');
+        $this->assertCount(1, $invoice->lines);
+        $this->assertSame($medicine->id, (int) $invoice->lines->first()->medicine_id);
+        $this->assertSame(10.0, (float) $invoice->lines->first()->received_qty);
+    }
+}

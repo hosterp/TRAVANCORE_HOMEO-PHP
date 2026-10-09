@@ -1214,8 +1214,102 @@ body.pharmacy-app {
 
 /* Stock expiry tinting */
 .expiry-expired td { background: #fef2f2 !important; }
-.expiry-expiring_soon td { background: #fff7ed !important; }
-.expiry-valid td { background: #f0fdf4 !important; }
+.expiry-expiring_soon td,
+.expiry-expiring_60 td { background: #ffe4e6 !important; }
+.expiry-expiring_90 td { background: #fff7ed !important; }
+.expiry-expiring_120 td { background: #eff6ff !important; }
+.expiry-valid td,
+.expiry-safe td { background: #f0fdf4 !important; }
+.expiry-no_expiry td { background: #f8fafc !important; }
+
+.stock-qty-expired { color: #dc2626; font-weight: 700; }
+.stock-qty-expiring_60 { color: #e11d48; font-weight: 700; }
+.stock-qty-expiring_90 { color: #ea580c; font-weight: 700; }
+.stock-qty-expiring_120 { color: #2563eb; font-weight: 700; }
+.stock-qty-safe { color: #16a34a; font-weight: 700; }
+.stock-qty-no_expiry { color: #64748b; font-weight: 600; }
+
+.stock-expiry-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.1rem;
+    margin: 0 0 0.85rem;
+    padding: 0.65rem 0.9rem;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    font-size: 0.82rem;
+    color: #334155;
+}
+.stock-expiry-legend-title {
+    font-weight: 800;
+    color: #0f172a;
+    margin-right: 0.25rem;
+}
+.stock-expiry-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+}
+.stock-expiry-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    display: inline-block;
+}
+.stock-entry-table th {
+    white-space: nowrap;
+    font-size: 0.78rem;
+}
+.stock-entry-search input {
+    min-width: 280px;
+}
+.stock-entry-typing {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #64748b;
+}
+.stock-entry-count {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #475569;
+    align-self: center;
+}
+.stock-entry-row[hidden] {
+    display: none !important;
+}
+.stock-entry-qty-cell {
+    min-width: 5.5rem;
+}
+.stock-entry-qty-input {
+    width: 4.75rem;
+    max-width: 100%;
+    padding: 0.28rem 0.4rem;
+    border: 1px solid #86efac;
+    border-radius: 6px;
+    background: #f0fdf4;
+    font-weight: 700;
+    text-align: right;
+}
+.stock-entry-qty-input:focus {
+    outline: 2px solid #22c55e;
+    outline-offset: 1px;
+    border-color: #16a34a;
+}
+.stock-entry-qty-input:disabled {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #94a3b8;
+}
+.stock-entry-add-cell {
+    white-space: nowrap;
+}
+.stock-entry-add-cell .btn-sm {
+    padding: 0.28rem 0.65rem;
+    font-size: 0.78rem;
+}
 
 /* Report pages */
 .report-filters {

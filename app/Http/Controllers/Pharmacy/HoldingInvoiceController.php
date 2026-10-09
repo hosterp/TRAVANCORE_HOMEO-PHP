@@ -51,6 +51,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
         ]);
         $this->syncLines($invoice, $lines);
         $this->service->recalculate($invoice);
+        $this->service->allocateStockForInvoice($invoice->fresh('lines'));
 
         return redirect()->route('holding-invoices.show', $invoice)->with('status', 'Holding invoice created.');
     }
@@ -75,6 +76,9 @@ class HoldingInvoiceController extends CustomerInvoiceController
     public function update(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
     {
         $lines = $this->validatedLines($request);
+        $customerInvoice->loadMissing('lines');
+        $previousAllocations = $this->service->stockAllocationSnapshot($customerInvoice);
+
         $customerInvoice->update($this->validatedHeader($request) + [
             'is_holding_invoice' => true,
             'holding_is_open' => true,
@@ -82,6 +86,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
         $customerInvoice->lines()->delete();
         $this->syncLines($customerInvoice, $lines);
         $this->service->recalculate($customerInvoice);
+        $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
 
         return redirect()->route('holding-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
     }

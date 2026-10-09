@@ -1,0 +1,527 @@
+@extends(($wizard ?? false) ? 'layouts.pharmacy-wizard' : 'layouts.pharmacy')
+
+@section('title', 'Stock Entry')
+
+@section('content')
+@php
+    $isWizard = (bool) ($wizard ?? false);
+    $legend = [
+        'expired' => ['label' => 'Expired', 'dot' => '#dc2626'],
+        'expiring_60' => ['label' => 'Expiring in 60 Days', 'dot' => '#e11d48'],
+        'expiring_90' => ['label' => 'Expiring in 90 Days', 'dot' => '#f59e0b'],
+        'expiring_120' => ['label' => 'Expiring in 120 Days', 'dot' => '#2563eb'],
+        'safe' => ['label' => 'Safe Medicine', 'dot' => '#16a34a'],
+        'no_expiry' => ['label' => 'No Expiry', 'dot' => '#94a3b8'],
+    ];
+@endphp
+<div class="list-page stock-page stock-entry-page">
+    <div class="list-page-header">
+        <div>
+            <h1 class="list-page-title">{{ $isWizard ? 'Stock Search' : 'Stock Entry' }}</h1>
+            <p class="list-page-subtitle">
+                {{ $isWizard ? 'Live batch inventory across racks' : 'Inventory created when supplier invoices are saved' }}
+            </p>
+        </div>
+        <div class="stock-entry-count" id="stock-entry-count" aria-live="polite">
+            {{ number_format($items->total()) }} records
+        </div>
+    </div>
+
+    <form method="get" class="toolbar stock-entry-toolbar" action="{{ route('stock.entries.index') }}" id="stock-entry-filter-form">
+        @if ($isWizard)
+            <input type="hidden" name="wizard" value="1">
+        @endif
+        <label class="stock-entry-search">
+            Search
+            <input
+                type="search"
+                name="q"
+                id="stock-entry-q"
+                value="{{ $q }}"
+                placeholder="Type letter by letter — medicine, batch, company…"
+                autocomplete="off"
+                autofocus
+            >
+        </label>
+        <span class="stock-entry-typing" id="stock-entry-typing" hidden>Filtering…</span>
+        <a class="btn-ghost" href="{{ route('stock.entries.index', $isWizard ? ['wizard' => 1] : []) }}" id="stock-entry-clear" @if ($q === '') hidden @endif>Clear</a>
+    </form>
+
+    <div class="stock-expiry-legend" aria-label="Color and status reference">
+        <span class="stock-expiry-legend-title">Color &amp; Status Reference</span>
+        @foreach ($legend as $key => $item)
+            <span class="stock-expiry-legend-item">
+                <span class="stock-expiry-dot" style="background: {{ $item['dot'] }}"></span>
+                {{ $item['label'] }}
+            </span>
+        @endforeach
+    </div>
+
+    <div class="list-panel">
+        <div class="table-scroll">
+            <table class="pro-table stock-entry-table" id="stock-entry-table">
+                <thead>
+                <tr>
+                    <th class="num">Stock No</th>
+                    <th>Stock Date</th>
+                    <th>Medicine</th>
+                    <th>Potency</th>
+                    <th>Packing</th>
+                    <th>Company</th>
+                    <th>Group</th>
+                    @if ($isWizard)
+                        <th class="num">Qty</th>
+                    @endif
+                    <th class="num">Item Qty</th>
+                    <th class="num">Stock</th>
+                    <th class="num">MRP</th>
+                    <th>Batch</th>
+                    <th>Mfd</th>
+                    <th>Exp</th>
+                    <th>Rack</th>
+                    <th>Location</th>
+                    <th>HSN</th>
+                    <th class="num">GST %</th>
+                    @if ($isWizard)
+                        <th></th>
+                    @endif
+                </tr>
+                </thead>
+                <tbody id="stock-entry-tbody">
+                    @include('pharmacy.stock.partials.entries-table-body', ['items' => $items, 'q' => $q, 'wizard' => $isWizard])
+                </tbody>
+            </table>
+        </div>
+        <div class="list-pagination" id="stock-entry-pagination">
+            @if (method_exists($items, 'links'))
+                {{ $items->links() }}
+            @endif
+        </div>
+    </div>
+</div>
+@endsection
+
+@push('scripts')
+<script>
+(function () {
+    var input = document.getElementById('stock-entry-q');
+    var tbody = document.getElementById('stock-entry-tbody');
+    var pagination = document.getElementById('stock-entry-pagination');
+    var countEl = document.getElementById('stock-entry-count');
+    var typingEl = document.getElementById('stock-entry-typing');
+    var clearBtn = document.getElementById('stock-entry-clear');
+    var form = document.getElementById('stock-entry-filter-form');
+    if (!input || !tbody) {
+        return;
+    }
+
+    var endpoint = @json(route('stock.entries.index'));
+    var isWizard = @json($isWizard);
+    var colCount = isWizard ? 19 : 17;
+    var timer = null;
+    var lastQuery = input.value || '';
+    var abortController = null;
+
+    function setTyping(on) {
+        if (typingEl) {
+            typingEl.hidden = !on;
+        }
+    }
+
+    function syncClear() {
+        if (!clearBtn) {
+            return;
+        }
+        clearBtn.hidden = String(input.value || '').trim() === '';
+    }
+
+    @if ($isWizard)
+    function requestCloseWizard() {
+        if (!window.parent || window.parent === window) {
+            return;
+        }
+        window.parent.postMessage(
+            { type: 'pharmacy-stock-close' },
+            window.location.origin
+        );
+    }
+
+    function visiblePickableRows() {
+        return Array.prototype.filter.call(
+            tbody.querySelectorAll('tr.stock-entry-row'),
+            function (row) {
+                if (row.hidden) {
+                    return false;
+                }
+                var qtyInput = row.querySelector('.js-stock-pick-qty');
+                return !!(qtyInput && !qtyInput.disabled);
+            }
+        );
+    }
+
+    function resetPickQtyInputs() {
+        tbody.querySelectorAll('tr.stock-entry-row').forEach(function (row) {
+            var qtyInput = row.querySelector('.js-stock-pick-qty');
+            if (!qtyInput || qtyInput.disabled) {
+                return;
+            }
+            qtyInput.value = '';
+        });
+    }
+
+    function applyLocalStockDeduction(row, qty) {
+        var available = Number(row.getAttribute('data-available') || 0);
+        var nextAvailable = Math.max(0, available - qty);
+        row.setAttribute('data-available', String(nextAvailable));
+
+        var stockCell = row.querySelector('[class*="stock-qty-"]');
+        if (stockCell) {
+            var shown = Number(String(stockCell.textContent || '').replace(/,/g, ''));
+            if (!isFinite(shown)) {
+                shown = available;
+            }
+            stockCell.textContent = (Math.max(0, shown - qty)).toFixed(2);
+        }
+
+        var qtyInput = row.querySelector('.js-stock-pick-qty');
+        var addBtn = row.querySelector('.js-stock-pick-add');
+        if (qtyInput) {
+            qtyInput.value = '';
+            if (nextAvailable > 0) {
+                qtyInput.max = String(nextAvailable);
+                qtyInput.disabled = false;
+            } else {
+                qtyInput.max = '';
+                qtyInput.disabled = true;
+            }
+        }
+        if (addBtn) {
+            addBtn.disabled = nextAvailable <= 0;
+        }
+    }
+
+    function pickStockFromRow(row) {
+        if (!row || !window.parent || window.parent === window) {
+            return false;
+        }
+
+        var qtyInput = row.querySelector('.js-stock-pick-qty');
+        var qty = qtyInput ? Number(qtyInput.value || 0) : 0;
+        var available = Number(row.getAttribute('data-available') || 0);
+
+        if (!(qty > 0)) {
+            if (qtyInput) {
+                qtyInput.focus();
+                qtyInput.reportValidity && qtyInput.reportValidity();
+            }
+            return false;
+        }
+
+        if (available > 0 && qty > available) {
+            alert('Qty cannot exceed available stock (' + available.toFixed(2) + ').');
+            if (qtyInput) {
+                qtyInput.focus();
+                qtyInput.select();
+            }
+            return false;
+        }
+
+        applyLocalStockDeduction(row, qty);
+
+        window.parent.postMessage({
+            type: 'pharmacy-stock-pick',
+            stock: {
+                entry_stock_id: row.getAttribute('data-entry-stock-id') || '',
+                medicine_id: row.getAttribute('data-medicine-id') || '',
+                medicine_name: row.getAttribute('data-medicine-name') || '',
+                potency_id: row.getAttribute('data-potency-id') || '',
+                potency_name: row.getAttribute('data-potency-name') || '',
+                company_id: row.getAttribute('data-company-id') || '',
+                company_name: row.getAttribute('data-company-name') || '',
+                packing_id: row.getAttribute('data-packing-id') || '',
+                packing_name: row.getAttribute('data-packing-name') || '',
+                group_id: row.getAttribute('data-group-id') || '',
+                group_name: row.getAttribute('data-group-name') || '',
+                rack_id: row.getAttribute('data-rack-id') || '',
+                rack_name: row.getAttribute('data-rack-name') || '',
+                batch: row.getAttribute('data-batch') || '',
+                mfg: row.getAttribute('data-mfg') || '',
+                exp: row.getAttribute('data-exp') || '',
+                mrp: row.getAttribute('data-mrp') || '',
+                hsn: row.getAttribute('data-hsn') || '',
+                tax_percent: row.getAttribute('data-tax') || '5',
+                qty: String(qty)
+            }
+        }, window.location.origin);
+
+        return true;
+    }
+
+    tbody.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest('.js-stock-pick-add') : null;
+        if (!btn) {
+            return;
+        }
+        e.preventDefault();
+        pickStockFromRow(btn.closest('tr.stock-entry-row'));
+    });
+
+    tbody.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') {
+            return;
+        }
+        var qtyInput = e.target && e.target.classList && e.target.classList.contains('js-stock-pick-qty')
+            ? e.target
+            : null;
+        if (!qtyInput) {
+            return;
+        }
+        e.preventDefault();
+
+        // Enter moves to the next visible row Qty; no next row → exit wizard.
+        var currentRow = qtyInput.closest('tr.stock-entry-row');
+        if (!currentRow) {
+            requestCloseWizard();
+            return;
+        }
+        var rows = tbody.querySelectorAll('tr.stock-entry-row');
+        var passedCurrent = false;
+        for (var i = 0; i < rows.length; i += 1) {
+            var row = rows[i];
+            if (!passedCurrent) {
+                if (row === currentRow) {
+                    passedCurrent = true;
+                }
+                continue;
+            }
+            if (row.hidden) {
+                continue;
+            }
+            var nextQty = row.querySelector('.js-stock-pick-qty');
+            if (nextQty && !nextQty.disabled) {
+                nextQty.focus();
+                if (typeof nextQty.select === 'function') {
+                    nextQty.select();
+                }
+                return;
+            }
+        }
+
+        // Last row (or no further rows): pick if qty entered, otherwise just exit.
+        if (Number(qtyInput.value || 0) > 0) {
+            if (pickStockFromRow(currentRow)) {
+                return;
+            }
+        }
+        requestCloseWizard();
+    });
+
+    window.addEventListener('message', function (event) {
+        if (event.origin !== window.location.origin) {
+            return;
+        }
+        var data = event.data || {};
+        if (data.type === 'pharmacy-stock-reset-qty') {
+            resetPickQtyInputs();
+        }
+    });
+    @endif
+
+    function applyClientFilter(term) {
+        term = String(term || '').trim().toLowerCase();
+        var rows = tbody.querySelectorAll('tr.stock-entry-row');
+        if (!rows.length) {
+            return;
+        }
+        var visible = 0;
+        rows.forEach(function (row) {
+            var hay = (row.getAttribute('data-search') || '').toLowerCase();
+            var show = term === '';
+            if (!show) {
+                if (term.length === 1) {
+                    // Letter filter: match starts-with on any token (case-insensitive).
+                    show = hay.split(/\s+/).some(function (part) {
+                        return part.indexOf(term) === 0;
+                    });
+                } else {
+                    show = hay.indexOf(term) !== -1;
+                }
+            }
+            row.hidden = !show;
+            if (show) {
+                visible += 1;
+            }
+        });
+        var empty = document.getElementById('stock-entry-empty-live');
+        if (visible === 0 && term !== '') {
+            if (!empty) {
+                empty = document.createElement('tr');
+                empty.id = 'stock-entry-empty-live';
+                empty.innerHTML = '<td colspan="' + colCount + '" class="empty-row">No stock entries match on this page.</td>';
+                tbody.appendChild(empty);
+            }
+            empty.hidden = false;
+        } else if (empty) {
+            empty.hidden = true;
+        }
+    }
+
+    function fetchFiltered(term) {
+        if (abortController) {
+            abortController.abort();
+        }
+        abortController = new AbortController();
+        setTyping(true);
+
+        var url = endpoint + '?ajax=1&q=' + encodeURIComponent(term) + (isWizard ? '&wizard=1' : '');
+        return fetch(url, {
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            signal: abortController.signal
+        })
+            .then(function (res) {
+                if (!res.ok) {
+                    throw new Error('Filter failed');
+                }
+                return res.json();
+            })
+            .then(function (payload) {
+                tbody.innerHTML = payload.html || '';
+                if (pagination) {
+                    pagination.innerHTML = payload.pagination || '';
+                }
+                if (countEl) {
+                    countEl.textContent = Number(payload.count || 0).toLocaleString() + ' records';
+                }
+                var params = [];
+                if (term) {
+                    params.push('q=' + encodeURIComponent(term));
+                }
+                if (isWizard) {
+                    params.push('wizard=1');
+                }
+                var nextUrl = endpoint + (params.length ? ('?' + params.join('&')) : '');
+                if (window.history && window.history.replaceState) {
+                    window.history.replaceState({}, '', nextUrl);
+                }
+                lastQuery = term;
+                setTyping(false);
+                syncClear();
+            })
+            .catch(function (err) {
+                if (err && err.name === 'AbortError') {
+                    return;
+                }
+                setTyping(false);
+            });
+    }
+
+    function focusFirstQtyField() {
+        if (!isWizard) {
+            return false;
+        }
+        var rows = tbody.querySelectorAll('tr.stock-entry-row');
+        for (var i = 0; i < rows.length; i += 1) {
+            var row = rows[i];
+            if (row.hidden) {
+                continue;
+            }
+            var qtyInput = row.querySelector('.js-stock-pick-qty');
+            if (qtyInput && !qtyInput.disabled) {
+                qtyInput.focus();
+                if (typeof qtyInput.select === 'function') {
+                    qtyInput.select();
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function onType() {
+        var term = String(input.value || '');
+        syncClear();
+        // Instant feedback on currently loaded rows while the server request runs.
+        applyClientFilter(term);
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+            if (term === lastQuery && tbody.querySelector('tr.stock-entry-row, #stock-entry-empty')) {
+                // Still refresh from server so pagination/totals stay correct.
+            }
+            fetchFiltered(term.trim());
+        }, 180);
+    }
+
+    input.addEventListener('input', onType);
+    function onSearchEnter() {
+        clearTimeout(timer);
+        var term = String(input.value || '').trim();
+        applyClientFilter(term);
+
+        function afterFilter() {
+            if (!isWizard) {
+                return;
+            }
+            if (typeof visiblePickableRows === 'function' && visiblePickableRows().length === 0) {
+                if (typeof requestCloseWizard === 'function') {
+                    requestCloseWizard();
+                }
+                return;
+            }
+            focusFirstQtyField();
+        }
+
+        focusFirstQtyField();
+        fetchFiltered(term).then(afterFilter);
+    }
+
+    input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            onSearchEnter();
+            return;
+        }
+        if (e.key === 'Escape') {
+            input.value = '';
+            onType();
+        }
+    });
+
+    if (form) {
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            onSearchEnter();
+        });
+    }
+
+    function focusSearchField() {
+        if (!input) {
+            return;
+        }
+        input.focus();
+        if (typeof input.select === 'function' && input.value) {
+            input.select();
+        }
+    }
+
+    @if ($isWizard)
+    window.addEventListener('message', function (event) {
+        if (event.origin !== window.location.origin) {
+            return;
+        }
+        var data = event.data || {};
+        if (data.type === 'pharmacy-stock-focus-search') {
+            focusSearchField();
+        }
+    });
+    // Wizard opened in iframe — take focus as soon as this page is ready.
+    focusSearchField();
+    setTimeout(focusSearchField, 50);
+    @endif
+
+    syncClear();
+})();
+</script>
+@endpush

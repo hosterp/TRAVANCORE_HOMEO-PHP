@@ -12,7 +12,12 @@ class StockService
 {
     public function search(array $filters = [])
     {
-        $query = EntryStock::query()->with(['medicine', 'potency', 'packing', 'company', 'group', 'rack']);
+        $query = EntryStock::query()
+            ->with(['medicine', 'potency', 'packing', 'company', 'group', 'rack'])
+            ->whereNotNull('medicine_id')
+            ->whereHas('medicine', function ($m): void {
+                $m->whereNotNull('name')->where('name', '!=', '');
+            });
 
         if (! empty($filters['medicine_id'])) {
             $query->where('medicine_id', (int) $filters['medicine_id']);

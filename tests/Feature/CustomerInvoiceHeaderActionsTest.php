@@ -9,6 +9,7 @@ use App\Models\PharmacyCustomer;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyResponsible;
 use App\Models\User;
+use App\Services\Pharmacy\CustomerInvoiceService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -50,9 +51,11 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $response->assertSee('id="btn-save-invoice"', false);
         $response->assertSee('Save As Hold Bill');
         $response->assertSee('Print Invoice(F10)');
+        $response->assertSee('Search Stock (F3)');
         $response->assertSee('js-open-hold-wizard', false);
         $response->assertSee('hold-password-wizard', false);
         $response->assertSee("e.key === 'F10'", false);
+        $response->assertSee("e.key === 'F3'", false);
         $response->assertSee(route('customer-invoices.print', $invoice), false);
     }
 
@@ -239,6 +242,11 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $bad->assertSessionHasErrors('password');
         $this->assertSame('draft', $invoice->fresh()->state);
 
+        // Draft save already reduces stock; hold only parks the bill.
+        app(CustomerInvoiceService::class)
+            ->allocateStockForInvoice($invoice->fresh('lines'));
+        $this->assertSame(17.0, (float) $stock->fresh()->stock);
+
         $ok = $this->post(route('customer-invoices.hold', $invoice), [
             'password' => 'staff123',
         ]);
@@ -249,7 +257,8 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $this->assertTrue((bool) $invoice->is_holding_invoice);
         $this->assertSame('holding', $invoice->state);
         $this->assertStringStartsWith('HOLD/', (string) $invoice->invoice_number);
-        $this->assertSame(3.0, (float) $stock->fresh()->hold_qty);
+        $this->assertSame(17.0, (float) $stock->fresh()->stock);
+        $this->assertSame(0.0, (float) $stock->fresh()->hold_qty);
     }
 
     public function test_print_invoice_renders_printable_template(): void

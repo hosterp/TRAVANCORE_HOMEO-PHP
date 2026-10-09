@@ -33,7 +33,8 @@
         <div class="nav-dropdown">
             <button type="button" class="nav-dropdown-toggle">Stock ▾</button>
             <div class="nav-dropdown-menu">
-                <a href="{{ route('stock.search') }}">Stock Search</a>
+                <a href="{{ route('stock.entries.index') }}">Stock Entry</a>
+                <a href="{{ route('stock.entries.index') }}">Stock Search</a>
                 <a href="{{ route('stock.expiry') }}">Expiry Search</a>
                 <a href="{{ route('stock.transfers.index') }}">Transfer</a>
             </div>

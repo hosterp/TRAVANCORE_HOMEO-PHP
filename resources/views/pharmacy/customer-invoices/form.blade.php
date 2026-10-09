@@ -265,7 +265,7 @@
                     @if (! in_array($invoiceState, ['posted', 'cancelled', 'paid'], true))
                         <button class="btn-primary" type="submit" id="btn-save-invoice">Save</button>
                     @endif
-                    @if ($invoice->exists && $invoiceState !== 'cancelled' && (in_array($invoiceState, ['posted', 'paid'], true) || ($invoice->payment_state ?? '') === 'paid'))
+                    @if ($invoice->exists && $invoiceState !== 'cancelled')
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
                     @endif
                     @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice)
@@ -292,7 +292,7 @@
                 <tr>
                     <td class="invoice-header-label">Customer</td>
                     <td class="invoice-header-value">
-                        <select name="pharmacy_customer_id" id="invoice-customer" autofocus>
+                        <select name="pharmacy_customer_id" id="invoice-customer" autofocus aria-required="false">
                             <option value="">—</option>
                             @foreach ($customers as $c)
                                 @php
@@ -398,7 +398,7 @@
                 <div class="cci-lines-actions">
                     <button type="button" class="cci-action-btn cci-action-danger" id="delete-selected-line">Delete Line</button>
                     <button type="button" class="cci-action-btn cci-action-primary" disabled title="Coming soon">Scan QR</button>
-                    <button type="button" class="cci-action-btn cci-action-primary js-open-stock-wizard">Search Stock</button>
+                    <button type="button" class="cci-action-btn cci-action-primary js-open-stock-wizard">Search Stock (F3)</button>
                 </div>
             </div>
 
@@ -574,7 +574,7 @@
 
             <div class="cci-footer-actions">
                 <button type="button" class="btn-ghost btn-sm" disabled>E WayReport</button>
-                <button type="button" class="btn-primary js-open-stock-wizard">Open Search</button>
+                <button type="button" class="btn-primary js-open-stock-wizard">Open Search (F3)</button>
                 <button class="btn-primary" type="submit">Save Invoice</button>
             </div>
         </div>
@@ -589,7 +589,7 @@
             'submitLabel' => 'Hold Bill',
         ])
     @endif
-    @if ($invoice->exists && $invoiceState !== 'cancelled' && (in_array($invoiceState, ['posted', 'paid'], true) || ($invoice->payment_state ?? '') === 'paid'))
+    @if ($invoice->exists && $invoiceState !== 'cancelled')
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'cancel-password-wizard',
             'title' => 'Cancel Invoice',
@@ -603,15 +603,15 @@
         <div class="stock-wizard-backdrop js-close-stock-wizard"></div>
         <div class="stock-wizard-dialog" role="dialog" aria-modal="true" aria-labelledby="stock-wizard-title">
             <div class="stock-wizard-header">
-                <h2 id="stock-wizard-title">Stock Search</h2>
+                <h2 id="stock-wizard-title">Stock Entry</h2>
                 <button type="button" class="stock-wizard-close js-close-stock-wizard" aria-label="Close">&times;</button>
             </div>
             <iframe
                 id="stock-wizard-frame"
                 class="stock-wizard-frame"
-                title="Stock Search"
+                title="Stock Entry"
                 src="about:blank"
-                data-src="{{ route('stock.search', ['wizard' => 1]) }}"
+                data-src="{{ route('stock.entries.index', ['wizard' => 1]) }}"
             ></iframe>
         </div>
     </div>
@@ -647,6 +647,9 @@
     var creditExceptInvoiceId = @json($invoice->id ?? null);
     var liveCredit = { limit: 0, used: 0, remaining: 0 };
     if (customerField) {
+        // Customer is never required (walk-in cash bills allowed).
+        customerField.removeAttribute('required');
+        customerField.setAttribute('aria-required', 'false');
         customerField.focus();
     }
 
@@ -758,6 +761,19 @@
         }
         if (paymentMode() !== 'credit') {
             creditWarningEl.hidden = true;
+            if (creditBanner) {
+                creditBanner.classList.remove('is-over-limit');
+            }
+            setCreditBannerTexts();
+            return true;
+        }
+        // Customer is optional on cash; for credit, only check limit when a customer is chosen.
+        var option = selectedCustomerOption();
+        if (!option || !option.value) {
+            creditWarningEl.hidden = true;
+            if (creditBanner) {
+                creditBanner.classList.remove('is-over-limit');
+            }
             setCreditBannerTexts();
             return true;
         }
@@ -1130,15 +1146,45 @@
         }
     }
 
-    function removeLineRow(row) {
+    function lineHasStockAllocation(row) {
+        if (!row) {
+            return false;
+        }
+        var stockId = row.querySelector('.js-line-stock-id');
+        var qty = row.querySelector('.js-line-qty');
+        return !!(stockId && stockId.value && qty && Number(qty.value || 0) > 0);
+    }
+
+    function persistInvoiceAfterLineChange() {
+        var saveBtn = document.getElementById('btn-save-invoice');
+        if (!saveBtn || saveBtn.disabled) {
+            return;
+        }
+        if (typeof form.requestSubmit === 'function') {
+            form.requestSubmit(saveBtn);
+        } else {
+            form.submit();
+        }
+    }
+
+    function removeLineRow(row, options) {
+        options = options || {};
         var tbody = document.getElementById('invoice-lines-body');
         if (!tbody || !row) {
             return false;
         }
+
+        var hadStock = lineHasStockAllocation(row);
         var rows = tbody.querySelectorAll('.invoice-line-row');
+
         if (rows.length <= 1) {
             // Clear the only remaining row instead of removing the table
-            row.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]), select').forEach(function (el) {
+            // Include hidden entry_stock_id so stock can be restored on save.
+            row.querySelectorAll('input:not([type="checkbox"]), select').forEach(function (el) {
+                if (el.type === 'hidden') {
+                    el.value = '';
+                    return;
+                }
                 if (el.tagName === 'SELECT') {
                     el.selectedIndex = 0;
                 } else if (el.type === 'number') {
@@ -1151,12 +1197,20 @@
             if (check) {
                 check.checked = false;
             }
+            syncLineRequiredFlags(row);
             recalcInvoice();
+            if (hadStock && options.persist !== false) {
+                persistInvoiceAfterLineChange();
+            }
             return true;
         }
+
         row.remove();
         recalcInvoice();
         syncSelectAllCheckbox();
+        if (hadStock && options.persist !== false) {
+            persistInvoiceAfterLineChange();
+        }
         return true;
     }
 
@@ -1395,13 +1449,22 @@
                 return;
             }
 
+            var needsStockRestore = checkedRows.some(function (row) {
+                return lineHasStockAllocation(row);
+            });
+
             // Delete one-by-one in reverse so DOM indexes stay stable
             for (var i = checkedRows.length - 1; i >= 0; i--) {
-                removeLineRow(checkedRows[i]);
+                removeLineRow(checkedRows[i], { persist: false });
             }
 
             ensureOneEmptyLine(tbody);
             syncSelectAllCheckbox();
+
+            // Saving without the deleted lines returns their qty to stock.
+            if (needsStockRestore) {
+                persistInvoiceAfterLineChange();
+            }
         });
     }
 
@@ -1440,13 +1503,66 @@
     var stockWizard = document.getElementById('stock-wizard');
     var stockFrame = document.getElementById('stock-wizard-frame');
 
+    function stockWizardSrc() {
+        var base = stockFrame ? (stockFrame.getAttribute('data-src') || '') : '';
+        if (!base) {
+            return 'about:blank';
+        }
+        return base + (base.indexOf('?') >= 0 ? '&' : '?') + '_ts=' + Date.now();
+    }
+
+    function resetStockWizardQtyFields() {
+        if (!stockFrame || !stockFrame.contentWindow) {
+            return;
+        }
+        try {
+            stockFrame.contentWindow.postMessage(
+                { type: 'pharmacy-stock-reset-qty' },
+                window.location.origin
+            );
+        } catch (err) {
+            // Cross-origin or unloaded frame — ignore.
+        }
+    }
+
+    function focusStockWizardSearch() {
+        if (!stockFrame) {
+            return;
+        }
+        try {
+            var doc = stockFrame.contentDocument || (stockFrame.contentWindow && stockFrame.contentWindow.document);
+            var search = doc ? doc.getElementById('stock-entry-q') : null;
+            if (search) {
+                search.focus();
+                if (typeof search.select === 'function' && search.value) {
+                    search.select();
+                }
+                return;
+            }
+        } catch (err) {
+            // Frame not ready yet.
+        }
+        try {
+            stockFrame.contentWindow.postMessage(
+                { type: 'pharmacy-stock-focus-search' },
+                window.location.origin
+            );
+        } catch (err2) {
+            // Ignore.
+        }
+    }
+
     function openStockWizard() {
         if (!stockWizard || !stockFrame) {
             return;
         }
-        if (!stockFrame.getAttribute('src') || stockFrame.getAttribute('src') === 'about:blank') {
-            stockFrame.setAttribute('src', stockFrame.getAttribute('data-src'));
-        }
+        // Always reload so STOCK reflects deductions from the last save.
+        stockFrame.onload = function () {
+            focusStockWizardSearch();
+            // Retry once after paint — autofocus inside iframe is unreliable.
+            setTimeout(focusStockWizardSearch, 50);
+        };
+        stockFrame.setAttribute('src', stockWizardSrc());
         stockWizard.hidden = false;
         stockWizard.setAttribute('aria-hidden', 'false');
         document.body.style.overflow = 'hidden';
@@ -1456,10 +1572,149 @@
         if (!stockWizard) {
             return;
         }
+        resetStockWizardQtyFields();
         stockWizard.hidden = true;
         stockWizard.setAttribute('aria-hidden', 'true');
         document.body.style.overflow = '';
     }
+
+    function setSelectValue(select, value, label) {
+        if (!select) {
+            return;
+        }
+        var next = value == null ? '' : String(value);
+        if (!next) {
+            select.value = '';
+            return;
+        }
+        var hasOption = Array.prototype.some.call(select.options || [], function (opt) {
+            return String(opt.value) === next;
+        });
+        if (!hasOption) {
+            var opt = document.createElement('option');
+            opt.value = next;
+            opt.textContent = label || ('#' + next);
+            select.appendChild(opt);
+        }
+        select.value = next;
+    }
+
+    function lineLooksEmpty(row) {
+        if (!row) {
+            return true;
+        }
+        var stockId = row.querySelector('.js-line-stock-id');
+        var medicine = row.querySelector('.js-line-medicine');
+        var qty = row.querySelector('.js-line-qty');
+        return !(
+            (stockId && stockId.value) ||
+            (medicine && medicine.value) ||
+            (qty && Number(qty.value || 0) > 0)
+        );
+    }
+
+    function applyStockPickToInvoice(stock) {
+        if (!stock || !stock.entry_stock_id) {
+            return;
+        }
+
+        var tbody = document.getElementById('invoice-lines-body');
+        if (!tbody) {
+            return;
+        }
+
+        var row = null;
+        var rows = tbody.querySelectorAll('tr.invoice-line-row');
+        for (var i = 0; i < rows.length; i += 1) {
+            if (lineLooksEmpty(rows[i])) {
+                row = rows[i];
+                break;
+            }
+        }
+        if (!row) {
+            row = addLine();
+        }
+        if (!row) {
+            return;
+        }
+
+        var stockIdEl = row.querySelector('.js-line-stock-id');
+        if (stockIdEl) {
+            stockIdEl.value = stock.entry_stock_id || '';
+        }
+        setSelectValue(row.querySelector('.js-line-medicine'), stock.medicine_id, stock.medicine_name);
+        setSelectValue(row.querySelector('.js-line-potency'), stock.potency_id, stock.potency_name);
+        setSelectValue(row.querySelector('.js-line-company'), stock.company_id, stock.company_name);
+        setSelectValue(row.querySelector('.js-line-packing'), stock.packing_id, stock.packing_name);
+        setSelectValue(row.querySelector('.js-line-group'), stock.group_id, stock.group_name);
+        setSelectValue(row.querySelector('.js-line-rack'), stock.rack_id, stock.rack_name);
+
+        var batchEl = row.querySelector('.js-line-batch');
+        if (batchEl) {
+            batchEl.value = stock.batch || '';
+        }
+        var mfgEl = row.querySelector('.js-line-mfg');
+        if (mfgEl) {
+            mfgEl.value = stock.mfg || '';
+        }
+        var expEl = row.querySelector('.js-line-exp');
+        if (expEl) {
+            expEl.value = stock.exp || '';
+        }
+        var qtyEl = row.querySelector('.js-line-qty');
+        if (qtyEl) {
+            qtyEl.value = stock.qty || '1';
+        }
+        var mrpEl = row.querySelector('.js-line-mrp');
+        if (mrpEl) {
+            mrpEl.value = stock.mrp || '';
+        }
+        var hsnEl = row.querySelector('.js-line-hsn');
+        if (hsnEl) {
+            hsnEl.value = stock.hsn || '';
+        }
+        var taxEl = row.querySelector('.js-line-tax');
+        if (taxEl && stock.tax_percent != null && stock.tax_percent !== '') {
+            taxEl.value = stock.tax_percent;
+        }
+        var unitP = row.querySelector('.js-line-unit-p');
+        if (unitP && stock.mrp) {
+            unitP.value = stock.mrp;
+        }
+
+        syncLineRequiredFlags(row);
+        calcLineRow(row);
+        recalcInvoice();
+        closeStockWizard();
+
+        // Persist immediately so stock qty is reduced (Save allocates stock).
+        var saveBtn = document.getElementById('btn-save-invoice');
+        if (saveBtn && !saveBtn.disabled) {
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit(saveBtn);
+            } else {
+                form.submit();
+            }
+            return;
+        }
+
+        focusField(qtyEl || row.querySelector('.js-line-qty'));
+    }
+
+    window.addEventListener('message', function (event) {
+        if (event.origin !== window.location.origin) {
+            return;
+        }
+        var data = event.data || {};
+        if (data.type === 'pharmacy-stock-close') {
+            closeStockWizard();
+            return;
+        }
+        if (data.type !== 'pharmacy-stock-pick' || !data.stock) {
+            return;
+        }
+        applyStockPickToInvoice(data.stock);
+    });
 
     document.querySelectorAll('.js-open-stock-wizard').forEach(function (btn) {
         btn.addEventListener('click', function (e) {
@@ -1517,6 +1772,15 @@
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && stockWizard && !stockWizard.hidden) {
             closeStockWizard();
+            return;
+        }
+        if (e.key === 'F3') {
+            e.preventDefault();
+            if (stockWizard && !stockWizard.hidden) {
+                return;
+            }
+            openStockWizard();
+            return;
         }
         if (e.key === 'F10') {
             e.preventDefault();

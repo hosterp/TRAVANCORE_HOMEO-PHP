@@ -9,6 +9,7 @@
 @endphp
 <tr class="invoice-line-row">
     <td>
+        <input type="hidden" name="lines[{{ $i }}][line_uid]" class="js-line-uid" value="{{ $line->line_uid ?? '' }}">
         <select name="lines[{{ $i }}][medicine_id]" class="js-line-medicine js-line-required" data-required-label="Product">
             <option value="">—</option>
             @foreach ($medicines as $m)

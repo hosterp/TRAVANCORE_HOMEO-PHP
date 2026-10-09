@@ -13,6 +13,12 @@ use Tests\TestCase;
 
 class SupplierInvoicePayModalTest extends TestCase
 {
+    private function supplierId(): int
+    {
+        return (int) (PharmacySupplier::query()->value('id')
+            ?? PharmacySupplier::query()->create(['name' => 'Pay Modal Supplier '.uniqid()])->id);
+    }
+
     public function test_edit_page_shows_pay_invoice_and_password_wizard(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
@@ -21,7 +27,7 @@ class SupplierInvoicePayModalTest extends TestCase
         $this->actingAs($user);
 
         $invoice = SupplierInvoice::query()->create([
-            'pharmacy_supplier_id' => PharmacySupplier::query()->value('id'),
+            'pharmacy_supplier_id' => $this->supplierId(),
             'invoice_date' => now()->toDateString(),
             'state' => 'draft',
             'total' => 1050,
@@ -49,7 +55,7 @@ class SupplierInvoicePayModalTest extends TestCase
         $this->actingAs($user);
 
         $invoice = SupplierInvoice::query()->create([
-            'pharmacy_supplier_id' => PharmacySupplier::query()->value('id'),
+            'pharmacy_supplier_id' => $this->supplierId(),
             'invoice_date' => now()->toDateString(),
             'state' => 'draft',
             'subtotal' => 1000,
@@ -108,7 +114,7 @@ class SupplierInvoicePayModalTest extends TestCase
         $lineUid = (string) Str::uuid();
 
         $invoice = SupplierInvoice::query()->create([
-            'pharmacy_supplier_id' => PharmacySupplier::query()->value('id'),
+            'pharmacy_supplier_id' => $this->supplierId(),
             'invoice_date' => now()->toDateString(),
             'state' => 'draft',
             'subtotal' => 1000,

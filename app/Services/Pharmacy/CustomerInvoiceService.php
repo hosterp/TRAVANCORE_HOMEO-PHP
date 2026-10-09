@@ -13,6 +13,95 @@ class CustomerInvoiceService
 {
     public function __construct(private readonly GstCalculator $gst) {}
 
+    /**
+     * Snapshot of entry_stock_id => qty currently reserved on invoice lines.
+     *
+     * @return array<int, float>
+     */
+    public function stockAllocationSnapshot(CustomerInvoice $invoice): array
+    {
+        $allocations = [];
+        foreach ($invoice->lines as $line) {
+            if (! $line->entry_stock_id || (float) $line->qty <= 0) {
+                continue;
+            }
+            $id = (int) $line->entry_stock_id;
+            $allocations[$id] = ($allocations[$id] ?? 0) + (float) $line->qty;
+        }
+
+        return $allocations;
+    }
+
+    /**
+     * Return previously reserved qty back to entry stock.
+     *
+     * @param  array<int, float>  $allocations
+     */
+    public function releaseStockAllocations(array $allocations): void
+    {
+        foreach ($allocations as $stockId => $qty) {
+            $qty = (float) $qty;
+            if ($qty <= 0) {
+                continue;
+            }
+            $stock = EntryStock::query()->lockForUpdate()->find((int) $stockId);
+            if (! $stock) {
+                continue;
+            }
+            $stock->stock = round((float) $stock->stock + $qty, 2);
+            $stock->save();
+        }
+    }
+
+    /**
+     * Reduce stock for each invoice line qty (draft save / line add).
+     */
+    public function allocateStockForInvoice(CustomerInvoice $invoice): void
+    {
+        $invoice->loadMissing('lines');
+
+        foreach ($invoice->lines as $line) {
+            if (! $line->entry_stock_id || (float) $line->qty <= 0) {
+                continue;
+            }
+
+            $stock = EntryStock::query()->lockForUpdate()->find($line->entry_stock_id);
+            if (! $stock) {
+                throw ValidationException::withMessages([
+                    'stock' => 'Stock batch not found for '.$line->batch,
+                ]);
+            }
+
+            $qty = (float) $line->qty;
+            if ($stock->availableQty() < $qty) {
+                throw ValidationException::withMessages([
+                    'stock' => sprintf(
+                        'Insufficient stock for %s. Available: %.2f, requested: %.2f.',
+                        $line->batch ?: ($stock->medicine?->name ?? 'item'),
+                        $stock->availableQty(),
+                        $qty
+                    ),
+                ]);
+            }
+
+            $stock->stock = round((float) $stock->stock - $qty, 2);
+            $stock->save();
+        }
+    }
+
+    /**
+     * Replace stock reservations when invoice lines are rewritten on save.
+     *
+     * @param  array<int, float>  $previousAllocations
+     */
+    public function resyncStockAllocations(CustomerInvoice $invoice, array $previousAllocations): void
+    {
+        DB::transaction(function () use ($invoice, $previousAllocations): void {
+            $this->releaseStockAllocations($previousAllocations);
+            $this->allocateStockForInvoice($invoice->fresh('lines') ?? $invoice);
+        });
+    }
+
     public function recalculate(CustomerInvoice $invoice): CustomerInvoice
     {
         $subtotal = 0.0;
@@ -89,6 +178,7 @@ class CustomerInvoiceService
         }
 
         return DB::transaction(function () use ($invoice) {
+            // Stock qty was already reduced when the draft was saved — only mark holding.
             $invoice->is_holding_invoice = true;
             $invoice->holding_is_open = true;
             $invoice->sequence_name = 'HOLD/'.str_pad((string) $invoice->id, 4, '0', STR_PAD_LEFT).'/'.now()->format('Y');
@@ -97,55 +187,42 @@ class CustomerInvoiceService
             $invoice->status = 'holding';
             $invoice->save();
 
-            foreach ($invoice->lines as $line) {
-                if ($line->entry_stock_id) {
-                    $stock = EntryStock::query()->lockForUpdate()->find($line->entry_stock_id);
-                    if ($stock) {
-                        $stock->hold_qty = (float) $stock->hold_qty + (float) $line->qty;
-                        $stock->save();
-                    }
-                }
-            }
-
             return $invoice->fresh('lines');
         });
     }
 
     /**
-     * Cancel a posted/paid customer invoice: restore stock and reverse credit usage.
+     * Cancel invoice: restore stock qty and reverse credit usage when applicable.
      */
     public function cancel(CustomerInvoice $invoice, User $user, string $password): CustomerInvoice
     {
         $this->assertStaffPassword($user, $password);
 
         $invoice = $invoice->fresh('lines') ?? $invoice;
-        $isPosted = $invoice->state === 'posted';
-        $isPaid = ($invoice->payment_state ?? '') === 'paid' || $invoice->state === 'paid';
 
-        if (! $isPosted && ! $isPaid) {
-            throw ValidationException::withMessages([
-                'cancel' => 'Only posted or paid invoices can be cancelled.',
-            ]);
-        }
         if ($invoice->state === 'cancelled') {
             throw ValidationException::withMessages([
                 'cancel' => 'Invoice is already cancelled.',
             ]);
         }
 
-        return DB::transaction(function () use ($invoice) {
-            foreach ($invoice->lines as $line) {
-                if (! $line->entry_stock_id) {
-                    continue;
-                }
-                $stock = EntryStock::query()->lockForUpdate()->find($line->entry_stock_id);
-                if ($stock) {
-                    $stock->stock = (float) $stock->stock + (float) $line->qty;
-                    $stock->save();
-                }
-            }
+        $cancellable = in_array($invoice->state, ['draft', 'holding', 'posted', 'paid'], true)
+            || ($invoice->payment_state ?? '') === 'paid';
 
-            if ($invoice->payment_mode === 'credit' && $invoice->pharmacy_customer_id) {
+        if (! $cancellable) {
+            throw ValidationException::withMessages([
+                'cancel' => 'This invoice cannot be cancelled.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($invoice) {
+            $wasPostedOrPaid = in_array($invoice->state, ['posted', 'paid'], true)
+                || ($invoice->payment_state ?? '') === 'paid';
+
+            // Draft/holding/posted lines already deducted stock on save — restore it.
+            $this->releaseStockAllocations($this->stockAllocationSnapshot($invoice));
+
+            if ($wasPostedOrPaid && $invoice->payment_mode === 'credit' && $invoice->pharmacy_customer_id) {
                 $customer = PharmacyCustomer::query()->lockForUpdate()->find($invoice->pharmacy_customer_id);
                 if ($customer) {
                     $customer->credit_used_amount = max(
@@ -160,6 +237,8 @@ class CustomerInvoiceService
                 }
             }
 
+            $invoice->is_holding_invoice = false;
+            $invoice->holding_is_open = false;
             $invoice->state = 'cancelled';
             $invoice->status = 'cancelled';
             $invoice->payment_state = 'cancelled';
@@ -196,21 +275,20 @@ class CustomerInvoiceService
         $this->assertCreditLimit($invoice);
 
         return DB::transaction(function () use ($invoice, $user) {
+            // Qty was already taken from stock when the draft/hold bill was saved.
+            // Only clear any legacy hold_qty if present.
             foreach ($invoice->lines as $line) {
                 if (! $line->entry_stock_id) {
                     continue;
                 }
                 $stock = EntryStock::query()->lockForUpdate()->find($line->entry_stock_id);
-                if (! $stock || $stock->availableQty() < (float) $line->qty) {
-                    throw ValidationException::withMessages([
-                        'stock' => 'Insufficient available stock for '.$line->batch,
-                    ]);
+                if (! $stock) {
+                    continue;
                 }
-                if ($invoice->is_holding_invoice) {
+                if ((float) $stock->hold_qty > 0 && $invoice->is_holding_invoice) {
                     $stock->hold_qty = max(0, (float) $stock->hold_qty - (float) $line->qty);
+                    $stock->save();
                 }
-                $stock->stock = (float) $stock->stock - (float) $line->qty;
-                $stock->save();
             }
 
             if ($invoice->payment_mode === 'credit' && $invoice->pharmacy_customer_id) {

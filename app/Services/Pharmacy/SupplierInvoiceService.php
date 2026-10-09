@@ -4,6 +4,7 @@ namespace App\Services\Pharmacy;
 
 use App\Models\EntryStock;
 use App\Models\SupplierInvoice;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -146,48 +147,94 @@ class SupplierInvoiceService
         }
     }
 
+    /**
+     * Upsert entry_stocks for each invoice line (idempotent by line_uid).
+     * Called when a supplier bill is saved so Stock Entry stays in sync.
+     */
+    public function syncStockFromInvoice(SupplierInvoice $invoice): void
+    {
+        $this->ensureHasSupplier($invoice);
+
+        $invoice = $invoice->fresh('lines') ?? $invoice;
+
+        foreach ($invoice->lines as $line) {
+            $line->loadMissing('medicine');
+            $productName = trim((string) ($line->medicine?->name ?? ''));
+            if (! $line->medicine_id || $productName === '') {
+                continue;
+            }
+
+            if (! $line->line_uid) {
+                $line->line_uid = (string) Str::uuid();
+                $line->qr_payload = 'SUPPLIER:'.$line->line_uid;
+                $line->save();
+            }
+
+            // received_qty already includes free units added on the form.
+            $qty = (float) ($line->received_qty ?: $line->qty);
+            if ($qty <= 0) {
+                continue;
+            }
+
+            $stock = EntryStock::query()->firstOrNew(['line_uid' => $line->line_uid]);
+            $wasNew = ! $stock->exists;
+            $previousItemQty = (float) ($stock->item_qty ?? 0);
+            $previousStock = (float) ($stock->stock ?? 0);
+
+            $stock->fill([
+                'medicine_id' => $line->medicine_id,
+                'potency_id' => $line->potency_id,
+                'packing_id' => $line->packing_id,
+                'company_id' => $line->company_id,
+                'group_id' => $line->group_id,
+                'rack_id' => $line->rack_id,
+                'item_qty' => $qty,
+                'hold_qty' => $stock->hold_qty ?? 0,
+                'stock_date' => $invoice->invoice_date ?: now()->toDateString(),
+                'mrp' => $line->mrp,
+                'unit_price' => $line->u_price,
+                'batch' => $line->batch,
+                'mfd_date' => $line->mfd,
+                'exp_date' => $line->exp,
+                'hsn_code' => $line->hsn,
+                'gst_percent' => $line->tax_percent,
+            ]);
+
+            // Preserve sold/hold reductions: adjust stock by qty delta when updating.
+            if ($wasNew) {
+                $stock->stock = $qty;
+            } else {
+                $stock->stock = max(0, round($previousStock + ($qty - $previousItemQty), 2));
+            }
+
+            $stock->save();
+        }
+    }
+
+    /**
+     * @param  Collection<int, string>|array<int, string>  $lineUids
+     */
+    public function removeOrphanStock(iterable $lineUids): void
+    {
+        $uids = collect($lineUids)->filter()->unique()->values();
+        if ($uids->isEmpty()) {
+            return;
+        }
+
+        EntryStock::query()
+            ->whereIn('line_uid', $uids)
+            ->whereColumn('stock', 'item_qty')
+            ->where('hold_qty', 0)
+            ->delete();
+    }
+
     public function postAndCreateStock(SupplierInvoice $invoice): void
     {
         $this->ensureHasSupplier($invoice);
 
         DB::transaction(function () use ($invoice) {
             $this->recomputeTotals($invoice->fresh('lines'));
-
-            foreach ($invoice->lines as $line) {
-                if (! $line->line_uid) {
-                    $line->line_uid = (string) Str::uuid();
-                    $line->qr_payload = 'SUPPLIER:'.$line->line_uid;
-                    $line->save();
-                }
-
-                // received_qty already includes free units added on the form.
-                $qty = (float) ($line->received_qty ?: $line->qty);
-
-                // Idempotent: a prior pay/post may have created stock while the invoice
-                // remained draft (e.g. double-submit). Never insert a duplicate line_uid.
-                EntryStock::query()->firstOrCreate(
-                    ['line_uid' => $line->line_uid],
-                    [
-                        'medicine_id' => $line->medicine_id,
-                        'potency_id' => $line->potency_id,
-                        'packing_id' => $line->packing_id,
-                        'company_id' => $line->company_id,
-                        'group_id' => $line->group_id,
-                        'rack_id' => $line->rack_id,
-                        'item_qty' => $qty,
-                        'stock' => $qty,
-                        'hold_qty' => 0,
-                        'stock_date' => $invoice->invoice_date ?: now()->toDateString(),
-                        'mrp' => $line->mrp,
-                        'unit_price' => $line->u_price,
-                        'batch' => $line->batch,
-                        'mfd_date' => $line->mfd,
-                        'exp_date' => $line->exp,
-                        'hsn_code' => $line->hsn,
-                        'gst_percent' => $line->tax_percent,
-                    ]
-                );
-            }
+            $this->syncStockFromInvoice($invoice);
 
             $invoice->state = 'posted';
             $invoice->save();

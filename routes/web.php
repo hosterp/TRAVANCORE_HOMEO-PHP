@@ -26,6 +26,7 @@ use App\Http\Controllers\Pharmacy\CustomerInvoiceController;
 use App\Http\Controllers\Pharmacy\HoldingInvoiceController;
 use App\Http\Controllers\Pharmacy\PackingSlipController;
 use App\Http\Controllers\Pharmacy\QuotationController;
+use App\Http\Controllers\Pharmacy\StockEntryController;
 use App\Http\Controllers\Pharmacy\StockExpiryController;
 use App\Http\Controllers\Pharmacy\StockSearchController;
 use App\Http\Controllers\Pharmacy\StockTransferController;
@@ -69,6 +70,7 @@ Route::middleware('auth')->group(function () {
         Route::resource('account-periods', AccountPeriodController::class)->except(['show']);
     });
 
+    Route::get('/stock/entries', [StockEntryController::class, 'index'])->name('stock.entries.index');
     Route::get('/stock/search', [StockSearchController::class, 'index'])->name('stock.search');
     Route::get('/stock/expiry', [StockExpiryController::class, 'index'])->name('stock.expiry');
     Route::resource('stock/transfers', StockTransferController::class)
