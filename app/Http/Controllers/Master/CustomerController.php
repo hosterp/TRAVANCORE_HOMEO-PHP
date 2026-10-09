@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Master;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerDiscount;
 use App\Models\PharmacyCustomer;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -13,8 +14,13 @@ class CustomerController extends Controller
 {
     public function index(): View
     {
+        $items = PharmacyCustomer::query()
+            ->withOpenCreditTotal()
+            ->orderBy('name')
+            ->paginate(20);
+
         return view('pharmacy.masters.customers.index', [
-            'items' => PharmacyCustomer::query()->orderBy('name')->paginate(20),
+            'items' => $items,
         ]);
     }
 
@@ -28,7 +34,7 @@ class CustomerController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $this->validated($request);
+        $data = $this->validated($request, null);
         PharmacyCustomer::create($data);
 
         return redirect()->route('masters.customers.index')->with('success', 'Customer created.');
@@ -44,7 +50,7 @@ class CustomerController extends Controller
 
     public function update(Request $request, PharmacyCustomer $customer): RedirectResponse
     {
-        $customer->update($this->validated($request, updating: true));
+        $customer->update($this->validated($request, $customer));
 
         return redirect()->route('masters.customers.index')->with('success', 'Customer updated.');
     }
@@ -56,7 +62,27 @@ class CustomerController extends Controller
         return redirect()->route('masters.customers.index')->with('success', 'Customer deleted.');
     }
 
-    private function validated(Request $request, bool $updating = false): array
+    /**
+     * Live credit figures for customer invoice credit banner.
+     * Pass except_invoice to exclude the invoice currently being edited
+     * so the form can project that draft's total without double-counting.
+     */
+    public function creditSnapshot(Request $request, PharmacyCustomer $customer): JsonResponse
+    {
+        $exceptInvoiceId = $request->filled('except_invoice')
+            ? (int) $request->input('except_invoice')
+            : null;
+
+        return response()->json([
+            'id' => $customer->id,
+            'credit_limit' => $customer->creditLimitValue(),
+            'credit_used' => $customer->effectiveCreditUsed($exceptInvoiceId),
+            'credit_remaining' => $customer->effectiveCreditRemaining($exceptInvoiceId),
+            'is_credit_customer' => (bool) $customer->is_credit_customer,
+        ]);
+    }
+
+    private function validated(Request $request, ?PharmacyCustomer $existing = null): array
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -72,9 +98,9 @@ class CustomerController extends Controller
             'credit_limit' => ['nullable', 'numeric', 'min:0'],
             'credit_limit_amount' => ['nullable', 'numeric', 'min:0'],
             'credit_limit_days' => ['nullable', 'integer', 'min:0'],
-            'credit_remaining_amount' => ['nullable', 'numeric'],
+            'credit_remaining_amount' => ['nullable', 'numeric', 'min:0'],
             'credit_end_date' => ['nullable', 'date'],
-            'credit_used_amount' => ['nullable', 'numeric', 'min:0'],
+            'credit_add_amount' => ['nullable', 'numeric', 'min:0'],
             'discount_category_id' => ['nullable', 'exists:customer_discounts,id'],
             'old_balance' => ['nullable', 'numeric'],
         ]);
@@ -83,15 +109,28 @@ class CustomerController extends Controller
         $data['is_b2c'] = $request->boolean('is_b2c');
         $data['is_credit_customer'] = $request->boolean('is_credit_customer');
 
-        if (isset($data['credit_limit_amount']) && ! isset($data['credit_limit'])) {
-            $data['credit_limit'] = $data['credit_limit_amount'];
-        } elseif (isset($data['credit_limit']) && empty($data['credit_limit_amount'])) {
-            $data['credit_limit_amount'] = $data['credit_limit'];
+        $limit = (float) ($data['credit_limit_amount'] ?? $data['credit_limit'] ?? $existing?->credit_limit_amount ?? 0);
+        $used = (float) ($existing?->credit_used_amount ?? 0);
+
+        // Add Credit raises the facility. Remaining is always Limit − Used
+        // (e.g. limit 50, used 50, add 100 → limit 150, remaining 100).
+        $add = (float) ($data['credit_add_amount'] ?? 0);
+        unset($data['credit_add_amount']);
+        if ($add > 0) {
+            $limit = round($limit + $add, 2);
+            $data['is_credit_customer'] = true;
         }
 
-        if ($updating) {
-            // Keep client-provided remaining/end date on update; creating hook handles create.
+        $data['credit_limit_amount'] = $limit;
+        $data['credit_limit'] = $limit;
+        $data['credit_remaining_amount'] = max(0.0, round($limit - $used, 2));
+
+        if ($data['credit_limit_amount'] > 0 || $data['credit_remaining_amount'] > 0) {
+            $data['is_credit_customer'] = true;
         }
+
+        // Credit used is system-managed from posted credit bills.
+        unset($data['credit_used_amount']);
 
         return $data;
     }

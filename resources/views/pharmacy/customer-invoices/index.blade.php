@@ -35,7 +35,19 @@
                 </thead>
                 <tbody>
                 @forelse ($invoices as $inv)
-                    <tr>
+                    @php
+                        $editRoute = str_replace('.show', '.edit', $showRoute);
+                        $openRoute = strtolower((string) ($inv->state ?? 'draft')) === 'draft' && \Illuminate\Support\Facades\Route::has($editRoute)
+                            ? route($editRoute, $inv)
+                            : route($showRoute, $inv);
+                    @endphp
+                    <tr
+                        class="ci-clickable-row"
+                        data-href="{{ $openRoute }}"
+                        tabindex="0"
+                        role="link"
+                        aria-label="Open invoice {{ $inv->displayNumber() }}"
+                    >
                         <td>
                             <span class="cell-strong">{{ $inv->displayNumber() }}</span>
                         </td>
@@ -50,7 +62,7 @@
                             </span>
                         </td>
                         <td class="actions-col">
-                            <a class="btn-ghost" href="{{ route($showRoute, $inv) }}">Open</a>
+                            <a class="btn-ghost" href="{{ $openRoute }}">Open</a>
                         </td>
                     </tr>
                 @empty
@@ -67,3 +79,49 @@
     </div>
 </div>
 @endsection
+
+@push('styles')
+<style>
+.ci-clickable-row {
+    cursor: pointer;
+}
+.ci-clickable-row:hover {
+    background: #f8fafc;
+}
+.ci-clickable-row:focus {
+    outline: 2px solid #c4b5fd;
+    outline-offset: -2px;
+}
+</style>
+@endpush
+
+@push('scripts')
+<script>
+(function () {
+    document.querySelectorAll('tr.ci-clickable-row[data-href]').forEach(function (row) {
+        row.addEventListener('click', function (e) {
+            if (e.target.closest('a, button, input, label, select, textarea')) {
+                return;
+            }
+            var href = row.getAttribute('data-href');
+            if (href) {
+                window.location.href = href;
+            }
+        });
+        row.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' && e.key !== ' ') {
+                return;
+            }
+            if (e.target !== row) {
+                return;
+            }
+            e.preventDefault();
+            var href = row.getAttribute('data-href');
+            if (href) {
+                window.location.href = href;
+            }
+        });
+    });
+})();
+</script>
+@endpush

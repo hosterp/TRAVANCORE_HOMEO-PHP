@@ -12,7 +12,11 @@
         <select name="lines[{{ $i }}][medicine_id]" class="js-line-medicine">
             <option value="">—</option>
             @foreach ($medicines as $m)
-                <option value="{{ $m->id }}" @selected(($line->medicine_id ?? null) == $m->id)>{{ $m->name }}</option>
+                <option
+                    value="{{ $m->id }}"
+                    data-group-id="{{ $m->pharmacy_group_id }}"
+                    @selected(($line->medicine_id ?? null) == $m->id)
+                >{{ $m->name }}</option>
             @endforeach
         </select>
     </td>

@@ -297,7 +297,13 @@ class SupplierInvoiceController extends Controller
         return view('pharmacy.supplier-invoices.form', [
             'invoice' => $invoice,
             'suppliers' => PharmacySupplier::orderBy('name')->get(),
-            'medicines' => PharmacyMedicine::orderBy('name')->get(),
+            // Master → supplier invoice lines (Product, Potency, Pack, Company, Group, Rack).
+            'medicines' => PharmacyMedicine::query()
+                ->where(function ($query) {
+                    $query->where('can_be_purchased', true)->orWhereNull('can_be_purchased');
+                })
+                ->orderBy('name')
+                ->get(),
             'potencies' => PharmacyPotency::orderBy('name')->get(),
             'packings' => PharmacyPacking::orderBy('name')->get(),
             'companies' => PharmacyCompany::orderBy('name')->get(),

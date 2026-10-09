@@ -1338,10 +1338,42 @@
         row.setAttribute('data-prev-free', String(Math.max(0, num(freeEl))));
     }
 
+    function applyMedicineMasterDefaults(row) {
+        if (!row) {
+            return;
+        }
+        var medicineSelect = row.querySelector('.js-line-medicine');
+        var groupSelect = row.querySelector('.js-line-group');
+        if (!medicineSelect || !groupSelect) {
+            return;
+        }
+        var option = medicineSelect.options[medicineSelect.selectedIndex];
+        var groupId = option ? (option.getAttribute('data-group-id') || '') : '';
+        if (groupId) {
+            groupSelect.value = groupId;
+        }
+    }
+
+    function bindMedicineMasterLink(row) {
+        if (!row) {
+            return;
+        }
+        var medicineSelect = row.querySelector('.js-line-medicine');
+        if (!medicineSelect || medicineSelect.dataset.masterBound === '1') {
+            return;
+        }
+        medicineSelect.dataset.masterBound = '1';
+        medicineSelect.addEventListener('change', function () {
+            applyMedicineMasterDefaults(row);
+            syncLineRequiredFlags(row);
+        });
+    }
+
     form.querySelectorAll('.invoice-line-row').forEach(function (row) {
         bindRemoveLine(row);
         syncLineRequiredFlags(row);
         initFreeQtyTracking(row);
+        bindMedicineMasterLink(row);
     });
 
     function addLine() {
@@ -1357,6 +1389,7 @@
         bindRemoveLine(row);
         syncLineRequiredFlags(row);
         initFreeQtyTracking(row);
+        bindMedicineMasterLink(row);
         recalcInvoice();
         return row;
     }

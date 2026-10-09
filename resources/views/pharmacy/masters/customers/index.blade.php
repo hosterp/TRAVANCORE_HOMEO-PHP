@@ -31,8 +31,8 @@
                     <tr>
                 <td class="cell-strong">{{ $item->name }}</td>
                 <td>{{ $item->mobile }}</td>
-                <td>{{ $item->credit_limit_amount }}</td>
-                <td>{{ $item->credit_remaining_amount }}</td>
+                <td>{{ number_format($item->creditLimitValue(), 2, '.', '') }}</td>
+                <td>{{ number_format($item->effectiveCreditRemaining(), 2, '.', '') }}</td>
                 <td class="actions-col">
                     <a class="btn-ghost" href="{{ route('masters.customers.edit', $item) }}">Edit</a>
                     <form style="display:inline" method="post" action="{{ route('masters.customers.destroy', $item) }}" onsubmit="return confirm('Delete?')">

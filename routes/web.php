@@ -55,6 +55,8 @@ Route::middleware('auth')->group(function () {
         Route::resource('racks', RackController::class)->except(['show']);
         Route::resource('groups', GroupController::class)->except(['show']);
         Route::resource('stock-locations', StockLocationController::class)->except(['show']);
+        Route::get('customers/{customer}/credit-snapshot', [CustomerController::class, 'creditSnapshot'])
+            ->name('customers.credit-snapshot');
         Route::resource('customers', CustomerController::class)->except(['show']);
         Route::resource('suppliers', SupplierController::class)->except(['show']);
         Route::resource('responsibles', ResponsibleController::class)->except(['show']);

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -79,5 +80,76 @@ class PharmacyCustomer extends Model
     public function discountCategory(): BelongsTo
     {
         return $this->belongsTo(CustomerDiscount::class, 'discount_category_id');
+    }
+
+    /**
+     * Eager-load open draft/holding credit invoice totals (avoids N+1 on lists).
+     */
+    public function scopeWithOpenCreditTotal(Builder $query): Builder
+    {
+        return $query->withSum([
+            'invoices as open_credit_total' => function ($q): void {
+                $q->where('payment_mode', 'credit')
+                    ->where(function ($inner): void {
+                        $inner->whereIn('state', ['draft', 'holding'])
+                            ->orWhereIn('status', ['draft', 'holding']);
+                    });
+            },
+        ], 'total');
+    }
+
+    public function creditLimitValue(): float
+    {
+        return round((float) ($this->credit_limit_amount ?: $this->credit_limit ?: 0), 2);
+    }
+
+    /**
+     * Open (not yet posted) credit invoice totals that reserve facility.
+     */
+    public function openCreditCommitment(?int $exceptInvoiceId = null): float
+    {
+        if (array_key_exists('open_credit_total', $this->attributes)) {
+            $total = round((float) $this->attributes['open_credit_total'], 2);
+            if ($exceptInvoiceId === null) {
+                return $total;
+            }
+
+            $exceptAmount = (float) $this->invoices()
+                ->whereKey($exceptInvoiceId)
+                ->where('payment_mode', 'credit')
+                ->where(function ($q): void {
+                    $q->whereIn('state', ['draft', 'holding'])
+                        ->orWhereIn('status', ['draft', 'holding']);
+                })
+                ->value('total');
+
+            return max(0.0, round($total - $exceptAmount, 2));
+        }
+
+        $query = $this->invoices()
+            ->where('payment_mode', 'credit')
+            ->where(function ($q): void {
+                $q->whereIn('state', ['draft', 'holding'])
+                    ->orWhereIn('status', ['draft', 'holding']);
+            });
+
+        if ($exceptInvoiceId !== null) {
+            $query->whereKeyNot($exceptInvoiceId);
+        }
+
+        return round((float) $query->sum('total'), 2);
+    }
+
+    /**
+     * Posted used + open credit drafts/holding (optionally excluding one invoice).
+     */
+    public function effectiveCreditUsed(?int $exceptInvoiceId = null): float
+    {
+        return round((float) ($this->credit_used_amount ?? 0) + $this->openCreditCommitment($exceptInvoiceId), 2);
+    }
+
+    public function effectiveCreditRemaining(?int $exceptInvoiceId = null): float
+    {
+        return max(0.0, round($this->creditLimitValue() - $this->effectiveCreditUsed($exceptInvoiceId), 2));
     }
 }

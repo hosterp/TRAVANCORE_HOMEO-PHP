@@ -51,11 +51,15 @@ class CustomerInvoiceService
         if ($invoice->payment_mode !== 'credit') {
             return;
         }
+
         $customer = PharmacyCustomer::query()->find($invoice->pharmacy_customer_id);
         if (! $customer) {
-            return;
+            throw ValidationException::withMessages([
+                'credit' => 'Select a customer before using Credit payment mode.',
+            ]);
         }
-        $available = (float) $customer->credit_remaining_amount;
+
+        $available = $customer->effectiveCreditRemaining($invoice->id);
         $amount = (float) $invoice->total;
         if ($amount > $available) {
             throw ValidationException::withMessages([
@@ -139,8 +143,8 @@ class CustomerInvoiceService
 
             if ($invoice->payment_mode === 'credit' && $invoice->pharmacy_customer_id) {
                 $customer = PharmacyCustomer::query()->lockForUpdate()->find($invoice->pharmacy_customer_id);
-                $customer->credit_used_amount = (float) $customer->credit_used_amount + (float) $invoice->total;
-                $customer->credit_remaining_amount = max(0, (float) $customer->credit_remaining_amount - (float) $invoice->total);
+                $customer->credit_used_amount = round((float) $customer->credit_used_amount + (float) $invoice->total, 2);
+                $customer->credit_remaining_amount = max(0.0, round($customer->creditLimitValue() - (float) $customer->credit_used_amount, 2));
                 $customer->save();
             }
 

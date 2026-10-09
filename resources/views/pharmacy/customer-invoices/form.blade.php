@@ -283,7 +283,26 @@
                         <select name="pharmacy_customer_id" id="invoice-customer" autofocus>
                             <option value="">—</option>
                             @foreach ($customers as $c)
-                                <option value="{{ $c->id }}" @selected(old('pharmacy_customer_id', $invoice->pharmacy_customer_id) == $c->id)>{{ $c->name }}</option>
+                                @php
+                                    $optionUsed = $c->effectiveCreditUsed();
+                                    // Exclude this draft from the option cache so live projection can add it once.
+                                    if (
+                                        (int) $c->id === (int) $invoice->pharmacy_customer_id
+                                        && $invoice->payment_mode === 'credit'
+                                        && in_array($invoice->state, ['draft', 'holding'], true)
+                                    ) {
+                                        $optionUsed = max(0, round($optionUsed - (float) ($invoice->total ?? 0), 2));
+                                    }
+                                    $optionRemaining = max(0, round($c->creditLimitValue() - $optionUsed, 2));
+                                @endphp
+                                <option
+                                    value="{{ $c->id }}"
+                                    data-credit-limit="{{ number_format($c->creditLimitValue(), 2, '.', '') }}"
+                                    data-credit-remaining="{{ number_format($optionRemaining, 2, '.', '') }}"
+                                    data-credit-used="{{ number_format($optionUsed, 2, '.', '') }}"
+                                    data-is-credit="{{ $c->is_credit_customer ? '1' : '0' }}"
+                                    @selected(old('pharmacy_customer_id', $invoice->pharmacy_customer_id) == $c->id)
+                                >{{ $c->name }}</option>
                             @endforeach
                         </select>
                     </td>
@@ -293,7 +312,7 @@
                     </td>
                     <td class="invoice-header-label">Payment Mode</td>
                     <td class="invoice-header-value">
-                        <select name="payment_mode">
+                        <select name="payment_mode" id="payment-mode">
                             @foreach (['cash','credit','upi','card','cheque'] as $mode)
                                 <option value="{{ $mode }}" @selected(old('payment_mode', $invoice->payment_mode ?: 'cash') === $mode)>{{ ucfirst($mode) }}</option>
                             @endforeach
@@ -337,6 +356,15 @@
                 </tr>
                 </tbody>
             </table>
+
+            <div id="credit-limit-banner" class="cci-credit-banner" hidden>
+                <div class="cci-credit-banner-meta">
+                    <span>Credit Limit: <strong id="credit-banner-limit">0.00</strong></span>
+                    <span>Used: <strong id="credit-banner-used">0.00</strong></span>
+                    <span>Remaining: <strong id="credit-banner-remaining">0.00</strong></span>
+                </div>
+                <p id="credit-limit-warning" class="cci-credit-warning" hidden>Credit Limit Exceeded.</p>
+            </div>
 
             <div class="cci-lines-toolbar">
                 <div class="cci-lines-tools">
@@ -582,8 +610,139 @@
     }
 
     var customerField = document.getElementById('invoice-customer');
+    var creditBanner = document.getElementById('credit-limit-banner');
+    var creditWarningEl = document.getElementById('credit-limit-warning');
+    var creditSnapshotUrlTpl = @json(route('masters.customers.credit-snapshot', ['customer' => '__ID__']));
+    var creditExceptInvoiceId = @json($invoice->id ?? null);
+    var liveCredit = { limit: 0, used: 0, remaining: 0 };
     if (customerField) {
         customerField.focus();
+    }
+
+    function selectedCustomerOption() {
+        if (!customerField) {
+            return null;
+        }
+        return customerField.options[customerField.selectedIndex] || null;
+    }
+
+    function customerCreditRemaining() {
+        return Number(liveCredit.remaining || 0);
+    }
+
+    function setCreditBannerTexts() {
+        var setText = function (id, value) {
+            var el = document.getElementById(id);
+            if (el) {
+                el.textContent = Number(value || 0).toFixed(2);
+            }
+        };
+        // Project draft invoice against facility: Remaining hits 0 when over limit.
+        var available = Number(liveCredit.remaining || 0);
+        var invoiceTotal = 0;
+        if (paymentMode() === 'credit') {
+            invoiceTotal = num(document.getElementById('summary-total'));
+        }
+        var projectedRemaining = Math.max(0, available - invoiceTotal);
+        var projectedUsed = Number(liveCredit.used || 0) + invoiceTotal;
+        setText('credit-banner-limit', liveCredit.limit);
+        setText('credit-banner-used', projectedUsed);
+        setText('credit-banner-remaining', projectedRemaining);
+    }
+
+    function applyCreditToOption(option, payload) {
+        if (!option || !payload) {
+            return;
+        }
+        option.setAttribute('data-credit-limit', Number(payload.credit_limit || 0).toFixed(2));
+        option.setAttribute('data-credit-used', Number(payload.credit_used || 0).toFixed(2));
+        option.setAttribute('data-credit-remaining', Number(payload.credit_remaining || 0).toFixed(2));
+        option.setAttribute('data-is-credit', payload.is_credit_customer ? '1' : '0');
+    }
+
+    function syncCreditBannerFromOption() {
+        var option = selectedCustomerOption();
+        liveCredit.limit = option ? Number(option.getAttribute('data-credit-limit') || 0) : 0;
+        liveCredit.used = option ? Number(option.getAttribute('data-credit-used') || 0) : 0;
+        liveCredit.remaining = option ? Number(option.getAttribute('data-credit-remaining') || 0) : 0;
+        setCreditBannerTexts();
+        updateCreditWarning();
+    }
+
+    function refreshLiveCredit() {
+        var isCredit = paymentMode() === 'credit';
+        if (creditBanner) {
+            creditBanner.hidden = !isCredit;
+        }
+        if (!isCredit) {
+            if (creditWarningEl) {
+                creditWarningEl.hidden = true;
+            }
+            return;
+        }
+
+        var option = selectedCustomerOption();
+        if (!option || !option.value) {
+            liveCredit = { limit: 0, used: 0, remaining: 0 };
+            setCreditBannerTexts();
+            updateCreditWarning();
+            return;
+        }
+
+        // Show cached option values immediately, then refresh from server
+        // so limit increases on the Master page appear without a full reload.
+        syncCreditBannerFromOption();
+
+        var url = creditSnapshotUrlTpl.replace('__ID__', encodeURIComponent(option.value));
+        if (creditExceptInvoiceId) {
+            url += (url.indexOf('?') === -1 ? '?' : '&') + 'except_invoice=' + encodeURIComponent(creditExceptInvoiceId);
+        }
+        fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (res) {
+                if (!res.ok) {
+                    throw new Error('Could not refresh credit.');
+                }
+                return res.json();
+            })
+            .then(function (payload) {
+                liveCredit.limit = Number(payload.credit_limit || 0);
+                liveCredit.used = Number(payload.credit_used || 0);
+                liveCredit.remaining = Number(payload.credit_remaining || 0);
+                applyCreditToOption(option, payload);
+                setCreditBannerTexts();
+                updateCreditWarning();
+            })
+            .catch(function () {
+                syncCreditBannerFromOption();
+            });
+    }
+
+    function syncCreditBanner() {
+        refreshLiveCredit();
+    }
+
+    function updateCreditWarning() {
+        if (!creditWarningEl) {
+            return true;
+        }
+        if (paymentMode() !== 'credit') {
+            creditWarningEl.hidden = true;
+            setCreditBannerTexts();
+            return true;
+        }
+        var remaining = customerCreditRemaining();
+        var total = num(document.getElementById('summary-total'));
+        var exceeded = total > remaining + 0.0001;
+        creditWarningEl.hidden = !exceeded;
+        if (exceeded) {
+            creditWarningEl.textContent = 'Credit Limit Exceeded. Available credit: ₹'
+                + remaining.toFixed(2) + ', Invoice amount: ₹' + total.toFixed(2) + '.';
+        }
+        if (creditBanner) {
+            creditBanner.classList.toggle('is-over-limit', exceeded);
+        }
+        setCreditBannerTexts();
+        return !exceeded;
     }
 
     function focusables() {
@@ -780,6 +939,8 @@
         if (expenseAmt) {
             setVal(expenseAmt, expense);
         }
+
+        syncCreditBanner();
     }
 
     function ensureOneEmptyLine(tbody) {
@@ -840,12 +1001,34 @@
         });
     }
 
+    function applyMedicineMasterDefaults(row) {
+        if (!row) {
+            return;
+        }
+        var medicineSelect = row.querySelector('.js-line-medicine');
+        var groupSelect = row.querySelector('.js-line-group');
+        if (!medicineSelect || !groupSelect) {
+            return;
+        }
+        var option = medicineSelect.options[medicineSelect.selectedIndex];
+        var groupId = option ? (option.getAttribute('data-group-id') || '') : '';
+        if (groupId) {
+            groupSelect.value = groupId;
+        }
+    }
+
     function bindLineRow(row) {
         bindRemoveLine(row);
         row.querySelectorAll('.js-line-qty, .js-line-mrp, .js-line-disc, .js-line-tax').forEach(function (el) {
             el.addEventListener('input', recalcInvoice);
             el.addEventListener('change', recalcInvoice);
         });
+        var medicineSelect = row.querySelector('.js-line-medicine');
+        if (medicineSelect) {
+            medicineSelect.addEventListener('change', function () {
+                applyMedicineMasterDefaults(row);
+            });
+        }
         var check = row.querySelector('.js-line-check');
         if (check) {
             check.addEventListener('change', syncSelectAllCheckbox);
@@ -860,8 +1043,37 @@
     }
     var paymentSelect = form.querySelector('select[name="payment_mode"]');
     if (paymentSelect) {
-        paymentSelect.addEventListener('change', recalcInvoice);
+        paymentSelect.addEventListener('change', function () {
+            recalcInvoice();
+            syncCreditBanner();
+        });
     }
+    if (customerField) {
+        customerField.addEventListener('change', function () {
+            refreshLiveCredit();
+        });
+    }
+
+    // When returning from Master → Customer (limit increased), refresh credit figures.
+    window.addEventListener('focus', function () {
+        if (paymentMode() === 'credit') {
+            refreshLiveCredit();
+        }
+    });
+
+    form.addEventListener('submit', function (e) {
+        if (paymentMode() !== 'credit') {
+            return;
+        }
+        if (!updateCreditWarning()) {
+            e.preventDefault();
+            e.stopPropagation();
+            window.alert(creditWarningEl ? creditWarningEl.textContent : 'Credit Limit Exceeded.');
+            if (paymentSelect) {
+                paymentSelect.focus();
+            }
+        }
+    });
 
     function addLine() {
         var tbody = document.getElementById('invoice-lines-body');

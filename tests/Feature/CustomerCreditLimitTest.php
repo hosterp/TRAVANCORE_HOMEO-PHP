@@ -1,0 +1,247 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CustomerInvoice;
+use App\Models\PharmacyCustomer;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Tests\TestCase;
+
+class CustomerCreditLimitTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    public function test_customer_form_shows_credit_fields_and_add_credit(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $response = $this->get(route('masters.customers.create'));
+        $response->assertOk();
+        $response->assertSee('Credit Limit Amount');
+        $response->assertSee('Credit Used');
+        $response->assertSee('Credit Remaining');
+        $response->assertSee('Credit Limit Days');
+        $response->assertSee('Credit End Date');
+        $response->assertSee('Add Credit');
+        $response->assertSee('name="credit_add_amount"', false);
+        $response->assertSee('name="credit_limit_amount"', false);
+    }
+
+    public function test_add_credit_increases_limit_and_remaining(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Top Up Customer',
+            'is_credit_customer' => true,
+            'credit_limit' => 10,
+            'credit_limit_amount' => 10,
+            'credit_remaining_amount' => 10,
+            'credit_used_amount' => 0,
+        ]);
+
+        $response = $this->put(route('masters.customers.update', $customer), [
+            'name' => 'Top Up Customer',
+            'is_credit_customer' => '1',
+            'credit_limit_amount' => 10,
+            'credit_remaining_amount' => 10,
+            'credit_add_amount' => 100,
+            'credit_limit_days' => 30,
+            'old_balance' => 0,
+        ]);
+
+        $response->assertRedirect(route('masters.customers.index'));
+
+        $customer->refresh();
+        $this->assertSame(110.0, (float) $customer->credit_limit_amount);
+        $this->assertSame(110.0, (float) $customer->credit_remaining_amount);
+        $this->assertTrue((bool) $customer->is_credit_customer);
+    }
+
+    public function test_add_credit_after_usage_sets_remaining_to_limit_minus_used(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Used Then Top Up',
+            'is_credit_customer' => true,
+            'credit_limit' => 50,
+            'credit_limit_amount' => 50,
+            'credit_remaining_amount' => 0,
+            'credit_used_amount' => 50,
+        ]);
+
+        $response = $this->put(route('masters.customers.update', $customer), [
+            'name' => 'Used Then Top Up',
+            'is_credit_customer' => '1',
+            'credit_limit_amount' => 50,
+            'credit_remaining_amount' => 0,
+            'credit_add_amount' => 100,
+            'credit_limit_days' => 0,
+            'old_balance' => 0,
+        ]);
+
+        $response->assertRedirect(route('masters.customers.index'));
+
+        $customer->refresh();
+        // Limit 50 + 100 = 150; Remaining = 150 − Used 50 = 100 (not 150).
+        $this->assertSame(150.0, (float) $customer->credit_limit_amount);
+        $this->assertSame(50.0, (float) $customer->credit_used_amount);
+        $this->assertSame(100.0, (float) $customer->credit_remaining_amount);
+    }
+
+    public function test_credit_invoice_blocked_when_total_exceeds_remaining(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Limit Customer',
+            'is_credit_customer' => true,
+            'credit_limit' => 100,
+            'credit_limit_amount' => 100,
+            'credit_remaining_amount' => 100,
+            'credit_used_amount' => 0,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $response = $this->from(route('customer-invoices.edit', $invoice))
+            ->put(route('customer-invoices.update', $invoice), [
+                'pharmacy_customer_id' => $customer->id,
+                'payment_mode' => 'credit',
+                'gst_type' => 'minus',
+                'invoice_date' => now()->toDateString(),
+                'discount_type' => 'percentage',
+                'discount_rate' => 0,
+                'discount_total' => 0,
+                'expense' => 0,
+                'expense_amt' => 0,
+                'lines' => [
+                    [
+                        'qty' => 5,
+                        'mrp' => 100,
+                        'discount_percent' => 0,
+                        'tax_percent' => 0,
+                        'unit_p' => 100,
+                        'unit_tp' => 100,
+                        'tax_amt' => 0,
+                        'total' => 500,
+                    ],
+                ],
+            ]);
+
+        $response->assertRedirect(route('customer-invoices.edit', $invoice));
+        $response->assertSessionHasErrors(['credit']);
+    }
+
+    public function test_customer_invoice_form_has_live_credit_warning_hooks(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $response = $this->get(route('customer-invoices.edit', $invoice));
+        $response->assertOk();
+        $response->assertSee('id="credit-limit-banner"', false);
+        $response->assertSee('updateCreditWarning', false);
+        $response->assertSee('refreshLiveCredit', false);
+        $response->assertSee('credit-snapshot', false);
+        $response->assertSee('projectedRemaining', false);
+        $response->assertSee('data-credit-remaining', false);
+        $response->assertSee('Credit Limit Exceeded', false);
+    }
+
+    public function test_credit_snapshot_returns_limit_minus_used(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Snapshot Customer',
+            'is_credit_customer' => true,
+            'credit_limit' => 150,
+            'credit_limit_amount' => 150,
+            'credit_remaining_amount' => 100,
+            'credit_used_amount' => 50,
+        ]);
+
+        $response = $this->getJson(route('masters.customers.credit-snapshot', $customer));
+        $response->assertOk();
+        $response->assertJsonPath('credit_limit', 150);
+        $response->assertJsonPath('credit_used', 50);
+        $response->assertJsonPath('credit_remaining', 100);
+    }
+
+    public function test_customer_edit_used_and_remaining_include_draft_credit_invoice(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Draft Exposure Customer',
+            'is_credit_customer' => true,
+            'credit_limit' => 1100,
+            'credit_limit_amount' => 1100,
+            'credit_remaining_amount' => 1100,
+            'credit_used_amount' => 0,
+        ]);
+
+        CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'total' => 1000,
+            'balance' => 1000,
+        ]);
+
+        $this->assertSame(1000.0, $customer->fresh()->effectiveCreditUsed());
+        $this->assertSame(100.0, $customer->fresh()->effectiveCreditRemaining());
+
+        $response = $this->get(route('masters.customers.edit', $customer));
+        $response->assertOk();
+        $response->assertSee('value="1000.00"', false);
+        $response->assertSee('value="100.00"', false);
+        $response->assertSee('open draft/holding credit invoices', false);
+
+        $snapshot = $this->getJson(route('masters.customers.credit-snapshot', $customer));
+        $snapshot->assertOk();
+        $snapshot->assertJsonPath('credit_used', 1000);
+        $snapshot->assertJsonPath('credit_remaining', 100);
+    }
+}

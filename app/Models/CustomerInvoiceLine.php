@@ -29,6 +29,26 @@ class CustomerInvoiceLine extends Model
         return $this->belongsTo(PharmacyMedicine::class, 'medicine_id');
     }
 
+    public function potency(): BelongsTo
+    {
+        return $this->belongsTo(PharmacyPotency::class, 'potency_id');
+    }
+
+    public function packing(): BelongsTo
+    {
+        return $this->belongsTo(PharmacyPacking::class, 'packing_id');
+    }
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(PharmacyCompany::class, 'company_id');
+    }
+
+    public function group(): BelongsTo
+    {
+        return $this->belongsTo(PharmacyGroup::class, 'group_id');
+    }
+
     public function entryStock(): BelongsTo
     {
         return $this->belongsTo(EntryStock::class, 'entry_stock_id');

@@ -119,8 +119,10 @@ class CustomerInvoiceController extends Controller
         try {
             $this->service->recalculate($customerInvoice);
             $this->service->assertCreditLimit($customerInvoice->fresh());
+        } catch (ValidationException $e) {
+            return back()->withInput()->withErrors($e->errors());
         } catch (\InvalidArgumentException $e) {
-            return back()->withErrors(['credit' => $e->getMessage()]);
+            return back()->withInput()->withErrors(['credit' => $e->getMessage()]);
         }
 
         return redirect()->route('customer-invoices.show', $customerInvoice)->with('status', 'Updated.');
@@ -171,11 +173,17 @@ class CustomerInvoiceController extends Controller
     {
         return view($view, [
             'invoice' => $invoice->loadMissing(['billedByUser', 'verifiedByUser']),
-            'customers' => PharmacyCustomer::orderBy('name')->get(),
+            'customers' => PharmacyCustomer::query()->withOpenCreditTotal()->orderBy('name')->get(),
             'doctors' => PharmacyDoctor::orderBy('name')->get(),
             'responsibles' => PharmacyResponsible::orderBy('name')->get(),
             'discounts' => CustomerDiscount::orderBy('name')->get(),
-            'medicines' => PharmacyMedicine::orderBy('name')->get(),
+            // Master → customer invoice lines (Product, Potency, Pack, Company, Group, Rack).
+            'medicines' => PharmacyMedicine::query()
+                ->where(function ($query) {
+                    $query->where('can_be_sold', true)->orWhereNull('can_be_sold');
+                })
+                ->orderBy('name')
+                ->get(),
             'potencies' => PharmacyPotency::orderBy('name')->get(),
             'packings' => PharmacyPacking::orderBy('name')->get(),
             'companies' => PharmacyCompany::orderBy('name')->get(),
