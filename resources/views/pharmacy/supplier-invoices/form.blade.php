@@ -314,11 +314,11 @@
                 </div>
                 <div class="cci-actions">
                     @if ($invoice->exists && in_array($invoiceState, ['draft', 'posted'], true))
-                        <button form="pay-form" class="btn-primary" type="submit">Pay</button>
+                        <button type="button" class="btn-primary js-open-pay-modal">Pay</button>
                         <button form="cancel-form" class="btn-danger" type="submit">Cancel Invoice</button>
                     @endif
                     @if ($invoice->exists)
-                        <a class="btn-secondary" href="{{ route('supplier-invoices.show', $invoice) }}">Print Invoice (F10)</a>
+                        <a class="btn-secondary" href="{{ route('supplier-invoices.print', $invoice) }}" target="_blank">Print Invoice (F10)</a>
                     @endif
                     <span class="cci-action-sep" aria-hidden="true"></span>
                     <a class="btn-ghost" href="{{ route('supplier-invoices.index') }}">Back</a>
@@ -417,17 +417,17 @@
                 <table class="pro-table invoice-lines-table" id="invoice-lines-table">
                     <thead>
                     <tr>
-                        <th style="width:11%">Product</th>
-                        <th style="width:7%">Potency</th>
-                        <th style="width:7%">Company</th>
+                        <th style="width:11%">Product *</th>
+                        <th style="width:7%">Potency *</th>
+                        <th style="width:7%">Company *</th>
                         <th style="width:5.5%">Batch</th>
-                        <th style="width:6.5%">Pack</th>
-                        <th style="width:6.5%">Group</th>
+                        <th style="width:6.5%">Pack *</th>
+                        <th style="width:6.5%">Group *</th>
                         <th style="width:5.5%">Mfd</th>
                         <th style="width:7%">Exp</th>
-                        <th class="num" style="width:5%">Mrp</th>
+                        <th class="num" style="width:5%">Mrp *</th>
                         <th class="num" style="width:4.5%">Ord</th>
-                        <th class="num" style="width:4.5%">Rec</th>
+                        <th class="num" style="width:4.5%">Rec *</th>
                         <th class="num" style="width:4.5%">Free</th>
                         <th class="num" style="width:4.5%">Dis%</th>
                         <th class="num" style="width:5.5%">U Price</th>
@@ -500,8 +500,8 @@
     </form>
 
     @if ($invoice->exists && in_array($invoiceState, ['draft', 'posted'], true))
-        <form id="pay-form" method="post" action="{{ route('supplier-invoices.pay', $invoice) }}" style="display:none">@csrf</form>
         <form id="cancel-form" method="post" action="{{ route('supplier-invoices.cancel', $invoice) }}" style="display:none">@csrf</form>
+        @include('pharmacy.supplier-invoices.partials.pay-modal', ['invoice' => $invoice])
     @endif
     @if ($invoice->exists && $invoiceState === 'draft')
         <form
@@ -660,14 +660,118 @@
         });
     }
 
+    function isLineRequiredEmpty(el) {
+        if (!el || !el.classList.contains('js-line-required')) {
+            return false;
+        }
+        var val = String(el.value || '').trim();
+        if (val === '') {
+            return true;
+        }
+        if (el.classList.contains('js-line-mrp') || el.classList.contains('js-line-received')) {
+            return !(parseFloat(val) > 0);
+        }
+        return false;
+    }
+
     function isRequiredEmpty(el) {
-        if (!el || !el.required) {
+        if (!el) {
+            return false;
+        }
+        // Always block Enter/leave on empty line required fields (any row).
+        if (el.classList.contains('js-line-required')) {
+            return isLineRequiredEmpty(el);
+        }
+        if (!el.required) {
             return false;
         }
         if (el.type === 'checkbox') {
             return !el.checked;
         }
         return String(el.value || '').trim() === '';
+    }
+
+    function firstIncompleteRequiredInRow(row) {
+        if (!row) {
+            return null;
+        }
+        var fields = row.querySelectorAll('.js-line-required');
+        for (var i = 0; i < fields.length; i++) {
+            if (isLineRequiredEmpty(fields[i])) {
+                return fields[i];
+            }
+        }
+        return null;
+    }
+
+    function lineRowHasAnyValue(row) {
+        if (!row) {
+            return false;
+        }
+        // Ignore defaulted optional fields (tax/dis%/ord/free) — only user-entered keys.
+        var markers = [
+            '.js-line-medicine',
+            '.js-line-potency',
+            '.js-line-company',
+            '.js-line-packing',
+            '.js-line-group',
+            '.js-line-batch',
+            '.js-line-mfd',
+            '.js-line-exp',
+            '.js-line-mrp',
+            '.js-line-received',
+            '.js-line-uprice',
+            '.js-line-rack'
+        ];
+        for (var i = 0; i < markers.length; i++) {
+            var el = row.querySelector(markers[i]);
+            if (!el) {
+                continue;
+            }
+            var val = String(el.value || '').trim();
+            if (val === '' || val === '0' || val === '0.00') {
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    function syncLineRequiredFlags(row) {
+        if (!row) {
+            return;
+        }
+        var active = lineRowHasAnyValue(row);
+        row.querySelectorAll('.js-line-required').forEach(function (el) {
+            if (active) {
+                el.setAttribute('required', 'required');
+            } else {
+                el.removeAttribute('required');
+            }
+        });
+    }
+
+    function validateRequiredLineFields() {
+        var rows = form.querySelectorAll('#invoice-lines-body .invoice-line-row');
+        for (var r = 0; r < rows.length; r++) {
+            var row = rows[r];
+            syncLineRequiredFlags(row);
+            if (!lineRowHasAnyValue(row)) {
+                continue;
+            }
+            var missing = firstIncompleteRequiredInRow(row);
+            if (missing) {
+                focusField(missing);
+                if (typeof missing.reportValidity === 'function') {
+                    missing.reportValidity();
+                } else {
+                    var label = missing.getAttribute('data-required-label') || 'This field';
+                    alert(label + ' is required.');
+                }
+                return false;
+            }
+        }
+        return true;
     }
 
     function focusField(el) {
@@ -704,6 +808,15 @@
     }
 
     function focusNextLineProduct(row) {
+        // Do not leave the current row until all required fields are filled.
+        var missing = firstIncompleteRequiredInRow(row);
+        if (missing) {
+            focusField(missing);
+            if (typeof missing.reportValidity === 'function') {
+                missing.reportValidity();
+            }
+            return;
+        }
         var next = row ? row.nextElementSibling : null;
         if (!next || !next.classList.contains('invoice-line-row')) {
             next = addLine();
@@ -882,11 +995,30 @@
         }
         e.preventDefault();
         if (isRequiredEmpty(target)) {
+            // Mark required so the browser shows the native "fill this field" message.
+            if (target.classList.contains('js-line-required')) {
+                target.setAttribute('required', 'required');
+            }
             focusField(target);
             if (typeof target.reportValidity === 'function') {
                 target.reportValidity();
             }
             return;
+        }
+        // Leaving a line field: also block if earlier required fields on this row are empty.
+        if (target.closest('.invoice-line-row')) {
+            var incomplete = firstIncompleteRequiredInRow(target.closest('.invoice-line-row'));
+            if (incomplete && incomplete !== target) {
+                // Only enforce when this row has been started, or current field is past product.
+                if (lineRowHasAnyValue(target.closest('.invoice-line-row')) || !target.classList.contains('js-line-medicine')) {
+                    incomplete.setAttribute('required', 'required');
+                    focusField(incomplete);
+                    if (typeof incomplete.reportValidity === 'function') {
+                        incomplete.reportValidity();
+                    }
+                    return;
+                }
+            }
         }
         if (target.id === 'delivery-date') {
             var firstProduct = form.querySelector('#invoice-lines-body .js-line-medicine');
@@ -906,10 +1038,33 @@
         focusField(fields[index + 1]);
     });
 
+    form.addEventListener('submit', function (e) {
+        form.querySelectorAll('#invoice-lines-body .invoice-line-row').forEach(syncLineRequiredFlags);
+        if (!validateRequiredLineFields()) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    });
+
+    form.addEventListener('change', function (e) {
+        var target = e.target;
+        if (!target) {
+            return;
+        }
+        var row = target.closest('.invoice-line-row');
+        if (row) {
+            syncLineRequiredFlags(row);
+        }
+    });
+
     form.addEventListener('input', function (e) {
         var target = e.target;
         if (!target) {
             return;
+        }
+        var row = target.closest('.invoice-line-row');
+        if (row) {
+            syncLineRequiredFlags(row);
         }
         if (
             target.classList.contains('js-line-received')
@@ -948,7 +1103,7 @@
         if (e.key === 'F10') {
             e.preventDefault();
             @if ($invoice->exists)
-                window.open(@json(route('supplier-invoices.show', $invoice)), '_blank');
+                window.open(@json(route('supplier-invoices.print', $invoice)), '_blank');
             @endif
         }
     });
@@ -969,7 +1124,10 @@
         });
     }
 
-    form.querySelectorAll('.invoice-line-row').forEach(bindRemoveLine);
+    form.querySelectorAll('.invoice-line-row').forEach(function (row) {
+        bindRemoveLine(row);
+        syncLineRequiredFlags(row);
+    });
 
     function addLine() {
         var tbody = document.getElementById('invoice-lines-body');
@@ -982,6 +1140,7 @@
         tbody.insertAdjacentHTML('beforeend', html);
         var row = tbody.lastElementChild;
         bindRemoveLine(row);
+        syncLineRequiredFlags(row);
         recalcInvoice();
         return row;
     }

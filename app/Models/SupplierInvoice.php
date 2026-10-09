@@ -83,6 +83,11 @@ class SupplierInvoice extends Model
         'discount_total',
         'total',
         'balance',
+        'payment_mode',
+        'payment_amount',
+        'cash_given',
+        'payment_date',
+        'payment_ref',
         'remarks',
         'validated_by',
     ];
@@ -90,6 +95,7 @@ class SupplierInvoice extends Model
     protected $casts = [
         'invoice_date' => 'date',
         'delivery_date' => 'date',
+        'payment_date' => 'date',
         'invoice_amount' => 'float',
         'tax' => 'float',
         'subtotal' => 'float',
@@ -97,6 +103,8 @@ class SupplierInvoice extends Model
         'discount_total' => 'float',
         'total' => 'float',
         'balance' => 'float',
+        'payment_amount' => 'float',
+        'cash_given' => 'float',
     ];
 
     public function supplier(): BelongsTo

@@ -89,7 +89,17 @@ class SupplierInvoiceService
         $this->postAndCreateStock($invoice);
     }
 
-    public function pay(SupplierInvoice $invoice): void
+    /**
+     * @param  array{
+     *     payment_mode?: string|null,
+     *     payment_amount?: float|int|string|null,
+     *     cash_given?: float|int|string|null,
+     *     payment_date?: string|null,
+     *     payment_ref?: string|null,
+     *     remarks?: string|null
+     * }  $payment
+     */
+    public function pay(SupplierInvoice $invoice, array $payment = []): void
     {
         if (! in_array($invoice->state, ['draft', 'posted'], true)) {
             throw new \InvalidArgumentException('Only draft or posted invoices can be paid.');
@@ -97,8 +107,19 @@ class SupplierInvoiceService
 
         if ($invoice->state === 'draft') {
             $this->postAndCreateStock($invoice);
+            $invoice = $invoice->fresh();
         }
 
+        $amount = round((float) ($payment['payment_amount'] ?? $invoice->balance ?? $invoice->total), 2);
+
+        $invoice->payment_mode = $payment['payment_mode'] ?? 'cash';
+        $invoice->payment_amount = $amount;
+        $invoice->cash_given = round((float) ($payment['cash_given'] ?? 0), 2);
+        $invoice->payment_date = $payment['payment_date'] ?? now()->toDateString();
+        $invoice->payment_ref = $payment['payment_ref'] ?? $invoice->displayNumber();
+        if (array_key_exists('remarks', $payment) && filled($payment['remarks'])) {
+            $invoice->remarks = (string) $payment['remarks'];
+        }
         $invoice->state = 'paid';
         $invoice->balance = 0;
         $invoice->save();
@@ -128,26 +149,30 @@ class SupplierInvoiceService
 
                 $qty = (float) ($line->received_qty ?: $line->qty);
 
-                EntryStock::query()->create([
-                    'medicine_id' => $line->medicine_id,
-                    'potency_id' => $line->potency_id,
-                    'packing_id' => $line->packing_id,
-                    'company_id' => $line->company_id,
-                    'group_id' => $line->group_id,
-                    'rack_id' => $line->rack_id,
-                    'item_qty' => $qty,
-                    'stock' => $qty,
-                    'hold_qty' => 0,
-                    'stock_date' => $invoice->invoice_date ?: now()->toDateString(),
-                    'mrp' => $line->mrp,
-                    'unit_price' => $line->u_price,
-                    'batch' => $line->batch,
-                    'mfd_date' => $line->mfd,
-                    'exp_date' => $line->exp,
-                    'hsn_code' => $line->hsn,
-                    'gst_percent' => $line->tax_percent,
-                    'line_uid' => $line->line_uid,
-                ]);
+                // Idempotent: a prior pay/post may have created stock while the invoice
+                // remained draft (e.g. double-submit). Never insert a duplicate line_uid.
+                EntryStock::query()->firstOrCreate(
+                    ['line_uid' => $line->line_uid],
+                    [
+                        'medicine_id' => $line->medicine_id,
+                        'potency_id' => $line->potency_id,
+                        'packing_id' => $line->packing_id,
+                        'company_id' => $line->company_id,
+                        'group_id' => $line->group_id,
+                        'rack_id' => $line->rack_id,
+                        'item_qty' => $qty,
+                        'stock' => $qty,
+                        'hold_qty' => 0,
+                        'stock_date' => $invoice->invoice_date ?: now()->toDateString(),
+                        'mrp' => $line->mrp,
+                        'unit_price' => $line->u_price,
+                        'batch' => $line->batch,
+                        'mfd_date' => $line->mfd,
+                        'exp_date' => $line->exp,
+                        'hsn_code' => $line->hsn,
+                        'gst_percent' => $line->tax_percent,
+                    ]
+                );
             }
 
             $invoice->state = 'posted';

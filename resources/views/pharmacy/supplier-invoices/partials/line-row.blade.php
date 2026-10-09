@@ -9,7 +9,7 @@
 @endphp
 <tr class="invoice-line-row">
     <td>
-        <select name="lines[{{ $i }}][medicine_id]" class="js-line-medicine">
+        <select name="lines[{{ $i }}][medicine_id]" class="js-line-medicine js-line-required" data-required-label="Product">
             <option value="">—</option>
             @foreach ($medicines as $m)
                 <option value="{{ $m->id }}" @selected(($line->medicine_id ?? null) == $m->id)>{{ $m->name }}</option>
@@ -17,7 +17,7 @@
         </select>
     </td>
     <td>
-        <select name="lines[{{ $i }}][potency_id]" class="js-line-potency">
+        <select name="lines[{{ $i }}][potency_id]" class="js-line-potency js-line-required" data-required-label="Potency">
             <option value="">—</option>
             @foreach ($potencies as $p)
                 <option value="{{ $p->id }}" @selected(($line->potency_id ?? null) == $p->id)>{{ $p->name }}</option>
@@ -25,7 +25,7 @@
         </select>
     </td>
     <td>
-        <select name="lines[{{ $i }}][company_id]" class="js-line-company">
+        <select name="lines[{{ $i }}][company_id]" class="js-line-company js-line-required" data-required-label="Company">
             <option value="">—</option>
             @foreach ($companies as $c)
                 <option value="{{ $c->id }}" @selected(($line->company_id ?? null) == $c->id)>{{ $c->name }}</option>
@@ -34,7 +34,7 @@
     </td>
     <td><input name="lines[{{ $i }}][batch]" class="js-line-batch" value="{{ $line->batch ?? '' }}"></td>
     <td>
-        <select name="lines[{{ $i }}][packing_id]" class="js-line-packing">
+        <select name="lines[{{ $i }}][packing_id]" class="js-line-packing js-line-required" data-required-label="Pack">
             <option value="">—</option>
             @foreach ($packings as $p)
                 <option value="{{ $p->id }}" @selected(($line->packing_id ?? null) == $p->id)>{{ $p->name }}</option>
@@ -42,7 +42,7 @@
         </select>
     </td>
     <td>
-        <select name="lines[{{ $i }}][group_id]" class="js-line-group">
+        <select name="lines[{{ $i }}][group_id]" class="js-line-group js-line-required" data-required-label="Group">
             <option value="">—</option>
             @foreach ($groups as $g)
                 <option value="{{ $g->id }}" @selected(($line->group_id ?? null) == $g->id)>{{ $g->name }}</option>
@@ -51,9 +51,9 @@
     </td>
     <td><input name="lines[{{ $i }}][mfd]" class="js-line-mfd" placeholder="MM/YYYY" value="{{ $line->mfd ?? '' }}"></td>
     <td><input type="date" name="lines[{{ $i }}][exp]" class="js-line-exp" value="{{ optional($line->exp ?? null)->toDateString() }}"></td>
-    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][mrp]" class="js-line-mrp" value="{{ $line->mrp ?? '' }}"></td>
+    <td class="num"><input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][mrp]" class="js-line-mrp js-line-required" data-required-label="MRP" value="{{ $line->mrp ?? '' }}"></td>
     <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][ordered_qty]" class="js-line-ordered" value="{{ $line->ordered_qty ?? '0' }}"></td>
-    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][received_qty]" class="js-line-received" value="{{ $line->received_qty ?? ($line->qty ?? '') }}"></td>
+    <td class="num"><input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][received_qty]" class="js-line-received js-line-required" data-required-label="Received qty" value="{{ $line->received_qty ?? ($line->qty ?? '') }}"></td>
     <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][free_qty]" class="js-line-free" value="{{ $line->free_qty ?? '0' }}"></td>
     <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][discount_percent]" class="js-line-disc" value="{{ $line->discount_percent ?? '0' }}"></td>
     <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][u_price]" class="js-line-uprice" value="{{ $line->u_price ?? '' }}"></td>

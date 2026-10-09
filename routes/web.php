@@ -92,6 +92,7 @@ Route::middleware('auth')->group(function () {
     Route::redirect('/invoices/quotation', '/quotations')->name('invoices.quotation.index');
 
     Route::resource('supplier-invoices', SupplierInvoiceController::class)->except(['destroy']);
+    Route::get('/supplier-invoices/{supplier_invoice}/print', [SupplierInvoiceController::class, 'print'])->name('supplier-invoices.print');
     Route::post('/supplier-invoices/{supplier_invoice}/post', [SupplierInvoiceController::class, 'post'])->name('supplier-invoices.post');
     Route::post('/supplier-invoices/{supplier_invoice}/pay', [SupplierInvoiceController::class, 'pay'])->name('supplier-invoices.pay');
     Route::post('/supplier-invoices/{supplier_invoice}/cancel', [SupplierInvoiceController::class, 'cancel'])->name('supplier-invoices.cancel');

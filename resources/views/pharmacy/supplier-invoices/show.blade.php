@@ -19,12 +19,15 @@
         <div class="header-actions">
             <span class="badge badge-{{ $invoiceState }} badge-lg">{{ $invoice->state }}</span>
             <a class="btn-ghost" href="{{ route('supplier-invoices.index') }}">Back</a>
+            <a class="btn-secondary" href="{{ route('supplier-invoices.print', $invoice) }}" target="_blank">Print Invoice (F10)</a>
+            @if ($invoiceState !== 'cancelled')
+                <a class="btn-primary" href="{{ route('supplier-invoices.edit', $invoice) }}">Edit</a>
+            @endif
             @if ($invoiceState === 'draft')
-                <a class="btn-ghost" href="{{ route('supplier-invoices.edit', $invoice) }}">Edit</a>
-                <form method="post" action="{{ route('supplier-invoices.post', $invoice) }}" style="display:inline">@csrf<button class="btn-primary" type="submit">Post</button></form>
+                <form method="post" action="{{ route('supplier-invoices.post', $invoice) }}" style="display:inline">@csrf<button class="btn-secondary" type="submit">Post</button></form>
             @endif
             @if (in_array($invoiceState, ['draft', 'posted'], true))
-                <form method="post" action="{{ route('supplier-invoices.pay', $invoice) }}" style="display:inline">@csrf<button class="btn-primary" type="submit">Pay</button></form>
+                <button type="button" class="btn-primary js-open-pay-modal">Pay</button>
                 <form method="post" action="{{ route('supplier-invoices.cancel', $invoice) }}" style="display:inline">@csrf<button class="btn-danger" type="submit">Cancel Invoice</button></form>
             @endif
         </div>
@@ -123,5 +126,20 @@
             </table>
         </div>
     </div>
+
+    @if (in_array($invoiceState, ['draft', 'posted'], true))
+        @include('pharmacy.supplier-invoices.partials.pay-modal', ['invoice' => $invoice])
+    @endif
 </div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('keydown', function (e) {
+    if (e.key === 'F10') {
+        e.preventDefault();
+        window.open(@json(route('supplier-invoices.print', $invoice)), '_blank');
+    }
+});
+</script>
+@endpush

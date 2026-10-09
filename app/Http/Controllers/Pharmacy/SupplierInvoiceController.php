@@ -12,6 +12,7 @@ use App\Models\PharmacyRack;
 use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoice;
 use App\Services\Pharmacy\SupplierInvoiceService;
+use App\Services\Pharmacy\WkhtmlToPdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -19,7 +20,10 @@ use Illuminate\View\View;
 
 class SupplierInvoiceController extends Controller
 {
-    public function __construct(private readonly SupplierInvoiceService $service) {}
+    public function __construct(
+        private readonly SupplierInvoiceService $service,
+        private readonly WkhtmlToPdf $wkhtmlToPdf,
+    ) {}
 
     public function index(): View
     {
@@ -66,11 +70,53 @@ class SupplierInvoiceController extends Controller
         ]);
     }
 
+    public function print(SupplierInvoice $supplierInvoice): View|Response
+    {
+        $supplierInvoice->load([
+            'supplier',
+            'lines.medicine',
+            'lines.potency',
+            'lines.packing',
+            'lines.company',
+            'lines.group',
+            'lines.rack',
+        ]);
+
+        // HTML preview for debugging / tests: ?html=1
+        if (request()->boolean('html') || request()->boolean('noprint')) {
+            return view('pharmacy.supplier-invoices.print', [
+                'invoice' => $supplierInvoice,
+                'pdfMode' => false,
+            ]);
+        }
+
+        $html = view('pharmacy.supplier-invoices.print', [
+            'invoice' => $supplierInvoice,
+            'pdfMode' => true,
+        ])->render();
+
+        $pdf = $this->wkhtmlToPdf->fromHtml($html);
+        $filename = 'Supplier Invoice '.$supplierInvoice->displayNumber().'.pdf';
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
+        ]);
+    }
+
     public function edit(SupplierInvoice $supplierInvoice): View|RedirectResponse
     {
-        if ($supplierInvoice->state !== 'draft') {
+        if ($supplierInvoice->state === 'cancelled') {
             return redirect()->route('supplier-invoices.show', $supplierInvoice)
-                ->withErrors(['state' => 'Only draft invoices can be edited.']);
+                ->withErrors(['state' => 'Cancelled invoices cannot be edited.']);
+        }
+
+        // Re-open paid bills as draft so the form can be corrected.
+        if ($supplierInvoice->state === 'paid') {
+            $supplierInvoice->update([
+                'state' => 'draft',
+                'balance' => $supplierInvoice->total,
+            ]);
         }
 
         $supplierInvoice->load('lines');
@@ -80,14 +126,14 @@ class SupplierInvoiceController extends Controller
 
     public function update(Request $request, SupplierInvoice $supplierInvoice): RedirectResponse
     {
-        if ($supplierInvoice->state !== 'draft') {
-            return back()->withErrors(['state' => 'Only draft invoices can be edited.']);
+        if ($supplierInvoice->state === 'cancelled') {
+            return back()->withErrors(['state' => 'Cancelled invoices cannot be edited.']);
         }
 
         $supplierInvoice->update($this->validatedHeader($request));
         $supplierInvoice->lines()->delete();
-        $this->syncLines($supplierInvoice, $request->input('lines', []));
-        $this->service->recalculate($supplierInvoice);
+        $this->syncLines($supplierInvoice, $this->validatedLines($request));
+        $this->service->recalculate($supplierInvoice->fresh());
 
         return redirect()->route('supplier-invoices.edit', $supplierInvoice)->with('status', 'Updated.');
     }
@@ -103,15 +149,35 @@ class SupplierInvoiceController extends Controller
         return back()->with('status', 'Invoice posted; stock created.');
     }
 
-    public function pay(SupplierInvoice $supplierInvoice): RedirectResponse
+    public function pay(Request $request, SupplierInvoice $supplierInvoice): RedirectResponse
     {
+        $data = $request->validate([
+            'payment_amount' => ['required', 'numeric', 'min:0.01'],
+            'payment_mode' => ['required', 'in:cash,credit,upi,card,cheque'],
+            'cash_given' => ['nullable', 'numeric', 'min:0'],
+            'payment_date' => ['required', 'date'],
+            'payment_ref' => ['nullable', 'string', 'max:100'],
+            'staff_password' => ['required', 'string'],
+            'remarks' => ['nullable', 'string'],
+        ], [
+            'staff_password.required' => 'Staff password is required.',
+        ]);
+
+        if (! $request->user()?->verifyStaffPassword($data['staff_password'])) {
+            return back()
+                ->withInput($request->except('staff_password'))
+                ->withErrors(['staff_password' => 'Invalid Staff Password.']);
+        }
+
         try {
-            $this->service->pay($supplierInvoice);
+            $this->service->pay($supplierInvoice, $data);
         } catch (\InvalidArgumentException $e) {
             return back()->withErrors(['pay' => $e->getMessage()]);
         }
 
-        return back()->with('status', 'Invoice marked paid.');
+        return redirect()
+            ->route('supplier-invoices.show', $supplierInvoice)
+            ->with('status', 'Payment registered.');
     }
 
     public function cancel(SupplierInvoice $supplierInvoice): RedirectResponse
@@ -206,15 +272,87 @@ class SupplierInvoiceController extends Controller
     }
 
     /**
+     * Non-blank lines must include product, potency, company, pack, group, MRP, received qty.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function validatedLines(Request $request): array
+    {
+        $raw = $request->input('lines', []);
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $lines = [];
+        foreach ($raw as $index => $line) {
+            if (! is_array($line) || $this->isBlankLine($line)) {
+                continue;
+            }
+            $lines[$index] = $line;
+        }
+
+        if ($lines === []) {
+            return [];
+        }
+
+        return validator(
+            ['lines' => $lines],
+            [
+                'lines' => ['array'],
+                'lines.*.medicine_id' => ['required', 'exists:pharmacy_medicines,id'],
+                'lines.*.potency_id' => ['required', 'exists:pharmacy_potencies,id'],
+                'lines.*.company_id' => ['required', 'exists:pharmacy_companies,id'],
+                'lines.*.packing_id' => ['required', 'exists:pharmacy_packings,id'],
+                'lines.*.group_id' => ['required', 'exists:pharmacy_groups,id'],
+                'lines.*.mrp' => ['required', 'numeric', 'gt:0'],
+                'lines.*.received_qty' => ['required', 'numeric', 'gt:0'],
+                'lines.*.rack_id' => ['nullable', 'exists:pharmacy_racks,id'],
+                'lines.*.batch' => ['nullable', 'string', 'max:100'],
+                'lines.*.mfd' => ['nullable', 'string', 'max:20'],
+                'lines.*.exp' => ['nullable', 'date'],
+                'lines.*.ordered_qty' => ['nullable', 'numeric', 'min:0'],
+                'lines.*.free_qty' => ['nullable', 'numeric', 'min:0'],
+                'lines.*.u_price' => ['nullable', 'numeric', 'min:0'],
+                'lines.*.discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+                'lines.*.tax_percent' => ['nullable', 'numeric', 'min:0'],
+                'lines.*.hsn' => ['nullable', 'string', 'max:50'],
+            ],
+            [
+                'lines.*.medicine_id.required' => 'Product is required.',
+                'lines.*.potency_id.required' => 'Potency is required.',
+                'lines.*.company_id.required' => 'Company is required.',
+                'lines.*.packing_id.required' => 'Pack is required.',
+                'lines.*.group_id.required' => 'Group is required.',
+                'lines.*.mrp.required' => 'MRP is required.',
+                'lines.*.mrp.gt' => 'MRP must be greater than zero.',
+                'lines.*.received_qty.required' => 'Received qty is required.',
+                'lines.*.received_qty.gt' => 'Received qty must be greater than zero.',
+            ]
+        )->validate()['lines'];
+    }
+
+    /**
+     * @param  array<string, mixed>  $line
+     */
+    private function isBlankLine(array $line): bool
+    {
+        return empty($line['medicine_id'])
+            && empty($line['potency_id'])
+            && empty($line['company_id'])
+            && empty($line['packing_id'])
+            && empty($line['group_id'])
+            && (empty($line['mrp']) || (float) $line['mrp'] == 0.0)
+            && (empty($line['received_qty']) || (float) $line['received_qty'] == 0.0)
+            && empty($line['qty'])
+            && empty($line['batch']);
+    }
+
+    /**
      * @param  array<int, array<string, mixed>>  $lines
      */
     private function syncLines(SupplierInvoice $invoice, array $lines): void
     {
         foreach ($lines as $line) {
-            if (empty($line['medicine_id']) && empty($line['received_qty']) && empty($line['qty'])) {
-                continue;
-            }
-
             $receivedQty = (float) ($line['received_qty'] ?? $line['qty'] ?? 0);
 
             $invoice->lines()->create([

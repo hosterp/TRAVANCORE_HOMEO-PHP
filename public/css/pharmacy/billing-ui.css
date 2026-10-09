@@ -1655,3 +1655,114 @@ button.odoo-add-line {
     .odoo-form-group-grid-2 { grid-template-columns: 1fr; }
     .odoo-inline-field { grid-template-columns: 1fr; }
 }
+
+/* Supplier invoice — Pay Invoice modal (Odoo-style) */
+body.pay-modal-open { overflow: hidden; }
+.pay-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+.pay-modal[hidden] { display: none !important; }
+.pay-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+}
+.pay-modal-dialog {
+    position: relative;
+    width: min(460px, 100%);
+    background: #fff;
+    border-radius: 6px;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.28);
+    overflow: hidden;
+}
+.pay-modal-dialog-sm { width: min(420px, 100%); }
+.pay-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+}
+.pay-modal-header h2 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+.pay-modal-close {
+    border: 0;
+    background: transparent;
+    font-size: 1.5rem;
+    line-height: 1;
+    color: #64748b;
+    cursor: pointer;
+    padding: 0.15rem 0.4rem;
+    border-radius: 4px;
+}
+.pay-modal-close:hover { background: #e2e8f0; color: #0f172a; }
+.pay-modal-body {
+    padding: 1rem 1.15rem 1.1rem;
+    display: grid;
+    gap: 0.75rem;
+}
+.pay-modal-field label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #475569;
+    margin-bottom: 0.25rem;
+}
+.pay-modal-static {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #0f172a;
+    padding: 0.45rem 0.55rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+}
+.pay-modal-input {
+    width: 100%;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 0.45rem 0.55rem;
+    font-size: 0.95rem;
+    color: #0f172a;
+    background: #fff;
+    box-sizing: border-box;
+}
+.pay-modal-input:focus {
+    outline: 2px solid #93c5fd;
+    border-color: #3b82f6;
+}
+.pay-modal-amount-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+.pay-modal-currency {
+    font-weight: 700;
+    color: #334155;
+}
+.pay-modal-amount-wrap .pay-modal-input { flex: 1; }
+.pay-modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.35rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid #e2e8f0;
+}
+.pay-modal-footer-start { justify-content: flex-start; }
+.pay-modal-textarea {
+    resize: vertical;
+    min-height: 72px;
+    font-family: inherit;
+}
