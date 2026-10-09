@@ -51,6 +51,11 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('name="invoice_amount"', false);
         $response->assertSee('Previous Inv');
         $response->assertSee('name="previous_invoice"', false);
+        $response->assertSee('id="previous-invoice"', false);
+        $response->assertSee('Select previous bill');
+        $response->assertSee('loadPreviousInvoiceLines', false);
+        $response->assertSee('previous-options', false);
+        $response->assertSee('copy-lines', false);
         $response->assertSee('Delivery Date');
         $response->assertSee('Invoice Lines');
         $response->assertSee('>Product *</th>', false);
@@ -71,6 +76,8 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('name="lines[0][ordered_qty]"', false);
         $response->assertSee('name="lines[0][received_qty]"', false);
         $response->assertSee('name="lines[0][free_qty]"', false);
+        $response->assertSee('applyFreeQtyToReceived', false);
+        $response->assertSee('data-prev-free', false);
         $response->assertSee('name="lines[4][medicine_id]"', false);
         $response->assertSee('Bill Discount');
         $response->assertSee('Validated By');

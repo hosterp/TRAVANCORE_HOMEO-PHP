@@ -26,6 +26,7 @@ class SupplierInvoiceService
         $inclusiveTotal = 0.0;
 
         foreach ($invoice->lines as $line) {
+            // Free is folded into received_qty on the form when Free is entered.
             $qty = (float) ($line->received_qty ?: $line->ordered_qty ?: $line->qty);
             $line->qty = $qty;
             if ((float) $line->received_qty <= 0 && $qty > 0) {
@@ -86,6 +87,7 @@ class SupplierInvoiceService
             throw new \InvalidArgumentException('Only draft invoices can be posted.');
         }
 
+        $this->ensureHasSupplier($invoice);
         $this->postAndCreateStock($invoice);
     }
 
@@ -104,6 +106,8 @@ class SupplierInvoiceService
         if (! in_array($invoice->state, ['draft', 'posted'], true)) {
             throw new \InvalidArgumentException('Only draft or posted invoices can be paid.');
         }
+
+        $this->ensureHasSupplier($invoice);
 
         if ($invoice->state === 'draft') {
             $this->postAndCreateStock($invoice);
@@ -135,8 +139,17 @@ class SupplierInvoiceService
         $invoice->save();
     }
 
+    public function ensureHasSupplier(SupplierInvoice $invoice): void
+    {
+        if (! $invoice->pharmacy_supplier_id) {
+            throw new \InvalidArgumentException('Supplier is required before saving payment or posting the bill.');
+        }
+    }
+
     public function postAndCreateStock(SupplierInvoice $invoice): void
     {
+        $this->ensureHasSupplier($invoice);
+
         DB::transaction(function () use ($invoice) {
             $this->recomputeTotals($invoice->fresh('lines'));
 
@@ -147,6 +160,7 @@ class SupplierInvoiceService
                     $line->save();
                 }
 
+                // received_qty already includes free units added on the form.
                 $qty = (float) ($line->received_qty ?: $line->qty);
 
                 // Idempotent: a prior pay/post may have created stock while the invoice

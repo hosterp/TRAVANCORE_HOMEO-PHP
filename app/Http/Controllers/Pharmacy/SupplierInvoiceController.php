@@ -13,9 +13,11 @@ use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoice;
 use App\Services\Pharmacy\SupplierInvoiceService;
 use App\Services\Pharmacy\WkhtmlToPdf;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class SupplierInvoiceController extends Controller
@@ -234,8 +236,64 @@ class SupplierInvoiceController extends Controller
         ]);
     }
 
+    /**
+     * Previous supplier bills for the selected supplier (to copy lines).
+     */
+    public function previousOptions(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'pharmacy_supplier_id' => ['required', 'exists:pharmacy_suppliers,id'],
+            'exclude_id' => ['nullable', 'integer'],
+        ]);
+
+        return response()->json([
+            'invoices' => $this->previousInvoicesForSupplier(
+                (int) $data['pharmacy_supplier_id'],
+                isset($data['exclude_id']) ? (int) $data['exclude_id'] : null
+            )->map(fn (SupplierInvoice $invoice) => $this->previousInvoiceOption($invoice))->values(),
+        ]);
+    }
+
+    /**
+     * Line payload from a previous bill to refill the draft form.
+     */
+    public function copyLines(SupplierInvoice $supplierInvoice): JsonResponse
+    {
+        $supplierInvoice->load('lines');
+
+        return response()->json([
+            'invoice' => [
+                'id' => $supplierInvoice->id,
+                'number' => $supplierInvoice->displayNumber(),
+                'pharmacy_supplier_id' => $supplierInvoice->pharmacy_supplier_id,
+            ],
+            'lines' => $supplierInvoice->lines->map(fn ($line) => [
+                'medicine_id' => $line->medicine_id,
+                'potency_id' => $line->potency_id,
+                'company_id' => $line->company_id,
+                'packing_id' => $line->packing_id,
+                'group_id' => $line->group_id,
+                'rack_id' => $line->rack_id,
+                'batch' => $line->batch,
+                'mfd' => $line->mfd,
+                'exp' => optional($line->exp)->toDateString(),
+                'mrp' => $line->mrp,
+                'ordered_qty' => $line->ordered_qty ?: $line->received_qty ?: $line->qty,
+                'received_qty' => $line->received_qty ?: $line->qty,
+                'free_qty' => $line->free_qty,
+                'discount_percent' => $line->discount_percent,
+                'u_price' => $line->u_price,
+                'tax_percent' => $line->tax_percent,
+                'grand_total' => $line->grand_total,
+                'hsn' => $line->hsn,
+            ])->values(),
+        ]);
+    }
+
     private function form(SupplierInvoice $invoice): View
     {
+        $supplierId = (int) (old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id) ?: 0);
+
         return view('pharmacy.supplier-invoices.form', [
             'invoice' => $invoice,
             'suppliers' => PharmacySupplier::orderBy('name')->get(),
@@ -245,7 +303,45 @@ class SupplierInvoiceController extends Controller
             'companies' => PharmacyCompany::orderBy('name')->get(),
             'groups' => PharmacyGroup::orderBy('name')->get(),
             'racks' => PharmacyRack::orderBy('name')->get(),
+            'previousInvoices' => $supplierId > 0
+                ? $this->previousInvoicesForSupplier($supplierId, $invoice->id)
+                : collect(),
         ]);
+    }
+
+    /**
+     * @return Collection<int, SupplierInvoice>
+     */
+    private function previousInvoicesForSupplier(int $supplierId, ?int $excludeId = null): Collection
+    {
+        return SupplierInvoice::query()
+            ->where('pharmacy_supplier_id', $supplierId)
+            ->when($excludeId, fn ($query) => $query->where('id', '!=', $excludeId))
+            ->where('state', '!=', 'cancelled')
+            ->whereHas('lines')
+            ->orderByDesc('invoice_date')
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get();
+    }
+
+    /**
+     * @return array{id: int, number: string, label: string}
+     */
+    private function previousInvoiceOption(SupplierInvoice $invoice): array
+    {
+        $date = optional($invoice->invoice_date)->format('d/m/Y') ?: '—';
+
+        return [
+            'id' => $invoice->id,
+            'number' => $invoice->displayNumber(),
+            'label' => sprintf(
+                '%s · %s · ₹%s',
+                $invoice->displayNumber(),
+                $date,
+                number_format((float) $invoice->total, 2)
+            ),
+        ];
     }
 
     /**

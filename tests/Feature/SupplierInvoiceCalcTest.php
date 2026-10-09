@@ -118,4 +118,37 @@ class SupplierInvoiceCalcTest extends TestCase
         $this->assertSame(1000.0, (float) $invoice->total);
         $this->assertSame(1000.0, (float) $invoice->invoice_amount);
     }
+
+    public function test_received_qty_that_already_includes_free_is_billed_as_received(): void
+    {
+        $invoice = SupplierInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'state' => 'draft',
+            'bill_discount' => 0,
+        ]);
+
+        // Form JS folds Free into Rec (e.g. Rec 10 + Free 1 → Rec 11) before save.
+        SupplierInvoiceLine::query()->create([
+            'supplier_invoice_id' => $invoice->id,
+            'received_qty' => 11,
+            'free_qty' => 1,
+            'qty' => 11,
+            'mrp' => 10,
+            'u_price' => 10,
+            'discount_percent' => 0,
+            'tax_percent' => 5,
+        ]);
+
+        app(SupplierInvoiceService::class)->recalculate($invoice->fresh('lines'));
+
+        $invoice->refresh();
+        $line = $invoice->lines->first();
+
+        $this->assertSame(11.0, (float) $line->received_qty);
+        $this->assertSame(11.0, (float) $line->qty);
+        $this->assertSame(110.0, (float) $invoice->subtotal);
+        $this->assertSame(5.5, (float) $invoice->tax);
+        $this->assertSame(115.5, (float) $invoice->total);
+    }
 }

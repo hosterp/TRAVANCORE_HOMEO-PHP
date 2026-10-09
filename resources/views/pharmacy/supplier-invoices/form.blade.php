@@ -375,7 +375,20 @@
                 <div class="si-odoo-col">
                     <div class="si-odoo-field">
                         <label for="previous-invoice">Previous Inv</label>
-                        <input id="previous-invoice" name="previous_invoice" value="{{ old('previous_invoice', $invoice->previous_invoice) }}">
+                        @php
+                            $selectedPrevious = old('previous_invoice', $invoice->previous_invoice);
+                            $previousInvoices = $previousInvoices ?? collect();
+                        @endphp
+                        <select id="previous-invoice" name="previous_invoice" title="Select a previous bill for this supplier, then Load Invoice Line">
+                            <option value="">— Select previous bill —</option>
+                            @foreach ($previousInvoices as $prev)
+                                <option
+                                    value="{{ $prev->displayNumber() }}"
+                                    data-id="{{ $prev->id }}"
+                                    @selected($selectedPrevious == $prev->displayNumber() || (string) $selectedPrevious === (string) $prev->id)
+                                >{{ $prev->displayNumber() }} · {{ optional($prev->invoice_date)->format('d/m/Y') ?: '—' }} · ₹{{ number_format((float) $prev->total, 2) }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div class="si-odoo-field">
                         <label for="delivery-date">Delivery Date</label>
@@ -541,15 +554,160 @@
 
     var supplierField = document.getElementById('invoice-supplier');
     var addressField = document.getElementById('invoice-address');
+    var previousInvoiceField = document.getElementById('previous-invoice');
+    var previousOptionsUrl = @json(route('supplier-invoices.previous-options'));
+    var copyLinesUrlTpl = @json(route('supplier-invoices.copy-lines', ['supplier_invoice' => '__ID__']));
+    var currentInvoiceId = @json($invoice->id);
+
+    function selectedPreviousInvoiceId() {
+        if (!previousInvoiceField) {
+            return null;
+        }
+        var option = previousInvoiceField.options[previousInvoiceField.selectedIndex];
+        if (!option || !option.value) {
+            return null;
+        }
+        return option.getAttribute('data-id');
+    }
+
+    function refreshPreviousInvoices(preserveValue) {
+        if (!previousInvoiceField || !supplierField) {
+            return;
+        }
+        var supplierId = supplierField.value;
+        previousInvoiceField.innerHTML = '<option value="">— Select previous bill —</option>';
+        if (!supplierId) {
+            return;
+        }
+        var url = previousOptionsUrl
+            + '?pharmacy_supplier_id=' + encodeURIComponent(supplierId)
+            + '&exclude_id=' + encodeURIComponent(currentInvoiceId || '');
+        fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (res) { return res.json(); })
+            .then(function (data) {
+                var keep = preserveValue || '';
+                (data.invoices || []).forEach(function (inv) {
+                    var opt = document.createElement('option');
+                    opt.value = inv.number;
+                    opt.setAttribute('data-id', String(inv.id));
+                    opt.textContent = inv.label;
+                    if (keep && (keep === inv.number || keep === String(inv.id))) {
+                        opt.selected = true;
+                    }
+                    previousInvoiceField.appendChild(opt);
+                });
+            })
+            .catch(function () { /* ignore */ });
+    }
+
     if (supplierField) {
         supplierField.focus();
         supplierField.addEventListener('change', function () {
-            if (!addressField) {
-                return;
+            if (addressField) {
+                var option = supplierField.options[supplierField.selectedIndex];
+                addressField.value = option ? (option.getAttribute('data-address') || '') : '';
             }
-            var option = supplierField.options[supplierField.selectedIndex];
-            addressField.value = option ? (option.getAttribute('data-address') || '') : '';
+            refreshPreviousInvoices('');
         });
+    }
+
+    function setFieldValue(el, value) {
+        if (!el) {
+            return;
+        }
+        el.value = value == null || value === undefined ? '' : String(value);
+    }
+
+    function fillLineRow(row, line) {
+        if (!row || !line) {
+            return;
+        }
+        setFieldValue(row.querySelector('.js-line-medicine'), line.medicine_id || '');
+        setFieldValue(row.querySelector('.js-line-potency'), line.potency_id || '');
+        setFieldValue(row.querySelector('.js-line-company'), line.company_id || '');
+        setFieldValue(row.querySelector('.js-line-packing'), line.packing_id || '');
+        setFieldValue(row.querySelector('.js-line-group'), line.group_id || '');
+        setFieldValue(row.querySelector('.js-line-rack'), line.rack_id || '');
+        setFieldValue(row.querySelector('.js-line-batch'), line.batch || '');
+        setFieldValue(row.querySelector('.js-line-mfd'), line.mfd || '');
+        setFieldValue(row.querySelector('.js-line-exp'), line.exp || '');
+        setFieldValue(row.querySelector('.js-line-mrp'), line.mrp != null ? line.mrp : '');
+        setFieldValue(row.querySelector('.js-line-ordered'), line.ordered_qty != null ? line.ordered_qty : '0');
+        setFieldValue(row.querySelector('.js-line-received'), line.received_qty != null ? line.received_qty : '');
+        setFieldValue(row.querySelector('.js-line-free'), line.free_qty != null ? line.free_qty : '0');
+        setFieldValue(row.querySelector('.js-line-disc'), line.discount_percent != null ? line.discount_percent : '0');
+        setFieldValue(row.querySelector('.js-line-uprice'), line.u_price != null ? line.u_price : '');
+        setFieldValue(row.querySelector('.js-line-tax'), line.tax_percent != null ? line.tax_percent : '5');
+        setFieldValue(row.querySelector('.js-line-total'), line.grand_total != null ? line.grand_total : '');
+        syncLineRequiredFlags(row);
+        initFreeQtyTracking(row);
+    }
+
+    function clearInvoiceLines() {
+        var tbody = document.getElementById('invoice-lines-body');
+        if (!tbody) {
+            return;
+        }
+        tbody.innerHTML = '';
+    }
+
+    function loadPreviousInvoiceLines() {
+        var previousId = selectedPreviousInvoiceId();
+        if (!previousId) {
+            window.alert('Select a previous supplier bill first.');
+            if (previousInvoiceField) {
+                previousInvoiceField.focus();
+            }
+            return;
+        }
+
+        var hasFilled = false;
+        form.querySelectorAll('#invoice-lines-body .invoice-line-row').forEach(function (row) {
+            if (lineRowHasAnyValue(row)) {
+                hasFilled = true;
+            }
+        });
+        if (hasFilled && !window.confirm('Replace current lines with lines from the previous bill?')) {
+            return;
+        }
+
+        var url = copyLinesUrlTpl.replace('__ID__', encodeURIComponent(previousId));
+        fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (res) {
+                if (!res.ok) {
+                    throw new Error('Could not load previous bill lines.');
+                }
+                return res.json();
+            })
+            .then(function (data) {
+                var lines = data.lines || [];
+                if (!lines.length) {
+                    window.alert('That bill has no lines to copy.');
+                    return;
+                }
+                if (data.invoice && data.invoice.pharmacy_supplier_id && supplierField) {
+                    supplierField.value = String(data.invoice.pharmacy_supplier_id);
+                    if (addressField) {
+                        var opt = supplierField.options[supplierField.selectedIndex];
+                        addressField.value = opt ? (opt.getAttribute('data-address') || '') : '';
+                    }
+                }
+                clearInvoiceLines();
+                lines.forEach(function (line) {
+                    var row = addLine();
+                    fillLineRow(row, line);
+                });
+                // Keep one blank row for extra items.
+                addLine();
+                recalcInvoice();
+                var firstProduct = form.querySelector('#invoice-lines-body .js-line-medicine');
+                if (firstProduct) {
+                    focusField(firstProduct);
+                }
+            })
+            .catch(function (err) {
+                window.alert(err.message || 'Could not load previous bill lines.');
+            });
     }
 
     function num(el) {
@@ -1038,7 +1196,29 @@
         focusField(fields[index + 1]);
     });
 
+    function requireSupplierSelected() {
+        if (!supplierField) {
+            return true;
+        }
+        if (String(supplierField.value || '').trim() !== '') {
+            supplierField.setCustomValidity('');
+            return true;
+        }
+        supplierField.setCustomValidity('Supplier is required.');
+        focusField(supplierField);
+        if (typeof supplierField.reportValidity === 'function') {
+            supplierField.reportValidity();
+        }
+        supplierField.setCustomValidity('');
+        return false;
+    }
+
     form.addEventListener('submit', function (e) {
+        if (!requireSupplierSelected()) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
         form.querySelectorAll('#invoice-lines-body .invoice-line-row').forEach(syncLineRequiredFlags);
         if (!validateRequiredLineFields()) {
             e.preventDefault();
@@ -1057,6 +1237,25 @@
         }
     });
 
+    function applyFreeQtyToReceived(row) {
+        if (!row) {
+            return;
+        }
+        var freeEl = row.querySelector('.js-line-free');
+        var receivedEl = row.querySelector('.js-line-received');
+        if (!freeEl || !receivedEl) {
+            return;
+        }
+        var nextFree = Math.max(0, num(freeEl));
+        var prevFree = num({ value: row.getAttribute('data-prev-free') || '0' });
+        var delta = nextFree - prevFree;
+        if (delta !== 0) {
+            var nextReceived = Math.max(0, num(receivedEl) + delta);
+            receivedEl.value = String(nextReceived);
+        }
+        row.setAttribute('data-prev-free', String(nextFree));
+    }
+
     form.addEventListener('input', function (e) {
         var target = e.target;
         if (!target) {
@@ -1065,6 +1264,9 @@
         var row = target.closest('.invoice-line-row');
         if (row) {
             syncLineRequiredFlags(row);
+        }
+        if (target.classList.contains('js-line-free') && row) {
+            applyFreeQtyToReceived(row);
         }
         if (
             target.classList.contains('js-line-received')
@@ -1084,6 +1286,10 @@
         var target = e.target;
         if (!target) {
             return;
+        }
+        var row = target.closest('.invoice-line-row');
+        if (target.classList.contains('js-line-free') && row) {
+            applyFreeQtyToReceived(row);
         }
         if (
             target.classList.contains('js-line-received')
@@ -1124,9 +1330,18 @@
         });
     }
 
+    function initFreeQtyTracking(row) {
+        if (!row) {
+            return;
+        }
+        var freeEl = row.querySelector('.js-line-free');
+        row.setAttribute('data-prev-free', String(Math.max(0, num(freeEl))));
+    }
+
     form.querySelectorAll('.invoice-line-row').forEach(function (row) {
         bindRemoveLine(row);
         syncLineRequiredFlags(row);
+        initFreeQtyTracking(row);
     });
 
     function addLine() {
@@ -1141,6 +1356,7 @@
         var row = tbody.lastElementChild;
         bindRemoveLine(row);
         syncLineRequiredFlags(row);
+        initFreeQtyTracking(row);
         recalcInvoice();
         return row;
     }
@@ -1158,10 +1374,7 @@
     var loadLineBtn = document.getElementById('load-invoice-line');
     if (loadLineBtn) {
         loadLineBtn.addEventListener('click', function () {
-            var row = addLine();
-            if (row) {
-                focusField(row.querySelector('.js-line-medicine'));
-            }
+            loadPreviousInvoiceLines();
         });
     }
 

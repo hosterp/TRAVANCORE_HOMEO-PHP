@@ -91,8 +91,10 @@ Route::middleware('auth')->group(function () {
     Route::redirect('/invoices/packing', '/packing-slips')->name('invoices.packing.index');
     Route::redirect('/invoices/quotation', '/quotations')->name('invoices.quotation.index');
 
+    Route::get('/supplier-invoices/previous-options', [SupplierInvoiceController::class, 'previousOptions'])->name('supplier-invoices.previous-options');
     Route::resource('supplier-invoices', SupplierInvoiceController::class)->except(['destroy']);
     Route::get('/supplier-invoices/{supplier_invoice}/print', [SupplierInvoiceController::class, 'print'])->name('supplier-invoices.print');
+    Route::get('/supplier-invoices/{supplier_invoice}/copy-lines', [SupplierInvoiceController::class, 'copyLines'])->name('supplier-invoices.copy-lines');
     Route::post('/supplier-invoices/{supplier_invoice}/post', [SupplierInvoiceController::class, 'post'])->name('supplier-invoices.post');
     Route::post('/supplier-invoices/{supplier_invoice}/pay', [SupplierInvoiceController::class, 'pay'])->name('supplier-invoices.pay');
     Route::post('/supplier-invoices/{supplier_invoice}/cancel', [SupplierInvoiceController::class, 'cancel'])->name('supplier-invoices.cancel');

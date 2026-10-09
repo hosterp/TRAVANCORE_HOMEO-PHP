@@ -6,6 +6,7 @@
     $payDate = now()->format('Y-m-d');
     $payRef = $invoice->displayNumber();
     $supplierName = $invoice->supplier?->name ?: '—';
+    $hasSavedSupplier = filled($invoice->pharmacy_supplier_id);
 @endphp
 <div class="pay-modal" id="pay-modal" hidden aria-hidden="true">
     <div class="pay-modal-backdrop js-close-pay-modal"></div>
@@ -185,7 +186,28 @@
         recalcPayBalance();
     }
 
+    function supplierIsSelected() {
+        var supplierField = document.getElementById('invoice-supplier');
+        if (supplierField) {
+            return String(supplierField.value || '').trim() !== '';
+        }
+        return @json($hasSavedSupplier);
+    }
+
     function openPayModal() {
+        if (!supplierIsSelected()) {
+            window.alert('Select a supplier before paying this bill.');
+            var supplierField = document.getElementById('invoice-supplier');
+            if (supplierField) {
+                supplierField.focus();
+                if (typeof supplierField.reportValidity === 'function') {
+                    supplierField.setCustomValidity('Supplier is required.');
+                    supplierField.reportValidity();
+                    supplierField.setCustomValidity('');
+                }
+            }
+            return;
+        }
         modal.hidden = false;
         modal.setAttribute('aria-hidden', 'false');
         document.body.classList.add('pay-modal-open');
