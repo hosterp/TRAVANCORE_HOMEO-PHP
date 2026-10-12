@@ -32,6 +32,11 @@ class PurchaseOrderOptionsTest extends TestCase
             'pharmacy_supplier_id' => $supplier->id,
             'state' => 'order',
         ]);
+        $draft = PurchaseOrder::query()->create([
+            'name' => PurchaseOrder::nextName(),
+            'pharmacy_supplier_id' => $supplier->id,
+            'state' => 'draft',
+        ]);
         PurchaseOrder::query()->create([
             'name' => PurchaseOrder::nextName(),
             'pharmacy_supplier_id' => $other->id,
@@ -47,14 +52,38 @@ class PurchaseOrderOptionsTest extends TestCase
             'id' => $mine->id,
             'name' => $mine->name,
         ]);
-        $response->assertJsonMissing([
-            'pharmacy_supplier_id' => $other->id,
+        $response->assertJsonFragment([
+            'id' => $draft->id,
+            'name' => $draft->name,
         ]);
-        $this->assertCount(1, $response->json('orders'));
-        $this->assertStringContainsString(
+        $this->assertCount(2, $response->json('orders'));
+        $this->assertContains(
             route('purchase-orders.show', $mine),
-            (string) data_get($response->json('orders.0'), 'url')
+            collect($response->json('orders'))->pluck('url')->all()
         );
+    }
+
+    public function test_options_lists_all_purchase_order_numbers_without_supplier(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'Any PO Supplier '.uniqid()]);
+        $order = PurchaseOrder::query()->create([
+            'name' => PurchaseOrder::nextName(),
+            'pharmacy_supplier_id' => $supplier->id,
+            'state' => 'order',
+        ]);
+
+        $response = $this->getJson(route('purchase-orders.options'));
+        $response->assertOk();
+        $response->assertJsonFragment([
+            'id' => $order->id,
+            'name' => $order->name,
+        ]);
+        $this->assertNotEmpty($response->json('orders'));
     }
 
     public function test_supplier_invoice_form_lists_supplier_purchase_orders(): void
@@ -70,6 +99,11 @@ class PurchaseOrderOptionsTest extends TestCase
             'pharmacy_supplier_id' => $supplier->id,
             'state' => 'order',
         ]);
+        $draft = PurchaseOrder::query()->create([
+            'name' => PurchaseOrder::nextName(),
+            'pharmacy_supplier_id' => $supplier->id,
+            'state' => 'draft',
+        ]);
 
         $invoice = SupplierInvoice::query()->create([
             'pharmacy_supplier_id' => $supplier->id,
@@ -82,7 +116,34 @@ class PurchaseOrderOptionsTest extends TestCase
             ->assertOk()
             ->assertSee('— Select PO —')
             ->assertSee($order->name)
+            ->assertSee($draft->name)
+            ->assertSee('refreshPurchaseOrders', false)
             ->assertDontSee('id="po-number-open"', false);
+    }
+
+    public function test_supplier_invoice_form_lists_purchase_order_numbers_without_supplier(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'Loose PO Supplier '.uniqid()]);
+        $order = PurchaseOrder::query()->create([
+            'name' => PurchaseOrder::nextName(),
+            'pharmacy_supplier_id' => $supplier->id,
+            'state' => 'purchased',
+        ]);
+
+        $invoice = SupplierInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $this->get(route('supplier-invoices.edit', $invoice))
+            ->assertOk()
+            ->assertSee('— Select PO —')
+            ->assertSee($order->name);
     }
 
     public function test_supplier_invoice_can_save_selected_purchase_order(): void

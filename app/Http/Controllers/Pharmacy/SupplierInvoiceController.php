@@ -463,27 +463,26 @@ class SupplierInvoiceController extends Controller
     }
 
     /**
+     * Purchase order numbers available for the PO Number dropdown.
+     * Filtered by supplier when set; otherwise recent POs so numbers still list.
+     *
      * @return Collection<int, PurchaseOrder>
      */
     private function purchaseOrdersForSupplier(?int $supplierId, ?string $selectedName = null): Collection
     {
         $selectedName = filled($selectedName) ? (string) $selectedName : null;
 
-        if (! $supplierId && ! $selectedName) {
-            return collect();
-        }
-
         return PurchaseOrder::query()
             ->with('supplier')
-            ->where(function ($query) use ($supplierId, $selectedName) {
-                if ($supplierId) {
-                    $query->where('pharmacy_supplier_id', $supplierId);
-                }
-                if ($selectedName) {
-                    $query->orWhere('name', $selectedName);
-                }
+            ->whereIn('state', ['draft', 'order', 'purchased'])
+            ->when($supplierId, function ($query) use ($supplierId, $selectedName) {
+                $query->where(function ($inner) use ($supplierId, $selectedName) {
+                    $inner->where('pharmacy_supplier_id', $supplierId);
+                    if ($selectedName) {
+                        $inner->orWhere('name', $selectedName);
+                    }
+                });
             })
-            ->whereIn('state', ['order', 'purchased'])
             ->orderByDesc('id')
             ->limit(100)
             ->get();

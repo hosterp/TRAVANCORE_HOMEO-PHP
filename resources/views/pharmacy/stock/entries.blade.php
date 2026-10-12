@@ -2,6 +2,34 @@
 
 @section('title', 'Stock Entry')
 
+@push('styles')
+<style>
+    .pharmacy-main:has(.stock-entry-page) {
+        max-width: none !important;
+        width: 100% !important;
+        padding: 0.85rem 1.25rem 1.5rem !important;
+        box-sizing: border-box !important;
+    }
+    .list-page.stock-entry-page,
+    .stock-page.stock-entry-page,
+    .stock-entry-page {
+        max-width: none !important;
+        width: 100% !important;
+        margin: 0 !important;
+        box-sizing: border-box !important;
+    }
+    .stock-entry-page .list-panel,
+    .stock-entry-page .table-scroll {
+        max-width: none !important;
+        width: 100% !important;
+    }
+    .stock-entry-page .stock-entry-table {
+        width: 100% !important;
+        min-width: 100% !important;
+    }
+</style>
+@endpush
+
 @section('content')
 @php
     $isWizard = (bool) ($wizard ?? false);

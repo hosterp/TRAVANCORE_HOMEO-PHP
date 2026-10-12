@@ -7,6 +7,7 @@ use App\Models\PartnerPayment;
 use App\Models\PharmacyCustomer;
 use App\Models\PharmacyResponsible;
 use App\Services\Pharmacy\PaymentAllocationService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -41,7 +42,7 @@ class PartnerPaymentController extends Controller
     public function create(): View
     {
         return view('pharmacy.partner-payments.create', [
-            'customers' => PharmacyCustomer::orderBy('name')->get(),
+            'customers' => $this->creditBillCustomers(),
             'responsibles' => PharmacyResponsible::orderBy('name')->get(),
             'banks' => BankDetail::orderBy('bank_name')->get(),
         ]);
@@ -64,10 +65,30 @@ class PartnerPaymentController extends Controller
 
     public function show(PartnerPayment $partnerPayment): View
     {
-        $partnerPayment->load(['customer', 'responsiblePerson', 'bankDetail', 'lines.invoice']);
+        $partnerPayment->load([
+            'customer',
+            'responsiblePerson',
+            'bankDetail',
+            'lines.invoice.responsiblePerson',
+        ]);
+
+        $orderedIds = PartnerPayment::query()
+            ->orderByDesc('date')
+            ->orderByDesc('id')
+            ->pluck('id')
+            ->all();
+        $index = array_search($partnerPayment->id, $orderedIds, true);
+        $prevId = ($index !== false && $index > 0) ? $orderedIds[$index - 1] : null;
+        $nextId = ($index !== false && $index < count($orderedIds) - 1) ? $orderedIds[$index + 1] : null;
 
         return view('pharmacy.partner-payments.show', [
             'payment' => $partnerPayment,
+            'nav' => [
+                'prev' => $prevId,
+                'next' => $nextId,
+                'position' => $index === false ? null : $index + 1,
+                'total' => count($orderedIds),
+            ],
         ]);
     }
 
@@ -79,7 +100,7 @@ class PartnerPaymentController extends Controller
 
         return view('pharmacy.partner-payments.edit', [
             'payment' => $partnerPayment,
-            'customers' => PharmacyCustomer::orderBy('name')->get(),
+            'customers' => $this->creditBillCustomers($partnerPayment->pharmacy_customer_id),
             'responsibles' => PharmacyResponsible::orderBy('name')->get(),
             'banks' => BankDetail::orderBy('bank_name')->get(),
         ]);
@@ -133,7 +154,20 @@ class PartnerPaymentController extends Controller
         return $request->validate([
             'name' => ['nullable', 'string', 'max:64'],
             'date' => ['required', 'date'],
-            'pharmacy_customer_id' => ['required', 'exists:pharmacy_customers,id'],
+            'pharmacy_customer_id' => [
+                'required',
+                'integer',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $hasCreditBill = PharmacyCustomer::query()
+                        ->withOutstandingCreditBills()
+                        ->whereKey($value)
+                        ->exists();
+
+                    if (! $hasCreditBill) {
+                        $fail('Select a customer with an outstanding credit bill.');
+                    }
+                },
+            ],
             'responsible_person_id' => ['nullable', 'exists:pharmacy_responsibles,id'],
             'payment_mode' => ['required', 'in:cash,upi,card,cheque'],
             'received_amount' => ['required', 'numeric', 'min:0.01'],
@@ -143,5 +177,19 @@ class PartnerPaymentController extends Controller
             'deposit_date' => ['nullable', 'date'],
             'bank_detail_id' => ['nullable', 'exists:bank_details,id'],
         ]);
+    }
+
+    /**
+     * @return Collection<int, PharmacyCustomer>
+     */
+    private function creditBillCustomers(?int $includeCustomerId = null): Collection
+    {
+        return PharmacyCustomer::query()
+            ->withOutstandingCreditBills()
+            ->when($includeCustomerId, function ($query) use ($includeCustomerId): void {
+                $query->orWhereKey($includeCustomerId);
+            })
+            ->orderBy('name')
+            ->get();
     }
 }

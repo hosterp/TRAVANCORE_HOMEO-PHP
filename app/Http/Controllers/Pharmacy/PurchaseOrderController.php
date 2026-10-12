@@ -36,16 +36,16 @@ class PurchaseOrderController extends Controller
                 ! empty($data['pharmacy_supplier_id']),
                 fn ($q) => $q->where('pharmacy_supplier_id', $data['pharmacy_supplier_id'])
             )
-            ->whereIn('state', ['order', 'purchased'])
+            ->whereIn('state', ['draft', 'order', 'purchased'])
             ->orderByDesc('id')
             ->limit(100)
             ->get()
             ->map(fn (PurchaseOrder $order) => [
                 'id' => $order->id,
                 'name' => $order->name,
+                'pharmacy_supplier_id' => $order->pharmacy_supplier_id,
                 'label' => $order->name
-                    .' · '.ucfirst($order->state)
-                    .' · '.($order->supplier?->name ?: '—'),
+                    .($order->state ? ' · '.ucfirst((string) $order->state) : ''),
                 'url' => route('purchase-orders.show', $order),
             ])
             ->values();

@@ -44,13 +44,22 @@ class StockService
 
     public function expirySearch(array $filters = [])
     {
-        $query = EntryStock::query()
-            ->with(['medicine', 'rack'])
-            ->whereNotNull('exp_date');
+        $from = $filters['from'] ?? now()->toDateString();
+        $to = $filters['to'] ?? now()->addDays(40)->toDateString();
+        $filter = (string) ($filters['filter_type'] ?? '');
 
-        $days = (int) ($filters['days'] ?? 40);
-        if ($days > 0) {
-            $query->whereDate('exp_date', '<=', now()->addDays($days)->toDateString());
+        $query = EntryStock::query()->with(['medicine', 'rack'])->whereNotNull('exp_date');
+
+        if ($filter === '40') {
+            $query->whereBetween('exp_date', [now()->toDateString(), now()->addDays(40)->toDateString()]);
+        } elseif ($filter === 'expired') {
+            $query->whereDate('exp_date', '<', now()->toDateString());
+        } elseif ($filter === '60_120') {
+            $query->whereBetween('exp_date', [now()->addDays(60)->toDateString(), now()->addDays(120)->toDateString()]);
+        } elseif ($filter === 'low') {
+            $query = EntryStock::query()->with(['medicine', 'rack'])->where('stock', '<', 50);
+        } else {
+            $query->whereBetween('exp_date', [$from, $to]);
         }
 
         return $query->orderBy('exp_date')->get();

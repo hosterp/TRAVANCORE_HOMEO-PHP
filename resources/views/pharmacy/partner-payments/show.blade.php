@@ -1,25 +1,81 @@
 @extends('layouts.pharmacy')
 
-@section('title', $payment->name)
+@section('title', $payment->name ?? 'Customer Payment')
 
 @section('content')
-<div class="list-page payment-book">
-    <div class="list-page-header">
-        <div>
-            <h1 class="list-page-title">{{ $payment->name }}</h1>
-            <p class="list-page-subtitle">
-                {{ $payment->customer?->name }}
-                · {{ ucfirst($payment->payment_mode) }}
-                · {{ optional($payment->date)->format('d M Y') }}
-            </p>
+@php
+    $state = strtolower((string) ($payment->state ?? 'draft'));
+    $pipeline = ['draft', 'bounced', 'paid', 'confirmed', 'cancelled'];
+    $customerName = trim(($payment->customer?->name ?? '—').($payment->customer?->place ? ', '.$payment->customer->place : ''));
+    $totalAmount = (float) $payment->lines->sum('total');
+    $balanceAmount = (float) $payment->lines->sum(fn ($line) => $line->selected ? $line->balance_after : $line->balance_due);
+    $payAmount = (float) $payment->lines->sum('amount_to_pay');
+    $advanceAmount = max(0, round((float) $payment->received_amount - $payAmount, 2));
+    $oldBalance = (float) ($payment->customer?->old_balance ?? 0);
+    $validatedBy = $payment->isConfirmed()
+        ? (auth()->user()?->name ?? 'Administrator')
+        : '—';
+    $clearanceDate = optional($payment->deposit_date)->format('d/m/Y');
+    $position = $nav['position'] ?? null;
+    $totalCount = $nav['total'] ?? null;
+@endphp
+<div class="list-page payment-book customer-payment-page">
+    <div class="cpay-toolbar">
+        <div class="cpay-toolbar-left">
+            <nav class="cpay-breadcrumb" aria-label="Breadcrumb">
+                <a href="{{ route('partner-payments.index') }}">Customer Payments</a>
+                <span>/</span>
+                <strong>{{ $payment->name ?? 'PAY' }}</strong>
+            </nav>
+            <div class="cpay-actions">
+                <button type="button" class="btn-primary" onclick="window.print()">
+                    <i class="fa fa-print"></i> Print
+                </button>
+                <a class="btn-secondary" href="{{ route('partner-payments.index', ['pharmacy_customer_id' => $payment->pharmacy_customer_id]) }}">
+                    Payment History
+                </a>
+                @if ($payment->isDraft())
+                    <form method="post" action="{{ route('partner-payments.destroy', $payment) }}" class="inline-action" onsubmit="return confirm('Delete this draft payment?')">
+                        @csrf
+                        @method('DELETE')
+                        <button class="btn-danger" type="submit">Cancel</button>
+                    </form>
+                    <a class="btn-ghost" href="{{ route('partner-payments.edit', $payment) }}">Edit</a>
+                    <form method="post" action="{{ route('partner-payments.allocate', $payment) }}" class="inline-action">
+                        @csrf
+                        <button class="btn-secondary" type="submit">Allocate FIFO</button>
+                    </form>
+                    <form method="post" action="{{ route('partner-payments.confirm', $payment) }}" class="inline-action">
+                        @csrf
+                        <button class="btn-primary" type="submit">Confirm</button>
+                    </form>
+                @else
+                    <a class="btn-danger" href="{{ route('partner-payments.index') }}">Cancel</a>
+                @endif
+            </div>
         </div>
-        <div class="header-actions">
-            <span class="badge badge-{{ strtolower($payment->state) }} badge-lg">{{ $payment->state }}</span>
-            <a class="btn-ghost" href="{{ route('partner-payments.index') }}">Back</a>
-            @if ($payment->isDraft())
-                <a class="btn-ghost" href="{{ route('partner-payments.edit', $payment) }}">Edit</a>
-                <form method="post" action="{{ route('partner-payments.allocate', $payment) }}" style="display:inline">@csrf<button class="btn-secondary" type="submit">Allocate FIFO</button></form>
-                <form method="post" action="{{ route('partner-payments.confirm', $payment) }}" style="display:inline">@csrf<button class="btn-primary" type="submit">Confirm</button></form>
+        <div class="cpay-toolbar-right">
+            <ol class="cpay-pipeline" aria-label="Payment status">
+                @foreach ($pipeline as $step)
+                    <li class="{{ $state === $step ? 'is-active' : '' }}{{ $state === 'confirmed' && $step === 'paid' ? 'is-done' : '' }}">
+                        {{ $step === 'confirmed' ? 'confirmed' : ucfirst($step) }}
+                    </li>
+                @endforeach
+            </ol>
+            @if ($position && $totalCount)
+                <div class="cpay-pager">
+                    @if ($nav['prev'] ?? null)
+                        <a class="cpay-pager-btn" href="{{ route('partner-payments.show', $nav['prev']) }}" title="Previous">&lsaquo;</a>
+                    @else
+                        <span class="cpay-pager-btn is-disabled">&lsaquo;</span>
+                    @endif
+                    <span>{{ $position }} / {{ $totalCount }}</span>
+                    @if ($nav['next'] ?? null)
+                        <a class="cpay-pager-btn" href="{{ route('partner-payments.show', $nav['next']) }}" title="Next">&rsaquo;</a>
+                    @else
+                        <span class="cpay-pager-btn is-disabled">&rsaquo;</span>
+                    @endif
+                </div>
             @endif
         </div>
     </div>
@@ -28,54 +84,161 @@
         <div class="flash flash-success">{{ session('status') ?? session('success') }}</div>
     @endif
 
-    <div class="invoice-summary-cards">
-        <div class="summary-card highlight">
-            <span class="summary-label">Received</span>
-            <strong>₹ {{ number_format($payment->received_amount, 2) }}</strong>
+    <header class="cpay-hero">
+        <div class="cpay-hero-title">
+            <i class="fa fa-credit-card" aria-hidden="true"></i>
+            <div>
+                <span class="cpay-hero-label">Customer Payment</span>
+                <strong>{{ $payment->name ?? 'PAY' }}</strong>
+            </div>
         </div>
-        <div class="summary-card">
-            <span class="summary-label">Customer</span>
-            <strong style="font-size:1rem">{{ $payment->customer?->name ?? '—' }}</strong>
+        <div class="cpay-hero-balance">
+            <span>Outstanding Balance</span>
+            <strong>₹ {{ number_format($balanceAmount, 2) }}</strong>
         </div>
-        <div class="summary-card">
-            <span class="summary-label">Mode</span>
-            <strong style="font-size:1rem">{{ ucfirst($payment->payment_mode) }}</strong>
-        </div>
-        <div class="summary-card">
-            <span class="summary-label">Lines</span>
-            <strong>{{ $payment->lines->count() }}</strong>
-        </div>
+    </header>
+
+    <div class="cpay-print-row">
+        <button type="button" class="btn-primary" onclick="window.print()">
+            <i class="fa fa-print"></i> Print
+        </button>
     </div>
 
-    <div class="list-panel">
+    <div class="cpay-info-grid">
+        <section class="cpay-card">
+            <h2><i class="fa fa-user"></i> Customer &amp; Payment Info</h2>
+            <dl class="cpay-fields">
+                <div>
+                    <dt>Customer</dt>
+                    <dd>{{ $customerName }}</dd>
+                </div>
+                <div>
+                    <dt>Resp. Person</dt>
+                    <dd>{{ $payment->responsiblePerson?->name ?? '—' }}</dd>
+                </div>
+                <div>
+                    <dt>Date</dt>
+                    <dd>{{ optional($payment->date)->format('d/m/Y') ?? '—' }}</dd>
+                </div>
+                <div>
+                    <dt>Clearance Date</dt>
+                    <dd>
+                        <span class="cpay-plain-input {{ $clearanceDate ? '' : 'is-empty' }}">{{ $clearanceDate ?: '' }}</span>
+                    </dd>
+                </div>
+            </dl>
+        </section>
+
+        <section class="cpay-card">
+            <h2><i class="fa fa-inr"></i> Financial Details</h2>
+            <dl class="cpay-fields">
+                <div>
+                    <dt>Payment Amount</dt>
+                    <dd>
+                        <span class="cpay-amount-pill">₹ {{ number_format((float) $payment->received_amount, 2) }}</span>
+                    </dd>
+                </div>
+                <div>
+                    <dt>Advance Amt</dt>
+                    <dd>{{ number_format($advanceAmount, 2) }}</dd>
+                </div>
+                <div>
+                    <dt>Old Balance</dt>
+                    <dd>{{ number_format($oldBalance, 2) }}</dd>
+                </div>
+                <div>
+                    <dt>Payment Mode</dt>
+                    <dd><span class="cpay-mode">{{ ucfirst($payment->payment_mode) }}</span></dd>
+                </div>
+                <div>
+                    <dt>Validated By</dt>
+                    <dd>{{ $validatedBy }}</dd>
+                </div>
+            </dl>
+        </section>
+    </div>
+
+    <div class="cpay-invoices list-panel">
+        <div class="cpay-tab">Invoices</div>
         <div class="table-scroll">
-            <table class="pro-table">
+            <table class="pro-table cpay-table">
                 <thead>
                 <tr>
-                    <th>Invoice</th>
+                    <th>Number</th>
+                    <th>Invoice Date</th>
                     <th class="num">Total</th>
-                    <th class="num">Balance Due</th>
-                    <th class="num">Amount to Pay</th>
-                    <th class="num">Balance After</th>
-                    <th>Selected</th>
+                    <th class="num">Balance</th>
+                    <th class="num">Pay Amount</th>
+                    <th>Status</th>
+                    <th>Responsible Person</th>
+                    <th>Narration</th>
+                    <th class="actions-col">Actions</th>
+                    <th class="num">Select</th>
                 </tr>
                 </thead>
                 <tbody>
                 @forelse ($payment->lines as $line)
+                    @php
+                        $invoice = $line->invoice;
+                        $invoiceStatus = $invoice?->payment_state
+                            ?: ($line->balance_after <= 0 ? 'paid' : ($line->amount_to_pay > 0 ? 'partially_paid' : 'not_paid'));
+                        $statusLabel = str_replace('_', ' ', ucwords(str_replace('_', ' ', (string) $invoiceStatus)));
+                        $phone = preg_replace('/\D+/', '', (string) ($payment->customer?->mobile ?: $payment->customer?->phone ?: ''));
+                        $shareText = rawurlencode('Bill '.$line->invoice_number.' — Total ₹'.number_format((float) $line->total, 2).' — Balance ₹'.number_format((float) $line->balance_after, 2));
+                        $waHref = $phone
+                            ? 'https://wa.me/91'.ltrim($phone, '0').'?text='.$shareText
+                            : 'https://wa.me/?text='.$shareText;
+                    @endphp
                     <tr>
                         <td class="cell-strong">{{ $line->invoice_number }}</td>
-                        <td class="num">₹ {{ number_format($line->total, 2) }}</td>
-                        <td class="num">₹ {{ number_format($line->balance_due, 2) }}</td>
-                        <td class="num">₹ {{ number_format($line->amount_to_pay, 2) }}</td>
-                        <td class="num">₹ {{ number_format($line->balance_after, 2) }}</td>
-                        <td><span class="badge badge-{{ $line->selected ? 'true' : 'false' }}">{{ $line->selected ? 'Yes' : 'No' }}</span></td>
+                        <td>{{ optional($invoice?->invoice_date)->format('d/m/Y') ?? '—' }}</td>
+                        <td class="num">₹ {{ number_format((float) $line->total, 2) }}</td>
+                        <td class="num">₹ {{ number_format((float) $line->balance_after, 2) }}</td>
+                        <td class="num">₹ {{ number_format((float) $line->amount_to_pay, 2) }}</td>
+                        <td>
+                            <span class="badge badge-{{ str_replace(' ', '-', strtolower((string) $invoiceStatus)) }}">
+                                {{ $statusLabel }}
+                            </span>
+                        </td>
+                        <td>{{ $invoice?->responsiblePerson?->name ?? $payment->responsiblePerson?->name ?? '—' }}</td>
+                        <td>{{ $payment->remarks ?: '' }}</td>
+                        <td class="actions-col cpay-row-actions">
+                            @if ($invoice)
+                                <a class="btn-sm btn-secondary" href="{{ route('customer-invoices.print', $invoice) }}" target="_blank" title="Print">
+                                    <i class="fa fa-print"></i> Print
+                                </a>
+                            @endif
+                            <a class="btn-sm cpay-share" href="{{ $waHref }}" target="_blank" rel="noopener" title="Share bill on WhatsApp">
+                                <i class="fa fa-whatsapp"></i> Share
+                            </a>
+                        </td>
+                        <td class="num">
+                            <input type="checkbox" {{ $line->selected ? 'checked' : '' }} disabled aria-label="Selected">
+                        </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="empty-row">No unpaid credit invoices for this customer.</td></tr>
+                    <tr><td colspan="10" class="empty-row">No unpaid credit invoices for this customer.</td></tr>
                 @endforelse
                 </tbody>
+                @if ($payment->lines->isNotEmpty())
+                    <tfoot>
+                    <tr>
+                        <td colspan="2" class="cell-strong">Totals</td>
+                        <td class="num cell-strong">₹ {{ number_format($totalAmount, 2) }}</td>
+                        <td class="num cell-strong">₹ {{ number_format($balanceAmount, 2) }}</td>
+                        <td class="num cell-strong">₹ {{ number_format($payAmount, 2) }}</td>
+                        <td colspan="5"></td>
+                    </tr>
+                    </tfoot>
+                @endif
             </table>
         </div>
     </div>
+
+    <aside class="cpay-footer-summary">
+        <div><span>Total Amount</span><strong>₹ {{ number_format($totalAmount, 2) }}</strong></div>
+        <div><span>Balance Amount</span><strong>₹ {{ number_format($balanceAmount, 2) }}</strong></div>
+        <div><span>Validated By</span><strong>{{ $validatedBy }}</strong></div>
+    </aside>
 </div>
 @endsection

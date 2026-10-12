@@ -98,6 +98,25 @@ class PharmacyCustomer extends Model
         ], 'total');
     }
 
+    /**
+     * Customers with posted unpaid credit bills (allocatable for partner payments).
+     */
+    public function scopeWithOutstandingCreditBills(Builder $query): Builder
+    {
+        return $query->whereHas('invoices', function ($q): void {
+            $q->where('is_holding_invoice', false)
+                ->where('is_packing_invoice', false)
+                ->where('is_quotation_invoice', false)
+                ->where('state', 'posted')
+                ->where(function ($inner): void {
+                    $inner->where('payment_mode', 'credit')
+                        ->orWhere('is_credit_customer', true);
+                })
+                ->where('balance', '>', 0)
+                ->whereNotIn('payment_state', ['paid', 'reversed']);
+        });
+    }
+
     public function creditLimitValue(): float
     {
         return round((float) ($this->credit_limit_amount ?: $this->credit_limit ?: 0), 2);

@@ -48,6 +48,8 @@ class StockEntryPageTest extends TestCase
 
         $menu = $this->get(route('stock.entries.index'));
         $menu->assertOk();
+        $menu->assertSee('stock-entry-page', false);
+        $menu->assertSee('max-width: none', false);
         $menu->assertDontSee('stock-entry-qty-input', false);
         $menu->assertDontSee('js-stock-pick-add', false);
     }

@@ -354,14 +354,15 @@
                             $selectedPo = old('po_number', $invoice->po_number);
                             $purchaseOrders = $purchaseOrders ?? collect();
                         @endphp
-                        <select id="po-number" name="po_number" title="Select a purchase order for this supplier">
+                        <select id="po-number" name="po_number" title="Select a purchase order number">
                             <option value="">— Select PO —</option>
                             @foreach ($purchaseOrders as $po)
                                 <option
                                     value="{{ $po->name }}"
                                     data-id="{{ $po->id }}"
+                                    data-supplier-id="{{ $po->pharmacy_supplier_id }}"
                                     @selected((string) $selectedPo === (string) $po->name)
-                                >{{ $po->name }} · {{ ucfirst($po->state) }}</option>
+                                >{{ $po->name }}{{ $po->state ? ' · '.ucfirst((string) $po->state) : '' }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -653,13 +654,12 @@
         if (!poNumberField) {
             return;
         }
-        var keep = preserveValue || '';
+        var keep = preserveValue || poNumberField.value || '';
         poNumberField.innerHTML = '<option value="">— Select PO —</option>';
-        if (!supplierField || !supplierField.value) {
-            return;
+        var url = purchaseOrderOptionsUrl;
+        if (supplierField && supplierField.value) {
+            url += '?pharmacy_supplier_id=' + encodeURIComponent(supplierField.value);
         }
-        var url = purchaseOrderOptionsUrl
-            + '?pharmacy_supplier_id=' + encodeURIComponent(supplierField.value);
         fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (res) { return res.json(); })
             .then(function (data) {
@@ -667,6 +667,9 @@
                     var opt = document.createElement('option');
                     opt.value = order.name;
                     opt.setAttribute('data-id', String(order.id));
+                    if (order.pharmacy_supplier_id) {
+                        opt.setAttribute('data-supplier-id', String(order.pharmacy_supplier_id));
+                    }
                     opt.textContent = order.label || order.name;
                     if (keep && keep === order.name) {
                         opt.selected = true;
@@ -748,10 +751,23 @@
 
     if (poNumberField) {
         poNumberField.addEventListener('change', function () {
-            if (poNumberField.value) {
-                loadPurchaseOrderLines();
+            if (!poNumberField.value) {
+                return;
             }
+            var selected = poNumberField.options[poNumberField.selectedIndex];
+            var poSupplierId = selected ? selected.getAttribute('data-supplier-id') : null;
+            if (poSupplierId && supplierField && !supplierField.value) {
+                supplierField.value = String(poSupplierId);
+                if (addressField) {
+                    var supplierOpt = supplierField.options[supplierField.selectedIndex];
+                    addressField.value = supplierOpt ? (supplierOpt.getAttribute('data-address') || '') : '';
+                }
+                refreshPreviousInvoices('');
+            }
+            loadPurchaseOrderLines();
         });
+        // Ensure PO numbers are listed even when supplier was pre-selected.
+        refreshPurchaseOrders(@json(old('po_number', $invoice->po_number)));
     }
 
     if (supplierField) {
