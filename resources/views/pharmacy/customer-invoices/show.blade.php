@@ -109,7 +109,7 @@
                 <form method="post" action="{{ route('customer-invoices.hold', $invoice) }}" class="inline-action">
                     @csrf
                     <input type="password" name="password" placeholder="Password to hold" required>
-                    <button class="btn-secondary" type="submit">Save As Hold Bill</button>
+                    <button class="btn-secondary" type="submit">Save As Holding Invoice</button>
                 </form>
             @endif
             <form method="post" action="{{ route('customer-invoices.post', $invoice) }}" class="inline-action">

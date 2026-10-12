@@ -77,7 +77,7 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('>Rack</th>', false);
         $response->assertSee('name="lines[0][rack_id]"', false);
         $response->assertSee('Add a line');
-        $response->assertSee('Select Hold Bill');
+        $response->assertSee('Select Holding Invoice');
         $response->assertSee('Select Customer Invoice');
         $response->assertSee('Discount Type');
         $response->assertSee('Discount Rate');
@@ -85,14 +85,15 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('Verified By');
         $response->assertSee('Expense Amt');
         $response->assertSee('Save');
-        $response->assertSee('Save As Hold Bill');
+        $response->assertSee('Save As Holding Invoice');
         $response->assertSee('Print Invoice(F10)');
         $response->assertDontSee('Customer *');
         $response->assertSee('js-line-required', false);
         $response->assertSee('data-required-label="Group"', false);
         $response->assertSee('js-open-hold-wizard', false);
         $response->assertSee("e.key === 'F10'", false);
-        $response->assertSee('Open Search');
+        $response->assertSee('Search Stock (F3)');
+        $response->assertDontSee('Open Search');
         $response->assertSee('js-open-stock-wizard', false);
         $response->assertSee('stock-wizard', false);
         $response->assertSee('wizard=1', false);

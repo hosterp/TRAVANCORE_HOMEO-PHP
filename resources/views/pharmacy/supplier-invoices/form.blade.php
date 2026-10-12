@@ -452,7 +452,39 @@
                     </tr>
                     </thead>
                     <tbody id="invoice-lines-body">
-                    @php $existing = $invoice->lines ?? collect(); @endphp
+                    @php
+                        $existing = $invoice->lines ?? collect();
+                        $oldLines = old('lines');
+                        if (is_array($oldLines) && $oldLines !== []) {
+                            $existing = collect($oldLines)->values()->map(function ($row) {
+                                $row = is_array($row) ? $row : [];
+
+                                return (object) array_merge([
+                                    'id' => null,
+                                    'line_uid' => null,
+                                    'medicine_id' => null,
+                                    'potency_id' => null,
+                                    'company_id' => null,
+                                    'packing_id' => null,
+                                    'group_id' => null,
+                                    'rack_id' => null,
+                                    'batch' => null,
+                                    'mfd' => null,
+                                    'exp' => null,
+                                    'mrp' => null,
+                                    'ordered_qty' => 0,
+                                    'received_qty' => null,
+                                    'qty' => null,
+                                    'free_qty' => 0,
+                                    'discount_percent' => 0,
+                                    'u_price' => null,
+                                    'tax_percent' => 5,
+                                    'grand_total' => null,
+                                    'hsn' => null,
+                                ], $row);
+                            });
+                        }
+                    @endphp
                     @for ($i = 0; $i < max(5, $existing->count()); $i++)
                         @php $line = $existing[$i] ?? null; @endphp
                         @include('pharmacy.supplier-invoices.partials.line-row', ['i' => $i, 'line' => $line, 'invoice' => $invoice])
@@ -475,7 +507,15 @@
                         </tr>
                     </table>
                     <div class="si-footer-actions">
-                        <a class="btn-primary btn-sm" href="{{ route('stock.search') }}" target="_blank">Open Search</a>
+                        <a
+                            class="btn-primary btn-sm"
+                            href="{{ route('supplier-invoices.open-search', array_filter([
+                                'pharmacy_supplier_id' => $invoice->pharmacy_supplier_id,
+                                'date_from' => optional($invoice->invoice_date)->toDateString() ?? now()->toDateString(),
+                                'date_to' => optional($invoice->invoice_date)->toDateString() ?? now()->toDateString(),
+                                'from' => $invoice->id,
+                            ])) }}"
+                        >Open Search</a>
                     </div>
                 </div>
 
@@ -501,13 +541,6 @@
                         <td class="num"><input type="number" step="0.01" id="summary-balance" value="{{ number_format((float) ($invoice->balance ?? $invoice->total ?? 0), 2, '.', '') }}" readonly></td>
                     </tr>
                 </table>
-            </div>
-
-            <div class="cci-footer-actions">
-                @if ($invoice->exists && $invoiceState === 'draft')
-                    <button form="discard-form" class="btn-ghost" type="submit">Discard</button>
-                @endif
-                <button class="btn-primary" type="submit">Save Invoice</button>
             </div>
         </div>
     </form>
@@ -660,54 +693,7 @@
             }
             return;
         }
-
-        var hasFilled = false;
-        form.querySelectorAll('#invoice-lines-body .invoice-line-row').forEach(function (row) {
-            if (lineRowHasAnyValue(row)) {
-                hasFilled = true;
-            }
-        });
-        if (hasFilled && !window.confirm('Replace current lines with lines from the previous bill?')) {
-            return;
-        }
-
-        var url = copyLinesUrlTpl.replace('__ID__', encodeURIComponent(previousId));
-        fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
-            .then(function (res) {
-                if (!res.ok) {
-                    throw new Error('Could not load previous bill lines.');
-                }
-                return res.json();
-            })
-            .then(function (data) {
-                var lines = data.lines || [];
-                if (!lines.length) {
-                    window.alert('That bill has no lines to copy.');
-                    return;
-                }
-                if (data.invoice && data.invoice.pharmacy_supplier_id && supplierField) {
-                    supplierField.value = String(data.invoice.pharmacy_supplier_id);
-                    if (addressField) {
-                        var opt = supplierField.options[supplierField.selectedIndex];
-                        addressField.value = opt ? (opt.getAttribute('data-address') || '') : '';
-                    }
-                }
-                clearInvoiceLines();
-                lines.forEach(function (line) {
-                    var row = addLine();
-                    fillLineRow(row, line);
-                });
-                // Keep one blank row for extra items.
-                addLine();
-                recalcInvoice();
-                var firstProduct = form.querySelector('#invoice-lines-body .js-line-medicine');
-                if (firstProduct) {
-                    focusField(firstProduct);
-                }
-            })
-            .catch(function (err) {
-                window.alert(err.message || 'Could not load previous bill lines.');
-            });
+        loadInvoiceLinesById(previousId, { confirmReplace: true });
     }
 
     function num(el) {
@@ -1409,6 +1395,74 @@
         loadLineBtn.addEventListener('click', function () {
             loadPreviousInvoiceLines();
         });
+    }
+
+    function loadInvoiceLinesById(sourceId, options) {
+        options = options || {};
+        sourceId = String(sourceId || '');
+        if (!sourceId) {
+            return;
+        }
+
+        var hasFilled = false;
+        form.querySelectorAll('#invoice-lines-body .invoice-line-row').forEach(function (row) {
+            if (lineRowHasAnyValue(row)) {
+                hasFilled = true;
+            }
+        });
+        if (hasFilled && options.confirmReplace !== false) {
+            if (!window.confirm('Replace current lines with lines from the selected bill?')) {
+                return;
+            }
+        }
+
+        var url = copyLinesUrlTpl.replace('__ID__', encodeURIComponent(sourceId));
+        fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (res) {
+                if (!res.ok) {
+                    throw new Error('Could not load invoice lines.');
+                }
+                return res.json();
+            })
+            .then(function (data) {
+                var lines = data.lines || [];
+                if (!lines.length) {
+                    window.alert('That bill has no lines to copy.');
+                    return;
+                }
+                if (data.invoice && data.invoice.pharmacy_supplier_id && supplierField) {
+                    supplierField.value = String(data.invoice.pharmacy_supplier_id);
+                    if (addressField) {
+                        var opt = supplierField.options[supplierField.selectedIndex];
+                        addressField.value = opt ? (opt.getAttribute('data-address') || '') : '';
+                    }
+                    refreshPreviousInvoices(data.invoice.number || '');
+                }
+                if (previousInvoiceField && data.invoice && data.invoice.number) {
+                    previousInvoiceField.value = data.invoice.number;
+                }
+                clearInvoiceLines();
+                lines.forEach(function (line) {
+                    var row = addLine();
+                    fillLineRow(row, line);
+                });
+                addLine();
+                recalcInvoice();
+                var firstProduct = form.querySelector('#invoice-lines-body .js-line-medicine');
+                if (firstProduct) {
+                    focusField(firstProduct);
+                }
+                if (options.stripQuery) {
+                    try {
+                        var cleanUrl = new URL(window.location.href);
+                        cleanUrl.searchParams.delete('add_lines_from');
+                        window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search);
+                    } catch (e) { /* ignore */ }
+                }
+            })
+            .catch(function (err) {
+                window.alert(err.message || 'Could not load invoice lines.');
+            });
     }
 
     var toggleGroup = document.getElementById('toggle-group-discount');

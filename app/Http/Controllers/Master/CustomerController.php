@@ -63,6 +63,37 @@ class CustomerController extends Controller
     }
 
     /**
+     * Quick-create from customer invoice Customer dropdown.
+     */
+    public function quickStore(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:20'],
+        ]);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => trim($data['name']),
+            'phone' => $data['phone'] ?? null,
+            'credit_limit_amount' => 0,
+            'credit_limit' => 0,
+            'credit_used_amount' => 0,
+            'credit_remaining_amount' => 0,
+            'is_credit_customer' => false,
+        ]);
+
+        return response()->json([
+            'id' => $customer->id,
+            'name' => $customer->name,
+            'phone' => $customer->phone,
+            'credit_limit' => $customer->creditLimitValue(),
+            'credit_used' => $customer->effectiveCreditUsed(),
+            'credit_remaining' => $customer->effectiveCreditRemaining(),
+            'is_credit_customer' => (bool) $customer->is_credit_customer,
+        ], 201);
+    }
+
+    /**
      * Live credit figures for customer invoice credit banner.
      * Pass except_invoice to exclude the invoice currently being edited
      * so the form can project that draft's total without double-counting.

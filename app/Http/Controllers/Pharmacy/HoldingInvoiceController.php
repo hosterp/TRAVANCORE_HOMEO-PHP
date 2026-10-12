@@ -12,7 +12,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
     public function index(): View
     {
         return view('pharmacy.customer-invoices.index', [
-            'title' => 'Holding Invoices',
+            'title' => 'Holding Invoice',
             'invoices' => CustomerInvoice::with('customer')
                 ->where('is_holding_invoice', true)
                 ->orderByDesc('id')

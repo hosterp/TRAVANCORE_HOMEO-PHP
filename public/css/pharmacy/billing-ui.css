@@ -1959,6 +1959,16 @@ body.pay-modal-open { overflow: hidden; }
     border-top: 1px solid #e2e8f0;
 }
 .pay-modal-footer-start { justify-content: flex-start; }
+.pay-modal-error {
+    margin: 0;
+    padding: 0.45rem 0.55rem;
+    border-radius: 4px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
 .pay-modal-textarea {
     resize: vertical;
     min-height: 72px;

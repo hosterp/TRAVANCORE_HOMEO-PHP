@@ -25,7 +25,7 @@
             <button type="button" class="nav-dropdown-toggle">Invoices ▾</button>
             <div class="nav-dropdown-menu">
                 <a href="{{ route('invoices.customer.index') }}">Customer</a>
-                <a href="{{ route('invoices.holding.index') }}">Holding</a>
+                <a href="{{ route('invoices.holding.index') }}">Holding Invoice</a>
                 <a href="{{ route('invoices.packing.index') }}">Packing</a>
                 <a href="{{ route('invoices.quotation.index') }}">Quotations</a>
             </div>

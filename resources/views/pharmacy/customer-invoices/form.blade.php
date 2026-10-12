@@ -1,6 +1,10 @@
 @extends('layouts.pharmacy')
 
-@section('title', 'Invoice Form')
+@php
+    $formRoutePrefix = $routePrefix ?? 'customer-invoices';
+    $isHoldingForm = $formRoutePrefix === 'holding-invoices' || (bool) ($invoice->is_holding_invoice ?? false);
+@endphp
+@section('title', $isHoldingForm ? 'Holding Invoice' : 'Invoice Form')
 
 @push('styles')
 <style>
@@ -223,10 +227,33 @@
 @endpush
 
 @section('content')
-@php $prefix = $routePrefix ?? 'customer-invoices'; @endphp
 @php
+    $prefix = $routePrefix ?? 'customer-invoices';
     $invoiceState = strtolower((string) ($invoice->state ?? 'draft'));
     $invoiceDateValue = old('invoice_date', optional($invoice->invoice_date)->toDateString() ?? now()->toDateString());
+    $isHoldingForm = $prefix === 'holding-invoices' || (bool) ($invoice->is_holding_invoice ?? false);
+    $selectedCustomerId = old('pharmacy_customer_id', $invoice->pharmacy_customer_id);
+    $customersCatalog = ($customers ?? collect())->map(function ($c) use ($invoice) {
+        $optionUsed = $c->effectiveCreditUsed();
+        if (
+            (int) $c->id === (int) $invoice->pharmacy_customer_id
+            && $invoice->payment_mode === 'credit'
+            && in_array($invoice->state, ['draft', 'holding'], true)
+        ) {
+            $optionUsed = max(0, round($optionUsed - (float) ($invoice->total ?? 0), 2));
+        }
+        $optionRemaining = max(0, round($c->creditLimitValue() - $optionUsed, 2));
+
+        return [
+            'id' => $c->id,
+            'name' => $c->name,
+            'phone' => $c->phone,
+            'credit_limit' => round($c->creditLimitValue(), 2),
+            'credit_used' => round($optionUsed, 2),
+            'credit_remaining' => round($optionRemaining, 2),
+            'is_credit_customer' => (bool) $c->is_credit_customer,
+        ];
+    })->values();
 @endphp
 <div class="list-page invoice-page invoice-form-page">
     @if (session('status') || session('success'))
@@ -252,7 +279,9 @@
                     <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
                 </div>
                 <div class="cci-title-block">
-                    <div class="cci-title">CASH/CREDIT TAX INVOICE</div>
+                    <div class="cci-title">
+                        {{ $isHoldingForm ? 'HOLDING INVOICE' : 'CASH/CREDIT TAX INVOICE' }}
+                    </div>
                     <div class="cci-meta-chips">
                         <span class="cci-chip">{{ $invoice->exists ? $invoice->displayNumber() : 'NEW' }}</span>
                         <label class="cci-chip cci-chip-date">
@@ -269,7 +298,7 @@
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
                     @endif
                     @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice)
-                        <button type="button" class="btn-secondary js-open-hold-wizard" id="btn-hold-invoice">Save As Hold Bill</button>
+                        <button type="button" class="btn-secondary js-open-hold-wizard" id="btn-hold-invoice">Save As Holding Invoice</button>
                     @endif
                     @if ($invoice->exists)
                         <a class="btn-secondary" id="btn-print-invoice" href="{{ route('customer-invoices.print', $invoice) }}" target="_blank">Print Invoice(F10)</a>
@@ -294,28 +323,18 @@
                     <td class="invoice-header-value">
                         <select name="pharmacy_customer_id" id="invoice-customer" autofocus aria-required="false">
                             <option value="">—</option>
-                            @foreach ($customers as $c)
-                                @php
-                                    $optionUsed = $c->effectiveCreditUsed();
-                                    // Exclude this draft from the option cache so live projection can add it once.
-                                    if (
-                                        (int) $c->id === (int) $invoice->pharmacy_customer_id
-                                        && $invoice->payment_mode === 'credit'
-                                        && in_array($invoice->state, ['draft', 'holding'], true)
-                                    ) {
-                                        $optionUsed = max(0, round($optionUsed - (float) ($invoice->total ?? 0), 2));
-                                    }
-                                    $optionRemaining = max(0, round($c->creditLimitValue() - $optionUsed, 2));
-                                @endphp
+                            @foreach ($customersCatalog as $c)
                                 <option
-                                    value="{{ $c->id }}"
-                                    data-credit-limit="{{ number_format($c->creditLimitValue(), 2, '.', '') }}"
-                                    data-credit-remaining="{{ number_format($optionRemaining, 2, '.', '') }}"
-                                    data-credit-used="{{ number_format($optionUsed, 2, '.', '') }}"
-                                    data-is-credit="{{ $c->is_credit_customer ? '1' : '0' }}"
-                                    @selected(old('pharmacy_customer_id', $invoice->pharmacy_customer_id) == $c->id)
-                                >{{ $c->name }}</option>
+                                    value="{{ $c['id'] }}"
+                                    data-phone="{{ $c['phone'] ?? '' }}"
+                                    data-credit-limit="{{ number_format((float) $c['credit_limit'], 2, '.', '') }}"
+                                    data-credit-used="{{ number_format((float) $c['credit_used'], 2, '.', '') }}"
+                                    data-credit-remaining="{{ number_format((float) $c['credit_remaining'], 2, '.', '') }}"
+                                    data-is-credit="{{ ! empty($c['is_credit_customer']) ? '1' : '0' }}"
+                                    @selected((string) $selectedCustomerId === (string) $c['id'])
+                                >{{ $c['name'] }}</option>
                             @endforeach
+                            <option value="__create__">+ Create new customer…</option>
                         </select>
                     </td>
                     <td class="invoice-header-label">Phone No</td>
@@ -443,7 +462,7 @@
 
             <div class="cci-mid-nav">
                 <div>
-                    <label class="cci-lookup-label">Select Hold Bill
+                    <label class="cci-lookup-label">Select Holding Invoice
                         <select id="select-hold-bill" class="cci-lookup-select">
                             <option value="">—</option>
                             @foreach (($holdBills ?? []) as $hold)
@@ -574,8 +593,6 @@
 
             <div class="cci-footer-actions">
                 <button type="button" class="btn-ghost btn-sm" disabled>E WayReport</button>
-                <button type="button" class="btn-primary js-open-stock-wizard">Open Search (F3)</button>
-                <button class="btn-primary" type="submit">Save Invoice</button>
             </div>
         </div>
     </form>
@@ -583,10 +600,10 @@
     @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice)
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'hold-password-wizard',
-            'title' => 'Save As Hold Bill',
+            'title' => 'Save As Holding Invoice',
             'formId' => 'hold-password-form',
             'action' => route('customer-invoices.hold', $invoice),
-            'submitLabel' => 'Hold Bill',
+            'submitLabel' => 'Holding Invoice',
         ])
     @endif
     @if ($invoice->exists && $invoiceState !== 'cancelled')
@@ -598,6 +615,31 @@
             'submitLabel' => 'Cancel Invoice',
         ])
     @endif
+
+    <div class="pay-modal" id="create-customer-wizard" hidden aria-hidden="true">
+        <div class="pay-modal-backdrop js-close-create-customer-wizard"></div>
+        <div class="pay-modal-dialog pay-modal-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="create-customer-wizard-title">
+            <div class="pay-modal-header">
+                <h2 id="create-customer-wizard-title">Create Customer</h2>
+                <button type="button" class="pay-modal-close js-close-create-customer-wizard" aria-label="Close">&times;</button>
+            </div>
+            <form id="create-customer-form" class="pay-modal-body">
+                <div class="pay-modal-field">
+                    <label for="create-customer-name">Name</label>
+                    <input type="text" id="create-customer-name" class="pay-modal-input" required maxlength="255" autocomplete="name" placeholder="Customer name">
+                </div>
+                <div class="pay-modal-field">
+                    <label for="create-customer-phone">Phone</label>
+                    <input type="text" id="create-customer-phone" class="pay-modal-input" maxlength="20" autocomplete="tel" placeholder="Optional">
+                </div>
+                <p class="pay-modal-error" id="create-customer-error" hidden></p>
+                <div class="pay-modal-footer pay-modal-footer-start">
+                    <button type="submit" class="btn-primary" id="create-customer-submit">Create</button>
+                    <button type="button" class="btn-ghost js-close-create-customer-wizard">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <div class="stock-wizard" id="stock-wizard" hidden aria-hidden="true">
         <div class="stock-wizard-backdrop js-close-stock-wizard"></div>
@@ -646,15 +688,14 @@
     var creditSnapshotUrlTpl = @json(route('masters.customers.credit-snapshot', ['customer' => '__ID__']));
     var creditExceptInvoiceId = @json($invoice->id ?? null);
     var liveCredit = { limit: 0, used: 0, remaining: 0 };
+    var createCustomerUrl = @json(route('masters.customers.quick-store'));
+
     if (customerField) {
-        // Customer is never required (walk-in cash bills allowed).
-        customerField.removeAttribute('required');
-        customerField.setAttribute('aria-required', 'false');
         customerField.focus();
     }
 
     function selectedCustomerOption() {
-        if (!customerField) {
+        if (!customerField || !customerField.value || customerField.value === '__create__') {
             return null;
         }
         return customerField.options[customerField.selectedIndex] || null;
@@ -922,6 +963,24 @@
         }
     }
 
+    function openHoldBillFromSelect() {
+        var holdSelect = document.getElementById('select-hold-bill');
+        if (!holdSelect || !holdSelect.value) {
+            return false;
+        }
+        window.location.href = @json(url('/holding-invoices')) + '/' + holdSelect.value + '/edit';
+        return true;
+    }
+
+    function openCustomerInvoiceFromSelect() {
+        var invoiceSelect = document.getElementById('select-customer-invoice');
+        if (!invoiceSelect || !invoiceSelect.value) {
+            return false;
+        }
+        window.location.href = @json(url('/customer-invoices')) + '/' + invoiceSelect.value + '/edit';
+        return true;
+    }
+
     form.addEventListener('keydown', function (e) {
         if (e.key !== 'Enter') {
             return;
@@ -932,6 +991,18 @@
             return;
         }
         if (target.tagName === 'BUTTON' || (target.tagName === 'INPUT' && target.type === 'submit')) {
+            return;
+        }
+
+        // Select Hold Bill / Customer Invoice: Enter opens the chosen bill.
+        if (target.id === 'select-hold-bill') {
+            e.preventDefault();
+            openHoldBillFromSelect();
+            return;
+        }
+        if (target.id === 'select-customer-invoice') {
+            e.preventDefault();
+            openCustomerInvoiceFromSelect();
             return;
         }
 
@@ -1320,11 +1391,203 @@
         });
     }
     syncResponsibleRequired();
+
+    var createCustomerWizard = document.getElementById('create-customer-wizard');
+    var createCustomerForm = document.getElementById('create-customer-form');
+    var createCustomerName = document.getElementById('create-customer-name');
+    var createCustomerPhone = document.getElementById('create-customer-phone');
+    var createCustomerError = document.getElementById('create-customer-error');
+    var createCustomerSubmit = document.getElementById('create-customer-submit');
+
+    function applyCustomerRecord(rec) {
+        if (!customerField) {
+            return;
+        }
+        if (!rec) {
+            customerField.value = '';
+            refreshLiveCredit();
+            return;
+        }
+
+        var id = String(rec.id);
+        var opt = null;
+        for (var i = 0; i < customerField.options.length; i += 1) {
+            if (String(customerField.options[i].value) === id) {
+                opt = customerField.options[i];
+                break;
+            }
+        }
+        if (!opt) {
+            opt = document.createElement('option');
+            opt.value = id;
+            var createOpt = null;
+            for (var j = 0; j < customerField.options.length; j += 1) {
+                if (customerField.options[j].value === '__create__') {
+                    createOpt = customerField.options[j];
+                    break;
+                }
+            }
+            if (createOpt) {
+                customerField.insertBefore(opt, createOpt);
+            } else {
+                customerField.appendChild(opt);
+            }
+        }
+        opt.textContent = rec.name || '';
+        opt.setAttribute('data-phone', rec.phone || '');
+        opt.setAttribute('data-credit-limit', Number(rec.credit_limit || 0).toFixed(2));
+        opt.setAttribute('data-credit-used', Number(rec.credit_used || 0).toFixed(2));
+        opt.setAttribute('data-credit-remaining', Number(rec.credit_remaining || 0).toFixed(2));
+        opt.setAttribute('data-is-credit', rec.is_credit_customer ? '1' : '0');
+        customerField.value = id;
+
+        var phoneInput = form.querySelector('input[name="phone_no"]');
+        if (phoneInput && rec.phone && !String(phoneInput.value || '').trim()) {
+            phoneInput.value = rec.phone;
+        }
+        refreshLiveCredit();
+    }
+
+    function createCustomerByName(name, phone) {
+        name = String(name || '').trim();
+        if (!name) {
+            return Promise.resolve(null);
+        }
+        var token = form.querySelector('input[name="_token"]');
+        return fetch(createCustomerUrl, {
+            method: 'POST',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': token ? token.value : ''
+            },
+            body: JSON.stringify({
+                name: name,
+                phone: phone ? String(phone).trim() : ''
+            })
+        }).then(function (res) {
+            return res.json().then(function (body) {
+                if (!res.ok) {
+                    var msg = 'Could not create customer.';
+                    if (body && body.errors) {
+                        var first = Object.values(body.errors)[0];
+                        if (first && first[0]) {
+                            msg = first[0];
+                        }
+                    } else if (body && body.message) {
+                        msg = body.message;
+                    }
+                    throw new Error(msg);
+                }
+                return {
+                    id: body.id,
+                    name: body.name,
+                    phone: body.phone || '',
+                    credit_limit: Number(body.credit_limit || 0),
+                    credit_used: Number(body.credit_used || 0),
+                    credit_remaining: Number(body.credit_remaining || 0),
+                    is_credit_customer: !!body.is_credit_customer
+                };
+            });
+        });
+    }
+
+    function openCreateCustomerWizard(presetName) {
+        if (!createCustomerWizard) {
+            return;
+        }
+        if (createCustomerError) {
+            createCustomerError.hidden = true;
+            createCustomerError.textContent = '';
+        }
+        if (createCustomerForm) {
+            createCustomerForm.reset();
+        }
+        if (createCustomerName && presetName) {
+            createCustomerName.value = presetName;
+        }
+        createCustomerWizard.hidden = false;
+        createCustomerWizard.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('pay-modal-open');
+        if (createCustomerName) {
+            createCustomerName.focus();
+        }
+    }
+
+    function closeCreateCustomerWizard() {
+        if (!createCustomerWizard) {
+            return;
+        }
+        createCustomerWizard.hidden = true;
+        createCustomerWizard.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('pay-modal-open');
+        if (customerField) {
+            customerField.focus();
+        }
+    }
+
+    document.querySelectorAll('.js-close-create-customer-wizard').forEach(function (el) {
+        el.addEventListener('click', closeCreateCustomerWizard);
+    });
+
     if (customerField) {
         customerField.addEventListener('change', function () {
+            if (customerField.value === '__create__') {
+                customerField.value = '';
+                openCreateCustomerWizard();
+                return;
+            }
+            var opt = selectedCustomerOption();
+            var phoneInput = form.querySelector('input[name="phone_no"]');
+            if (opt && phoneInput && opt.getAttribute('data-phone') && !String(phoneInput.value || '').trim()) {
+                phoneInput.value = opt.getAttribute('data-phone');
+            }
             refreshLiveCredit();
         });
     }
+
+    if (createCustomerForm) {
+        createCustomerForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var name = createCustomerName ? String(createCustomerName.value || '').trim() : '';
+            if (!name) {
+                if (createCustomerName) {
+                    createCustomerName.focus();
+                    createCustomerName.reportValidity && createCustomerName.reportValidity();
+                }
+                return;
+            }
+            if (createCustomerSubmit) {
+                createCustomerSubmit.disabled = true;
+            }
+            if (createCustomerError) {
+                createCustomerError.hidden = true;
+            }
+            createCustomerByName(name, createCustomerPhone ? createCustomerPhone.value : '')
+                .then(function (rec) {
+                    applyCustomerRecord(rec);
+                    closeCreateCustomerWizard();
+                })
+                .catch(function (err) {
+                    if (createCustomerError) {
+                        createCustomerError.textContent = err && err.message ? err.message : 'Could not create customer.';
+                        createCustomerError.hidden = false;
+                    }
+                })
+                .finally(function () {
+                    if (createCustomerSubmit) {
+                        createCustomerSubmit.disabled = false;
+                    }
+                });
+        });
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && createCustomerWizard && !createCustomerWizard.hidden) {
+            closeCreateCustomerWizard();
+        }
+    });
 
     // When returning from Master → Customer (limit increased), refresh credit figures.
     window.addEventListener('focus', function () {
@@ -1470,18 +1733,22 @@
 
     var holdSelect = document.getElementById('select-hold-bill');
     if (holdSelect) {
-        holdSelect.addEventListener('change', function () {
-            if (holdSelect.value) {
-                window.location.href = @json(url('/holding-invoices')) + '/' + holdSelect.value + '/edit';
+        holdSelect.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                openHoldBillFromSelect();
             }
         });
     }
 
     var invoiceSelect = document.getElementById('select-customer-invoice');
     if (invoiceSelect) {
-        invoiceSelect.addEventListener('change', function () {
-            if (invoiceSelect.value) {
-                window.location.href = @json(url('/customer-invoices')) + '/' + invoiceSelect.value + '/edit';
+        invoiceSelect.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                openCustomerInvoiceFromSelect();
             }
         });
     }

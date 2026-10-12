@@ -248,6 +248,64 @@ class SupplierInvoiceController extends Controller
     }
 
     /**
+     * Open Search wizard: filter supplier invoices by supplier / date range.
+     */
+    public function openSearch(Request $request): View
+    {
+        $filters = $request->validate([
+            'pharmacy_supplier_id' => ['nullable', 'exists:pharmacy_suppliers,id'],
+            'type' => ['nullable', 'in:supplier'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            'from' => ['nullable', 'integer', 'exists:supplier_invoices,id'],
+            'search' => ['nullable'],
+        ]);
+
+        $runSearch = $request->has('search');
+        $invoices = collect();
+
+        if ($runSearch) {
+            $invoices = SupplierInvoice::query()
+                ->with('supplier')
+                ->when(
+                    ! empty($filters['pharmacy_supplier_id']),
+                    fn ($query) => $query->where('pharmacy_supplier_id', (int) $filters['pharmacy_supplier_id'])
+                )
+                ->when(
+                    ! empty($filters['date_from']),
+                    fn ($query) => $query->whereDate('invoice_date', '>=', $filters['date_from'])
+                )
+                ->when(
+                    ! empty($filters['date_to']),
+                    fn ($query) => $query->whereDate('invoice_date', '<=', $filters['date_to'])
+                )
+                ->where('state', '!=', 'cancelled')
+                ->orderByDesc('invoice_date')
+                ->orderByDesc('id')
+                ->limit(100)
+                ->get();
+        }
+
+        $fromInvoice = ! empty($filters['from'])
+            ? SupplierInvoice::query()->find((int) $filters['from'])
+            : null;
+
+        return view('pharmacy.supplier-invoices.open-search', [
+            'suppliers' => PharmacySupplier::orderBy('name')->get(),
+            'filters' => [
+                'pharmacy_supplier_id' => $filters['pharmacy_supplier_id'] ?? null,
+                'type' => $filters['type'] ?? 'supplier',
+                'date_from' => $filters['date_from'] ?? now()->toDateString(),
+                'date_to' => $filters['date_to'] ?? now()->toDateString(),
+                'from' => $filters['from'] ?? null,
+            ],
+            'invoices' => $invoices,
+            'runSearch' => $runSearch,
+            'fromInvoice' => $fromInvoice,
+        ]);
+    }
+
+    /**
      * Previous supplier bills for the selected supplier (to copy lines).
      */
     public function previousOptions(Request $request): JsonResponse
@@ -278,27 +336,59 @@ class SupplierInvoiceController extends Controller
                 'number' => $supplierInvoice->displayNumber(),
                 'pharmacy_supplier_id' => $supplierInvoice->pharmacy_supplier_id,
             ],
-            'lines' => $supplierInvoice->lines->map(fn ($line) => [
-                'medicine_id' => $line->medicine_id,
-                'potency_id' => $line->potency_id,
-                'company_id' => $line->company_id,
-                'packing_id' => $line->packing_id,
-                'group_id' => $line->group_id,
-                'rack_id' => $line->rack_id,
-                'batch' => $line->batch,
-                'mfd' => $line->mfd,
-                'exp' => optional($line->exp)->toDateString(),
-                'mrp' => $line->mrp,
-                'ordered_qty' => $line->ordered_qty ?: $line->received_qty ?: $line->qty,
-                'received_qty' => $line->received_qty ?: $line->qty,
-                'free_qty' => $line->free_qty,
-                'discount_percent' => $line->discount_percent,
-                'u_price' => $line->u_price,
-                'tax_percent' => $line->tax_percent,
-                'grand_total' => $line->grand_total,
-                'hsn' => $line->hsn,
-            ])->values(),
+            'lines' => $this->lineCopyPayload($supplierInvoice),
         ]);
+    }
+
+    /**
+     * Persist all lines from a source bill onto the current draft (Open Search → Add All).
+     */
+    public function addLinesFrom(SupplierInvoice $supplierInvoice, SupplierInvoice $source): RedirectResponse
+    {
+        if ($supplierInvoice->state === 'cancelled') {
+            return redirect()
+                ->route('supplier-invoices.edit', $supplierInvoice)
+                ->withErrors(['lines' => 'Cancelled invoices cannot be edited.']);
+        }
+
+        if ($supplierInvoice->id === $source->id) {
+            return redirect()
+                ->route('supplier-invoices.edit', $supplierInvoice)
+                ->withErrors(['lines' => 'Choose a different invoice to copy lines from.']);
+        }
+
+        $source->load('lines');
+        $lines = $this->lineCopyPayload($source);
+        if ($lines === []) {
+            return redirect()
+                ->route('supplier-invoices.edit', $supplierInvoice)
+                ->withErrors(['lines' => 'That bill has no lines to copy.']);
+        }
+
+        $previousUids = $supplierInvoice->lines()->pluck('line_uid')->filter()->values();
+
+        $headerUpdates = [
+            'previous_invoice' => $source->displayNumber(),
+        ];
+        if (! $supplierInvoice->pharmacy_supplier_id && $source->pharmacy_supplier_id) {
+            $headerUpdates['pharmacy_supplier_id'] = $source->pharmacy_supplier_id;
+            if (! $supplierInvoice->address && $source->address) {
+                $headerUpdates['address'] = $source->address;
+            }
+        }
+
+        $supplierInvoice->update($headerUpdates);
+        $supplierInvoice->lines()->delete();
+        $this->syncLines($supplierInvoice, $lines);
+        $this->service->recalculate($supplierInvoice->fresh());
+        $this->service->syncStockFromInvoice($supplierInvoice->fresh('lines'));
+
+        $keptUids = $supplierInvoice->lines()->pluck('line_uid')->filter();
+        $this->service->removeOrphanStock($previousUids->diff($keptUids));
+
+        return redirect()
+            ->route('supplier-invoices.edit', $supplierInvoice)
+            ->with('status', 'Invoice lines added from '.$source->displayNumber().'.');
     }
 
     private function form(SupplierInvoice $invoice): View
@@ -370,6 +460,35 @@ class SupplierInvoiceController extends Controller
                 number_format((float) $invoice->total, 2)
             ),
         ];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function lineCopyPayload(SupplierInvoice $invoice): array
+    {
+        return $invoice->lines->map(fn ($line) => [
+            'medicine_id' => $line->medicine_id,
+            'potency_id' => $line->potency_id,
+            'company_id' => $line->company_id,
+            'packing_id' => $line->packing_id,
+            'group_id' => $line->group_id,
+            'rack_id' => $line->rack_id,
+            'batch' => $line->batch,
+            'mfd' => $line->mfd,
+            'exp' => optional($line->exp)->toDateString(),
+            'mrp' => $line->mrp,
+            'ordered_qty' => $line->ordered_qty ?: $line->received_qty ?: $line->qty,
+            'received_qty' => $line->received_qty ?: $line->qty,
+            'free_qty' => $line->free_qty,
+            'discount_percent' => $line->discount_percent,
+            'u_price' => $line->u_price,
+            'tax_percent' => $line->tax_percent,
+            'grand_total' => $line->grand_total,
+            'hsn' => $line->hsn,
+            // Fresh stock identity for the draft — do not reuse source line_uid.
+            'line_uid' => (string) Str::uuid(),
+        ])->values()->all();
     }
 
     /**

@@ -83,6 +83,8 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('Validated By');
         $response->assertSee('name="validated_by"', false);
         $response->assertSee('Open Search');
+        $response->assertSee('supplier-invoices/open-search', false);
+        $response->assertDontSee('stock/search', false);
         $response->assertSee('Discount Total');
         $response->assertSee('id="summary-subtotal"', false);
         $response->assertSee('id="summary-total"', false);

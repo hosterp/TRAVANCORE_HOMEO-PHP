@@ -58,6 +58,8 @@ Route::middleware('auth')->group(function () {
         Route::resource('stock-locations', StockLocationController::class)->except(['show']);
         Route::get('customers/{customer}/credit-snapshot', [CustomerController::class, 'creditSnapshot'])
             ->name('customers.credit-snapshot');
+        Route::post('customers/quick', [CustomerController::class, 'quickStore'])
+            ->name('customers.quick-store');
         Route::resource('customers', CustomerController::class)->except(['show']);
         Route::resource('suppliers', SupplierController::class)->except(['show']);
         Route::resource('responsibles', ResponsibleController::class)->except(['show']);
@@ -97,9 +99,12 @@ Route::middleware('auth')->group(function () {
     Route::redirect('/invoices/quotation', '/quotations')->name('invoices.quotation.index');
 
     Route::get('/supplier-invoices/previous-options', [SupplierInvoiceController::class, 'previousOptions'])->name('supplier-invoices.previous-options');
+    Route::get('/supplier-invoices/open-search', [SupplierInvoiceController::class, 'openSearch'])->name('supplier-invoices.open-search');
     Route::resource('supplier-invoices', SupplierInvoiceController::class)->except(['destroy']);
     Route::get('/supplier-invoices/{supplier_invoice}/print', [SupplierInvoiceController::class, 'print'])->name('supplier-invoices.print');
     Route::get('/supplier-invoices/{supplier_invoice}/copy-lines', [SupplierInvoiceController::class, 'copyLines'])->name('supplier-invoices.copy-lines');
+    Route::post('/supplier-invoices/{supplier_invoice}/add-lines-from/{source}', [SupplierInvoiceController::class, 'addLinesFrom'])
+        ->name('supplier-invoices.add-lines-from');
     Route::post('/supplier-invoices/{supplier_invoice}/post', [SupplierInvoiceController::class, 'post'])->name('supplier-invoices.post');
     Route::post('/supplier-invoices/{supplier_invoice}/pay', [SupplierInvoiceController::class, 'pay'])->name('supplier-invoices.pay');
     Route::post('/supplier-invoices/{supplier_invoice}/cancel', [SupplierInvoiceController::class, 'cancel'])->name('supplier-invoices.cancel');

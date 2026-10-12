@@ -55,7 +55,7 @@
         </select>
     </td>
     <td><input name="lines[{{ $i }}][mfd]" class="js-line-mfd" placeholder="MM/YYYY" value="{{ $line->mfd ?? '' }}"></td>
-    <td><input type="date" name="lines[{{ $i }}][exp]" class="js-line-exp" value="{{ optional($line->exp ?? null)->toDateString() }}"></td>
+    <td><input type="date" name="lines[{{ $i }}][exp]" class="js-line-exp" value="{{ is_object($line->exp ?? null) && method_exists($line->exp, 'toDateString') ? $line->exp->toDateString() : ($line->exp ?? '') }}"></td>
     <td class="num"><input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][mrp]" class="js-line-mrp js-line-required" data-required-label="MRP" value="{{ $line->mrp ?? '' }}"></td>
     <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][ordered_qty]" class="js-line-ordered" value="{{ $line->ordered_qty ?? '0' }}"></td>
     <td class="num"><input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][received_qty]" class="js-line-received js-line-required" data-required-label="Received qty" value="{{ $line->received_qty ?? ($line->qty ?? '') }}"></td>

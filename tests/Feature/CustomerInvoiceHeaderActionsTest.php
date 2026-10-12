@@ -49,7 +49,7 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $response = $this->get(route('customer-invoices.edit', $invoice));
         $response->assertOk();
         $response->assertSee('id="btn-save-invoice"', false);
-        $response->assertSee('Save As Hold Bill');
+        $response->assertSee('Save As Holding Invoice');
         $response->assertSee('Print Invoice(F10)');
         $response->assertSee('Search Stock (F3)');
         $response->assertSee('js-open-hold-wizard', false);
