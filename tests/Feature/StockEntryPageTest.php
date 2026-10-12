@@ -37,6 +37,8 @@ class StockEntryPageTest extends TestCase
         $wizard->assertSee('stock-entry-q', false);
         $wizard->assertSee('js-stock-pick-qty', false);
         $wizard->assertSee('js-stock-pick-add', false);
+        $wizard->assertSee('pickAllEnteredQty', false);
+        $wizard->assertSee('pharmacy-stock-pick-batch', false);
         $wizard->assertSee('>Qty</th>', false);
 
         $ajax = $this->getJson(route('stock.entries.index', ['wizard' => 1, 'ajax' => 1]));

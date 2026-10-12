@@ -3,8 +3,9 @@
 @php
     $formRoutePrefix = $routePrefix ?? 'customer-invoices';
     $isHoldingForm = $formRoutePrefix === 'holding-invoices' || (bool) ($invoice->is_holding_invoice ?? false);
+    $isPackingForm = $formRoutePrefix === 'packing-slips' || (bool) ($invoice->is_packing_invoice ?? false);
 @endphp
-@section('title', $isHoldingForm ? 'Holding Invoice' : 'Invoice Form')
+@section('title', $isPackingForm ? 'Packing Slip' : ($isHoldingForm ? 'Holding Invoice' : 'Invoice Form'))
 
 @push('styles')
 <style>
@@ -232,7 +233,9 @@
     $invoiceState = strtolower((string) ($invoice->state ?? 'draft'));
     $invoiceDateValue = old('invoice_date', optional($invoice->invoice_date)->toDateString() ?? now()->toDateString());
     $isHoldingForm = $prefix === 'holding-invoices' || (bool) ($invoice->is_holding_invoice ?? false);
+    $isPackingForm = $prefix === 'packing-slips' || (bool) ($invoice->is_packing_invoice ?? false);
     $selectedCustomerId = old('pharmacy_customer_id', $invoice->pharmacy_customer_id);
+    $packingIsOpen = (bool) ($invoice->packing_is_open ?? ($invoiceState !== 'draft'));
     $customersCatalog = ($customers ?? collect())->map(function ($c) use ($invoice) {
         $optionUsed = $c->effectiveCreditUsed();
         if (
@@ -272,15 +275,29 @@
         <div class="list-panel form-panel cash-credit-invoice">
             <div class="cci-topbar">
                 <div class="cci-status">
-                    <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                    <span class="cci-status-pill {{ $invoiceState === 'holding' ? 'is-active' : '' }}">Hold</span>
-                    <span class="cci-status-pill {{ in_array($invoiceState, ['open', 'posted'], true) ? 'is-active' : '' }}">Open</span>
-                    <span class="cci-status-pill {{ in_array($invoiceState, ['paid'], true) || ($invoice->payment_state ?? '') === 'paid' ? 'is-active' : '' }}">Paid</span>
-                    <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
+                    @if ($isPackingForm)
+                        <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                        <span class="cci-status-pill {{ $packingIsOpen || in_array($invoiceState, ['open', 'posted', 'paid'], true) ? 'is-active' : '' }}">Open</span>
+                        @if ($invoiceState === 'cancelled')
+                            <span class="cci-status-pill is-active">Cancelled</span>
+                        @endif
+                    @else
+                        <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                        <span class="cci-status-pill {{ $invoiceState === 'holding' ? 'is-active' : '' }}">Hold</span>
+                        <span class="cci-status-pill {{ in_array($invoiceState, ['open', 'posted'], true) ? 'is-active' : '' }}">Open</span>
+                        <span class="cci-status-pill {{ in_array($invoiceState, ['paid'], true) || ($invoice->payment_state ?? '') === 'paid' ? 'is-active' : '' }}">Paid</span>
+                        <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
+                    @endif
                 </div>
                 <div class="cci-title-block">
                     <div class="cci-title">
-                        {{ $isHoldingForm ? 'HOLDING INVOICE' : 'CASH/CREDIT TAX INVOICE' }}
+                        @if ($isPackingForm)
+                            PACKING SLIP
+                        @elseif ($isHoldingForm)
+                            HOLDING INVOICE
+                        @else
+                            CASH/CREDIT TAX INVOICE
+                        @endif
                     </div>
                     <div class="cci-meta-chips">
                         <span class="cci-chip">{{ $invoice->exists ? $invoice->displayNumber() : 'NEW' }}</span>
@@ -298,12 +315,14 @@
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
                     @endif
                     @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice)
-                        <button type="button" class="btn-secondary js-open-hold-wizard" id="btn-hold-invoice">Save As Holding Invoice</button>
+                        <button type="button" class="btn-secondary js-open-hold-wizard" id="btn-hold-invoice">
+                            {{ $isPackingForm ? 'Save As Hold Bill' : 'Save As Holding Invoice' }}
+                        </button>
                     @endif
                     @if ($invoice->exists)
                         <a class="btn-secondary" id="btn-print-invoice" href="{{ route('customer-invoices.print', $invoice) }}" target="_blank">Print Invoice(F10)</a>
                     @endif
-                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true))
+                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $isPackingForm)
                         <a class="btn-primary" href="{{ route($prefix.'.show', $invoice) }}">Verify</a>
                     @endif
                 </div>
@@ -462,30 +481,48 @@
 
             <div class="cci-mid-nav">
                 <div>
-                    <label class="cci-lookup-label">Select Holding Invoice
-                        <select id="select-hold-bill" class="cci-lookup-select">
-                            <option value="">—</option>
-                            @foreach (($holdBills ?? []) as $hold)
-                                <option value="{{ $hold->id }}">{{ $hold->sequence_name ?: ($hold->invoice_number ?: '#'.$hold->id) }}</option>
-                            @endforeach
-                        </select>
-                    </label>
+                    @if ($isPackingForm)
+                        <label class="cci-lookup-label">Select Packing Slip
+                            <select id="select-packing-slip" class="cci-lookup-select">
+                                <option value="">—</option>
+                                @foreach (($packingSlips ?? []) as $slip)
+                                    <option value="{{ $slip->id }}" @selected((int) $invoice->id === (int) $slip->id)>
+                                        {{ $slip->sequence_name ?: ($slip->invoice_number ?: '#'.$slip->id) }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </label>
+                    @else
+                        <label class="cci-lookup-label">Select Holding Invoice
+                            <select id="select-hold-bill" class="cci-lookup-select">
+                                <option value="">—</option>
+                                @foreach (($holdBills ?? []) as $hold)
+                                    <option value="{{ $hold->id }}">{{ $hold->sequence_name ?: ($hold->invoice_number ?: '#'.$hold->id) }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    @endif
                 </div>
                 <div class="cci-prev-next">
                     @if ($invoice->exists)
                         @php
-                            $prevInvoice = \App\Models\CustomerInvoice::query()
+                            $navQuery = \App\Models\CustomerInvoice::query();
+                            if ($isPackingForm) {
+                                $navQuery->where('is_packing_invoice', true);
+                            } elseif ($isHoldingForm) {
+                                $navQuery->where('is_holding_invoice', true);
+                            } else {
+                                $navQuery
+                                    ->where('is_holding_invoice', false)
+                                    ->where('is_packing_invoice', false)
+                                    ->where('is_quotation_invoice', false);
+                            }
+                            $prevInvoice = (clone $navQuery)
                                 ->where('id', '<', $invoice->id)
-                                ->where('is_holding_invoice', false)
-                                ->where('is_packing_invoice', false)
-                                ->where('is_quotation_invoice', false)
                                 ->orderByDesc('id')
                                 ->first();
-                            $nextInvoice = \App\Models\CustomerInvoice::query()
+                            $nextInvoice = (clone $navQuery)
                                 ->where('id', '>', $invoice->id)
-                                ->where('is_holding_invoice', false)
-                                ->where('is_packing_invoice', false)
-                                ->where('is_quotation_invoice', false)
                                 ->orderBy('id')
                                 ->first();
                         @endphp
@@ -506,7 +543,7 @@
                 </div>
                 <div>
                     <label class="cci-lookup-label">Select Customer Invoice
-                        <select id="select-customer-invoice" class="cci-lookup-select">
+                        <select id="select-customer-invoice" class="cci-lookup-select cci-lookup-select-accent">
                             <option value="">—</option>
                             @foreach (($lookupInvoices ?? []) as $lookup)
                                 <option value="{{ $lookup->id }}">{{ $lookup->displayNumber() }}</option>
@@ -972,6 +1009,15 @@
         return true;
     }
 
+    function openPackingSlipFromSelect() {
+        var packingSelect = document.getElementById('select-packing-slip');
+        if (!packingSelect || !packingSelect.value) {
+            return false;
+        }
+        window.location.href = @json(url('/packing-slips')) + '/' + packingSelect.value + '/edit';
+        return true;
+    }
+
     function openCustomerInvoiceFromSelect() {
         var invoiceSelect = document.getElementById('select-customer-invoice');
         if (!invoiceSelect || !invoiceSelect.value) {
@@ -994,10 +1040,15 @@
             return;
         }
 
-        // Select Hold Bill / Customer Invoice: Enter opens the chosen bill.
+        // Select Hold / Packing / Customer Invoice: Enter opens the chosen bill.
         if (target.id === 'select-hold-bill') {
             e.preventDefault();
             openHoldBillFromSelect();
+            return;
+        }
+        if (target.id === 'select-packing-slip') {
+            e.preventDefault();
+            openPackingSlipFromSelect();
             return;
         }
         if (target.id === 'select-customer-invoice') {
@@ -1742,6 +1793,20 @@
         });
     }
 
+    var packingSelect = document.getElementById('select-packing-slip');
+    if (packingSelect) {
+        packingSelect.addEventListener('change', function () {
+            openPackingSlipFromSelect();
+        });
+        packingSelect.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                openPackingSlipFromSelect();
+            }
+        });
+    }
+
     var invoiceSelect = document.getElementById('select-customer-invoice');
     if (invoiceSelect) {
         invoiceSelect.addEventListener('keydown', function (e) {
@@ -1880,29 +1945,117 @@
         );
     }
 
-    function applyStockPickToInvoice(stock) {
+    function fieldValue(row, selector) {
+        var el = row ? row.querySelector(selector) : null;
+        return el ? String(el.value || '').trim() : '';
+    }
+
+    function sameProductConfiguration(row, stock) {
+        if (!row || !stock) {
+            return false;
+        }
+        if (lineLooksEmpty(row)) {
+            return false;
+        }
+
+        // Same stock batch row → always the same configuration.
+        var lineStockId = fieldValue(row, '.js-line-stock-id');
+        if (lineStockId && stock.entry_stock_id && lineStockId === String(stock.entry_stock_id)) {
+            return true;
+        }
+
+        // Otherwise match product masters + batch + rack (+ MRP when both set).
+        if (fieldValue(row, '.js-line-medicine') !== String(stock.medicine_id || '')) {
+            return false;
+        }
+        if (fieldValue(row, '.js-line-potency') !== String(stock.potency_id || '')) {
+            return false;
+        }
+        if (fieldValue(row, '.js-line-company') !== String(stock.company_id || '')) {
+            return false;
+        }
+        if (fieldValue(row, '.js-line-packing') !== String(stock.packing_id || '')) {
+            return false;
+        }
+        if (fieldValue(row, '.js-line-group') !== String(stock.group_id || '')) {
+            return false;
+        }
+        if (fieldValue(row, '.js-line-batch').toLowerCase() !== String(stock.batch || '').trim().toLowerCase()) {
+            return false;
+        }
+        if (fieldValue(row, '.js-line-rack') !== String(stock.rack_id || '')) {
+            return false;
+        }
+        var lineMrp = fieldValue(row, '.js-line-mrp');
+        var stockMrp = String(stock.mrp || '').trim();
+        if (lineMrp !== '' && stockMrp !== '' && Number(lineMrp) !== Number(stockMrp)) {
+            return false;
+        }
+        return true;
+    }
+
+    function findMatchingStockLine(stock) {
+        var tbody = document.getElementById('invoice-lines-body');
+        if (!tbody || !stock) {
+            return null;
+        }
+        var rows = tbody.querySelectorAll('tr.invoice-line-row');
+        for (var i = 0; i < rows.length; i += 1) {
+            if (sameProductConfiguration(rows[i], stock)) {
+                return rows[i];
+            }
+        }
+        return null;
+    }
+
+    function applyStockPickToInvoiceRow(stock) {
         if (!stock || !stock.entry_stock_id) {
-            return;
+            return null;
         }
 
         var tbody = document.getElementById('invoice-lines-body');
         if (!tbody) {
-            return;
+            return null;
         }
 
-        var row = null;
-        var rows = tbody.querySelectorAll('tr.invoice-line-row');
-        for (var i = 0; i < rows.length; i += 1) {
-            if (lineLooksEmpty(rows[i])) {
-                row = rows[i];
-                break;
+        var pickQty = Number(stock.qty || 0);
+        if (!(pickQty > 0)) {
+            pickQty = 1;
+        }
+
+        // Same product configuration → add qty on existing line; otherwise new line.
+        var row = findMatchingStockLine(stock);
+        var merged = !!row;
+        if (!row) {
+            var rows = tbody.querySelectorAll('tr.invoice-line-row');
+            for (var i = 0; i < rows.length; i += 1) {
+                if (lineLooksEmpty(rows[i])) {
+                    row = rows[i];
+                    break;
+                }
             }
         }
         if (!row) {
             row = addLine();
         }
         if (!row) {
-            return;
+            return null;
+        }
+
+        if (merged) {
+            var existingQtyEl = row.querySelector('.js-line-qty');
+            var currentQty = existingQtyEl ? Number(existingQtyEl.value || 0) : 0;
+            if (existingQtyEl) {
+                existingQtyEl.value = String(currentQty + pickQty);
+            }
+            // Keep stock link on the matched batch when present.
+            var mergeStockId = row.querySelector('.js-line-stock-id');
+            if (mergeStockId && !mergeStockId.value && stock.entry_stock_id) {
+                mergeStockId.value = stock.entry_stock_id;
+            }
+            syncLineRequiredFlags(row);
+            calcLineRow(row);
+            return row;
         }
 
         var stockIdEl = row.querySelector('.js-line-stock-id');
@@ -1930,7 +2083,7 @@
         }
         var qtyEl = row.querySelector('.js-line-qty');
         if (qtyEl) {
-            qtyEl.value = stock.qty || '1';
+            qtyEl.value = String(pickQty);
         }
         var mrpEl = row.querySelector('.js-line-mrp');
         if (mrpEl) {
@@ -1951,10 +2104,11 @@
 
         syncLineRequiredFlags(row);
         calcLineRow(row);
-        recalcInvoice();
-        closeStockWizard();
+        return row;
+    }
 
-        // Persist immediately so stock qty is reduced (Save allocates stock).
+    function saveInvoiceAfterStockPick() {
+        // Persist once so stock qty is reduced for every picked line.
         var saveBtn = document.getElementById('btn-save-invoice');
         if (saveBtn && !saveBtn.disabled) {
             if (typeof form.requestSubmit === 'function') {
@@ -1962,10 +2116,40 @@
             } else {
                 form.submit();
             }
+            return true;
+        }
+        return false;
+    }
+
+    function applyStockPicksToInvoice(stocks, options) {
+        options = options || {};
+        if (!Array.isArray(stocks) || !stocks.length) {
             return;
         }
 
-        focusField(qtyEl || row.querySelector('.js-line-qty'));
+        var lastRow = null;
+        stocks.forEach(function (stock) {
+            var row = applyStockPickToInvoiceRow(stock);
+            if (row) {
+                lastRow = row;
+            }
+        });
+        recalcInvoice();
+
+        if (options.close !== false) {
+            closeStockWizard();
+            if (saveInvoiceAfterStockPick()) {
+                return;
+            }
+        }
+
+        if (lastRow) {
+            focusField(lastRow.querySelector('.js-line-qty'));
+        }
+    }
+
+    function applyStockPickToInvoice(stock) {
+        applyStockPicksToInvoice(stock ? [stock] : [], { close: true });
     }
 
     window.addEventListener('message', function (event) {
@@ -1975,6 +2159,10 @@
         var data = event.data || {};
         if (data.type === 'pharmacy-stock-close') {
             closeStockWizard();
+            return;
+        }
+        if (data.type === 'pharmacy-stock-pick-batch' && Array.isArray(data.stocks)) {
+            applyStockPicksToInvoice(data.stocks, { close: data.close !== false });
             return;
         }
         if (data.type !== 'pharmacy-stock-pick' || !data.stock) {

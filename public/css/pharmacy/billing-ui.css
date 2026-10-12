@@ -508,6 +508,13 @@ body.pharmacy-app {
     font: inherit;
 }
 
+.cci-lookup-select-accent {
+    border-color: #16a34a;
+    background: #dcfce7;
+    font-weight: 700;
+    color: #166534;
+}
+
 .cci-prev-next {
     display: inline-flex;
     gap: 0.4rem;

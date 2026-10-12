@@ -5,13 +5,31 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class CustomerInvoice extends Model
 {
     protected static function booted(): void
     {
         static::created(function (CustomerInvoice $invoice): void {
-            if ($invoice->is_holding_invoice || $invoice->is_packing_invoice || $invoice->is_quotation_invoice) {
+            if ($invoice->is_packing_invoice) {
+                if ($invoice->invoice_number && preg_match('/^\d{4}\/\d{4}-\d{2}$/', $invoice->invoice_number)) {
+                    return;
+                }
+
+                $number = static::nextPackingSlipNumber(
+                    $invoice->invoice_date?->toDateString() ?? now()->toDateString()
+                );
+
+                $invoice->forceFill([
+                    'invoice_number' => $number,
+                    'sequence_name' => $number,
+                ])->saveQuietly();
+
+                return;
+            }
+
+            if ($invoice->is_holding_invoice || $invoice->is_quotation_invoice) {
                 return;
             }
 
@@ -28,6 +46,54 @@ class CustomerInvoice extends Model
     public static function formatRegularNumber(int $id): string
     {
         return 'R'.str_pad((string) $id, 4, '0', STR_PAD_LEFT);
+    }
+
+    public static function financialYearLabel(?string $date = null): string
+    {
+        $timestamp = strtotime($date ?: now()->toDateString());
+        $year = (int) date('Y', $timestamp);
+        $month = (int) date('n', $timestamp);
+
+        if ($month >= 4) {
+            return sprintf('%d-%02d', $year, ($year + 1) % 100);
+        }
+
+        return sprintf('%d-%02d', $year - 1, $year % 100);
+    }
+
+    /**
+     * Next packing slip number for the financial year (e.g. 0095/2026-27).
+     */
+    public static function nextPackingSlipNumber(?string $date = null): string
+    {
+        $fy = static::financialYearLabel($date);
+        $suffix = '/'.$fy;
+
+        return DB::transaction(function () use ($suffix): string {
+            $existing = static::query()
+                ->where('is_packing_invoice', true)
+                ->where(function ($query) use ($suffix) {
+                    $query->where('invoice_number', 'like', '%'.$suffix)
+                        ->orWhere('sequence_name', 'like', '%'.$suffix);
+                })
+                ->lockForUpdate()
+                ->get(['invoice_number', 'sequence_name']);
+
+            $max = 0;
+            foreach ($existing as $row) {
+                foreach ([$row->invoice_number, $row->sequence_name] as $value) {
+                    if (! $value || ! str_ends_with((string) $value, $suffix)) {
+                        continue;
+                    }
+                    $sequence = (int) strtok((string) $value, '/');
+                    if ($sequence > $max) {
+                        $max = $sequence;
+                    }
+                }
+            }
+
+            return str_pad((string) ($max + 1), 4, '0', STR_PAD_LEFT).$suffix;
+        });
     }
 
     public function displayNumber(): string

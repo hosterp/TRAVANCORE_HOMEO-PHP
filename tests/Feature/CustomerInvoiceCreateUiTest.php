@@ -93,6 +93,10 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('js-open-hold-wizard', false);
         $response->assertSee("e.key === 'F10'", false);
         $response->assertSee('Search Stock (F3)');
+        $response->assertSee('pharmacy-stock-pick-batch', false);
+        $response->assertSee('applyStockPicksToInvoice', false);
+        $response->assertSee('sameProductConfiguration', false);
+        $response->assertSee('findMatchingStockLine', false);
         $response->assertDontSee('Open Search');
         $response->assertSee('js-open-stock-wizard', false);
         $response->assertSee('stock-wizard', false);

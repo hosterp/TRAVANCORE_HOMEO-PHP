@@ -200,6 +200,84 @@
         }
     }
 
+    function stockPayloadFromRow(row, qty) {
+        return {
+            entry_stock_id: row.getAttribute('data-entry-stock-id') || '',
+            medicine_id: row.getAttribute('data-medicine-id') || '',
+            medicine_name: row.getAttribute('data-medicine-name') || '',
+            potency_id: row.getAttribute('data-potency-id') || '',
+            potency_name: row.getAttribute('data-potency-name') || '',
+            company_id: row.getAttribute('data-company-id') || '',
+            company_name: row.getAttribute('data-company-name') || '',
+            packing_id: row.getAttribute('data-packing-id') || '',
+            packing_name: row.getAttribute('data-packing-name') || '',
+            group_id: row.getAttribute('data-group-id') || '',
+            group_name: row.getAttribute('data-group-name') || '',
+            rack_id: row.getAttribute('data-rack-id') || '',
+            rack_name: row.getAttribute('data-rack-name') || '',
+            batch: row.getAttribute('data-batch') || '',
+            mfg: row.getAttribute('data-mfg') || '',
+            exp: row.getAttribute('data-exp') || '',
+            mrp: row.getAttribute('data-mrp') || '',
+            hsn: row.getAttribute('data-hsn') || '',
+            tax_percent: row.getAttribute('data-tax') || '5',
+            qty: String(qty)
+        };
+    }
+
+    function rowsWithEnteredQty() {
+        return visiblePickableRows().filter(function (row) {
+            var qtyInput = row.querySelector('.js-stock-pick-qty');
+            return !!(qtyInput && Number(qtyInput.value || 0) > 0);
+        });
+    }
+
+    /**
+     * Add every visible row that has Qty filled (multi-item pick).
+     */
+    function pickAllEnteredQty(options) {
+        options = options || {};
+        if (!window.parent || window.parent === window) {
+            return false;
+        }
+
+        var rows = rowsWithEnteredQty();
+        if (!rows.length) {
+            return false;
+        }
+
+        var stocks = [];
+        for (var i = 0; i < rows.length; i += 1) {
+            var row = rows[i];
+            var qtyInput = row.querySelector('.js-stock-pick-qty');
+            var qty = qtyInput ? Number(qtyInput.value || 0) : 0;
+            var available = Number(row.getAttribute('data-available') || 0);
+
+            if (available > 0 && qty > available) {
+                alert('Qty cannot exceed available stock (' + available.toFixed(2) + ').');
+                if (qtyInput) {
+                    qtyInput.focus();
+                    qtyInput.select();
+                }
+                return false;
+            }
+
+            stocks.push(stockPayloadFromRow(row, qty));
+        }
+
+        stocks.forEach(function (stock, index) {
+            applyLocalStockDeduction(rows[index], Number(stock.qty || 0));
+        });
+
+        window.parent.postMessage({
+            type: 'pharmacy-stock-pick-batch',
+            stocks: stocks,
+            close: options.close !== false
+        }, window.location.origin);
+
+        return true;
+    }
+
     function pickStockFromRow(row) {
         if (!row || !window.parent || window.parent === window) {
             return false;
@@ -230,28 +308,7 @@
 
         window.parent.postMessage({
             type: 'pharmacy-stock-pick',
-            stock: {
-                entry_stock_id: row.getAttribute('data-entry-stock-id') || '',
-                medicine_id: row.getAttribute('data-medicine-id') || '',
-                medicine_name: row.getAttribute('data-medicine-name') || '',
-                potency_id: row.getAttribute('data-potency-id') || '',
-                potency_name: row.getAttribute('data-potency-name') || '',
-                company_id: row.getAttribute('data-company-id') || '',
-                company_name: row.getAttribute('data-company-name') || '',
-                packing_id: row.getAttribute('data-packing-id') || '',
-                packing_name: row.getAttribute('data-packing-name') || '',
-                group_id: row.getAttribute('data-group-id') || '',
-                group_name: row.getAttribute('data-group-name') || '',
-                rack_id: row.getAttribute('data-rack-id') || '',
-                rack_name: row.getAttribute('data-rack-name') || '',
-                batch: row.getAttribute('data-batch') || '',
-                mfg: row.getAttribute('data-mfg') || '',
-                exp: row.getAttribute('data-exp') || '',
-                mrp: row.getAttribute('data-mrp') || '',
-                hsn: row.getAttribute('data-hsn') || '',
-                tax_percent: row.getAttribute('data-tax') || '5',
-                qty: String(qty)
-            }
+            stock: stockPayloadFromRow(row, qty)
         }, window.location.origin);
 
         return true;
@@ -263,7 +320,10 @@
             return;
         }
         e.preventDefault();
-        pickStockFromRow(btn.closest('tr.stock-entry-row'));
+        // Add commits every row that already has Qty entered (not only this row).
+        if (!pickAllEnteredQty({ close: true })) {
+            pickStockFromRow(btn.closest('tr.stock-entry-row'));
+        }
     });
 
     tbody.addEventListener('keydown', function (e) {
@@ -278,7 +338,7 @@
         }
         e.preventDefault();
 
-        // Enter moves to the next visible row Qty; no next row → exit wizard.
+        // Enter moves to the next visible row Qty; no next row → add all entered qtys.
         var currentRow = qtyInput.closest('tr.stock-entry-row');
         if (!currentRow) {
             requestCloseWizard();
@@ -307,11 +367,9 @@
             }
         }
 
-        // Last row (or no further rows): pick if qty entered, otherwise just exit.
-        if (Number(qtyInput.value || 0) > 0) {
-            if (pickStockFromRow(currentRow)) {
-                return;
-            }
+        // Last row: add every filled Qty in one batch, then exit if nothing to add.
+        if (pickAllEnteredQty({ close: true })) {
+            return;
         }
         requestCloseWizard();
     });

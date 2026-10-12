@@ -22,23 +22,27 @@ class PackingSlipController extends CustomerInvoiceController
         ]);
     }
 
-    public function create(): View
+    public function create(): RedirectResponse
     {
-        $invoice = new CustomerInvoice([
+        $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
             'state' => 'draft',
+            'status' => 'draft',
             'is_packing_invoice' => true,
             'packing_is_open' => true,
+            'is_holding_invoice' => false,
+            'is_quotation_invoice' => false,
         ]);
 
-        return $this->form($invoice)->with('routePrefix', 'packing-slips');
+        return redirect()->route('packing-slips.edit', $invoice);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $header = $this->validatedHeader($request);
+        $lines = $this->validatedLines($request);
         $invoice = CustomerInvoice::query()->create($header + [
             'state' => 'draft',
             'status' => 'draft',
@@ -46,41 +50,52 @@ class PackingSlipController extends CustomerInvoiceController
             'packing_is_open' => true,
             'is_holding_invoice' => false,
             'is_quotation_invoice' => false,
-            'sequence_name' => 'PK/',
         ]);
-        $this->syncLines($invoice, $request->input('lines', []));
+        $this->syncLines($invoice, $lines);
         $this->service->recalculate($invoice);
+        $this->service->allocateStockForInvoice($invoice->fresh('lines'));
 
-        return redirect()->route('packing-slips.show', $invoice)->with('status', 'Packing slip created.');
+        return redirect()->route('packing-slips.edit', $invoice)->with('status', 'Packing slip created.');
     }
 
-    public function show(CustomerInvoice $customerInvoice): View
+    public function show(CustomerInvoice $packing_slip): View
     {
-        $customerInvoice->load(['customer', 'lines.medicine']);
+        $packing_slip->load(['customer', 'lines.medicine', 'responsiblePerson']);
 
         return view('pharmacy.customer-invoices.show', [
-            'invoice' => $customerInvoice,
+            'invoice' => $packing_slip,
             'routePrefix' => 'packing-slips',
         ]);
     }
 
-    public function edit(CustomerInvoice $customerInvoice): View|RedirectResponse
+    public function edit(CustomerInvoice $packing_slip): View|RedirectResponse
     {
-        $customerInvoice->load('lines');
+        if (! $packing_slip->is_packing_invoice) {
+            return redirect()->route('customer-invoices.edit', $packing_slip);
+        }
 
-        return $this->form($customerInvoice)->with('routePrefix', 'packing-slips');
+        $packing_slip->load('lines');
+
+        return $this->form($packing_slip)->with('routePrefix', 'packing-slips');
     }
 
-    public function update(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
+    public function update(Request $request, CustomerInvoice $packing_slip): RedirectResponse
     {
-        $customerInvoice->update($this->validatedHeader($request) + [
+        $lines = $this->validatedLines($request);
+        $packing_slip->loadMissing('lines');
+        $previousAllocations = $this->service->stockAllocationSnapshot($packing_slip);
+
+        $packing_slip->update($this->validatedHeader($request) + [
             'is_packing_invoice' => true,
             'packing_is_open' => true,
+            'is_holding_invoice' => false,
+            'is_quotation_invoice' => false,
         ]);
-        $customerInvoice->lines()->delete();
-        $this->syncLines($customerInvoice, $request->input('lines', []));
-        $this->service->recalculate($customerInvoice);
+        $packing_slip->lines()->delete();
+        $this->syncLines($packing_slip, $lines);
+        $this->service->recalculate($packing_slip);
+        $this->service->resyncStockAllocations($packing_slip->fresh('lines'), $previousAllocations);
 
-        return redirect()->route('packing-slips.show', $customerInvoice)->with('status', 'Updated.');
+        return redirect()->route('packing-slips.edit', $packing_slip)->with('status', 'Packing slip saved.');
     }
 }

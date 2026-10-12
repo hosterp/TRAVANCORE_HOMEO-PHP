@@ -236,6 +236,11 @@ class CustomerInvoiceController extends Controller
                 ->orderByDesc('id')
                 ->limit(50)
                 ->get(['id', 'invoice_number', 'sequence_name']),
+            'packingSlips' => CustomerInvoice::query()
+                ->where('is_packing_invoice', true)
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get(['id', 'invoice_number', 'sequence_name']),
             'lookupInvoices' => CustomerInvoice::query()
                 ->where('is_holding_invoice', false)
                 ->where('is_packing_invoice', false)
