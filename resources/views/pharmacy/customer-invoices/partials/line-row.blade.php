@@ -72,9 +72,11 @@
             @endforeach
         </select>
     </td>
-    <td class="check-col">
-        <input type="checkbox" class="js-line-check" title="Select line to delete">
-    </td>
+    @unless ($hideLineCheck ?? false)
+        <td class="check-col">
+            <input type="checkbox" class="js-line-check" title="Select line to delete">
+        </td>
+    @endunless
     <td class="actions-col">
         <button type="button" class="btn-ghost btn-sm js-remove-line" title="Delete line">
             <i class="fa fa-trash"></i>

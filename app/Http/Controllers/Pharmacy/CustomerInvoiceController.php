@@ -31,9 +31,7 @@ class CustomerInvoiceController extends Controller
         return view('pharmacy.customer-invoices.index', [
             'title' => 'Customer Invoices',
             'invoices' => CustomerInvoice::with('customer')
-                ->where('is_holding_invoice', false)
-                ->where('is_packing_invoice', false)
-                ->where('is_quotation_invoice', false)
+                ->regularCustomerBills()
                 ->orderByDesc('id')
                 ->paginate(20),
             'createRoute' => 'customer-invoices.create',
@@ -289,6 +287,11 @@ class CustomerInvoiceController extends Controller
         if ($request->user()) {
             $header['billed_by'] = $request->user()->id;
         }
+
+        $customerId = $header['pharmacy_customer_id'] ?? null;
+        $header['is_b2b_invoice'] = $customerId
+            ? (bool) PharmacyCustomer::query()->whereKey($customerId)->value('is_b2b')
+            : false;
 
         return $header;
     }

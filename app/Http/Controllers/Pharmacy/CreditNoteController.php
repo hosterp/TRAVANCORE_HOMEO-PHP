@@ -1,0 +1,290 @@
+<?php
+
+namespace App\Http\Controllers\Pharmacy;
+
+use App\Models\CustomerInvoice;
+use App\Models\PharmacySupplier;
+use App\Models\SupplierInvoice;
+use App\Models\SupplierInvoiceLine;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+class CreditNoteController extends CustomerInvoiceController
+{
+    public function index(): View
+    {
+        return view('pharmacy.customer-invoices.index', [
+            'title' => 'Credit Note',
+            'invoices' => CustomerInvoice::with(['customer', 'supplier', 'sourceSupplierInvoice'])
+                ->where('is_credit_note', true)
+                ->orderByDesc('id')
+                ->paginate(20),
+            'createRoute' => 'credit-notes.create',
+            'showRoute' => 'credit-notes.show',
+        ]);
+    }
+
+    public function create(): RedirectResponse
+    {
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_credit_note' => true,
+            'is_debit_note' => false,
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+            'is_b2b_invoice' => false,
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'expense' => 0,
+            'expense_amt' => 0,
+            'billed_by' => auth()->id(),
+        ]);
+
+        return redirect()->route('credit-notes.edit', $invoice);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $header = $this->validatedCreditNoteHeader($request);
+        $lines = $this->validatedLines($request);
+        $invoice = CustomerInvoice::query()->create($header + [
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_credit_note' => true,
+            'is_debit_note' => false,
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+        ]);
+        $this->syncLines($invoice, $lines);
+        $this->service->recalculate($invoice);
+
+        return redirect()->route('credit-notes.edit', $invoice)->with('status', 'Credit note created.');
+    }
+
+    public function show(CustomerInvoice $credit_note): View
+    {
+        $credit_note->load([
+            'customer',
+            'supplier',
+            'sourceSupplierInvoice',
+            'doctor',
+            'lines.medicine',
+            'responsiblePerson',
+        ]);
+
+        return view('pharmacy.customer-invoices.show', [
+            'invoice' => $credit_note,
+            'routePrefix' => 'credit-notes',
+        ]);
+    }
+
+    public function edit(CustomerInvoice $credit_note): View|RedirectResponse
+    {
+        if (! $credit_note->is_credit_note) {
+            return redirect()->route('customer-invoices.edit', $credit_note);
+        }
+
+        if ($credit_note->state === 'posted') {
+            return redirect()->route('credit-notes.show', $credit_note);
+        }
+
+        $credit_note->load(['lines', 'supplier', 'sourceSupplierInvoice']);
+
+        return $this->form($credit_note)->with([
+            'routePrefix' => 'credit-notes',
+            'suppliers' => PharmacySupplier::orderBy('name')->get(),
+            'supplierInvoices' => $this->supplierInvoicesForCreditNote(
+                (int) (old('pharmacy_supplier_id', $credit_note->pharmacy_supplier_id) ?: 0)
+            ),
+        ]);
+    }
+
+    public function update(Request $request, CustomerInvoice $credit_note): RedirectResponse
+    {
+        if ($credit_note->state === 'posted' || $credit_note->state === 'cancelled') {
+            return back()->withErrors(['state' => 'This credit note cannot be edited.']);
+        }
+
+        $lines = $this->validatedLines($request);
+        $credit_note->update($this->validatedCreditNoteHeader($request) + [
+            'is_credit_note' => true,
+            'is_debit_note' => false,
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+        ]);
+        $credit_note->lines()->delete();
+        $this->syncLines($credit_note, $lines);
+        $this->service->recalculate($credit_note);
+
+        return redirect()->route('credit-notes.edit', $credit_note)->with('status', 'Credit note saved.');
+    }
+
+    public function post(Request $request, CustomerInvoice $credit_note): RedirectResponse
+    {
+        if (! $credit_note->is_credit_note) {
+            return back()->withErrors(['state' => 'Not a credit note.']);
+        }
+
+        $this->service->recalculate($credit_note->fresh('lines'));
+        $credit_note->update([
+            'state' => 'posted',
+            'status' => 'posted',
+            'balance' => (float) $credit_note->fresh()->total,
+        ]);
+
+        return redirect()->route('credit-notes.show', $credit_note)
+            ->with('status', 'Credit note posted.');
+    }
+
+    /**
+     * Return lines from a supplier invoice for credit-note product returns.
+     */
+    public function supplierInvoiceLines(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'supplier_invoice_id' => ['required', 'exists:supplier_invoices,id'],
+        ]);
+
+        $invoice = SupplierInvoice::query()
+            ->with(['supplier', 'lines.medicine', 'lines.potency', 'lines.company', 'lines.packing', 'lines.group', 'lines.rack'])
+            ->findOrFail((int) $data['supplier_invoice_id']);
+
+        $lines = $invoice->lines
+            ->filter(fn (SupplierInvoiceLine $line) => $line->medicine_id)
+            ->map(function (SupplierInvoiceLine $line) {
+                $qty = (float) ($line->received_qty ?: $line->ordered_qty ?: $line->qty ?: 0);
+
+                return [
+                    'medicine_id' => $line->medicine_id,
+                    'potency_id' => $line->potency_id,
+                    'company_id' => $line->company_id,
+                    'packing_id' => $line->packing_id,
+                    'group_id' => $line->group_id,
+                    'rack_id' => $line->rack_id,
+                    'batch' => $line->batch,
+                    'mfg' => $line->mfd,
+                    'exp' => optional($line->exp)->toDateString(),
+                    'qty' => $qty,
+                    'mrp' => (float) ($line->mrp ?? 0),
+                    'discount_percent' => (float) ($line->discount_percent ?? 0),
+                    'tax_percent' => (float) ($line->tax_percent ?? 5),
+                    'unit_p' => (float) ($line->u_price ?? $line->mrp ?? 0),
+                    'hsn' => $line->hsn,
+                    'medicine' => $line->medicine?->name,
+                    'potency' => $line->potency?->name,
+                    'company' => $line->company?->name,
+                    'packing' => $line->packing?->name,
+                    'group' => $line->group?->name,
+                    'rack' => $line->rack?->name,
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'invoice' => [
+                'id' => $invoice->id,
+                'number' => $invoice->displayNumber(),
+                'pharmacy_supplier_id' => $invoice->pharmacy_supplier_id,
+                'supplier_name' => $invoice->supplier?->name,
+                'address' => $invoice->address,
+            ],
+            'lines' => $lines,
+        ]);
+    }
+
+    public function supplierInvoiceOptions(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'pharmacy_supplier_id' => ['required', 'exists:pharmacy_suppliers,id'],
+        ]);
+
+        $invoices = $this->supplierInvoicesForCreditNote((int) $data['pharmacy_supplier_id'])
+            ->map(fn (SupplierInvoice $invoice) => [
+                'id' => $invoice->id,
+                'number' => $invoice->displayNumber(),
+                'label' => $invoice->displayNumber()
+                    .' · '.(optional($invoice->invoice_date)->format('d/m/Y') ?: '—')
+                    .' · ₹'.number_format((float) $invoice->total, 2),
+            ])
+            ->values();
+
+        return response()->json(['invoices' => $invoices]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validatedCreditNoteHeader(Request $request): array
+    {
+        $header = $request->validate([
+            'pharmacy_supplier_id' => ['required', 'exists:pharmacy_suppliers,id'],
+            'source_supplier_invoice_id' => ['nullable', 'exists:supplier_invoices,id'],
+            'phone_no' => ['nullable', 'string', 'max:30'],
+            'address' => ['nullable', 'string'],
+            'gst_type' => ['required', 'in:plus,minus'],
+            'responsible_person_id' => ['nullable', 'exists:pharmacy_responsibles,id'],
+            'discount_category_id' => ['nullable', 'exists:customer_discounts,id'],
+            'discount_type' => ['nullable', 'in:percentage,amount'],
+            'discount_rate' => ['nullable', 'numeric', 'min:0'],
+            'discount_total' => ['nullable', 'numeric', 'min:0'],
+            'invoice_date' => ['nullable', 'date'],
+            'payment_mode' => ['required', 'in:cash,credit,upi,card,cheque'],
+            'expense' => ['nullable', 'numeric', 'min:0'],
+            'expense_amt' => ['nullable', 'numeric', 'min:0'],
+        ], [
+            'pharmacy_supplier_id.required' => 'Supplier is required for credit notes.',
+        ]);
+
+        $header['expiry_medicine'] = $request->boolean('expiry_medicine');
+        $header['discount_type'] = $header['discount_type'] ?? 'percentage';
+        $header['discount_rate'] = $header['discount_rate'] ?? 0;
+        $header['discount_total'] = $header['discount_total'] ?? 0;
+        $header['expense_amt'] = $header['expense_amt'] ?? ($header['expense'] ?? 0);
+        $header['pharmacy_customer_id'] = null;
+        $header['is_b2b_invoice'] = false;
+        if ($request->user()) {
+            $header['billed_by'] = $request->user()->id;
+        }
+
+        if (! empty($header['source_supplier_invoice_id'])) {
+            $source = SupplierInvoice::query()->find((int) $header['source_supplier_invoice_id']);
+            if ($source && (int) $source->pharmacy_supplier_id !== (int) $header['pharmacy_supplier_id']) {
+                throw ValidationException::withMessages([
+                    'source_supplier_invoice_id' => 'Selected supplier invoice does not belong to this supplier.',
+                ]);
+            }
+        }
+
+        return $header;
+    }
+
+    /**
+     * @return Collection<int, SupplierInvoice>
+     */
+    private function supplierInvoicesForCreditNote(int $supplierId)
+    {
+        if ($supplierId <= 0) {
+            return collect();
+        }
+
+        return SupplierInvoice::query()
+            ->where('pharmacy_supplier_id', $supplierId)
+            ->where('state', '!=', 'cancelled')
+            ->whereHas('lines')
+            ->orderByDesc('invoice_date')
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get();
+    }
+}

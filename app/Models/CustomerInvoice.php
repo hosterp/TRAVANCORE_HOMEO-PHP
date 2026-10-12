@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -12,6 +13,40 @@ class CustomerInvoice extends Model
     protected static function booted(): void
     {
         static::created(function (CustomerInvoice $invoice): void {
+            if ($invoice->is_credit_note) {
+                if ($invoice->invoice_number && preg_match('/^CR\/\d+\/\d{4}-\d{2}$/', $invoice->invoice_number)) {
+                    return;
+                }
+
+                $number = static::nextCreditNoteNumber(
+                    $invoice->invoice_date?->toDateString() ?? now()->toDateString()
+                );
+
+                $invoice->forceFill([
+                    'invoice_number' => $number,
+                    'sequence_name' => $number,
+                ])->saveQuietly();
+
+                return;
+            }
+
+            if ($invoice->is_debit_note) {
+                if ($invoice->invoice_number && preg_match('/^DR\/\d+\/\d{4}-\d{2}$/', $invoice->invoice_number)) {
+                    return;
+                }
+
+                $number = static::nextDebitNoteNumber(
+                    $invoice->invoice_date?->toDateString() ?? now()->toDateString()
+                );
+
+                $invoice->forceFill([
+                    'invoice_number' => $number,
+                    'sequence_name' => $number,
+                ])->saveQuietly();
+
+                return;
+            }
+
             if ($invoice->is_packing_invoice) {
                 if ($invoice->invoice_number && preg_match('/^\d{4}\/\d{4}-\d{2}$/', $invoice->invoice_number)) {
                     return;
@@ -29,7 +64,24 @@ class CustomerInvoice extends Model
                 return;
             }
 
-            if ($invoice->is_holding_invoice || $invoice->is_quotation_invoice) {
+            if ($invoice->is_quotation_invoice) {
+                if ($invoice->invoice_number && preg_match('/^\d{4}\/\d{4}$/', $invoice->invoice_number)) {
+                    return;
+                }
+
+                $number = static::nextQuotationNumber(
+                    $invoice->invoice_date?->toDateString() ?? now()->toDateString()
+                );
+
+                $invoice->forceFill([
+                    'invoice_number' => $number,
+                    'sequence_name' => $number,
+                ])->saveQuietly();
+
+                return;
+            }
+
+            if ($invoice->is_holding_invoice) {
                 return;
             }
 
@@ -59,6 +111,41 @@ class CustomerInvoice extends Model
         }
 
         return sprintf('%d-%02d', $year - 1, $year % 100);
+    }
+
+    /**
+     * Next quotation number for the calendar year (e.g. 0006/2026).
+     */
+    public static function nextQuotationNumber(?string $date = null): string
+    {
+        $year = date('Y', strtotime($date ?: now()->toDateString()));
+        $suffix = '/'.$year;
+
+        return DB::transaction(function () use ($suffix): string {
+            $existing = static::query()
+                ->where('is_quotation_invoice', true)
+                ->where(function ($query) use ($suffix) {
+                    $query->where('invoice_number', 'like', '%'.$suffix)
+                        ->orWhere('sequence_name', 'like', '%'.$suffix);
+                })
+                ->lockForUpdate()
+                ->get(['invoice_number', 'sequence_name']);
+
+            $max = 0;
+            foreach ($existing as $row) {
+                foreach ([$row->invoice_number, $row->sequence_name] as $value) {
+                    if (! $value || ! preg_match('/^(\d{4})'.preg_quote($suffix, '/').'$/', (string) $value, $matches)) {
+                        continue;
+                    }
+                    $sequence = (int) $matches[1];
+                    if ($sequence > $max) {
+                        $max = $sequence;
+                    }
+                }
+            }
+
+            return str_pad((string) ($max + 1), 4, '0', STR_PAD_LEFT).$suffix;
+        });
     }
 
     /**
@@ -96,13 +183,83 @@ class CustomerInvoice extends Model
         });
     }
 
+    /**
+     * Next credit note number for the financial year (e.g. CR/40/2026-27).
+     */
+    public static function nextCreditNoteNumber(?string $date = null): string
+    {
+        $fy = static::financialYearLabel($date);
+        $suffix = '/'.$fy;
+
+        return DB::transaction(function () use ($suffix): string {
+            $existing = static::query()
+                ->where('is_credit_note', true)
+                ->where(function ($query) use ($suffix) {
+                    $query->where('invoice_number', 'like', 'CR/%'.$suffix)
+                        ->orWhere('sequence_name', 'like', 'CR/%'.$suffix);
+                })
+                ->lockForUpdate()
+                ->get(['invoice_number', 'sequence_name']);
+
+            $max = 0;
+            foreach ($existing as $row) {
+                foreach ([$row->invoice_number, $row->sequence_name] as $value) {
+                    if (! $value || ! preg_match('/^CR\/(\d+)'.preg_quote($suffix, '/').'$/', (string) $value, $matches)) {
+                        continue;
+                    }
+                    $sequence = (int) $matches[1];
+                    if ($sequence > $max) {
+                        $max = $sequence;
+                    }
+                }
+            }
+
+            return 'CR/'.($max + 1).$suffix;
+        });
+    }
+
+    /**
+     * Next debit note number for the financial year (e.g. DR/12/2026-27).
+     */
+    public static function nextDebitNoteNumber(?string $date = null): string
+    {
+        $fy = static::financialYearLabel($date);
+        $suffix = '/'.$fy;
+
+        return DB::transaction(function () use ($suffix): string {
+            $existing = static::query()
+                ->where('is_debit_note', true)
+                ->where(function ($query) use ($suffix) {
+                    $query->where('invoice_number', 'like', 'DR/%'.$suffix)
+                        ->orWhere('sequence_name', 'like', 'DR/%'.$suffix);
+                })
+                ->lockForUpdate()
+                ->get(['invoice_number', 'sequence_name']);
+
+            $max = 0;
+            foreach ($existing as $row) {
+                foreach ([$row->invoice_number, $row->sequence_name] as $value) {
+                    if (! $value || ! preg_match('/^DR\/(\d+)'.preg_quote($suffix, '/').'$/', (string) $value, $matches)) {
+                        continue;
+                    }
+                    $sequence = (int) $matches[1];
+                    if ($sequence > $max) {
+                        $max = $sequence;
+                    }
+                }
+            }
+
+            return 'DR/'.($max + 1).$suffix;
+        });
+    }
+
     public function displayNumber(): string
     {
         if ($this->invoice_number) {
             return $this->invoice_number;
         }
 
-        if ($this->is_holding_invoice || $this->is_packing_invoice || $this->is_quotation_invoice) {
+        if ($this->is_credit_note || $this->is_debit_note || $this->is_holding_invoice || $this->is_packing_invoice || $this->is_quotation_invoice) {
             return $this->sequence_name ?: '#'.$this->id;
         }
 
@@ -111,6 +268,9 @@ class CustomerInvoice extends Model
 
     protected $fillable = [
         'pharmacy_customer_id',
+        'pharmacy_supplier_id',
+        'source_supplier_invoice_id',
+        'source_customer_invoice_id',
         'invoice_number',
         'invoice_date',
         'balance',
@@ -123,6 +283,8 @@ class CustomerInvoice extends Model
         'is_holding_invoice',
         'is_packing_invoice',
         'is_quotation_invoice',
+        'is_credit_note',
+        'is_debit_note',
         'is_b2b_invoice',
         'phone_no',
         'address',
@@ -168,6 +330,8 @@ class CustomerInvoice extends Model
         'is_holding_invoice' => 'boolean',
         'is_packing_invoice' => 'boolean',
         'is_quotation_invoice' => 'boolean',
+        'is_credit_note' => 'boolean',
+        'is_debit_note' => 'boolean',
         'is_b2b_invoice' => 'boolean',
         'holding_is_open' => 'boolean',
         'packing_is_open' => 'boolean',
@@ -178,6 +342,67 @@ class CustomerInvoice extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(PharmacyCustomer::class, 'pharmacy_customer_id');
+    }
+
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(PharmacySupplier::class, 'pharmacy_supplier_id');
+    }
+
+    public function sourceSupplierInvoice(): BelongsTo
+    {
+        return $this->belongsTo(SupplierInvoice::class, 'source_supplier_invoice_id');
+    }
+
+    public function sourceCustomerInvoice(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'source_customer_invoice_id');
+    }
+
+    /**
+     * Regular / B2B sales bills (excludes holding, packing, quotation, credit/debit notes).
+     */
+    public function scopeSalesBills(Builder $query): Builder
+    {
+        return $query
+            ->where('is_holding_invoice', false)
+            ->where('is_packing_invoice', false)
+            ->where('is_quotation_invoice', false)
+            ->where('is_credit_note', false)
+            ->where('is_debit_note', false);
+    }
+
+    /**
+     * Bills that belong under the B2B Invoices menu.
+     */
+    public function scopeB2bBills(Builder $query): Builder
+    {
+        return $query->salesBills()->where(function (Builder $inner) {
+            $inner->where('is_b2b_invoice', true)
+                ->orWhereHas('customer', fn (Builder $customer) => $customer->where('is_b2b', true));
+        });
+    }
+
+    /**
+     * Non-B2B customer invoices list.
+     */
+    public function scopeRegularCustomerBills(Builder $query): Builder
+    {
+        return $query->salesBills()
+            ->where('is_b2b_invoice', false)
+            ->where(function (Builder $inner) {
+                $inner->whereNull('pharmacy_customer_id')
+                    ->orWhereHas('customer', fn (Builder $customer) => $customer->where('is_b2b', false));
+            });
+    }
+
+    public function isB2bBill(): bool
+    {
+        if ($this->is_b2b_invoice) {
+            return true;
+        }
+
+        return (bool) ($this->customer?->is_b2b);
     }
 
     public function lines(): HasMany

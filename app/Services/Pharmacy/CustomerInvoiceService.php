@@ -125,7 +125,7 @@ class CustomerInvoiceService
         $invoice->cgst = round($taxTotal / 2, 2);
         $invoice->sgst = round($taxTotal / 2, 2);
         $invoice->total = round($subtotal + $taxTotal + $expense, 2);
-        if ($invoice->payment_mode === 'credit') {
+        if ($invoice->is_credit_note || $invoice->is_debit_note || $invoice->payment_mode === 'credit') {
             $invoice->balance = $invoice->total;
         } else {
             $invoice->balance = 0;
@@ -309,7 +309,19 @@ class CustomerInvoiceService
             }
             $invoice->save();
 
-            return $invoice->fresh('lines');
+            $posted = $invoice->fresh(['lines', 'customer']);
+            if (
+                $posted
+                && ! $posted->is_holding_invoice
+                && ! $posted->is_packing_invoice
+                && ! $posted->is_quotation_invoice
+                && ! $posted->is_credit_note
+                && ! $posted->is_debit_note
+            ) {
+                app(CashCreditTimerLogService::class)->recordForInvoice($posted, $user);
+            }
+
+            return $posted;
         });
     }
 

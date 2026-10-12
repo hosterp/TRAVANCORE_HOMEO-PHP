@@ -4,8 +4,12 @@
     $formRoutePrefix = $routePrefix ?? 'customer-invoices';
     $isHoldingForm = $formRoutePrefix === 'holding-invoices' || (bool) ($invoice->is_holding_invoice ?? false);
     $isPackingForm = $formRoutePrefix === 'packing-slips' || (bool) ($invoice->is_packing_invoice ?? false);
+    $isCreditNoteForm = $formRoutePrefix === 'credit-notes' || (bool) ($invoice->is_credit_note ?? false);
+    $isDebitNoteForm = $formRoutePrefix === 'debit-notes' || (bool) ($invoice->is_debit_note ?? false);
+    $isQuotationForm = $formRoutePrefix === 'quotations' || (bool) ($invoice->is_quotation_invoice ?? false);
+    $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
 @endphp
-@section('title', $isPackingForm ? 'Packing Slip' : ($isHoldingForm ? 'Holding Invoice' : 'Invoice Form'))
+@section('title', $isQuotationForm ? 'Quotation' : ($isDebitNoteForm ? 'Debit Note' : ($isCreditNoteForm ? 'Credit Note' : ($isPackingForm ? 'Packing Slip' : ($isHoldingForm ? 'Holding Invoice' : 'Invoice Form')))))
 
 @push('styles')
 <style>
@@ -234,8 +238,19 @@
     $invoiceDateValue = old('invoice_date', optional($invoice->invoice_date)->toDateString() ?? now()->toDateString());
     $isHoldingForm = $prefix === 'holding-invoices' || (bool) ($invoice->is_holding_invoice ?? false);
     $isPackingForm = $prefix === 'packing-slips' || (bool) ($invoice->is_packing_invoice ?? false);
+    $isCreditNoteForm = $prefix === 'credit-notes' || (bool) ($invoice->is_credit_note ?? false);
+    $isDebitNoteForm = $prefix === 'debit-notes' || (bool) ($invoice->is_debit_note ?? false);
+    $isQuotationForm = $prefix === 'quotations' || (bool) ($invoice->is_quotation_invoice ?? false);
+    $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
     $selectedCustomerId = old('pharmacy_customer_id', $invoice->pharmacy_customer_id);
+    $selectedSupplierId = old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id);
+    $selectedSourceSupplierInvoiceId = old('source_supplier_invoice_id', $invoice->source_supplier_invoice_id);
+    $selectedSourceCustomerInvoiceId = old('source_customer_invoice_id', $invoice->source_customer_invoice_id);
+    $creditNoteSuppliers = $suppliers ?? collect();
+    $creditNoteSupplierInvoices = $supplierInvoices ?? collect();
+    $debitNoteSourceInvoices = $sourceCustomerInvoices ?? collect();
     $packingIsOpen = (bool) ($invoice->packing_is_open ?? ($invoiceState !== 'draft'));
+    $quotationIsOpen = (bool) ($invoice->quotation_is_open ?? ($invoiceState !== 'draft'));
     $customersCatalog = ($customers ?? collect())->map(function ($c) use ($invoice) {
         $optionUsed = $c->effectiveCreditUsed();
         if (
@@ -268,16 +283,27 @@
         </div>
     @endif
 
-    <form method="post" action="{{ $invoice->exists ? route($prefix.'.update', $invoice) : route($prefix.'.store') }}" id="invoice-form" class="invoice-form">
+    <form
+        method="post"
+        action="{{ $invoice->exists ? route($prefix.'.update', $invoice) : route($prefix.'.store') }}"
+        id="invoice-form"
+        class="invoice-form"
+        data-is-credit-note="{{ $isCreditNoteForm ? '1' : '0' }}"
+        data-is-debit-note="{{ $isDebitNoteForm ? '1' : '0' }}"
+    >
         @csrf
         @if ($invoice->exists) @method('PUT') @endif
 
         <div class="list-panel form-panel cash-credit-invoice">
             <div class="cci-topbar">
                 <div class="cci-status">
-                    @if ($isPackingForm)
+                    @if ($isReturnNoteForm)
                         <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                        <span class="cci-status-pill {{ $packingIsOpen || in_array($invoiceState, ['open', 'posted', 'paid'], true) ? 'is-active' : '' }}">Open</span>
+                        <span class="cci-status-pill {{ $invoiceState === 'posted' ? 'is-active' : '' }}">Posted</span>
+                        <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
+                    @elseif ($isQuotationForm || $isPackingForm)
+                        <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                        <span class="cci-status-pill {{ ($isQuotationForm ? $quotationIsOpen : $packingIsOpen) || in_array($invoiceState, ['open', 'posted', 'paid'], true) ? 'is-active' : '' }}">Open</span>
                         @if ($invoiceState === 'cancelled')
                             <span class="cci-status-pill is-active">Cancelled</span>
                         @endif
@@ -291,7 +317,13 @@
                 </div>
                 <div class="cci-title-block">
                     <div class="cci-title">
-                        @if ($isPackingForm)
+                        @if ($isQuotationForm)
+                            QUOTATION
+                        @elseif ($isDebitNoteForm)
+                            DEBIT NOTE
+                        @elseif ($isCreditNoteForm)
+                            CREDIT NOTE
+                        @elseif ($isPackingForm)
                             PACKING SLIP
                         @elseif ($isHoldingForm)
                             HOLDING INVOICE
@@ -307,28 +339,60 @@
                     </div>
                 </div>
                 <div class="cci-actions">
-                    <a class="btn-ghost" href="{{ route($prefix.'.index') }}">Back</a>
-                    @if (! in_array($invoiceState, ['posted', 'cancelled', 'paid'], true))
-                        <button class="btn-primary" type="submit" id="btn-save-invoice">Save</button>
+                    @if ($isQuotationForm)
+                        <a class="btn-primary" href="{{ route('quotations.create') }}">New</a>
+                    @else
+                        <a class="btn-ghost" href="{{ route($prefix.'.index') }}">Back</a>
                     @endif
                     @if ($invoice->exists && $invoiceState !== 'cancelled')
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
                     @endif
-                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice)
+                    @if (! in_array($invoiceState, ['posted', 'cancelled', 'paid'], true))
+                        <button class="btn-primary" type="submit" id="btn-save-invoice">Save</button>
+                    @endif
+                    @if ($isQuotationForm && $invoice->exists && $invoiceState !== 'cancelled')
+                        <button
+                            type="submit"
+                            class="btn-primary"
+                            formaction="{{ route('quotations.import-to-invoice', $invoice) }}"
+                            formmethod="post"
+                            onclick="var m=this.form.querySelector('input[name=_method]'); if(m){m.disabled=true;}"
+                        >Import to Invoice</button>
+                        <a class="btn-primary" href="{{ route('customer-invoices.index') }}">Back to Cash/Credit</a>
+                    @endif
+                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice && ! $isReturnNoteForm && ! $isQuotationForm)
                         <button type="button" class="btn-secondary js-open-hold-wizard" id="btn-hold-invoice">
                             {{ $isPackingForm ? 'Save As Hold Bill' : 'Save As Holding Invoice' }}
                         </button>
                     @endif
-                    @if ($invoice->exists)
+                    @if ($isCreditNoteForm && $invoice->exists && $invoiceState === 'draft')
+                        <button
+                            type="submit"
+                            class="btn-primary"
+                            formaction="{{ route('credit-notes.post', $invoice) }}"
+                            formmethod="post"
+                            onclick="var m=this.form.querySelector('input[name=_method]'); if(m){m.disabled=true;}"
+                        >Post</button>
+                    @endif
+                    @if ($isDebitNoteForm && $invoice->exists && $invoiceState === 'draft')
+                        <button
+                            type="submit"
+                            class="btn-primary"
+                            formaction="{{ route('debit-notes.post', $invoice) }}"
+                            formmethod="post"
+                            onclick="var m=this.form.querySelector('input[name=_method]'); if(m){m.disabled=true;}"
+                        >Post</button>
+                    @endif
+                    @if ($invoice->exists && ! $isQuotationForm)
                         <a class="btn-secondary" id="btn-print-invoice" href="{{ route('customer-invoices.print', $invoice) }}" target="_blank">Print Invoice(F10)</a>
                     @endif
-                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $isPackingForm)
+                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $isPackingForm && ! $isReturnNoteForm && ! $isQuotationForm)
                         <a class="btn-primary" href="{{ route($prefix.'.show', $invoice) }}">Verify</a>
                     @endif
                 </div>
             </div>
 
-            {{-- Match Odoo screenshot: Customer/Phone/Payment/Responsible then GST/Address/Expiry/Doctor --}}
+            {{-- Credit note: supplier return from supplier invoice. Else: Customer / Doctor bill header. --}}
             <table class="invoice-header-table">
                 <colgroup>
                     <col class="cci-col-label"><col class="cci-col-value">
@@ -338,27 +402,52 @@
                 </colgroup>
                 <tbody>
                 <tr>
-                    <td class="invoice-header-label">Customer</td>
-                    <td class="invoice-header-value">
-                        <select name="pharmacy_customer_id" id="invoice-customer" autofocus aria-required="false">
-                            <option value="">—</option>
-                            @foreach ($customersCatalog as $c)
-                                <option
-                                    value="{{ $c['id'] }}"
-                                    data-phone="{{ $c['phone'] ?? '' }}"
-                                    data-credit-limit="{{ number_format((float) $c['credit_limit'], 2, '.', '') }}"
-                                    data-credit-used="{{ number_format((float) $c['credit_used'], 2, '.', '') }}"
-                                    data-credit-remaining="{{ number_format((float) $c['credit_remaining'], 2, '.', '') }}"
-                                    data-is-credit="{{ ! empty($c['is_credit_customer']) ? '1' : '0' }}"
-                                    @selected((string) $selectedCustomerId === (string) $c['id'])
-                                >{{ $c['name'] }}</option>
-                            @endforeach
-                            <option value="__create__">+ Create new customer…</option>
-                        </select>
-                    </td>
+                    @if ($isCreditNoteForm)
+                        <td class="invoice-header-label">Supplier</td>
+                        <td class="invoice-header-value">
+                            <select name="pharmacy_supplier_id" id="invoice-supplier" autofocus required>
+                                <option value="">— Select supplier —</option>
+                                @foreach ($creditNoteSuppliers as $supplier)
+                                    <option
+                                        value="{{ $supplier->id }}"
+                                        data-address="{{ $supplier->address ?? '' }}"
+                                        data-phone="{{ $supplier->mobile ?? '' }}"
+                                        @selected((string) $selectedSupplierId === (string) $supplier->id)
+                                    >{{ $supplier->name }}</option>
+                                @endforeach
+                            </select>
+                        </td>
+                    @else
+                        <td class="invoice-header-label">Customer</td>
+                        <td class="invoice-header-value">
+                            <select
+                                name="pharmacy_customer_id"
+                                id="invoice-customer"
+                                autofocus
+                                @if ($isDebitNoteForm) required @endif
+                                aria-required="{{ $isDebitNoteForm ? 'true' : 'false' }}"
+                            >
+                                <option value="">—</option>
+                                @foreach ($customersCatalog as $c)
+                                    <option
+                                        value="{{ $c['id'] }}"
+                                        data-phone="{{ $c['phone'] ?? '' }}"
+                                        data-credit-limit="{{ number_format((float) $c['credit_limit'], 2, '.', '') }}"
+                                        data-credit-used="{{ number_format((float) $c['credit_used'], 2, '.', '') }}"
+                                        data-credit-remaining="{{ number_format((float) $c['credit_remaining'], 2, '.', '') }}"
+                                        data-is-credit="{{ ! empty($c['is_credit_customer']) ? '1' : '0' }}"
+                                        @selected((string) $selectedCustomerId === (string) $c['id'])
+                                    >{{ $c['name'] }}</option>
+                                @endforeach
+                                @unless ($isDebitNoteForm)
+                                    <option value="__create__">+ Create new customer…</option>
+                                @endunless
+                            </select>
+                        </td>
+                    @endif
                     <td class="invoice-header-label">Phone No</td>
                     <td class="invoice-header-value">
-                        <input name="phone_no" value="{{ old('phone_no', $invoice->phone_no) }}">
+                        <input name="phone_no" id="invoice-phone" value="{{ old('phone_no', $invoice->phone_no) }}">
                     </td>
                     <td class="invoice-header-label">Payment Mode</td>
                     <td class="invoice-header-value">
@@ -388,55 +477,106 @@
                     </td>
                     <td class="invoice-header-label">Address</td>
                     <td class="invoice-header-value">
-                        <input name="address" value="{{ old('address', $invoice->address) }}">
+                        <input name="address" id="invoice-address" value="{{ old('address', $invoice->address) }}">
                     </td>
-                    <td class="invoice-header-label">Expiry Medicine</td>
-                    <td class="invoice-header-value invoice-header-check">
-                        <input type="checkbox" name="expiry_medicine" value="1" @checked(old('expiry_medicine', $invoice->expiry_medicine))>
-                    </td>
-                    <td class="invoice-header-label">Doctor</td>
-                    <td class="invoice-header-value">
-                        <select name="pharmacy_doctor_id" id="invoice-doctor">
-                            <option value="">—</option>
-                            @foreach ($doctors as $doctor)
-                                <option value="{{ $doctor->id }}" @selected(old('pharmacy_doctor_id', $invoice->pharmacy_doctor_id) == $doctor->id)>{{ $doctor->name }}</option>
-                            @endforeach
-                        </select>
-                    </td>
+                    @unless ($isQuotationForm)
+                        <td class="invoice-header-label">Expiry Medicine</td>
+                        <td class="invoice-header-value invoice-header-check">
+                            <input type="checkbox" name="expiry_medicine" value="1" @checked(old('expiry_medicine', $invoice->expiry_medicine))>
+                        </td>
+                    @endunless
+                    @if ($isCreditNoteForm)
+                        <td class="invoice-header-label">Supplier Invoice</td>
+                        <td class="invoice-header-value">
+                            <select name="source_supplier_invoice_id" id="source-supplier-invoice" title="Select the supplier bill being returned">
+                                <option value="">— Select bill to return —</option>
+                                @foreach ($creditNoteSupplierInvoices as $si)
+                                    <option value="{{ $si->id }}" @selected((string) $selectedSourceSupplierInvoiceId === (string) $si->id)>
+                                        {{ $si->displayNumber() }}
+                                        · {{ optional($si->invoice_date)->format('d/m/Y') ?: '—' }}
+                                        · ₹{{ number_format((float) $si->total, 2) }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </td>
+                    @elseif ($isDebitNoteForm)
+                        <td class="invoice-header-label">Customer Invoice</td>
+                        <td class="invoice-header-value">
+                            <select name="source_customer_invoice_id" id="source-customer-invoice" title="Select the customer bill being returned" required>
+                                <option value="">— Select bill to return —</option>
+                                @foreach ($debitNoteSourceInvoices as $ci)
+                                    <option value="{{ $ci->id }}" @selected((string) $selectedSourceCustomerInvoiceId === (string) $ci->id)>
+                                        {{ $ci->displayNumber() }}
+                                        · {{ optional($ci->invoice_date)->format('d/m/Y') ?: '—' }}
+                                        · ₹{{ number_format((float) $ci->total, 2) }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </td>
+                    @else
+                        <td class="invoice-header-label">Doctor</td>
+                        <td class="invoice-header-value">
+                            <select name="pharmacy_doctor_id" id="invoice-doctor">
+                                <option value="">—</option>
+                                @foreach ($doctors as $doctor)
+                                    <option value="{{ $doctor->id }}" @selected(old('pharmacy_doctor_id', $invoice->pharmacy_doctor_id) == $doctor->id)>{{ $doctor->name }}</option>
+                                @endforeach
+                            </select>
+                        </td>
+                        @if ($isQuotationForm)
+                            <td class="invoice-header-label"></td>
+                            <td class="invoice-header-value"></td>
+                        @endif
+                    @endif
                 </tr>
                 </tbody>
             </table>
 
-            <div id="credit-limit-banner" class="cci-credit-banner" hidden>
-                <div class="cci-credit-banner-meta">
-                    <span>Credit Limit: <strong id="credit-banner-limit">0.00</strong></span>
-                    <span>Used: <strong id="credit-banner-used">0.00</strong></span>
-                    <span>Remaining: <strong id="credit-banner-remaining">0.00</strong></span>
+            @unless ($isQuotationForm)
+                <div id="credit-limit-banner" class="cci-credit-banner" hidden>
+                    <div class="cci-credit-banner-meta">
+                        <span>Credit Limit: <strong id="credit-banner-limit">0.00</strong></span>
+                        <span>Used: <strong id="credit-banner-used">0.00</strong></span>
+                        <span>Remaining: <strong id="credit-banner-remaining">0.00</strong></span>
+                    </div>
+                    <p id="credit-limit-warning" class="cci-credit-warning" hidden>Credit Limit Exceeded.</p>
                 </div>
-                <p id="credit-limit-warning" class="cci-credit-warning" hidden>Credit Limit Exceeded.</p>
-            </div>
+            @endunless
 
             <div class="cci-lines-toolbar">
-                <div class="cci-lines-tools">
-                    <label class="cci-tool-label cci-tool-check">
-                        Product Search
-                        <input type="checkbox" name="product_search_enabled" value="1" checked>
-                    </label>
-                    <span class="cci-tool-sep"></span>
-                    <label class="cci-tool-label cci-tool-check">
-                        Start
-                        <input type="checkbox" name="search_start" value="1">
-                    </label>
-                    <span class="cci-tool-sep"></span>
-                    <label class="cci-tool-label cci-tool-check">
-                        End
-                        <input type="checkbox" name="search_end" value="1">
-                    </label>
-                </div>
+                @unless ($isQuotationForm)
+                    <div class="cci-lines-tools">
+                        <label class="cci-tool-label cci-tool-check">
+                            Product Search
+                            <input type="checkbox" name="product_search_enabled" value="1" checked>
+                        </label>
+                        <span class="cci-tool-sep"></span>
+                        <label class="cci-tool-label cci-tool-check">
+                            Start
+                            <input type="checkbox" name="search_start" value="1">
+                        </label>
+                        <span class="cci-tool-sep"></span>
+                        <label class="cci-tool-label cci-tool-check">
+                            End
+                            <input type="checkbox" name="search_end" value="1">
+                        </label>
+                    </div>
+                @else
+                    <div class="cci-lines-tools"></div>
+                @endunless
                 <div class="cci-lines-actions">
+                    @if ($isCreditNoteForm)
+                        <button type="button" class="cci-action-btn cci-action-primary" id="load-return-lines" title="Load products from the selected supplier invoice">Load Return Lines</button>
+                    @elseif ($isDebitNoteForm)
+                        <button type="button" class="cci-action-btn cci-action-primary" id="load-return-lines" title="Load products from the selected customer invoice">Load Return Lines</button>
+                    @endif
                     <button type="button" class="cci-action-btn cci-action-danger" id="delete-selected-line">Delete Line</button>
                     <button type="button" class="cci-action-btn cci-action-primary" disabled title="Coming soon">Scan QR</button>
-                    <button type="button" class="cci-action-btn cci-action-primary js-open-stock-wizard">Search Stock (F3)</button>
+                    @unless ($isReturnNoteForm)
+                        <button type="button" class="cci-action-btn cci-action-primary js-open-stock-wizard">
+                            {{ $isQuotationForm ? 'Search Stock' : 'Search Stock (F3)' }}
+                        </button>
+                    @endunless
                 </div>
             </div>
 
@@ -462,17 +602,23 @@
                         <th class="num">Total</th>
                         <th>Hsn</th>
                         <th>Rack</th>
-                        <th class="check-col" title="Select lines">
-                            <input type="checkbox" id="select-all-lines" title="Select all lines">
-                        </th>
-                        <th class="actions-col">Del</th>
+                        @unless ($isQuotationForm)
+                            <th class="check-col" title="Select lines">
+                                <input type="checkbox" id="select-all-lines" title="Select all lines">
+                            </th>
+                        @endunless
+                        <th class="actions-col">{{ $isQuotationForm ? 'DELETE' : 'Del' }}</th>
                     </tr>
                     </thead>
                     <tbody id="invoice-lines-body">
                     @php $existing = $invoice->lines ?? collect(); @endphp
-                    @for ($i = 0; $i < max(3, $existing->count()); $i++)
+                    @for ($i = 0; $i < max($isQuotationForm ? 1 : 3, $existing->count()); $i++)
                         @php $line = $existing[$i] ?? null; @endphp
-                        @include('pharmacy.customer-invoices.partials.line-row', ['i' => $i, 'line' => $line])
+                        @include('pharmacy.customer-invoices.partials.line-row', [
+                            'i' => $i,
+                            'line' => $line,
+                            'hideLineCheck' => $isQuotationForm,
+                        ])
                     @endfor
                     </tbody>
                 </table>
@@ -481,7 +627,27 @@
 
             <div class="cci-mid-nav">
                 <div>
-                    @if ($isPackingForm)
+                    @if ($isCreditNoteForm)
+                        <label class="cci-lookup-label">Returned from Supplier Invoice
+                            <span class="cci-lookup-select" id="credit-note-source-label" style="display:inline-block;min-width:12rem;padding:0.35rem 0.5rem;border:1px solid #e2e8f0;border-radius:6px;background:#f8fafc;">
+                                @if ($invoice->sourceSupplierInvoice)
+                                    {{ $invoice->sourceSupplierInvoice->displayNumber() }}
+                                @else
+                                    —
+                                @endif
+                            </span>
+                        </label>
+                    @elseif ($isDebitNoteForm)
+                        <label class="cci-lookup-label">Returned from Customer Invoice
+                            <span class="cci-lookup-select" id="debit-note-source-label" style="display:inline-block;min-width:12rem;padding:0.35rem 0.5rem;border:1px solid #e2e8f0;border-radius:6px;background:#f8fafc;">
+                                @if ($invoice->sourceCustomerInvoice)
+                                    {{ $invoice->sourceCustomerInvoice->displayNumber() }}
+                                @else
+                                    —
+                                @endif
+                            </span>
+                        </label>
+                    @elseif ($isPackingForm)
                         <label class="cci-lookup-label">Select Packing Slip
                             <select id="select-packing-slip" class="cci-lookup-select">
                                 <option value="">—</option>
@@ -493,7 +659,7 @@
                             </select>
                         </label>
                     @else
-                        <label class="cci-lookup-label">Select Holding Invoice
+                        <label class="cci-lookup-label">{{ $isQuotationForm ? 'Select Hold Bill' : 'Select Holding Invoice' }}
                             <select id="select-hold-bill" class="cci-lookup-select">
                                 <option value="">—</option>
                                 @foreach (($holdBills ?? []) as $hold)
@@ -507,7 +673,13 @@
                     @if ($invoice->exists)
                         @php
                             $navQuery = \App\Models\CustomerInvoice::query();
-                            if ($isPackingForm) {
+                            if ($isCreditNoteForm) {
+                                $navQuery->where('is_credit_note', true);
+                            } elseif ($isDebitNoteForm) {
+                                $navQuery->where('is_debit_note', true);
+                            } elseif ($isQuotationForm) {
+                                $navQuery->where('is_quotation_invoice', true);
+                            } elseif ($isPackingForm) {
                                 $navQuery->where('is_packing_invoice', true);
                             } elseif ($isHoldingForm) {
                                 $navQuery->where('is_holding_invoice', true);
@@ -515,7 +687,9 @@
                                 $navQuery
                                     ->where('is_holding_invoice', false)
                                     ->where('is_packing_invoice', false)
-                                    ->where('is_quotation_invoice', false);
+                                    ->where('is_quotation_invoice', false)
+                                    ->where('is_credit_note', false)
+                                    ->where('is_debit_note', false);
                             }
                             $prevInvoice = (clone $navQuery)
                                 ->where('id', '<', $invoice->id)
@@ -566,27 +740,32 @@
                             </select>
                         </td>
                     </tr>
-                    <tr>
-                        <td class="cci-summary-label">Discount Type</td>
-                        <td>
-                            <select name="discount_type">
-                                <option value="percentage" @selected(old('discount_type', $invoice->discount_type ?: 'percentage') === 'percentage')>Percentage</option>
-                                <option value="amount" @selected(old('discount_type', $invoice->discount_type) === 'amount')>Amount</option>
-                            </select>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="cci-summary-label">Discount Rate (%)</td>
-                        <td><input type="number" step="0.01" name="discount_rate" value="{{ old('discount_rate', $invoice->discount_rate ?? 0) }}"></td>
-                    </tr>
-                    <tr>
-                        <td class="cci-summary-label">Billed By</td>
-                        <td><input type="text" value="{{ $invoice->billedByUser?->name ?? auth()->user()?->name }}" readonly></td>
-                    </tr>
-                    <tr>
-                        <td class="cci-summary-label">Verified By</td>
-                        <td><input type="text" value="{{ $invoice->verifiedByUser?->name }}" readonly></td>
-                    </tr>
+                    @unless ($isQuotationForm)
+                        <tr>
+                            <td class="cci-summary-label">Discount Type</td>
+                            <td>
+                                <select name="discount_type">
+                                    <option value="percentage" @selected(old('discount_type', $invoice->discount_type ?: 'percentage') === 'percentage')>Percentage</option>
+                                    <option value="amount" @selected(old('discount_type', $invoice->discount_type) === 'amount')>Amount</option>
+                                </select>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="cci-summary-label">Discount Rate (%)</td>
+                            <td><input type="number" step="0.01" name="discount_rate" value="{{ old('discount_rate', $invoice->discount_rate ?? 0) }}"></td>
+                        </tr>
+                        <tr>
+                            <td class="cci-summary-label">Billed By</td>
+                            <td><input type="text" value="{{ $invoice->billedByUser?->name ?? auth()->user()?->name }}" readonly></td>
+                        </tr>
+                        <tr>
+                            <td class="cci-summary-label">Verified By</td>
+                            <td><input type="text" value="{{ $invoice->verifiedByUser?->name }}" readonly></td>
+                        </tr>
+                    @else
+                        <input type="hidden" name="discount_type" value="{{ old('discount_type', $invoice->discount_type ?: 'percentage') }}">
+                        <input type="hidden" name="discount_rate" value="{{ old('discount_rate', $invoice->discount_rate ?? 0) }}">
+                    @endunless
                 </table>
 
                 <table class="cci-summary-table">
@@ -594,14 +773,19 @@
                         <td class="cci-summary-label">Subtotal</td>
                         <td class="num"><input type="number" step="0.01" id="summary-subtotal" value="{{ number_format((float) ($invoice->subtotal ?? 0), 2, '.', '') }}" readonly></td>
                     </tr>
-                    <tr>
-                        <td class="cci-summary-label">Discount Total</td>
-                        <td class="num"><input type="number" step="0.01" name="discount_total" id="summary-discount-total" value="{{ old('discount_total', $invoice->discount_total ?? 0) }}"></td>
-                    </tr>
-                    <tr>
-                        <td class="cci-summary-label">Tax</td>
-                        <td class="num"><input type="number" step="0.01" id="summary-tax" value="{{ number_format((float) ($invoice->tax_total ?? 0), 2, '.', '') }}" readonly></td>
-                    </tr>
+                    @unless ($isQuotationForm)
+                        <tr>
+                            <td class="cci-summary-label">Discount Total</td>
+                            <td class="num"><input type="number" step="0.01" name="discount_total" id="summary-discount-total" value="{{ old('discount_total', $invoice->discount_total ?? 0) }}"></td>
+                        </tr>
+                        <tr>
+                            <td class="cci-summary-label">Tax</td>
+                            <td class="num"><input type="number" step="0.01" id="summary-tax" value="{{ number_format((float) ($invoice->tax_total ?? 0), 2, '.', '') }}" readonly></td>
+                        </tr>
+                    @else
+                        <input type="hidden" name="discount_total" id="summary-discount-total" value="{{ old('discount_total', $invoice->discount_total ?? 0) }}">
+                        <input type="hidden" id="summary-tax" value="{{ number_format((float) ($invoice->tax_total ?? 0), 2, '.', '') }}">
+                    @endunless
                 </table>
 
                 <table class="cci-summary-table">
@@ -609,28 +793,37 @@
                         <td class="cci-summary-label">Expense</td>
                         <td class="num"><input type="number" step="0.01" name="expense" id="invoice-expense" value="{{ old('expense', $invoice->expense ?? 0) }}"></td>
                     </tr>
-                    <tr>
-                        <td class="cci-summary-label">Expense Amt</td>
-                        <td class="num"><input type="number" step="0.01" name="expense_amt" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}"></td>
-                    </tr>
-                    <tr>
-                        <td class="cci-summary-label">Total</td>
-                        <td class="num"><input type="number" step="0.01" id="summary-total" value="{{ number_format((float) ($invoice->total ?? 0), 2, '.', '') }}" readonly></td>
-                    </tr>
-                    <tr>
-                        <td class="cci-summary-label">Tax Amount</td>
-                        <td class="num"><input type="number" step="0.01" id="summary-tax-amount" value="{{ number_format((float) ($invoice->tax_total ?? 0), 2, '.', '') }}" readonly></td>
-                    </tr>
-                    <tr>
-                        <td class="cci-summary-label">Balance</td>
-                        <td class="num"><input type="number" step="0.01" id="summary-balance" value="{{ number_format((float) ($invoice->balance ?? 0), 2, '.', '') }}" readonly></td>
-                    </tr>
+                    @unless ($isQuotationForm)
+                        <tr>
+                            <td class="cci-summary-label">Expense Amt</td>
+                            <td class="num"><input type="number" step="0.01" name="expense_amt" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}"></td>
+                        </tr>
+                        <tr>
+                            <td class="cci-summary-label">Total</td>
+                            <td class="num"><input type="number" step="0.01" id="summary-total" value="{{ number_format((float) ($invoice->total ?? 0), 2, '.', '') }}" readonly></td>
+                        </tr>
+                        <tr>
+                            <td class="cci-summary-label">Tax Amount</td>
+                            <td class="num"><input type="number" step="0.01" id="summary-tax-amount" value="{{ number_format((float) ($invoice->tax_total ?? 0), 2, '.', '') }}" readonly></td>
+                        </tr>
+                        <tr>
+                            <td class="cci-summary-label">Balance</td>
+                            <td class="num"><input type="number" step="0.01" id="summary-balance" value="{{ number_format((float) ($invoice->balance ?? 0), 2, '.', '') }}" readonly></td>
+                        </tr>
+                    @else
+                        <input type="hidden" name="expense_amt" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}">
+                        <input type="hidden" id="summary-total" value="{{ number_format((float) ($invoice->total ?? 0), 2, '.', '') }}">
+                        <input type="hidden" id="summary-tax-amount" value="{{ number_format((float) ($invoice->tax_total ?? 0), 2, '.', '') }}">
+                        <input type="hidden" id="summary-balance" value="{{ number_format((float) ($invoice->balance ?? 0), 2, '.', '') }}">
+                    @endunless
                 </table>
             </div>
 
-            <div class="cci-footer-actions">
-                <button type="button" class="btn-ghost btn-sm" disabled>E WayReport</button>
-            </div>
+            @unless ($isQuotationForm)
+                <div class="cci-footer-actions">
+                    <button type="button" class="btn-ghost btn-sm" disabled>E WayReport</button>
+                </div>
+            @endunless
         </div>
     </form>
 
@@ -706,6 +899,7 @@
         'packings' => $packings,
         'groups' => $groups,
         'racks' => $racks ?? collect(),
+        'hideLineCheck' => $isQuotationForm,
     ])->render();
 @endphp
 <template id="invoice-line-row-tpl">{!! $lineRowTemplateHtml !!}</template>
@@ -720,15 +914,351 @@
     }
 
     var customerField = document.getElementById('invoice-customer');
+    var supplierField = document.getElementById('invoice-supplier');
+    var sourceSupplierInvoiceField = document.getElementById('source-supplier-invoice');
+    var addressField = document.getElementById('invoice-address');
+    var phoneField = document.getElementById('invoice-phone');
     var creditBanner = document.getElementById('credit-limit-banner');
     var creditWarningEl = document.getElementById('credit-limit-warning');
     var creditSnapshotUrlTpl = @json(route('masters.customers.credit-snapshot', ['customer' => '__ID__']));
     var creditExceptInvoiceId = @json($invoice->id ?? null);
     var liveCredit = { limit: 0, used: 0, remaining: 0 };
     var createCustomerUrl = @json(route('masters.customers.quick-store'));
+    var isCreditNoteForm = form.getAttribute('data-is-credit-note') === '1';
+    var isDebitNoteForm = form.getAttribute('data-is-debit-note') === '1';
+    var supplierInvoiceOptionsUrl = @json(route('credit-notes.supplier-invoice-options'));
+    var supplierInvoiceLinesUrl = @json(route('credit-notes.supplier-invoice-lines'));
+    var customerInvoiceOptionsUrl = @json(route('debit-notes.customer-invoice-options'));
+    var customerInvoiceLinesUrl = @json(route('debit-notes.customer-invoice-lines'));
+    var sourceCustomerInvoiceField = document.getElementById('source-customer-invoice');
+    var currentDebitNoteId = @json($invoice->id ?? null);
 
-    if (customerField) {
+    if (supplierField) {
+        supplierField.focus();
+    } else if (customerField) {
         customerField.focus();
+    }
+
+    function fillCreditNoteLineRow(row, line) {
+        if (!row || !line) {
+            return;
+        }
+        setSelectValue(row.querySelector('.js-line-medicine'), line.medicine_id, line.medicine || null);
+        setSelectValue(row.querySelector('.js-line-potency'), line.potency_id, line.potency || null);
+        setSelectValue(row.querySelector('.js-line-company'), line.company_id, line.company || null);
+        setSelectValue(row.querySelector('.js-line-packing'), line.packing_id, line.packing || null);
+        setSelectValue(row.querySelector('.js-line-group'), line.group_id, line.group || null);
+        setSelectValue(row.querySelector('.js-line-rack'), line.rack_id, line.rack || null);
+        var batch = row.querySelector('.js-line-batch');
+        if (batch) {
+            batch.value = line.batch || '';
+        }
+        var mfg = row.querySelector('.js-line-mfg');
+        if (mfg) {
+            mfg.value = line.mfg || '';
+        }
+        var exp = row.querySelector('.js-line-exp');
+        if (exp) {
+            exp.value = line.exp || '';
+        }
+        var qty = row.querySelector('.js-line-qty');
+        if (qty) {
+            qty.value = line.qty != null ? line.qty : '';
+        }
+        var mrp = row.querySelector('.js-line-mrp');
+        if (mrp) {
+            mrp.value = line.mrp != null ? line.mrp : '';
+        }
+        var disc = row.querySelector('.js-line-disc');
+        if (disc) {
+            disc.value = line.discount_percent != null ? line.discount_percent : '0';
+        }
+        var tax = row.querySelector('.js-line-tax');
+        if (tax) {
+            tax.value = line.tax_percent != null ? line.tax_percent : '5';
+        }
+        var unitP = row.querySelector('.js-line-unit-p');
+        if (unitP) {
+            unitP.value = line.unit_p != null ? line.unit_p : (line.mrp != null ? line.mrp : '');
+        }
+        var hsn = row.querySelector('.js-line-hsn');
+        if (hsn) {
+            hsn.value = line.hsn || '';
+        }
+        if (typeof syncLineRequiredFlags === 'function') {
+            syncLineRequiredFlags(row);
+        }
+    }
+
+    function clearCreditNoteLines() {
+        var tbody = document.getElementById('invoice-lines-body');
+        if (!tbody) {
+            return;
+        }
+        tbody.innerHTML = '';
+    }
+
+    function creditNoteLineHasValue(row) {
+        if (!row) {
+            return false;
+        }
+        var medicine = row.querySelector('.js-line-medicine');
+        var qty = row.querySelector('.js-line-qty');
+        return !!(medicine && medicine.value) || !!(qty && Number(qty.value || 0) > 0);
+    }
+
+    function refreshSupplierInvoices(preserveValue) {
+        if (!sourceSupplierInvoiceField || !supplierField) {
+            return;
+        }
+        var keep = preserveValue != null ? String(preserveValue) : '';
+        sourceSupplierInvoiceField.innerHTML = '<option value="">— Select bill to return —</option>';
+        if (!supplierField.value) {
+            return;
+        }
+        var url = supplierInvoiceOptionsUrl
+            + '?pharmacy_supplier_id=' + encodeURIComponent(supplierField.value);
+        fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (res) { return res.json(); })
+            .then(function (data) {
+                (data.invoices || []).forEach(function (inv) {
+                    var opt = document.createElement('option');
+                    opt.value = String(inv.id);
+                    opt.textContent = inv.label || inv.number;
+                    if (keep && keep === String(inv.id)) {
+                        opt.selected = true;
+                    }
+                    sourceSupplierInvoiceField.appendChild(opt);
+                });
+            })
+            .catch(function () { /* ignore */ });
+    }
+
+    function updateCreditNoteSourceLabel(number) {
+        var label = document.getElementById('credit-note-source-label');
+        if (label) {
+            label.textContent = number || '—';
+        }
+    }
+
+    function loadReturnLinesFromSupplierInvoice(options) {
+        options = options || {};
+        if (!sourceSupplierInvoiceField || !sourceSupplierInvoiceField.value) {
+            if (!options.silent) {
+                window.alert('Select a supplier invoice to return products from.');
+            }
+            if (sourceSupplierInvoiceField) {
+                sourceSupplierInvoiceField.focus();
+            }
+            return;
+        }
+
+        var hasFilled = false;
+        form.querySelectorAll('#invoice-lines-body .invoice-line-row').forEach(function (row) {
+            if (creditNoteLineHasValue(row)) {
+                hasFilled = true;
+            }
+        });
+        if (hasFilled && options.confirmReplace !== false) {
+            if (!window.confirm('Replace current lines with returned products from the selected supplier invoice?')) {
+                return;
+            }
+        }
+
+        var url = supplierInvoiceLinesUrl
+            + '?supplier_invoice_id=' + encodeURIComponent(sourceSupplierInvoiceField.value);
+        fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (res) {
+                if (!res.ok) {
+                    throw new Error('Could not load supplier invoice lines.');
+                }
+                return res.json();
+            })
+            .then(function (data) {
+                var lines = data.lines || [];
+                if (!lines.length) {
+                    window.alert('That supplier invoice has no product lines to return.');
+                    return;
+                }
+                if (data.invoice) {
+                    if (supplierField && data.invoice.pharmacy_supplier_id && !supplierField.value) {
+                        supplierField.value = String(data.invoice.pharmacy_supplier_id);
+                    }
+                    if (addressField && data.invoice.address) {
+                        addressField.value = data.invoice.address;
+                    }
+                    updateCreditNoteSourceLabel(data.invoice.number || '');
+                }
+                clearCreditNoteLines();
+                lines.forEach(function (line) {
+                    var row = addLine();
+                    fillCreditNoteLineRow(row, line);
+                });
+                addLine();
+                recalcInvoice();
+                var firstQty = form.querySelector('#invoice-lines-body .js-line-qty');
+                if (firstQty) {
+                    focusField(firstQty);
+                }
+            })
+            .catch(function (err) {
+                window.alert(err.message || 'Could not load return lines.');
+            });
+    }
+
+    if (isCreditNoteForm && supplierField) {
+        supplierField.addEventListener('change', function () {
+            var option = supplierField.options[supplierField.selectedIndex];
+            if (addressField) {
+                addressField.value = option ? (option.getAttribute('data-address') || '') : '';
+            }
+            if (phoneField) {
+                phoneField.value = option ? (option.getAttribute('data-phone') || '') : '';
+            }
+            refreshSupplierInvoices('');
+            updateCreditNoteSourceLabel('');
+        });
+    }
+
+    if (isCreditNoteForm && sourceSupplierInvoiceField) {
+        sourceSupplierInvoiceField.addEventListener('change', function () {
+            if (sourceSupplierInvoiceField.value) {
+                loadReturnLinesFromSupplierInvoice({ confirmReplace: true });
+            } else {
+                updateCreditNoteSourceLabel('');
+            }
+        });
+    }
+
+    function updateDebitNoteSourceLabel(number) {
+        var label = document.getElementById('debit-note-source-label');
+        if (label) {
+            label.textContent = number || '—';
+        }
+    }
+
+    function refreshCustomerInvoices(preserveValue) {
+        if (!sourceCustomerInvoiceField || !customerField) {
+            return;
+        }
+        var keep = preserveValue != null ? String(preserveValue) : '';
+        sourceCustomerInvoiceField.innerHTML = '<option value="">— Select bill to return —</option>';
+        if (!customerField.value || customerField.value === '__create__') {
+            return;
+        }
+        var url = customerInvoiceOptionsUrl
+            + '?pharmacy_customer_id=' + encodeURIComponent(customerField.value)
+            + '&exclude_id=' + encodeURIComponent(currentDebitNoteId || '');
+        fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (res) { return res.json(); })
+            .then(function (data) {
+                (data.invoices || []).forEach(function (inv) {
+                    var opt = document.createElement('option');
+                    opt.value = String(inv.id);
+                    opt.textContent = inv.label || inv.number;
+                    if (keep && keep === String(inv.id)) {
+                        opt.selected = true;
+                    }
+                    sourceCustomerInvoiceField.appendChild(opt);
+                });
+            })
+            .catch(function () { /* ignore */ });
+    }
+
+    function loadReturnLinesFromCustomerInvoice(options) {
+        options = options || {};
+        if (!sourceCustomerInvoiceField || !sourceCustomerInvoiceField.value) {
+            if (!options.silent) {
+                window.alert('Select a customer invoice to return products from.');
+            }
+            if (sourceCustomerInvoiceField) {
+                sourceCustomerInvoiceField.focus();
+            }
+            return;
+        }
+
+        var hasFilled = false;
+        form.querySelectorAll('#invoice-lines-body .invoice-line-row').forEach(function (row) {
+            if (creditNoteLineHasValue(row)) {
+                hasFilled = true;
+            }
+        });
+        if (hasFilled && options.confirmReplace !== false) {
+            if (!window.confirm('Replace current lines with returned products from the selected customer invoice?')) {
+                return;
+            }
+        }
+
+        var url = customerInvoiceLinesUrl
+            + '?customer_invoice_id=' + encodeURIComponent(sourceCustomerInvoiceField.value);
+        fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (res) {
+                if (!res.ok) {
+                    throw new Error('Could not load customer invoice lines.');
+                }
+                return res.json();
+            })
+            .then(function (data) {
+                var lines = data.lines || [];
+                if (!lines.length) {
+                    window.alert('That customer invoice has no product lines to return.');
+                    return;
+                }
+                if (data.invoice) {
+                    if (customerField && data.invoice.pharmacy_customer_id && !customerField.value) {
+                        customerField.value = String(data.invoice.pharmacy_customer_id);
+                    }
+                    if (phoneField && data.invoice.phone_no) {
+                        phoneField.value = data.invoice.phone_no;
+                    }
+                    if (addressField && data.invoice.address) {
+                        addressField.value = data.invoice.address;
+                    }
+                    updateDebitNoteSourceLabel(data.invoice.number || '');
+                }
+                clearCreditNoteLines();
+                lines.forEach(function (line) {
+                    var row = addLine();
+                    fillCreditNoteLineRow(row, line);
+                });
+                addLine();
+                recalcInvoice();
+                var firstQty = form.querySelector('#invoice-lines-body .js-line-qty');
+                if (firstQty) {
+                    focusField(firstQty);
+                }
+            })
+            .catch(function (err) {
+                window.alert(err.message || 'Could not load return lines.');
+            });
+    }
+
+    if (isDebitNoteForm && customerField) {
+        customerField.addEventListener('change', function () {
+            refreshCustomerInvoices('');
+            updateDebitNoteSourceLabel('');
+        });
+    }
+
+    if (isDebitNoteForm && sourceCustomerInvoiceField) {
+        sourceCustomerInvoiceField.addEventListener('change', function () {
+            if (sourceCustomerInvoiceField.value) {
+                loadReturnLinesFromCustomerInvoice({ confirmReplace: true });
+            } else {
+                updateDebitNoteSourceLabel('');
+            }
+        });
+    }
+
+    var loadReturnLinesBtn = document.getElementById('load-return-lines');
+    if (loadReturnLinesBtn) {
+        loadReturnLinesBtn.addEventListener('click', function () {
+            if (isDebitNoteForm) {
+                loadReturnLinesFromCustomerInvoice({ confirmReplace: true });
+            } else {
+                loadReturnLinesFromSupplierInvoice({ confirmReplace: true });
+            }
+        });
     }
 
     function selectedCustomerOption() {
@@ -1242,7 +1772,8 @@
 
         var expense = num(document.getElementById('invoice-expense'));
         var total = round2(subtotal + taxTotal + expense);
-        var balance = paymentMode() === 'credit' ? total : 0;
+        var isCreditNote = form.getAttribute('data-is-credit-note') === '1';
+        var balance = (isCreditNote || paymentMode() === 'credit') ? total : 0;
 
         setVal(document.getElementById('summary-subtotal'), subtotal);
         setVal(document.getElementById('summary-discount-total'), discountTotal);

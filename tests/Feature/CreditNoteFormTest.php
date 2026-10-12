@@ -1,0 +1,254 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CustomerInvoice;
+use App\Models\CustomerInvoiceLine;
+use App\Models\PharmacyCompany;
+use App\Models\PharmacyGroup;
+use App\Models\PharmacyMedicine;
+use App\Models\PharmacyPacking;
+use App\Models\PharmacyPotency;
+use App\Models\PharmacySupplier;
+use App\Models\SupplierInvoice;
+use App\Models\SupplierInvoiceLine;
+use App\Models\User;
+use App\Services\Pharmacy\CustomerInvoiceService;
+use Tests\TestCase;
+
+class CreditNoteFormTest extends TestCase
+{
+    public function test_credit_note_create_assigns_cr_number_and_opens_form(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $response = $this->get(route('credit-notes.create'));
+        $invoice = CustomerInvoice::query()->where('is_credit_note', true)->latest('id')->first();
+
+        $this->assertNotNull($invoice);
+        $this->assertMatchesRegularExpression('/^CR\/\d+\/\d{4}-\d{2}$/', (string) $invoice->invoice_number);
+        $response->assertRedirect(route('credit-notes.edit', $invoice));
+
+        $this->get(route('credit-notes.edit', $invoice))
+            ->assertOk()
+            ->assertSee('CREDIT NOTE')
+            ->assertSee($invoice->invoice_number)
+            ->assertSee('Draft')
+            ->assertSee('Posted')
+            ->assertSee('Cancelled')
+            ->assertSee('Supplier')
+            ->assertSee('Supplier Invoice')
+            ->assertSee('Load Return Lines')
+            ->assertSee('GST MINUS')
+            ->assertSee('data-is-credit-note="1"', false)
+            ->assertSee('loadReturnLinesFromSupplierInvoice', false)
+            ->assertSee('summary-subtotal', false)
+            ->assertSee('summary-tax', false)
+            ->assertSee('summary-total', false)
+            ->assertSee('summary-balance', false);
+    }
+
+    public function test_credit_note_gst_minus_calculations_match_odoo(): void
+    {
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_credit_note' => true,
+            'expense' => 0,
+        ]);
+
+        CustomerInvoiceLine::query()->create([
+            'customer_invoice_id' => $invoice->id,
+            'qty' => 12,
+            'mrp' => 100,
+            'discount_percent' => 0,
+            'tax_percent' => 5,
+            'unit_p' => 0,
+            'unit_tp' => 0,
+            'tax_amt' => 0,
+            'total' => 0,
+        ]);
+
+        $recalculated = app(CustomerInvoiceService::class)->recalculate($invoice->fresh('lines'));
+        $line = $recalculated->lines->first();
+
+        $this->assertSame(1200.0, (float) $line->total);
+        $this->assertSame(1142.86, (float) $recalculated->subtotal);
+        $this->assertSame(57.14, (float) $recalculated->tax_total);
+        $this->assertSame(1200.0, (float) $recalculated->total);
+        $this->assertSame(1200.0, (float) $recalculated->balance);
+    }
+
+    public function test_credit_note_save_persists_supplier_return_lines_and_totals(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create([
+            'name' => 'CN Return Supplier '.uniqid(),
+        ]);
+        $sourceInvoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'posted',
+            'total' => 1200,
+        ]);
+        $group = PharmacyGroup::query()->create([
+            'name' => 'CN Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'CN Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'CN Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'CN Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'WARTONIP '.uniqid(),
+            'can_be_purchased' => true,
+            'pharmacy_group_id' => $group->id,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'is_credit_note' => true,
+        ]);
+
+        $this->put(route('credit-notes.update', $invoice), [
+            'pharmacy_supplier_id' => $supplier->id,
+            'source_supplier_invoice_id' => $sourceInvoice->id,
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'expense' => 0,
+            'lines' => [
+                [
+                    'medicine_id' => $medicine->id,
+                    'potency_id' => $potency->id,
+                    'company_id' => $company->id,
+                    'packing_id' => $packing->id,
+                    'group_id' => $group->id,
+                    'qty' => 12,
+                    'mrp' => 100,
+                    'discount_percent' => 0,
+                    'tax_percent' => 5,
+                ],
+            ],
+        ])->assertRedirect(route('credit-notes.edit', $invoice));
+
+        $invoice->refresh()->load(['lines', 'supplier', 'sourceSupplierInvoice']);
+        $this->assertSame($supplier->id, (int) $invoice->pharmacy_supplier_id);
+        $this->assertSame($sourceInvoice->id, (int) $invoice->source_supplier_invoice_id);
+        $this->assertNull($invoice->pharmacy_customer_id);
+        $this->assertSame(1, $invoice->lines()->count());
+        $this->assertSame(1200.0, (float) $invoice->total);
+        $this->assertSame(1142.86, (float) $invoice->subtotal);
+        $this->assertSame(57.14, (float) $invoice->tax_total);
+        $this->assertSame(1200.0, (float) $invoice->balance);
+    }
+
+    public function test_credit_note_loads_return_lines_from_supplier_invoice(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create([
+            'name' => 'CN SI Supplier '.uniqid(),
+            'address' => 'Return Lane 9',
+        ]);
+        $group = PharmacyGroup::query()->create([
+            'name' => 'CN SI Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'CN SI Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'CN SI Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'CN SI Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Return Med '.uniqid(),
+            'can_be_purchased' => true,
+            'pharmacy_group_id' => $group->id,
+        ]);
+
+        $sourceInvoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'posted',
+            'address' => 'Return Lane 9',
+            'total' => 500,
+        ]);
+        SupplierInvoiceLine::query()->create([
+            'supplier_invoice_id' => $sourceInvoice->id,
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'group_id' => $group->id,
+            'batch' => 'B-RET-1',
+            'mfd' => '01/2026',
+            'received_qty' => 5,
+            'ordered_qty' => 5,
+            'qty' => 5,
+            'mrp' => 100,
+            'u_price' => 100,
+            'discount_percent' => 0,
+            'tax_percent' => 5,
+            'grand_total' => 500,
+            'hsn' => '3004',
+        ]);
+
+        $options = $this->getJson(route('credit-notes.supplier-invoice-options', [
+            'pharmacy_supplier_id' => $supplier->id,
+        ]));
+        $options->assertOk();
+        $options->assertJsonCount(1, 'invoices');
+        $options->assertJsonPath('invoices.0.id', $sourceInvoice->id);
+
+        $response = $this->getJson(route('credit-notes.supplier-invoice-lines', [
+            'supplier_invoice_id' => $sourceInvoice->id,
+        ]));
+        $response->assertOk();
+        $response->assertJsonPath('invoice.id', $sourceInvoice->id);
+        $response->assertJsonPath('invoice.pharmacy_supplier_id', $supplier->id);
+        $response->assertJsonPath('invoice.number', $sourceInvoice->displayNumber());
+        $response->assertJsonCount(1, 'lines');
+        $response->assertJsonPath('lines.0.medicine_id', $medicine->id);
+        $response->assertJsonPath('lines.0.potency_id', $potency->id);
+        $response->assertJsonPath('lines.0.company_id', $company->id);
+        $response->assertJsonPath('lines.0.packing_id', $packing->id);
+        $response->assertJsonPath('lines.0.group_id', $group->id);
+        $response->assertJsonPath('lines.0.qty', 5);
+        $response->assertJsonPath('lines.0.mrp', 100);
+        $response->assertJsonPath('lines.0.batch', 'B-RET-1');
+        $response->assertJsonPath('lines.0.mfg', '01/2026');
+        $response->assertJsonPath('lines.0.hsn', '3004');
+    }
+
+    public function test_credit_notes_menu_opens_list(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $this->followingRedirects()
+            ->get(route('invoices.credit-notes.index'))
+            ->assertOk()
+            ->assertSee('Credit Note')
+            ->assertSee('New Credit Note')
+            ->assertSee('Supplier');
+    }
+}

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoice;
 use App\Models\User;
 use Tests\TestCase;
@@ -39,9 +40,20 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('moveBackFromLineField', false);
         $response->assertSee('ArrowLeft', false);
         $response->assertSee('recalcInvoice', false);
-        $response->assertSee('Invoice No');
+        $response->assertSee('Invoice No *');
+        $response->assertSee('id="supplier-invoice-no"', false);
+        $response->assertSee('name="supplier_invoice_no"', false);
+        $response->assertSee('placeholder="Supplier bill no" required', false);
         $response->assertSee('PO Number');
+        $response->assertSee('id="po-number"', false);
         $response->assertSee('name="po_number"', false);
+        $response->assertSee('— Select PO —');
+        $response->assertDontSee('id="po-number-open"', false);
+        $response->assertSee('purchase-orders', false);
+        $response->assertSee('purchaseOrderOptionsUrl', false);
+        $response->assertSee('refreshPurchaseOrders', false);
+        $response->assertSee('loadPurchaseOrderLines', false);
+        $response->assertSee('purchaseOrderCopyLinesUrlTpl', false);
         $response->assertSee('Address');
         $response->assertSee('name="address"', false);
         $response->assertSee('<textarea id="invoice-address"', false);
@@ -178,9 +190,39 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response = $this->from(route('supplier-invoices.edit', $invoice))
             ->put(route('supplier-invoices.update', $invoice), [
                 'invoice_date' => now()->toDateString(),
+                'supplier_invoice_no' => 'BILL-1',
             ]);
 
         $response->assertRedirect(route('supplier-invoices.edit', $invoice));
         $response->assertSessionHasErrors(['pharmacy_supplier_id' => 'Supplier is required.']);
+    }
+
+    public function test_store_requires_invoice_number(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplierId = PharmacySupplier::query()->value('id')
+            ?? PharmacySupplier::query()->create(['name' => 'Inv No Supplier '.uniqid()])->id;
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplierId,
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $response = $this->from(route('supplier-invoices.edit', $invoice))
+            ->put(route('supplier-invoices.update', $invoice), [
+                'pharmacy_supplier_id' => $supplierId,
+                'invoice_date' => now()->toDateString(),
+                'supplier_invoice_no' => '',
+            ]);
+
+        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
+        $response->assertSessionHasErrors(['supplier_invoice_no' => 'Invoice No is required.']);
+        $this->assertNull($invoice->fresh()->supplier_invoice_no);
     }
 }

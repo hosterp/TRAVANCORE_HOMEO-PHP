@@ -345,12 +345,25 @@
                         </select>
                     </div>
                     <div class="si-odoo-field">
-                        <label for="supplier-invoice-no">Invoice No</label>
-                        <input id="supplier-invoice-no" name="supplier_invoice_no" value="{{ old('supplier_invoice_no', $invoice->supplier_invoice_no) }}" placeholder="Supplier bill no">
+                        <label for="supplier-invoice-no">Invoice No *</label>
+                        <input id="supplier-invoice-no" name="supplier_invoice_no" value="{{ old('supplier_invoice_no', $invoice->supplier_invoice_no) }}" placeholder="Supplier bill no" required>
                     </div>
                     <div class="si-odoo-field">
                         <label for="po-number">PO Number</label>
-                        <input id="po-number" name="po_number" value="{{ old('po_number', $invoice->po_number) }}" placeholder="Select PO">
+                        @php
+                            $selectedPo = old('po_number', $invoice->po_number);
+                            $purchaseOrders = $purchaseOrders ?? collect();
+                        @endphp
+                        <select id="po-number" name="po_number" title="Select a purchase order for this supplier">
+                            <option value="">— Select PO —</option>
+                            @foreach ($purchaseOrders as $po)
+                                <option
+                                    value="{{ $po->name }}"
+                                    data-id="{{ $po->id }}"
+                                    @selected((string) $selectedPo === (string) $po->name)
+                                >{{ $po->name }} · {{ ucfirst($po->state) }}</option>
+                            @endforeach
+                        </select>
                     </div>
                 </div>
 
@@ -588,7 +601,10 @@
     var supplierField = document.getElementById('invoice-supplier');
     var addressField = document.getElementById('invoice-address');
     var previousInvoiceField = document.getElementById('previous-invoice');
+    var poNumberField = document.getElementById('po-number');
     var previousOptionsUrl = @json(route('supplier-invoices.previous-options'));
+    var purchaseOrderOptionsUrl = @json(route('purchase-orders.options'));
+    var purchaseOrderCopyLinesUrlTpl = @json(route('purchase-orders.copy-lines', ['purchase_order' => '__ID__']));
     var copyLinesUrlTpl = @json(route('supplier-invoices.copy-lines', ['supplier_invoice' => '__ID__']));
     var currentInvoiceId = @json($invoice->id);
 
@@ -633,6 +649,111 @@
             .catch(function () { /* ignore */ });
     }
 
+    function refreshPurchaseOrders(preserveValue) {
+        if (!poNumberField) {
+            return;
+        }
+        var keep = preserveValue || '';
+        poNumberField.innerHTML = '<option value="">— Select PO —</option>';
+        if (!supplierField || !supplierField.value) {
+            return;
+        }
+        var url = purchaseOrderOptionsUrl
+            + '?pharmacy_supplier_id=' + encodeURIComponent(supplierField.value);
+        fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (res) { return res.json(); })
+            .then(function (data) {
+                (data.orders || []).forEach(function (order) {
+                    var opt = document.createElement('option');
+                    opt.value = order.name;
+                    opt.setAttribute('data-id', String(order.id));
+                    opt.textContent = order.label || order.name;
+                    if (keep && keep === order.name) {
+                        opt.selected = true;
+                    }
+                    poNumberField.appendChild(opt);
+                });
+            })
+            .catch(function () { /* ignore */ });
+    }
+
+    function selectedPurchaseOrderId() {
+        if (!poNumberField) {
+            return null;
+        }
+        var option = poNumberField.options[poNumberField.selectedIndex];
+        if (!option || !option.value) {
+            return null;
+        }
+        return option.getAttribute('data-id');
+    }
+
+    function loadPurchaseOrderLines() {
+        var orderId = selectedPurchaseOrderId();
+        if (!orderId) {
+            return;
+        }
+
+        var hasFilled = false;
+        form.querySelectorAll('#invoice-lines-body .invoice-line-row').forEach(function (row) {
+            if (lineRowHasAnyValue(row)) {
+                hasFilled = true;
+            }
+        });
+        if (hasFilled) {
+            if (!window.confirm('Replace current lines with lines from the selected purchase order?')) {
+                return;
+            }
+        }
+
+        var url = purchaseOrderCopyLinesUrlTpl.replace('__ID__', encodeURIComponent(orderId));
+        fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (res) {
+                if (!res.ok) {
+                    throw new Error('Could not load purchase order lines.');
+                }
+                return res.json();
+            })
+            .then(function (data) {
+                var lines = data.lines || [];
+                if (!lines.length) {
+                    window.alert('That purchase order has no lines to add.');
+                    return;
+                }
+                if (data.order && data.order.pharmacy_supplier_id && supplierField && !supplierField.value) {
+                    supplierField.value = String(data.order.pharmacy_supplier_id);
+                    if (addressField) {
+                        var opt = supplierField.options[supplierField.selectedIndex];
+                        addressField.value = opt ? (opt.getAttribute('data-address') || '') : '';
+                    }
+                    refreshPreviousInvoices('');
+                    refreshPurchaseOrders(data.order.name || '');
+                }
+                clearInvoiceLines();
+                lines.forEach(function (line) {
+                    var row = addLine();
+                    fillLineRow(row, line);
+                });
+                addLine();
+                recalcInvoice();
+                var firstProduct = form.querySelector('#invoice-lines-body .js-line-medicine');
+                if (firstProduct) {
+                    focusField(firstProduct);
+                }
+            })
+            .catch(function (err) {
+                window.alert(err.message || 'Could not load purchase order lines.');
+            });
+    }
+
+    if (poNumberField) {
+        poNumberField.addEventListener('change', function () {
+            if (poNumberField.value) {
+                loadPurchaseOrderLines();
+            }
+        });
+    }
+
     if (supplierField) {
         supplierField.focus();
         supplierField.addEventListener('change', function () {
@@ -641,6 +762,7 @@
                 addressField.value = option ? (option.getAttribute('data-address') || '') : '';
             }
             refreshPreviousInvoices('');
+            refreshPurchaseOrders('');
         });
     }
 

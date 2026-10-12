@@ -33,6 +33,7 @@ class SupplierInvoiceLineRequiredTest extends TestCase
             route('supplier-invoices.update', $invoice),
             [
                 'pharmacy_supplier_id' => $supplier->id,
+                'supplier_invoice_no' => 'LINE-REQ-1',
                 'invoice_date' => now()->toDateString(),
                 'delivery_date' => now()->toDateString(),
                 'bill_discount' => 0,
@@ -79,6 +80,7 @@ class SupplierInvoiceLineRequiredTest extends TestCase
 
         $response = $this->put(route('supplier-invoices.update', $invoice), [
             'pharmacy_supplier_id' => $supplier->id,
+            'supplier_invoice_no' => 'LINE-OK-1',
             'invoice_date' => now()->toDateString(),
             'delivery_date' => now()->toDateString(),
             'bill_discount' => 0,

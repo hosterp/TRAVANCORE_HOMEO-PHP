@@ -24,10 +24,15 @@
         <div class="nav-dropdown">
             <button type="button" class="nav-dropdown-toggle">Invoices ▾</button>
             <div class="nav-dropdown-menu">
-                <a href="{{ route('invoices.customer.index') }}">Customer</a>
-                <a href="{{ route('invoices.holding.index') }}">Holding Invoice</a>
-                <a href="{{ route('invoices.packing.index') }}">Packing</a>
-                <a href="{{ route('invoices.quotation.index') }}">Quotations</a>
+                <a href="{{ route('invoices.customer.index') }}">Customer Invoices</a>
+                <a href="{{ route('invoices.holding.index') }}">Holding Invoices</a>
+                <a href="{{ route('invoices.b2b.index') }}">B2B Invoices</a>
+                <a href="{{ route('invoices.packing.index') }}">Packing Slip</a>
+                <a href="{{ route('invoices.credit-notes.index') }}">Credit Note</a>
+                <a href="{{ route('invoices.debit-notes.index') }}">Debit Note</a>
+                <a href="{{ route('invoices.quotation.index') }}">Quotation</a>
+                <a href="{{ route('invoices.timer-logs.index') }}">Cash/Credit Timer Logs</a>
+                <a href="{{ route('employee-performance.index') }}">Employee Performance</a>
             </div>
         </div>
         <div class="nav-dropdown">
@@ -39,7 +44,14 @@
                 <a href="{{ route('stock.transfers.index') }}">Transfer</a>
             </div>
         </div>
-        <a href="{{ route('supplier-invoices.index') }}">Supplier Invoices</a>
+        <div class="nav-dropdown">
+            <button type="button" class="nav-dropdown-toggle">Supplier Invoices ▾</button>
+            <div class="nav-dropdown-menu">
+                <a href="{{ route('supplier-invoices.index') }}">Supplier Invoices</a>
+                <a href="{{ route('supplier-invoices.bill-details') }}">Supplier Bill Details</a>
+                <a href="{{ route('purchase-orders.index') }}">Purchase Order</a>
+            </div>
+        </div>
         <div class="nav-dropdown">
             <button type="button" class="nav-dropdown-toggle">Payments ▾</button>
             <div class="nav-dropdown-menu">

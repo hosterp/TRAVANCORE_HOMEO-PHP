@@ -10,6 +10,7 @@ use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
 use App\Models\PharmacyRack;
 use App\Models\PharmacySupplier;
+use App\Models\PurchaseOrder;
 use App\Models\SupplierInvoice;
 use App\Services\Pharmacy\SupplierInvoiceService;
 use App\Services\Pharmacy\WkhtmlToPdf;
@@ -32,6 +33,36 @@ class SupplierInvoiceController extends Controller
     {
         return view('pharmacy.supplier-invoices.index', [
             'invoices' => SupplierInvoice::with('supplier')->orderByDesc('id')->paginate(20),
+        ]);
+    }
+
+    /**
+     * Supplier Bill Details list (nav) — Odoo supplier.bill.details tree.
+     */
+    public function billDetails(Request $request): View
+    {
+        $q = trim((string) $request->input('q', ''));
+
+        $invoices = SupplierInvoice::query()
+            ->with(['supplier', 'lines.company'])
+            ->when($q !== '', function ($query) use ($q) {
+                $like = '%'.$q.'%';
+                $query->where(function ($inner) use ($like) {
+                    $inner->where('supplier_invoice_no', 'ilike', $like)
+                        ->orWhere('pharmacy_inv_no', 'ilike', $like)
+                        ->orWhere('po_number', 'ilike', $like)
+                        ->orWhereHas('supplier', fn ($supplier) => $supplier->where('name', 'ilike', $like))
+                        ->orWhereHas('lines.company', fn ($company) => $company->where('name', 'ilike', $like));
+                });
+            })
+            ->orderByDesc('invoice_date')
+            ->orderByDesc('id')
+            ->paginate(40)
+            ->withQueryString();
+
+        return view('pharmacy.supplier-invoices.bill-details', [
+            'invoices' => $invoices,
+            'q' => $q,
         ]);
     }
 
@@ -424,7 +455,38 @@ class SupplierInvoiceController extends Controller
             'previousInvoices' => $supplierId > 0
                 ? $this->previousInvoicesForSupplier($supplierId, $invoice->id)
                 : collect(),
+            'purchaseOrders' => $this->purchaseOrdersForSupplier(
+                $supplierId > 0 ? $supplierId : null,
+                old('po_number', $invoice->po_number)
+            ),
         ]);
+    }
+
+    /**
+     * @return Collection<int, PurchaseOrder>
+     */
+    private function purchaseOrdersForSupplier(?int $supplierId, ?string $selectedName = null): Collection
+    {
+        $selectedName = filled($selectedName) ? (string) $selectedName : null;
+
+        if (! $supplierId && ! $selectedName) {
+            return collect();
+        }
+
+        return PurchaseOrder::query()
+            ->with('supplier')
+            ->where(function ($query) use ($supplierId, $selectedName) {
+                if ($supplierId) {
+                    $query->where('pharmacy_supplier_id', $supplierId);
+                }
+                if ($selectedName) {
+                    $query->orWhere('name', $selectedName);
+                }
+            })
+            ->whereIn('state', ['order', 'purchased'])
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get();
     }
 
     /**
@@ -498,8 +560,8 @@ class SupplierInvoiceController extends Controller
     {
         return $request->validate([
             'pharmacy_supplier_id' => ['required', 'exists:pharmacy_suppliers,id'],
-            'supplier_invoice_no' => ['nullable', 'string', 'max:100'],
-            'po_number' => ['nullable', 'string', 'max:100'],
+            'supplier_invoice_no' => ['required', 'string', 'max:100'],
+            'po_number' => ['nullable', 'string', 'max:100', 'exists:purchase_orders,name'],
             'invoice_date' => ['nullable', 'date'],
             'delivery_date' => ['nullable', 'date'],
             'invoice_amount' => ['nullable', 'numeric', 'min:0'],
@@ -511,6 +573,8 @@ class SupplierInvoiceController extends Controller
         ], [
             'pharmacy_supplier_id.required' => 'Supplier is required.',
             'pharmacy_supplier_id.exists' => 'Select a valid supplier.',
+            'supplier_invoice_no.required' => 'Invoice No is required.',
+            'po_number.exists' => 'Select a valid purchase order.',
         ]);
     }
 

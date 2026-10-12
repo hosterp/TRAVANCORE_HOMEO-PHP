@@ -121,6 +121,7 @@ class StockEntryPageTest extends TestCase
 
         $response = $this->put(route('supplier-invoices.update', $invoice), [
             'pharmacy_supplier_id' => $supplierId,
+            'supplier_invoice_no' => 'STOCK-SAVE-1',
             'invoice_date' => now()->toDateString(),
             'lines' => [
                 [
@@ -253,6 +254,7 @@ class StockEntryPageTest extends TestCase
 
         $this->put(route('supplier-invoices.update', $invoice), [
             'pharmacy_supplier_id' => $supplierId,
+            'supplier_invoice_no' => 'STOCK-BLANK-1',
             'invoice_date' => now()->toDateString(),
             'lines' => [
                 [
@@ -334,6 +336,7 @@ class StockEntryPageTest extends TestCase
         $this->from(route('supplier-invoices.edit', $invoice))
             ->put(route('supplier-invoices.update', $invoice), [
                 'pharmacy_supplier_id' => $supplierId,
+                'supplier_invoice_no' => 'STOCK-KEEP-1',
                 'invoice_date' => now()->toDateString(),
                 'lines' => [[
                     'medicine_id' => '',

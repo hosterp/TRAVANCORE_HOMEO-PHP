@@ -22,9 +22,14 @@ use App\Http\Controllers\Master\SupplierController;
 use App\Http\Controllers\Master\SupplierDiscountController;
 use App\Http\Controllers\PartnerPaymentController;
 use App\Http\Controllers\PaymentBookController;
+use App\Http\Controllers\Pharmacy\B2bInvoiceController;
+use App\Http\Controllers\Pharmacy\CashCreditTimerLogController;
+use App\Http\Controllers\Pharmacy\CreditNoteController;
 use App\Http\Controllers\Pharmacy\CustomerInvoiceController;
+use App\Http\Controllers\Pharmacy\DebitNoteController;
 use App\Http\Controllers\Pharmacy\HoldingInvoiceController;
 use App\Http\Controllers\Pharmacy\PackingSlipController;
+use App\Http\Controllers\Pharmacy\PurchaseOrderController;
 use App\Http\Controllers\Pharmacy\QuotationController;
 use App\Http\Controllers\Pharmacy\StockEntryController;
 use App\Http\Controllers\Pharmacy\StockExpiryController;
@@ -89,17 +94,46 @@ Route::middleware('auth')->group(function () {
     Route::get('/customer-invoices/{customer_invoice}/print', [CustomerInvoiceController::class, 'print'])->name('customer-invoices.print');
 
     Route::resource('holding-invoices', HoldingInvoiceController::class)->except(['destroy']);
+    Route::resource('b2b-invoices', B2bInvoiceController::class)->except(['destroy']);
     Route::resource('packing-slips', PackingSlipController::class)->except(['destroy']);
     Route::resource('quotations', QuotationController::class)->except(['destroy']);
+    Route::post('/quotations/{quotation}/import-to-invoice', [QuotationController::class, 'importToInvoice'])->name('quotations.import-to-invoice');
+    Route::get('/credit-notes/supplier-invoice-options', [CreditNoteController::class, 'supplierInvoiceOptions'])->name('credit-notes.supplier-invoice-options');
+    Route::get('/credit-notes/supplier-invoice-lines', [CreditNoteController::class, 'supplierInvoiceLines'])->name('credit-notes.supplier-invoice-lines');
+    Route::resource('credit-notes', CreditNoteController::class)->except(['destroy']);
+    Route::post('/credit-notes/{credit_note}/post', [CreditNoteController::class, 'post'])->name('credit-notes.post');
+
+    Route::get('/debit-notes/customer-invoice-options', [DebitNoteController::class, 'customerInvoiceOptions'])->name('debit-notes.customer-invoice-options');
+    Route::get('/debit-notes/customer-invoice-lines', [DebitNoteController::class, 'customerInvoiceLines'])->name('debit-notes.customer-invoice-lines');
+    Route::resource('debit-notes', DebitNoteController::class)->except(['destroy']);
+    Route::post('/debit-notes/{debit_note}/post', [DebitNoteController::class, 'post'])->name('debit-notes.post');
 
     // Nav aliases used by layout
     Route::redirect('/invoices/customer', '/customer-invoices')->name('invoices.customer.index');
     Route::redirect('/invoices/holding', '/holding-invoices')->name('invoices.holding.index');
+    Route::redirect('/invoices/b2b', '/b2b-invoices')->name('invoices.b2b.index');
     Route::redirect('/invoices/packing', '/packing-slips')->name('invoices.packing.index');
     Route::redirect('/invoices/quotation', '/quotations')->name('invoices.quotation.index');
+    Route::redirect('/invoices/credit-notes', '/credit-notes')->name('invoices.credit-notes.index');
+    Route::redirect('/invoices/debit-notes', '/debit-notes')->name('invoices.debit-notes.index');
+    Route::get('/invoices/timer-logs', [CashCreditTimerLogController::class, 'index'])->name('invoices.timer-logs.index');
+    Route::get('/invoices/timer-logs/{timer_log}', [CashCreditTimerLogController::class, 'show'])->name('invoices.timer-logs.show');
 
     Route::get('/supplier-invoices/previous-options', [SupplierInvoiceController::class, 'previousOptions'])->name('supplier-invoices.previous-options');
     Route::get('/supplier-invoices/open-search', [SupplierInvoiceController::class, 'openSearch'])->name('supplier-invoices.open-search');
+    Route::get('/supplier-invoices/bill-details', [SupplierInvoiceController::class, 'billDetails'])->name('supplier-invoices.bill-details');
+    Route::get('/purchase-orders', [PurchaseOrderController::class, 'index'])->name('purchase-orders.index');
+    Route::get('/purchase-orders/options', [PurchaseOrderController::class, 'options'])->name('purchase-orders.options');
+    Route::get('/purchase-orders/purchase-history', [PurchaseOrderController::class, 'purchaseHistory'])->name('purchase-orders.purchase-history');
+    Route::post('/purchase-orders', [PurchaseOrderController::class, 'store'])->name('purchase-orders.store');
+    Route::get('/purchase-orders/{purchase_order}/copy-lines', [PurchaseOrderController::class, 'copyLines'])->name('purchase-orders.copy-lines');
+    Route::get('/purchase-orders/{purchase_order}', [PurchaseOrderController::class, 'show'])->name('purchase-orders.show');
+    Route::post('/purchase-orders/{purchase_order}/purchase', [PurchaseOrderController::class, 'purchase'])->name('purchase-orders.purchase');
+    Route::post('/purchase-orders/{purchase_order}/lines/from-history', [PurchaseOrderController::class, 'addLineFromHistory'])->name('purchase-orders.lines.from-history');
+    Route::patch('/purchase-orders/{purchase_order}/lines/{line}', [PurchaseOrderController::class, 'updateLine'])->name('purchase-orders.lines.update');
+    Route::delete('/purchase-orders/{purchase_order}/lines/{line}', [PurchaseOrderController::class, 'destroyLine'])->name('purchase-orders.lines.destroy');
+    Route::get('/purchase-orders/{purchase_order}/print-pdf', [PurchaseOrderController::class, 'printPdf'])->name('purchase-orders.print-pdf');
+    Route::get('/purchase-orders/{purchase_order}/print-excel', [PurchaseOrderController::class, 'printExcel'])->name('purchase-orders.print-excel');
     Route::resource('supplier-invoices', SupplierInvoiceController::class)->except(['destroy']);
     Route::get('/supplier-invoices/{supplier_invoice}/print', [SupplierInvoiceController::class, 'print'])->name('supplier-invoices.print');
     Route::get('/supplier-invoices/{supplier_invoice}/copy-lines', [SupplierInvoiceController::class, 'copyLines'])->name('supplier-invoices.copy-lines');

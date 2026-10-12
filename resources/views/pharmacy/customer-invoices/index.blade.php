@@ -10,7 +10,16 @@
             <p class="list-page-subtitle">{{ $invoices->total() }} record{{ $invoices->total() === 1 ? '' : 's' }}</p>
         </div>
         <a class="btn-primary btn-new" href="{{ route($createRoute) }}">
-            <i class="fa fa-plus"></i> New Invoice
+            <i class="fa fa-plus"></i>
+            @if (str_contains($createRoute, 'credit-notes'))
+                New Credit Note
+            @elseif (str_contains($createRoute, 'debit-notes'))
+                New Debit Note
+            @elseif (str_contains($createRoute, 'quotations'))
+                New Quotation
+            @else
+                New Invoice
+            @endif
         </a>
     </div>
 
@@ -24,7 +33,7 @@
                 <thead>
                 <tr>
                     <th>Number</th>
-                    <th>Customer</th>
+                    <th>{{ str_contains($createRoute, 'credit-notes') ? 'Supplier' : 'Customer' }}</th>
                     <th>Date</th>
                     <th class="num">Total</th>
                     <th class="num">Tax</th>
@@ -51,7 +60,21 @@
                         <td>
                             <span class="cell-strong">{{ $inv->displayNumber() }}</span>
                         </td>
-                        <td>{{ $inv->customer?->name ?? 'Walk-in' }}</td>
+                        <td>
+                            @if (str_contains($createRoute, 'credit-notes'))
+                                {{ $inv->supplier?->name ?? '—' }}
+                                @if ($inv->sourceSupplierInvoice)
+                                    <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">Return of {{ $inv->sourceSupplierInvoice->displayNumber() }}</div>
+                                @endif
+                            @elseif (str_contains($createRoute, 'debit-notes'))
+                                {{ $inv->customer?->name ?? '—' }}
+                                @if ($inv->sourceCustomerInvoice)
+                                    <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">Return of {{ $inv->sourceCustomerInvoice->displayNumber() }}</div>
+                                @endif
+                            @else
+                                {{ $inv->customer?->name ?? 'Walk-in' }}
+                            @endif
+                        </td>
                         <td>{{ optional($inv->invoice_date)->format('d M Y') }}</td>
                         <td class="num">₹ {{ number_format($inv->total, 2) }}</td>
                         <td class="num">₹ {{ number_format($inv->tax_total ?? 0, 2) }}</td>
