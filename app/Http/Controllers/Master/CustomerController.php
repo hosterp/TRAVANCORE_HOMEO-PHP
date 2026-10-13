@@ -12,15 +12,30 @@ use Illuminate\View\View;
 
 class CustomerController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $q = trim((string) $request->input('q', ''));
+
         $items = PharmacyCustomer::query()
             ->withOpenCreditTotal()
+            ->when($q !== '', function ($query) use ($q): void {
+                $like = '%'.$q.'%';
+                $query->where(function ($inner) use ($like): void {
+                    $inner->where('name', 'like', $like)
+                        ->orWhere('mobile', 'like', $like)
+                        ->orWhere('phone', 'like', $like)
+                        ->orWhere('email', 'like', $like)
+                        ->orWhere('place', 'like', $like)
+                        ->orWhere('gst_no', 'like', $like);
+                });
+            })
             ->orderBy('name')
-            ->paginate(20);
+            ->paginate(20)
+            ->withQueryString();
 
         return view('pharmacy.masters.customers.index', [
             'items' => $items,
+            'q' => $q,
         ]);
     }
 

@@ -26,11 +26,14 @@
                 <strong>{{ $payment->name ?? 'PAY' }}</strong>
             </nav>
             <div class="cpay-actions cpay-action-bar">
+                <a class="odoo-btn-new" href="{{ route('partner-payments.create') }}">New</a>
                 @if ($payment->isDraft())
                     <form method="post" action="{{ route('partner-payments.allocate', $payment) }}" class="inline-action">
                         @csrf
                         <button class="btn-pay-bill" type="submit">Pay Bill</button>
                     </form>
+                @endif
+                @if ($payment->canConfirm())
                     <form method="post" action="{{ route('partner-payments.confirm', $payment) }}" class="inline-action">
                         @csrf
                         <button class="btn-confirm-pay" type="submit">Confirm</button>
@@ -59,6 +62,11 @@
                         <button class="btn-cancel-pay" type="submit">Cancel</button>
                     </form>
                     <a class="btn-ghost" href="{{ route('partner-payments.edit', $payment) }}">Edit</a>
+                @elseif ($payment->isPaid() || $payment->isConfirmed())
+                    <form method="post" action="{{ route('partner-payments.cancel', $payment) }}" class="inline-action" onsubmit="return confirm('Cancel this payment?')">
+                        @csrf
+                        <button class="btn-cancel-pay" type="submit">Cancel</button>
+                    </form>
                 @else
                     <a class="btn-cancel-pay" href="{{ route('partner-payments.index') }}">Cancel</a>
                 @endif

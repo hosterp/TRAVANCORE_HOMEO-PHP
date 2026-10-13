@@ -126,8 +126,10 @@ class PaymentAllocationFifoTest extends TestCase
         ]);
 
         $service = app(PaymentAllocationService::class);
-        $service->allocateFifo($payment);
-        $confirmed = $service->confirm($payment->fresh());
+        $paid = $service->markPaid($payment);
+        $this->assertSame('paid', $paid->state);
+
+        $confirmed = $service->confirm($paid->fresh());
 
         $this->assertSame('confirmed', $confirmed->state);
 

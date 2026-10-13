@@ -39,6 +39,8 @@ class PartnerPaymentFieldsTest extends TestCase
         $response->assertSee('btn-cancel-pay', false);
         $response->assertSee('name="paid_old_balance"', false);
         $response->assertSee('name="use_advance"', false);
+        $response->assertSee('id="cpay-use-advance"', false);
+        $response->assertSee('syncUseAdvanceIntoPaymentAmount', false);
         $response->assertSee('Scan or type invoice');
     }
 
@@ -203,11 +205,79 @@ class PartnerPaymentFieldsTest extends TestCase
         $this->assertNotNull($payment);
         $response->assertRedirect(route('partner-payments.show', $payment));
         $this->assertSame('cheque', $payment->payment_mode);
+        $this->assertSame('paid', $payment->state);
         $this->assertSame('CHQ-1001', $payment->cheque_no);
         $this->assertSame('SBI', $payment->cheque_bank);
         $this->assertSame('Main', $payment->cheque_branch);
         $this->assertSame('SBIN0001234', $payment->cheque_ifsc);
         $this->assertNull($payment->deposit_date);
+    }
+
+    public function test_use_advance_decreases_customer_advance_amount_on_confirm(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Advance Use Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'old_balance' => 0,
+            'advance_amount' => 1000,
+            'credit_limit' => 5000,
+            'credit_limit_amount' => 5000,
+            'credit_remaining_amount' => 3500,
+            'credit_used_amount' => 1500,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'ADV-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'total' => 700,
+            'balance' => 700,
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'payment_state' => 'not_paid',
+            'status' => 'posted',
+            'is_credit_customer' => true,
+        ]);
+
+        // UI adds advance into Payment Amount when Use Advance is checked (200 cash + 1000 advance).
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/ADV-USE',
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 1200,
+            'use_advance' => true,
+            'state' => 'draft',
+        ]);
+
+        $service = app(PaymentAllocationService::class);
+        $payment = $service->allocateFifo($payment);
+
+        $this->assertSame(700.0, (float) $payment->lines->sum('amount_to_pay'));
+        $this->assertSame(500.0, (float) $payment->advance_used);
+        $this->assertSame(0.0, (float) $payment->advance_amt);
+
+        $payment = $service->confirm($payment->fresh());
+        $customer->refresh();
+        $invoice->refresh();
+
+        $this->assertSame('confirmed', $payment->state);
+        $this->assertSame(0.0, (float) $invoice->balance);
+        // 1000 advance - 500 used (200 cash + 500 advance covered the 700 invoice).
+        $this->assertSame(500.0, (float) $customer->advance_amount);
+
+        $service->cancel($payment->fresh());
+        $customer->refresh();
+        $invoice->refresh();
+
+        $this->assertSame('cancelled', $payment->fresh()->state);
+        $this->assertSame(700.0, (float) $invoice->balance);
+        $this->assertSame(1000.0, (float) $customer->advance_amount);
     }
 
     public function test_draft_show_page_has_pay_bill_confirm_cancel_actions(): void
@@ -242,6 +312,44 @@ class PartnerPaymentFieldsTest extends TestCase
         $response->assertSee('Pay Bill');
         $response->assertSee('Confirm');
         $response->assertSee('Cancel');
+    }
+
+    public function test_pay_bill_moves_payment_status_to_paid(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Pay Bill Status Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'old_balance' => 0,
+        ]);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/PAID-STATUS',
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 100,
+            'state' => 'draft',
+        ]);
+
+        $response = $this->post(route('partner-payments.allocate', $payment));
+
+        $response->assertRedirect();
+        $this->assertSame('paid', $payment->fresh()->state);
+
+        $show = $this->get(route('partner-payments.show', $payment));
+        $show->assertOk();
+        $this->assertSame('paid', $payment->fresh()->state);
+        $show->assertSee('Paid');
+        $show->assertSee('Confirm');
+        $this->assertStringNotContainsString(
+            '>Pay Bill</button>',
+            $show->getContent()
+        );
     }
 
     public function test_edit_page_loads_even_when_customer_has_no_open_payable_balance(): void

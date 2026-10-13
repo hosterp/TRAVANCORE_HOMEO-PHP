@@ -18,6 +18,7 @@ class PartnerPayment extends Model
         'old_balance',
         'advance_amt',
         'use_advance',
+        'advance_used',
         'paid_old_balance',
         'validated_by',
         'state',
@@ -41,6 +42,7 @@ class PartnerPayment extends Model
             'old_balance' => 'float',
             'advance_amt' => 'float',
             'use_advance' => 'boolean',
+            'advance_used' => 'float',
             'paid_old_balance' => 'boolean',
         ];
     }
@@ -75,9 +77,19 @@ class PartnerPayment extends Model
         return $this->state === 'draft';
     }
 
+    public function isPaid(): bool
+    {
+        return $this->state === 'paid';
+    }
+
     public function isConfirmed(): bool
     {
         return $this->state === 'confirmed';
+    }
+
+    public function canConfirm(): bool
+    {
+        return in_array($this->state, ['draft', 'paid'], true);
     }
 
     public function isCheque(): bool

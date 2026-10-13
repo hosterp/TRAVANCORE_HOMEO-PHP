@@ -24,6 +24,7 @@
                 <strong>{{ $titleRef }}</strong>
             </nav>
             <div class="cpay-actions cpay-action-bar">
+                <a class="odoo-btn-new" href="{{ route('partner-payments.create') }}">New</a>
                 <button type="submit" form="cpay-main-form" name="after_action" value="pay_bill" class="btn-pay-bill">Pay Bill</button>
                 <button type="submit" form="cpay-main-form" name="after_action" value="confirm" class="btn-confirm-pay">Confirm</button>
                 <span id="cpay-cheque-actions" class="cpay-cheque-actions" @if(! $isChequeMode) hidden @endif>
@@ -144,7 +145,7 @@
                     <label class="cpay-check-label">
                         <span>Use Advance</span>
                         <span class="cpay-check">
-                            <input type="checkbox" name="use_advance" value="1" @checked(old('use_advance', optional($payment)->use_advance))>
+                            <input type="checkbox" name="use_advance" id="cpay-use-advance" value="1" @checked(old('use_advance', optional($payment)->use_advance))>
                         </span>
                     </label>
                     <label>
@@ -281,12 +282,55 @@
     const customer = document.getElementById('cpay-customer');
     const oldBalance = document.getElementById('cpay-old-balance');
     const advanceAmt = document.getElementById('cpay-advance-amt');
+    const receivedAmount = document.getElementById('cpay-received-amount');
+    const useAdvance = document.getElementById('cpay-use-advance');
     const hero = document.getElementById('cpay-hero-amount');
     const body = document.getElementById('cpay-invoices-body');
     const foot = document.getElementById('cpay-invoices-foot');
     const scan = document.getElementById('cpay-invoice-scan');
     const invoicesUrlTemplate = @json(route('partner-payments.customer-invoices', ['pharmacy_customer' => '__ID__']));
     let invoiceRows = [];
+    let advanceAddedToPayment = 0;
+
+    const parseMoneyInput = (value) => {
+        const raw = String(value || '').replace(/,/g, '').trim();
+        const num = Number(raw);
+        return Number.isFinite(num) ? num : 0;
+    };
+
+    const syncUseAdvanceIntoPaymentAmount = () => {
+        if (!receivedAmount || !advanceAmt || !useAdvance) {
+            return;
+        }
+        const advance = parseMoneyInput(advanceAmt.value);
+        let current = parseMoneyInput(receivedAmount.value);
+
+        if (useAdvance.checked) {
+            if (advanceAddedToPayment > 0) {
+                current = Math.max(0, current - advanceAddedToPayment);
+            }
+            advanceAddedToPayment = advance;
+            const next = Math.round((current + advance) * 100) / 100;
+            receivedAmount.value = next > 0 ? next.toFixed(2) : '';
+            return;
+        }
+
+        if (advanceAddedToPayment > 0) {
+            const next = Math.round(Math.max(0, current - advanceAddedToPayment) * 100) / 100;
+            receivedAmount.value = next > 0 ? next.toFixed(2) : '';
+            advanceAddedToPayment = 0;
+        }
+    };
+
+    const setAdvanceAmtDisplay = (amount) => {
+        if (!advanceAmt) {
+            return;
+        }
+        advanceAmt.value = moneyPlain(amount);
+        if (useAdvance?.checked) {
+            syncUseAdvanceIntoPaymentAmount();
+        }
+    };
 
     const renderEmpty = (message) => {
         body.innerHTML = `<tr class="cpay-empty-row"><td colspan="9" class="empty-row">${message}</td></tr>`;
@@ -343,14 +387,14 @@
         const optionOld = selected ? Number(selected.getAttribute('data-old-balance') || 0) : 0;
         const optionAdvance = selected ? Number(selected.getAttribute('data-advance-amount') || 0) : 0;
         if (oldBalance) oldBalance.value = moneyPlain(optionOld);
-        if (advanceAmt) advanceAmt.value = moneyPlain(optionAdvance);
+        setAdvanceAmtDisplay(optionAdvance);
     };
 
     const loadCustomerInvoices = async (customerId) => {
         if (!customerId) {
             invoiceRows = [];
             if (oldBalance) oldBalance.value = '0.00';
-            if (advanceAmt) advanceAmt.value = '0.00';
+            setAdvanceAmtDisplay(0);
             renderEmpty('Select a customer to list open credit bills.');
             return;
         }
@@ -366,7 +410,7 @@
             }
             const data = await response.json();
             if (oldBalance) oldBalance.value = moneyPlain(data.old_balance);
-            if (advanceAmt) advanceAmt.value = moneyPlain(data.advance_amt);
+            setAdvanceAmtDisplay(data.advance_amt);
             invoiceRows = Array.isArray(data.invoices) ? data.invoices : [];
             renderInvoices(invoiceRows);
         } catch (error) {
@@ -376,11 +420,29 @@
     };
 
     if (customer) {
-        customer.addEventListener('change', () => loadCustomerInvoices(customer.value));
+        customer.addEventListener('change', () => {
+            if (useAdvance?.checked) {
+                useAdvance.checked = false;
+                syncUseAdvanceIntoPaymentAmount();
+            } else if (advanceAddedToPayment > 0 && receivedAmount) {
+                const current = parseMoneyInput(receivedAmount.value);
+                const next = Math.round(Math.max(0, current - advanceAddedToPayment) * 100) / 100;
+                receivedAmount.value = next > 0 ? next.toFixed(2) : '';
+                advanceAddedToPayment = 0;
+            }
+            loadCustomerInvoices(customer.value);
+        });
         if (customer.value) {
             loadCustomerInvoices(customer.value);
         } else {
             renderEmpty('Select a customer to list open credit bills.');
+        }
+    }
+
+    if (useAdvance) {
+        useAdvance.addEventListener('change', syncUseAdvanceIntoPaymentAmount);
+        if (useAdvance.checked) {
+            syncUseAdvanceIntoPaymentAmount();
         }
     }
 

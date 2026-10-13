@@ -36,6 +36,42 @@ class CustomerCreditLimitTest extends TestCase
         $response->assertSee('name="credit_limit_amount"', false);
     }
 
+    public function test_customer_index_search_filters_by_name_and_mobile(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $match = PharmacyCustomer::query()->create([
+            'name' => 'Searchable Alpha '.uniqid(),
+            'mobile' => '9000011111',
+            'place' => 'Kollam',
+        ]);
+        $other = PharmacyCustomer::query()->create([
+            'name' => 'Other Beta '.uniqid(),
+            'mobile' => '9000022222',
+            'place' => 'Trivandrum',
+        ]);
+
+        $list = $this->get(route('masters.customers.index'));
+        $list->assertOk();
+        $list->assertSee('name="q"', false);
+        $list->assertSee('Search');
+        $list->assertSee('customer-list-search', false);
+
+        $byName = $this->get(route('masters.customers.index', ['q' => $match->name]));
+        $byName->assertOk();
+        $byName->assertSee($match->name);
+        $byName->assertDontSee($other->name);
+        $byName->assertSee('value="'.$match->name.'"', false);
+
+        $byMobile = $this->get(route('masters.customers.index', ['q' => '9000011111']));
+        $byMobile->assertOk();
+        $byMobile->assertSee($match->name);
+        $byMobile->assertDontSee($other->name);
+    }
+
     public function test_add_credit_increases_limit_and_remaining(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()

@@ -73,7 +73,6 @@ class PartnerPaymentController extends Controller
         $data['name'] = $data['name'] ?? ('PAY/'.str_pad((string) $next, 5, '0', STR_PAD_LEFT));
 
         $payment = PartnerPayment::create($data);
-        $this->allocation->allocateFifo($payment);
 
         $afterAction = (string) $request->input('after_action', 'pay_bill');
         if ($afterAction === 'confirm') {
@@ -84,9 +83,11 @@ class PartnerPaymentController extends Controller
                 ->with('status', 'Payment confirmed. Invoices and credit updated.');
         }
 
+        $this->allocation->markPaid($payment->fresh());
+
         return redirect()
             ->route('partner-payments.show', $payment)
-            ->with('status', 'Payment draft created and bills allocated.');
+            ->with('status', 'Payment marked as paid and bills allocated.');
     }
 
     public function show(PartnerPayment $partnerPayment): View
@@ -144,7 +145,6 @@ class PartnerPaymentController extends Controller
         abort_unless($partnerPayment->isDraft(), 403, 'Only draft payments can be updated.');
 
         $partnerPayment->update($this->validated($request));
-        $this->allocation->allocateFifo($partnerPayment->fresh());
 
         $afterAction = (string) $request->input('after_action', 'pay_bill');
         if ($afterAction === 'confirm') {
@@ -155,9 +155,11 @@ class PartnerPaymentController extends Controller
                 ->with('status', 'Payment confirmed. Invoices and credit updated.');
         }
 
+        $this->allocation->markPaid($partnerPayment->fresh());
+
         return redirect()
             ->route('partner-payments.show', $partnerPayment)
-            ->with('status', 'Payment updated and bills allocated.');
+            ->with('status', 'Payment marked as paid and bills allocated.');
     }
 
     public function destroy(PartnerPayment $partnerPayment): RedirectResponse
@@ -173,14 +175,14 @@ class PartnerPaymentController extends Controller
     public function allocate(PartnerPayment $partnerPayment): RedirectResponse
     {
         abort_unless($partnerPayment->isDraft(), 403);
-        $this->allocation->allocateFifo($partnerPayment);
+        $this->allocation->markPaid($partnerPayment);
 
-        return back()->with('status', 'FIFO allocation applied.');
+        return back()->with('status', 'Payment marked as paid and bills allocated.');
     }
 
     public function confirm(PartnerPayment $partnerPayment): RedirectResponse
     {
-        abort_unless($partnerPayment->isDraft(), 403);
+        abort_unless($partnerPayment->canConfirm(), 403);
         $this->allocation->confirm($partnerPayment);
 
         return back()->with('status', 'Payment confirmed. Invoices and credit updated.');

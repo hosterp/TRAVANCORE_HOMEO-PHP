@@ -103,7 +103,7 @@
                             'bounced' => 'Bounced',
                             default => $state,
                         };
-                        $canConfirm = $state === 'draft';
+                        $canConfirm = in_array($state, ['draft', 'paid'], true);
                         $canCancel = $state !== 'cancelled';
                         $openRoute = $state === 'draft'
                             ? route('partner-payments.edit', $p)

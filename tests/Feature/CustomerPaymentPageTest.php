@@ -85,6 +85,8 @@ class CustomerPaymentPageTest extends TestCase
         $response->assertSee('A050');
         $response->assertSee('Share bill on WhatsApp', false);
         $response->assertSee('Payment History');
+        $response->assertSee('>New</a>', false);
+        $response->assertSee(route('partner-payments.create'), false);
         $response->assertSee('id="invoice-payment-history"', false);
         $response->assertSee('Previous Receipt History');
         $response->assertSee('Invoice Line Payment History');
@@ -305,6 +307,8 @@ class CustomerPaymentPageTest extends TestCase
         $response->assertSee('Pay Bill');
         $response->assertSee('Confirm');
         $response->assertSee('Cancel');
+        $response->assertSee('>New</a>', false);
+        $response->assertSee(route('partner-payments.create'), false);
         $response->assertSee('cpay-pipeline', false);
         $response->assertSee('Outstanding Balance');
     }

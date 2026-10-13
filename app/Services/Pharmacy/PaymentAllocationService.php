@@ -53,10 +53,18 @@ class PaymentAllocationService
 
         $customer = PharmacyCustomer::query()->findOrFail($payment->pharmacy_customer_id);
         $oldBalance = round((float) ($payment->old_balance ?: $customer->old_balance ?: 0), 2);
-        $remaining = round((float) $payment->received_amount, 2);
+        // Payment Amount already includes advance when Use Advance is checked in the UI.
+        $received = round((float) $payment->received_amount, 2);
+        $customerAdvance = $payment->use_advance
+            ? round((float) ($customer->advance_amount ?? 0), 2)
+            : 0.0;
+        $cashPortion = max(0, round($received - $customerAdvance, 2));
+        $remaining = $received;
 
+        $oldPay = 0.0;
         if ($payment->paid_old_balance && $oldBalance > 0) {
-            $remaining = round(max(0, $remaining - min($remaining, $oldBalance)), 2);
+            $oldPay = min($remaining, $oldBalance);
+            $remaining = round(max(0, $remaining - $oldPay), 2);
         }
 
         $invoices = $this->openCreditInvoicesForCustomer((int) $customer->id);
@@ -92,8 +100,38 @@ class PaymentAllocationService
             $remaining = round($remaining - $pay, 2);
         }
 
+        $applied = round($received - $remaining, 2);
+        $advanceUsed = $payment->use_advance
+            ? min($customerAdvance, max(0, round($applied - $cashPortion, 2)))
+            : 0.0;
+        // Remaining pool may still hold unused customer advance; only surplus cash becomes new advance.
+        $unusedAdvance = max(0, round($customerAdvance - $advanceUsed, 2));
+        $leftoverCash = max(0, round($remaining - $unusedAdvance, 2));
+
         $payment->old_balance = $oldBalance;
-        $payment->advance_amt = max(0, round($remaining, 2));
+        $payment->advance_amt = $leftoverCash;
+        $payment->advance_used = $advanceUsed;
+        $payment->save();
+
+        return $payment->fresh('lines');
+    }
+
+    /**
+     * Pay Bill: allocate FIFO lines and move payment status to paid.
+     */
+    public function markPaid(PartnerPayment $payment): PartnerPayment
+    {
+        if ($payment->state === 'paid') {
+            return $payment->fresh('lines');
+        }
+
+        if ($payment->state !== 'draft') {
+            throw new InvalidArgumentException('Only draft payments can be marked paid.');
+        }
+
+        $this->allocateFifo($payment);
+        $payment->refresh();
+        $payment->state = 'paid';
         $payment->save();
 
         return $payment->fresh('lines');
@@ -109,13 +147,15 @@ class PaymentAllocationService
                 return $payment;
             }
 
-            if ($payment->state !== 'draft') {
-                throw new InvalidArgumentException('Only draft payments can be confirmed.');
+            if (! in_array($payment->state, ['draft', 'paid'], true)) {
+                throw new InvalidArgumentException('Only draft or paid payments can be confirmed.');
             }
 
-            if ($payment->lines()->count() === 0) {
+            if ($payment->state === 'draft') {
                 $this->allocateFifo($payment);
                 $payment->refresh();
+            } elseif ($payment->lines()->count() === 0) {
+                throw new InvalidArgumentException('Paid payments must already have allocation lines.');
             }
 
             $applied = 0.0;
@@ -163,6 +203,10 @@ class PaymentAllocationService
                     $customer->credit_remaining_amount = round($remaining, 2);
                 }
 
+                $advanceUsed = round((float) ($payment->advance_used ?? 0), 2);
+                $advanceCreated = round((float) ($payment->advance_amt ?? 0), 2);
+                $customer->advance_amount = round(max(0, (float) ($customer->advance_amount ?? 0) - $advanceUsed + $advanceCreated), 2);
+
                 $customer->save();
             }
 
@@ -175,7 +219,7 @@ class PaymentAllocationService
     }
 
     /**
-     * Cancel a payment. Confirmed/paid payments reverse invoice and credit effects.
+     * Cancel a payment. Confirmed payments reverse invoice and credit effects.
      */
     public function cancel(PartnerPayment $payment): PartnerPayment
     {
@@ -184,7 +228,7 @@ class PaymentAllocationService
                 return $payment;
             }
 
-            if (in_array($payment->state, ['confirmed', 'paid'], true)) {
+            if ($payment->state === 'confirmed') {
                 $restored = 0.0;
                 foreach ($payment->lines as $line) {
                     if (! $line->customer_invoice_id || (float) $line->amount_to_pay <= 0.004) {
@@ -224,6 +268,10 @@ class PaymentAllocationService
                         $customer->credit_used_amount = round((float) $customer->credit_used_amount + $restored, 2);
                         $customer->credit_remaining_amount = round(max(0, (float) $customer->credit_remaining_amount - $restored), 2);
                     }
+
+                    $advanceUsed = round((float) ($payment->advance_used ?? 0), 2);
+                    $advanceCreated = round((float) ($payment->advance_amt ?? 0), 2);
+                    $customer->advance_amount = round(max(0, (float) ($customer->advance_amount ?? 0) + $advanceUsed - $advanceCreated), 2);
 
                     $customer->save();
                 }
