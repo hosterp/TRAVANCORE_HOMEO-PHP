@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CustomerInvoice;
 use App\Models\SupplierInvoice;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
@@ -88,37 +89,38 @@ class ReportController extends Controller
     {
         $dateFrom = $request->input('from', $request->input('date_from', now()->toDateString()));
         $dateTo = $request->input('to', $request->input('date_to', now()->toDateString()));
-        $paymentMode = $request->input('payment_mode');
+        $paymentMode = $request->has('payment_mode')
+            ? (string) $request->input('payment_mode')
+            : 'cash';
+        $userId = $request->filled('user_id') ? $request->integer('user_id') : null;
 
         $query = CustomerInvoice::query()
-            ->with('customer')
-            ->where('state', 'posted')
+            ->with(['customer', 'billedByUser', 'verifiedByUser'])
             ->where('is_holding_invoice', false)
             ->where('is_packing_invoice', false)
             ->where('is_quotation_invoice', false)
+            ->where(function ($builder): void {
+                $builder->whereIn('state', ['posted', 'paid'])
+                    ->orWhereIn('payment_state', ['paid', 'in_payment', 'partial']);
+            })
             ->whereDate('invoice_date', '>=', $dateFrom)
             ->whereDate('invoice_date', '<=', $dateTo);
 
-        if ($paymentMode !== 'credit') {
-            $query->whereIn('payment_state', ['paid', 'in_payment']);
+        if ($paymentMode !== '' && $paymentMode !== 'credit') {
+            $query->whereIn('payment_state', ['paid', 'in_payment', 'partial']);
         }
-        if ($paymentMode) {
+        if ($paymentMode !== '') {
             $query->where('payment_mode', $paymentMode);
+        }
+        if ($userId) {
+            $query->where(function ($builder) use ($userId): void {
+                $builder->where('billed_by', $userId)
+                    ->orWhere('verified_by', $userId);
+            });
         }
 
         $rows = $query->orderBy('invoice_date')->orderBy('invoice_number')->get();
-        $cashSales = CustomerInvoice::query()
-            ->where('state', 'posted')
-            ->where('payment_mode', 'cash')
-            ->whereDate('invoice_date', '>=', $dateFrom)
-            ->whereDate('invoice_date', '<=', $dateTo)
-            ->get();
-        $supplierCash = SupplierInvoice::query()
-            ->where('state', 'paid')
-            ->whereDate('invoice_date', '>=', $dateFrom)
-            ->whereDate('invoice_date', '<=', $dateTo)
-            ->get();
-        $total = $rows->sum('total');
+        $total = (float) $rows->sum('total');
 
         return view('pharmacy.reports.cashbook', [
             'rows' => $rows,
@@ -128,11 +130,9 @@ class ReportController extends Controller
             'from' => $dateFrom,
             'to' => $dateTo,
             'paymentMode' => $paymentMode,
+            'userId' => $userId,
+            'users' => User::query()->orderBy('name')->get(['id', 'name']),
             'print' => $request->boolean('print'),
-            'cashSales' => $cashSales,
-            'supplierCash' => $supplierCash,
-            'salesTotal' => $cashSales->sum('total'),
-            'purchaseTotal' => $supplierCash->sum('total'),
         ]);
     }
 

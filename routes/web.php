@@ -20,6 +20,7 @@ use App\Http\Controllers\Master\StockLocationController;
 use App\Http\Controllers\Master\SupplierAdditionalDiscountController;
 use App\Http\Controllers\Master\SupplierController;
 use App\Http\Controllers\Master\SupplierDiscountController;
+use App\Http\Controllers\Master\UserController;
 use App\Http\Controllers\PartnerPaymentController;
 use App\Http\Controllers\PaymentBookController;
 use App\Http\Controllers\Pharmacy\B2bInvoiceController;
@@ -68,6 +69,7 @@ Route::middleware('auth')->group(function () {
         Route::resource('customers', CustomerController::class)->except(['show']);
         Route::resource('suppliers', SupplierController::class)->except(['show']);
         Route::resource('responsibles', ResponsibleController::class)->except(['show']);
+        Route::resource('users', UserController::class)->except(['show']);
         Route::resource('bank-details', BankDetailController::class)->except(['show']);
         Route::resource('customer-discounts', CustomerDiscountController::class)->except(['show']);
         Route::resource('customer-group-discounts', CustomerGroupDiscountController::class)->except(['show']);

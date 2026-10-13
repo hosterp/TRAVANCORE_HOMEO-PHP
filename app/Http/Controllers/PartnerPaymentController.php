@@ -6,6 +6,7 @@ use App\Models\BankDetail;
 use App\Models\PartnerPayment;
 use App\Models\PharmacyCustomer;
 use App\Models\PharmacyResponsible;
+use App\Services\Pharmacy\ChequePaymentSyncService;
 use App\Services\Pharmacy\CustomerPaymentHistoryService;
 use App\Services\Pharmacy\PaymentAllocationService;
 use App\Services\Pharmacy\WkhtmlToPdf;
@@ -21,6 +22,7 @@ class PartnerPaymentController extends Controller
     public function __construct(
         private readonly PaymentAllocationService $allocation,
         private readonly CustomerPaymentHistoryService $paymentHistory,
+        private readonly ChequePaymentSyncService $chequeSync,
         private readonly WkhtmlToPdf $wkhtmlToPdf,
     ) {}
 
@@ -77,6 +79,7 @@ class PartnerPaymentController extends Controller
         $afterAction = (string) $request->input('after_action', 'pay_bill');
         if ($afterAction === 'confirm') {
             $this->allocation->confirm($payment->fresh());
+            $this->chequeSync->syncFromPartnerPayment($payment->fresh());
 
             return redirect()
                 ->route('partner-payments.show', $payment)
@@ -84,6 +87,7 @@ class PartnerPaymentController extends Controller
         }
 
         $this->allocation->markPaid($payment->fresh());
+        $this->chequeSync->syncFromPartnerPayment($payment->fresh());
 
         return redirect()
             ->route('partner-payments.show', $payment)
@@ -149,6 +153,7 @@ class PartnerPaymentController extends Controller
         $afterAction = (string) $request->input('after_action', 'pay_bill');
         if ($afterAction === 'confirm') {
             $this->allocation->confirm($partnerPayment->fresh());
+            $this->chequeSync->syncFromPartnerPayment($partnerPayment->fresh());
 
             return redirect()
                 ->route('partner-payments.show', $partnerPayment)
@@ -156,6 +161,7 @@ class PartnerPaymentController extends Controller
         }
 
         $this->allocation->markPaid($partnerPayment->fresh());
+        $this->chequeSync->syncFromPartnerPayment($partnerPayment->fresh());
 
         return redirect()
             ->route('partner-payments.show', $partnerPayment)
@@ -165,6 +171,7 @@ class PartnerPaymentController extends Controller
     public function destroy(PartnerPayment $partnerPayment): RedirectResponse
     {
         abort_unless($partnerPayment->isDraft(), 403, 'Only draft payments can be deleted.');
+        $this->chequeSync->detachForPayment($partnerPayment);
         $partnerPayment->delete();
 
         return redirect()
@@ -176,6 +183,7 @@ class PartnerPaymentController extends Controller
     {
         abort_unless($partnerPayment->isDraft(), 403);
         $this->allocation->markPaid($partnerPayment);
+        $this->chequeSync->syncFromPartnerPayment($partnerPayment->fresh());
 
         return back()->with('status', 'Payment marked as paid and bills allocated.');
     }
@@ -184,6 +192,7 @@ class PartnerPaymentController extends Controller
     {
         abort_unless($partnerPayment->canConfirm(), 403);
         $this->allocation->confirm($partnerPayment);
+        $this->chequeSync->syncFromPartnerPayment($partnerPayment->fresh());
 
         return back()->with('status', 'Payment confirmed. Invoices and credit updated.');
     }
@@ -193,6 +202,7 @@ class PartnerPaymentController extends Controller
         abort_if($partnerPayment->state === 'cancelled', 403, 'Payment is already cancelled.');
 
         $this->allocation->cancel($partnerPayment);
+        $this->chequeSync->syncFromPartnerPayment($partnerPayment->fresh());
 
         return back()->with('status', 'Payment cancelled.');
     }
@@ -203,6 +213,7 @@ class PartnerPaymentController extends Controller
         abort_unless(in_array($partnerPayment->state, ['draft', 'confirmed', 'paid'], true), 403);
 
         $partnerPayment->update(['state' => 'bounced']);
+        $this->chequeSync->syncFromPartnerPayment($partnerPayment->fresh());
 
         return redirect()
             ->route('partner-payments.show', $partnerPayment)
@@ -223,6 +234,7 @@ class PartnerPaymentController extends Controller
             'deposit_date' => $partnerPayment->deposit_date ?: now()->toDateString(),
             'state' => 'confirmed',
         ]);
+        $this->chequeSync->syncFromPartnerPayment($partnerPayment->fresh());
 
         return redirect()
             ->route('partner-payments.show', $partnerPayment)

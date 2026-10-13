@@ -13,14 +13,33 @@ class ChequeEntryController extends Controller
 {
     public function index(Request $request): View
     {
+        $q = trim((string) $request->input('q', ''));
+
         $query = ChequeEntry::query()
             ->with(['customer', 'bankDetail', 'partnerPayment'])
-            ->orderByDesc('deposit_date')
+            ->when($q !== '', function ($builder) use ($q): void {
+                $like = '%'.$q.'%';
+                $builder->where(function ($inner) use ($like): void {
+                    $inner->where('name', 'like', $like)
+                        ->orWhere('cheque_no', 'like', $like)
+                        ->orWhere('branch', 'like', $like)
+                        ->orWhere('ifsc', 'like', $like)
+                        ->orWhere('state', 'like', $like)
+                        ->orWhereHas('customer', function ($customer) use ($like): void {
+                            $customer->where('name', 'like', $like)
+                                ->orWhere('place', 'like', $like);
+                        })
+                        ->orWhereHas('bankDetail', function ($bank) use ($like): void {
+                            $bank->where('bank_name', 'like', $like);
+                        });
+                });
+            })
+            ->orderByDesc('cheque_no')
             ->orderByDesc('id');
 
         if ($request->input('filter') === 'today_clearance') {
             $query->whereDate('deposit_date', now()->toDateString())
-                ->whereIn('state', ['posted', 'paid']);
+                ->whereIn('state', ['posted', 'paid', 'cleared']);
         }
         if ($request->filled('state')) {
             $query->where('state', $request->string('state'));
@@ -29,6 +48,7 @@ class ChequeEntryController extends Controller
         return view('pharmacy.cheque-entries.index', [
             'cheques' => $query->paginate(25)->withQueryString(),
             'filters' => $request->only(['filter', 'state']),
+            'q' => $q,
         ]);
     }
 
@@ -44,6 +64,8 @@ class ChequeEntryController extends Controller
     {
         $data = $this->validated($request);
         $data['state'] = 'draft';
+        $next = (int) ChequeEntry::query()->count() + 1;
+        $data['name'] = $data['name'] ?? ('CHQ/'.str_pad((string) $next, 4, '0', STR_PAD_LEFT));
         $cheque = ChequeEntry::create($data);
 
         return redirect()
@@ -53,16 +75,37 @@ class ChequeEntryController extends Controller
 
     public function show(ChequeEntry $chequeEntry): View
     {
-        $chequeEntry->load(['customer', 'bankDetail', 'partnerPayment']);
+        $chequeEntry->load([
+            'customer',
+            'bankDetail',
+            'partnerPayment.lines.invoice',
+        ]);
+
+        $orderedIds = ChequeEntry::query()
+            ->orderByDesc('deposit_date')
+            ->orderByDesc('id')
+            ->pluck('id')
+            ->all();
+        $index = array_search($chequeEntry->id, $orderedIds, true);
+        $prevId = ($index !== false && $index > 0) ? $orderedIds[$index - 1] : null;
+        $nextId = ($index !== false && $index < count($orderedIds) - 1) ? $orderedIds[$index + 1] : null;
 
         return view('pharmacy.cheque-entries.show', [
             'cheque' => $chequeEntry,
+            'nav' => [
+                'prev' => $prevId,
+                'next' => $nextId,
+                'position' => $index === false ? null : $index + 1,
+                'total' => count($orderedIds),
+            ],
         ]);
     }
 
     public function edit(ChequeEntry $chequeEntry): View
     {
         abort_unless($chequeEntry->state === 'draft', 403, 'Only draft cheques can be edited.');
+
+        $chequeEntry->load(['customer', 'bankDetail', 'partnerPayment']);
 
         return view('pharmacy.cheque-entries.edit', [
             'cheque' => $chequeEntry,
@@ -120,6 +163,14 @@ class ChequeEntryController extends Controller
      */
     private function validated(Request $request): array
     {
+        $payload = $request->all();
+        foreach (['cheque_date', 'deposit_date', 'bank_detail_id', 'partner_payment_id', 'branch', 'ifsc'] as $optional) {
+            if (array_key_exists($optional, $payload) && $payload[$optional] === '') {
+                $payload[$optional] = null;
+            }
+        }
+        $request->merge($payload);
+
         return $request->validate([
             'cheque_no' => ['required', 'string', 'max:64'],
             'pharmacy_customer_id' => ['required', 'exists:pharmacy_customers,id'],

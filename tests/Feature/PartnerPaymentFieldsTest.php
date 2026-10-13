@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ChequeEntry;
 use App\Models\CustomerInvoice;
 use App\Models\PartnerPayment;
 use App\Models\PharmacyCustomer;
@@ -211,6 +212,11 @@ class PartnerPaymentFieldsTest extends TestCase
         $this->assertSame('Main', $payment->cheque_branch);
         $this->assertSame('SBIN0001234', $payment->cheque_ifsc);
         $this->assertNull($payment->deposit_date);
+
+        $cheque = ChequeEntry::query()->where('partner_payment_id', $payment->id)->first();
+        $this->assertNotNull($cheque);
+        $this->assertSame('CHQ-1001', $cheque->cheque_no);
+        $this->assertSame('posted', $cheque->state);
     }
 
     public function test_use_advance_decreases_customer_advance_amount_on_confirm(): void

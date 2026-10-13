@@ -1947,6 +1947,16 @@ button.odoo-add-line {
     gap: 0.65rem;
 }
 .odoo-inline-field .odoo-field-label { margin: 0; }
+.odoo-field-help {
+    display: block;
+    margin-top: 0.25rem;
+    color: #64748b;
+    font-size: 0.78rem;
+    line-height: 1.35;
+}
+.odoo-inline-field .odoo-field-help {
+    grid-column: 2;
+}
 
 .odoo-embed-table-wrap { margin-top: 0.35rem; }
 .odoo-embed-table {
@@ -2764,6 +2774,225 @@ body.pay-modal-open { overflow: hidden; }
 @media (max-width: 900px) {
     .cpay-form-fields,
     .cpay-form-fields-4 {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Cheque / PDC detail page */
+.pdc-detail-page .pdc-hero {
+    justify-content: flex-start;
+}
+
+.pdc-form-page .cpay-fields .odoo-input,
+.pdc-form-page .cpay-fields select.odoo-input {
+    width: 100%;
+    min-height: 2.15rem;
+    box-sizing: border-box;
+}
+
+.pdc-cheque-no-input {
+    background: #dcfce7 !important;
+    border-color: #86efac !important;
+    color: #166534;
+    font-weight: 700;
+}
+
+.pdc-form-footer {
+    margin-top: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    align-items: center;
+}
+
+.pdc-detail-page .cpay-pipeline li.is-active.is-cancelled {
+    background: #7c3aed;
+    color: #fff;
+}
+
+.pdc-cheque-no {
+    justify-content: flex-start;
+    min-width: 10rem;
+    background: #dcfce7;
+    border-color: #86efac;
+    color: #166534;
+    font-weight: 700;
+}
+
+.pdc-link {
+    color: #2563eb;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.pdc-link:hover {
+    text-decoration: underline;
+}
+
+.pdc-linked-invoices {
+    margin-top: 0.25rem;
+}
+
+.pdc-linked-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.85rem;
+}
+
+.pdc-linked-head h2 {
+    margin: 0;
+}
+
+.pdc-select-invoices {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: #2563eb;
+    font-size: 0.92rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.pdc-select-invoices.is-static {
+    color: #64748b;
+    cursor: default;
+}
+
+.pdc-invoice-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+}
+
+.pdc-invoice-chip {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    gap: 0.45rem;
+    padding: 0.4rem 0.7rem;
+    border-radius: 999px;
+    border: 1px solid #bfdbfe;
+    background: #eff6ff;
+    color: #1e3a8a;
+    font-size: 0.86rem;
+    font-weight: 600;
+}
+
+.pdc-invoice-chip span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: min(28rem, 70vw);
+}
+
+.pdc-empty-invoices {
+    margin: 0;
+    color: var(--bill-muted);
+    font-size: 0.92rem;
+}
+
+@media (max-width: 1100px) {
+    .pdc-detail-page .cpay-info-grid-3 {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* PDC tree / list view */
+.pdc-tree-table thead th.is-sorted::after {
+    content: " ▼";
+    font-size: 0.65em;
+    opacity: 0.85;
+}
+
+.pdc-state-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 4.75rem;
+    padding: 0.22rem 0.7rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #fff;
+    white-space: nowrap;
+}
+
+.pdc-state-draft { background: #2563eb; }
+.pdc-state-posted { background: #ea580c; }
+.pdc-state-paid { background: #16a34a; }
+.pdc-state-bounced,
+.pdc-state-cancelled { background: #dc2626; }
+
+.pdc-tree-table tbody tr.row-draft td { color: #1d4ed8; }
+.pdc-tree-table tbody tr.row-credit td { color: #c2410c; font-weight: 600; }
+.pdc-tree-table tbody tr.row-paid td { color: #15803d; font-weight: 600; }
+.pdc-tree-table tbody tr.row-cancelled td { color: #b91c1c; font-weight: 600; }
+
+/* Cash Book */
+.cashbook-page .cashbook-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.cashbook-filters {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+    gap: 0.85rem 1rem;
+    align-items: end;
+}
+
+.cashbook-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    align-items: center;
+    padding-bottom: 0.15rem;
+}
+
+.cashbook-table-sheet {
+    margin: 0;
+}
+
+.cashbook-table tfoot td {
+    border-top: 1px solid #cbd5e1;
+    font-weight: 800;
+}
+
+.cashbook-subtotal {
+    color: #0f172a;
+}
+
+.cashbook-total-box {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 12rem;
+    padding: 0.65rem 0.9rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #f8fafc;
+    font-weight: 700;
+}
+
+.cashbook-total-box strong {
+    font-size: 1.05rem;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1100px) {
+    .cashbook-filters {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 700px) {
+    .cashbook-filters {
         grid-template-columns: 1fr;
     }
 }

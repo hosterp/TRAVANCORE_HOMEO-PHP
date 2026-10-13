@@ -56,8 +56,9 @@
             <button type="button" class="nav-dropdown-toggle">Payments ▾</button>
             <div class="nav-dropdown-menu">
                 <a href="{{ route('partner-payments.index') }}">Customer Payments</a>
-                <a href="{{ route('cheque-entries.index') }}">Cheque Entry</a>
+                <a href="{{ route('cheque-entries.index') }}">Cheque Details</a>
                 <a href="{{ route('payment-book.index') }}">Payment Book</a>
+                <a href="{{ route('reports.cashbook') }}">Cash Book</a>
             </div>
         </div>
         <div class="nav-dropdown">
@@ -90,6 +91,7 @@
                 <a href="{{ route('masters.suppliers.index') }}">Supplier</a>
                 <a href="{{ route('masters.customers.index') }}">Customer</a>
                 <a href="{{ route('masters.responsibles.index') }}">Responsible Person</a>
+                <a href="{{ route('masters.users.index') }}">Users</a>
                 <a href="{{ route('masters.bank-details.index') }}">Credited Bank</a>
 
                 <div class="master-menu-section">Financial Year</div>
