@@ -85,7 +85,204 @@ class CustomerPaymentPageTest extends TestCase
         $response->assertSee('A050');
         $response->assertSee('Share bill on WhatsApp', false);
         $response->assertSee('Payment History');
+        $response->assertSee('id="invoice-payment-history"', false);
+        $response->assertSee('Previous Receipt History');
+        $response->assertSee('Invoice Line Payment History');
+        $response->assertSee('href="#invoice-payment-history"', false);
+        $response->assertDontSee(route('partner-payments.customer-history', $customer), false);
         $response->assertSee('cpay-pipeline', false);
+    }
+
+    public function test_customer_payments_tree_view_matches_odoo_layout(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Tree Customer '.uniqid(),
+            'place' => 'Kollam',
+            'is_credit_customer' => true,
+        ]);
+
+        $responsible = PharmacyResponsible::query()->create([
+            'name' => 'Tree Resp '.uniqid(),
+        ]);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/TREE01',
+            'date' => '2026-10-12',
+            'pharmacy_customer_id' => $customer->id,
+            'responsible_person_id' => $responsible->id,
+            'payment_mode' => 'cheque',
+            'received_amount' => 500,
+            'cheque_no' => 'CHQ-9',
+            'state' => 'draft',
+        ]);
+
+        PartnerPaymentLine::query()->create([
+            'partner_payment_id' => $payment->id,
+            'invoice_number' => 'A100',
+            'total' => 2118,
+            'balance_due' => 2118,
+            'amount_to_pay' => 500,
+            'balance_after' => 1618,
+            'selected' => true,
+        ]);
+
+        $response = $this->get(route('partner-payments.index'));
+
+        $response->assertOk();
+        $response->assertSee('odoo-list-page', false);
+        $response->assertSee('Customer Payments');
+        $response->assertSee('Color &amp; Status Reference', false);
+        $response->assertSee('Credit Customer');
+        $response->assertSee('Reference No');
+        $response->assertSee('Responsible Person');
+        $response->assertSee('Payment Method');
+        $response->assertSee('Total Amount');
+        $response->assertSee('Payment Amount');
+        $response->assertSee('Balance Amount');
+        $response->assertSee('Cheque No');
+        $response->assertSee('Clearance Date');
+        $response->assertSee('PAY/TREE01');
+        $response->assertSee('CHQ-9');
+        $response->assertSee('pay-tree-confirm', false);
+        $response->assertSee('pay-tree-cancel', false);
+        $response->assertSee('pay-clickable-row', false);
+        $response->assertSee('data-href="'.route('partner-payments.edit', $payment).'"', false);
+        $response->assertSee(route('partner-payments.confirm', $payment), false);
+        $response->assertSee(route('partner-payments.cancel', $payment), false);
+    }
+
+    public function test_tree_confirm_and_cancel_actions_update_payment_state(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Tree Action Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit' => 5000,
+            'credit_limit_amount' => 5000,
+            'credit_remaining_amount' => 3000,
+            'credit_used_amount' => 2000,
+            'old_balance' => 0,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'TREE-INV',
+            'invoice_date' => now()->toDateString(),
+            'total' => 1000,
+            'balance' => 1000,
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'payment_state' => 'not_paid',
+            'status' => 'posted',
+            'is_credit_customer' => true,
+        ]);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/TREE-ACT',
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 400,
+            'state' => 'draft',
+        ]);
+
+        PartnerPaymentLine::query()->create([
+            'partner_payment_id' => $payment->id,
+            'customer_invoice_id' => $invoice->id,
+            'invoice_number' => 'TREE-INV',
+            'total' => 1000,
+            'balance_due' => 1000,
+            'amount_to_pay' => 400,
+            'balance_after' => 600,
+            'selected' => true,
+        ]);
+
+        $this->from(route('partner-payments.index'))
+            ->post(route('partner-payments.confirm', $payment))
+            ->assertRedirect(route('partner-payments.index'));
+
+        $this->assertSame('confirmed', $payment->fresh()->state);
+        $this->assertSame(600.0, (float) $invoice->fresh()->balance);
+
+        $this->from(route('partner-payments.index'))
+            ->post(route('partner-payments.cancel', $payment))
+            ->assertRedirect(route('partner-payments.index'));
+
+        $this->assertSame('cancelled', $payment->fresh()->state);
+        $this->assertSame(1000.0, (float) $invoice->fresh()->balance);
+        $this->assertSame(2000.0, (float) $customer->fresh()->credit_used_amount);
+    }
+
+    public function test_customer_payment_history_page_lists_receipts_and_invoice_lines(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'History Customer '.uniqid(),
+            'place' => 'Thelanga',
+            'is_credit_customer' => true,
+        ]);
+
+        $responsible = PharmacyResponsible::query()->create([
+            'name' => 'History Resp '.uniqid(),
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'responsible_person_id' => $responsible->id,
+            'invoice_number' => 'A050',
+            'invoice_date' => '2026-09-09',
+            'total' => 541,
+            'balance' => 41,
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'payment_state' => 'partially_paid',
+            'status' => 'posted',
+            'is_credit_customer' => true,
+        ]);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/0360',
+            'date' => '2026-09-09',
+            'pharmacy_customer_id' => $customer->id,
+            'responsible_person_id' => $responsible->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 500,
+            'state' => 'confirmed',
+        ]);
+
+        PartnerPaymentLine::query()->create([
+            'partner_payment_id' => $payment->id,
+            'customer_invoice_id' => $invoice->id,
+            'invoice_number' => 'A050',
+            'total' => 541,
+            'balance_due' => 541,
+            'amount_to_pay' => 500,
+            'balance_after' => 41,
+            'selected' => true,
+        ]);
+
+        $response = $this->get(route('partner-payments.customer-history', $customer));
+
+        $response->assertOk();
+        $response->assertSee('Previous Receipt History');
+        $response->assertSee('Invoice Line Payment History');
+        $response->assertSee('PAY/0360');
+        $response->assertSee('A050');
+        $response->assertSee('Partially Paid');
+        $response->assertSee($customer->name);
     }
 
     public function test_customer_payment_create_page_matches_layout_markers(): void
@@ -103,9 +300,11 @@ class CustomerPaymentPageTest extends TestCase
         $response->assertSee('Customer Payment');
         $response->assertSee('Customer &amp; Payment Info', false);
         $response->assertSee('Financial Details');
-        $response->assertSee('Create &amp; Allocate (FIFO)', false);
+        $response->assertSee('Pay Bill');
+        $response->assertSee('Confirm');
+        $response->assertSee('Cancel');
         $response->assertSee('cpay-pipeline', false);
-        $response->assertSee('New Receipt');
+        $response->assertSee('Outstanding Balance');
     }
 
     public function test_customer_dropdown_lists_only_customers_with_outstanding_credit_bills(): void
@@ -162,6 +361,91 @@ class CustomerPaymentPageTest extends TestCase
         $response->assertOk();
         $response->assertSee($creditCustomer->name);
         $response->assertDontSee($cashOnlyCustomer->name);
-        $response->assertSee('Select credit bill customer');
+        $response->assertSee('Select customer');
+    }
+
+    public function test_draft_credit_bill_customer_appears_in_payment_dropdown(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Draft Credit Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit' => 12000,
+            'credit_limit_amount' => 12000,
+            'credit_remaining_amount' => 1000,
+            'credit_used_amount' => 11000,
+            'old_balance' => 0,
+        ]);
+
+        CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'R0'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'total' => 11000,
+            'balance' => 11000,
+            'payment_mode' => 'credit',
+            'state' => 'draft',
+            'status' => 'draft',
+            'payment_state' => null,
+            'is_credit_customer' => false,
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+        ]);
+
+        $response = $this->get(route('partner-payments.create'));
+
+        $response->assertOk();
+        $response->assertSee($customer->name);
+    }
+
+    public function test_selected_customer_open_credit_bills_are_listed_via_api(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'List Bills Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'old_balance' => 2503,
+            'credit_limit' => 10000,
+            'credit_limit_amount' => 10000,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'AI091',
+            'invoice_date' => '2026-09-08',
+            'total' => 378.50,
+            'balance' => 378.50,
+            'payment_mode' => 'credit',
+            'state' => 'draft',
+            'status' => 'draft',
+            'payment_state' => null,
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+        ]);
+
+        $create = $this->get(route('partner-payments.create'));
+        $create->assertOk();
+        $create->assertSee('cpay-invoices-body', false);
+        $create->assertSee('__ID__', false);
+        $create->assertSee('Select a customer to list open credit bills.');
+
+        $json = $this->getJson(route('partner-payments.customer-invoices', $customer));
+        $json->assertOk();
+        $json->assertJsonPath('customer_id', $customer->id);
+        $json->assertJsonPath('old_balance', 2503);
+        $json->assertJsonPath('outstanding_balance', 378.5);
+        $json->assertJsonPath('invoices.0.id', $invoice->id);
+        $json->assertJsonPath('invoices.0.balance', 378.5);
+        $json->assertJsonFragment(['id' => $invoice->id, 'balance' => 378.5]);
     }
 }

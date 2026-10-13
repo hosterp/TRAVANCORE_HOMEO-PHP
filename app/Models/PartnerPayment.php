@@ -15,9 +15,17 @@ class PartnerPayment extends Model
         'responsible_person_id',
         'payment_mode',
         'received_amount',
+        'old_balance',
+        'advance_amt',
+        'use_advance',
+        'paid_old_balance',
+        'validated_by',
         'state',
         'remarks',
         'cheque_no',
+        'cheque_bank',
+        'cheque_branch',
+        'cheque_ifsc',
         'cheque_date',
         'deposit_date',
         'bank_detail_id',
@@ -30,6 +38,10 @@ class PartnerPayment extends Model
             'cheque_date' => 'date',
             'deposit_date' => 'date',
             'received_amount' => 'float',
+            'old_balance' => 'float',
+            'advance_amt' => 'float',
+            'use_advance' => 'boolean',
+            'paid_old_balance' => 'boolean',
         ];
     }
 
@@ -66,5 +78,15 @@ class PartnerPayment extends Model
     public function isConfirmed(): bool
     {
         return $this->state === 'confirmed';
+    }
+
+    public function isCheque(): bool
+    {
+        return strtolower((string) $this->payment_mode) === 'cheque';
+    }
+
+    public function isBounced(): bool
+    {
+        return $this->state === 'bounced';
     }
 }

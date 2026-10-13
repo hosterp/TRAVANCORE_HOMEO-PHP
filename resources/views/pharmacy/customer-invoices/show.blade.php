@@ -25,6 +25,9 @@
             <span class="badge badge-{{ str_replace(' ', '-', strtolower($invoice->state ?? 'draft')) }} badge-lg">
                 {{ $invoice->state }}
             </span>
+            @if ($invoice->pharmacy_customer_id)
+                <a class="btn-secondary" href="#invoice-payment-history">Payment History</a>
+            @endif
             @if ($canCancel)
                 <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
             @endif
@@ -118,6 +121,16 @@
             </form>
         @endif
         <a class="btn-secondary" href="{{ route('customer-invoices.print', $invoice) }}" target="_blank">Print Invoice(F10)</a>
+    </div>
+
+    <div class="invoice-payment-history-wrap" id="invoice-payment-history-wrap">
+        @include('pharmacy.partner-payments._history_tables', [
+            'customer' => $paymentHistoryCustomer ?? $invoice->customer,
+            'receipts' => $paymentReceipts ?? collect(),
+            'lineHistory' => $paymentLineHistory ?? collect(),
+            'totalAmount' => $paymentHistoryTotal ?? 0,
+            'balanceAmount' => $paymentHistoryBalance ?? 0,
+        ])
     </div>
 
     @if ($canCancel)

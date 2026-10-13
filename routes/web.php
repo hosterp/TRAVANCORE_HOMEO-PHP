@@ -146,9 +146,18 @@ Route::middleware('auth')->group(function () {
     Route::post('/supplier-invoices/{supplier_invoice}/group-discount', [SupplierInvoiceController::class, 'groupDiscount'])->name('supplier-invoices.group-discount');
     Route::get('/supplier-invoices/{supplier_invoice}/lines/{line}/qr', [SupplierInvoiceController::class, 'downloadQr'])->name('supplier-invoices.qr');
 
+    Route::get('/partner-payments/customers/{pharmacy_customer}/invoices', [PartnerPaymentController::class, 'customerInvoices'])
+        ->name('partner-payments.customer-invoices');
+    Route::get('/partner-payments/customers/{pharmacy_customer}/history', [PartnerPaymentController::class, 'customerHistory'])
+        ->name('partner-payments.customer-history');
+    Route::get('/partner-payments/customers/{pharmacy_customer}/history-fragment', [PartnerPaymentController::class, 'customerHistoryFragment'])
+        ->name('partner-payments.customer-history-fragment');
     Route::resource('partner-payments', PartnerPaymentController::class);
     Route::post('/partner-payments/{partner_payment}/allocate', [PartnerPaymentController::class, 'allocate'])->name('partner-payments.allocate');
     Route::post('/partner-payments/{partner_payment}/confirm', [PartnerPaymentController::class, 'confirm'])->name('partner-payments.confirm');
+    Route::post('/partner-payments/{partner_payment}/cancel', [PartnerPaymentController::class, 'cancel'])->name('partner-payments.cancel');
+    Route::post('/partner-payments/{partner_payment}/bounce', [PartnerPaymentController::class, 'bounce'])->name('partner-payments.bounce');
+    Route::post('/partner-payments/{partner_payment}/clear-cheque', [PartnerPaymentController::class, 'clearCheque'])->name('partner-payments.clear-cheque');
     Route::resource('cheque-entries', ChequeEntryController::class);
     Route::post('/cheque-entries/{cheque_entry}/post', [ChequeEntryController::class, 'post'])->name('cheque-entries.post');
     Route::post('/cheque-entries/{cheque_entry}/clear', [ChequeEntryController::class, 'clear'])->name('cheque-entries.clear');

@@ -10,44 +10,86 @@ use Illuminate\View\View;
 
 class ResponsibleController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $q = trim((string) $request->input('q', ''));
+
+        $items = PharmacyResponsible::query()
+            ->when($q !== '', function ($query) use ($q): void {
+                $like = '%'.$q.'%';
+                $query->where(function ($inner) use ($like): void {
+                    $inner->where('name', 'like', $like)
+                        ->orWhere('mobile', 'like', $like)
+                        ->orWhere('email', 'like', $like);
+                });
+            })
+            ->orderBy('name')
+            ->paginate(20)
+            ->withQueryString();
+
         return view('pharmacy.masters.responsibles.index', [
-            'items' => PharmacyResponsible::query()->orderBy('name')->paginate(20),
+            'items' => $items,
+            'q' => $q,
         ]);
     }
 
     public function create(): View
     {
-        return view('pharmacy.masters.responsibles.form', ['item' => new PharmacyResponsible]);
+        return view('pharmacy.masters.responsibles.form', $this->formData(new PharmacyResponsible));
     }
 
     public function store(Request $request): RedirectResponse
     {
-        PharmacyResponsible::create($this->validated($request));
+        $item = PharmacyResponsible::create($this->validated($request));
 
-        return redirect()->route('masters.responsibles.index')->with('success', 'Responsible created.');
+        return redirect()
+            ->route('masters.responsibles.edit', $item)
+            ->with('success', 'Responsible person created.');
     }
 
     public function edit(PharmacyResponsible $responsible): View
     {
-        return view('pharmacy.masters.responsibles.form', ['item' => $responsible]);
+        return view('pharmacy.masters.responsibles.form', $this->formData($responsible));
     }
 
     public function update(Request $request, PharmacyResponsible $responsible): RedirectResponse
     {
         $responsible->update($this->validated($request));
 
-        return redirect()->route('masters.responsibles.index')->with('success', 'Responsible updated.');
+        return redirect()
+            ->route('masters.responsibles.edit', $responsible)
+            ->with('success', 'Responsible person updated.');
     }
 
     public function destroy(PharmacyResponsible $responsible): RedirectResponse
     {
         $responsible->delete();
 
-        return redirect()->route('masters.responsibles.index')->with('success', 'Responsible deleted.');
+        return redirect()
+            ->route('masters.responsibles.index')
+            ->with('success', 'Responsible person deleted.');
     }
 
+    /**
+     * @return array{item: PharmacyResponsible, position: int|null, total: int, prevId: int|null, nextId: int|null}
+     */
+    private function formData(PharmacyResponsible $item): array
+    {
+        $ids = PharmacyResponsible::query()->orderBy('name')->orderBy('id')->pluck('id')->all();
+        $index = $item->exists ? array_search($item->id, $ids, true) : false;
+
+        return [
+            'item' => $item,
+            'position' => $index === false ? null : $index + 1,
+            'total' => count($ids),
+            'prevId' => ($index !== false && $index > 0) ? $ids[$index - 1] : null,
+            'nextId' => ($index !== false && $index < count($ids) - 1) ? $ids[$index + 1] : null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     private function validated(Request $request): array
     {
         return $request->validate([

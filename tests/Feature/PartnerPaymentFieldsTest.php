@@ -1,0 +1,246 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CustomerInvoice;
+use App\Models\PartnerPayment;
+use App\Models\PharmacyCustomer;
+use App\Models\User;
+use App\Services\Pharmacy\PaymentAllocationService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Tests\TestCase;
+
+class PartnerPaymentFieldsTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    public function test_create_form_shows_all_odoo_financial_fields(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $response = $this->get(route('partner-payments.create'));
+
+        $response->assertOk();
+        $response->assertSee('Payment Amount');
+        $response->assertSee('Advance Amt');
+        $response->assertSee('Use Advance');
+        $response->assertSee('Old Balance');
+        $response->assertSee('Pay Old Balance');
+        $response->assertSee('Payment Mode');
+        $response->assertSee('Validated By');
+        $response->assertSee('Pay Bill');
+        $response->assertSee('Confirm');
+        $response->assertSee('Cancel');
+        $response->assertSee('btn-pay-bill', false);
+        $response->assertSee('btn-confirm-pay', false);
+        $response->assertSee('btn-cancel-pay', false);
+        $response->assertSee('name="paid_old_balance"', false);
+        $response->assertSee('name="use_advance"', false);
+        $response->assertSee('Scan or type invoice');
+    }
+
+    public function test_paid_old_balance_uses_payment_before_invoice_allocation(): void
+    {
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Old Bal Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'old_balance' => 25000,
+            'credit_limit' => 10000,
+            'credit_limit_amount' => 10000,
+            'credit_remaining_amount' => 5000,
+            'credit_used_amount' => 5000,
+        ]);
+
+        CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'A-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'total' => 541,
+            'balance' => 541,
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'payment_state' => 'not_paid',
+            'status' => 'posted',
+            'is_credit_customer' => true,
+        ]);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/TEST-OLD',
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 25000,
+            'old_balance' => 25000,
+            'paid_old_balance' => true,
+            'state' => 'draft',
+        ]);
+
+        $service = app(PaymentAllocationService::class);
+        $payment = $service->allocateFifo($payment);
+
+        $this->assertSame(0.0, (float) $payment->lines->sum('amount_to_pay'));
+        $this->assertSame(0.0, (float) $payment->advance_amt);
+        $this->assertSame(25000.0, (float) $payment->old_balance);
+
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local', 'name' => 'Administrator']);
+        $this->actingAs($user);
+
+        $payment = $service->confirm($payment->fresh());
+        $customer->refresh();
+
+        $this->assertSame('confirmed', $payment->state);
+        $this->assertSame($user->name, $payment->validated_by);
+        $this->assertSame(0.0, (float) $customer->old_balance);
+        $this->assertSame(541.0, (float) CustomerInvoice::query()->whereKey($payment->lines->first()->customer_invoice_id)->value('balance'));
+    }
+
+    public function test_show_page_displays_paid_old_balance_field(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Show Fields Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'old_balance' => 100,
+        ]);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/FIELDS',
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 100,
+            'old_balance' => 100,
+            'advance_amt' => 0,
+            'paid_old_balance' => true,
+            'validated_by' => 'Administrator',
+            'state' => 'confirmed',
+        ]);
+
+        $response = $this->get(route('partner-payments.show', $payment));
+
+        $response->assertOk();
+        $response->assertSee('Pay Old Balance');
+        $response->assertSee('Use Advance');
+        $response->assertSee('Advance Amt');
+        $response->assertSee('Old Balance');
+        $response->assertSee('Validated By');
+        $response->assertSee('Administrator');
+    }
+
+    public function test_cheque_payment_mode_shows_cheque_details_and_actions(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $create = $this->get(route('partner-payments.create'));
+        $create->assertOk();
+        $create->assertSee('cpay-cheque-card', false);
+        $create->assertSee('Cheque Details');
+        $create->assertSee('Bounce Cheque');
+        $create->assertSee('Clear Cheque');
+        $create->assertSee('name="cheque_bank"', false);
+        $create->assertSee('name="cheque_branch"', false);
+        $create->assertSee('name="cheque_ifsc"', false);
+        $create->assertSee('Credited To');
+    }
+
+    public function test_cheque_payment_saves_without_clearance_date(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Cheque Save Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'old_balance' => 0,
+            'credit_limit' => 5000,
+            'credit_limit_amount' => 5000,
+        ]);
+
+        CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'CHQ-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'total' => 500,
+            'balance' => 500,
+            'payment_mode' => 'credit',
+            'state' => 'draft',
+            'status' => 'draft',
+            'payment_state' => null,
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+        ]);
+
+        $response = $this->post(route('partner-payments.store'), [
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cheque',
+            'received_amount' => 500,
+            'deposit_date' => '',
+            'cheque_date' => '',
+            'cheque_no' => 'CHQ-1001',
+            'cheque_bank' => 'SBI',
+            'cheque_branch' => 'Main',
+            'cheque_ifsc' => 'SBIN0001234',
+            'bank_detail_id' => '',
+            'after_action' => 'pay_bill',
+        ]);
+
+        $payment = PartnerPayment::query()->where('pharmacy_customer_id', $customer->id)->latest('id')->first();
+        $this->assertNotNull($payment);
+        $response->assertRedirect(route('partner-payments.show', $payment));
+        $this->assertSame('cheque', $payment->payment_mode);
+        $this->assertSame('CHQ-1001', $payment->cheque_no);
+        $this->assertSame('SBI', $payment->cheque_bank);
+        $this->assertSame('Main', $payment->cheque_branch);
+        $this->assertSame('SBIN0001234', $payment->cheque_ifsc);
+        $this->assertNull($payment->deposit_date);
+    }
+
+    public function test_draft_show_page_has_pay_bill_confirm_cancel_actions(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Draft Actions Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'old_balance' => 50,
+        ]);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/ACTIONS',
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 50,
+            'old_balance' => 50,
+            'state' => 'draft',
+        ]);
+
+        $response = $this->get(route('partner-payments.show', $payment));
+
+        $response->assertOk();
+        $response->assertSee('btn-pay-bill', false);
+        $response->assertSee('btn-confirm-pay', false);
+        $response->assertSee('btn-cancel-pay', false);
+        $response->assertSee('Pay Bill');
+        $response->assertSee('Confirm');
+        $response->assertSee('Cancel');
+    }
+}

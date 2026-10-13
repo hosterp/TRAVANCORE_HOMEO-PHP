@@ -16,6 +16,7 @@ use App\Models\PharmacyPotency;
 use App\Models\PharmacyRack;
 use App\Models\PharmacyResponsible;
 use App\Services\Pharmacy\CustomerInvoiceService;
+use App\Services\Pharmacy\CustomerPaymentHistoryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -24,7 +25,10 @@ use Illuminate\View\View;
 
 class CustomerInvoiceController extends Controller
 {
-    public function __construct(protected readonly CustomerInvoiceService $service) {}
+    public function __construct(
+        protected readonly CustomerInvoiceService $service,
+        protected readonly CustomerPaymentHistoryService $paymentHistory,
+    ) {}
 
     public function index(): View
     {
@@ -91,10 +95,16 @@ class CustomerInvoiceController extends Controller
     public function show(CustomerInvoice $customerInvoice): View
     {
         $customerInvoice->load(['customer', 'doctor', 'lines.medicine', 'responsiblePerson']);
+        $history = $this->paymentHistory->forCustomer($customerInvoice->customer);
 
         return view('pharmacy.customer-invoices.show', [
             'invoice' => $customerInvoice,
             'routePrefix' => 'customer-invoices',
+            'paymentHistoryCustomer' => $history['customer'],
+            'paymentReceipts' => $history['receipts'],
+            'paymentLineHistory' => $history['lineHistory'],
+            'paymentHistoryTotal' => $history['totalAmount'],
+            'paymentHistoryBalance' => $history['balanceAmount'],
         ]);
     }
 
@@ -210,8 +220,11 @@ class CustomerInvoiceController extends Controller
 
     protected function form(CustomerInvoice $invoice, string $view = 'pharmacy.customer-invoices.form'): View
     {
+        $invoice->loadMissing(['billedByUser', 'verifiedByUser', 'customer']);
+        $history = $this->paymentHistory->forCustomer($invoice->customer);
+
         return view($view, [
-            'invoice' => $invoice->loadMissing(['billedByUser', 'verifiedByUser']),
+            'invoice' => $invoice,
             'customers' => PharmacyCustomer::query()->withOpenCreditTotal()->orderBy('name')->get(),
             'doctors' => PharmacyDoctor::orderBy('name')->get(),
             'responsibles' => PharmacyResponsible::orderBy('name')->get(),
@@ -247,6 +260,11 @@ class CustomerInvoiceController extends Controller
                 ->limit(50)
                 ->get(['id', 'invoice_number']),
             'routePrefix' => 'customer-invoices',
+            'paymentHistoryCustomer' => $history['customer'],
+            'paymentReceipts' => $history['receipts'],
+            'paymentLineHistory' => $history['lineHistory'],
+            'paymentHistoryTotal' => $history['totalAmount'],
+            'paymentHistoryBalance' => $history['balanceAmount'],
         ]);
     }
 

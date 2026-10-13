@@ -10,11 +10,9 @@
     $totalAmount = (float) $payment->lines->sum('total');
     $balanceAmount = (float) $payment->lines->sum(fn ($line) => $line->selected ? $line->balance_after : $line->balance_due);
     $payAmount = (float) $payment->lines->sum('amount_to_pay');
-    $advanceAmount = max(0, round((float) $payment->received_amount - $payAmount, 2));
-    $oldBalance = (float) ($payment->customer?->old_balance ?? 0);
-    $validatedBy = $payment->isConfirmed()
-        ? (auth()->user()?->name ?? 'Administrator')
-        : '—';
+    $advanceAmount = (float) ($payment->advance_amt ?? max(0, round((float) $payment->received_amount - $payAmount, 2)));
+    $oldBalance = (float) ($payment->old_balance ?? $payment->customer?->old_balance ?? 0);
+    $validatedBy = $payment->validated_by ?: ($payment->isConfirmed() ? (auth()->user()?->name ?? 'Administrator') : '—');
     $clearanceDate = optional($payment->deposit_date)->format('d/m/Y');
     $position = $nav['position'] ?? null;
     $totalCount = $nav['total'] ?? null;
@@ -27,30 +25,43 @@
                 <span>/</span>
                 <strong>{{ $payment->name ?? 'PAY' }}</strong>
             </nav>
-            <div class="cpay-actions">
-                <button type="button" class="btn-primary" onclick="window.print()">
-                    <i class="fa fa-print"></i> Print
-                </button>
-                <a class="btn-secondary" href="{{ route('partner-payments.index', ['pharmacy_customer_id' => $payment->pharmacy_customer_id]) }}">
-                    Payment History
-                </a>
+            <div class="cpay-actions cpay-action-bar">
                 @if ($payment->isDraft())
-                    <form method="post" action="{{ route('partner-payments.destroy', $payment) }}" class="inline-action" onsubmit="return confirm('Delete this draft payment?')">
-                        @csrf
-                        @method('DELETE')
-                        <button class="btn-danger" type="submit">Cancel</button>
-                    </form>
-                    <a class="btn-ghost" href="{{ route('partner-payments.edit', $payment) }}">Edit</a>
                     <form method="post" action="{{ route('partner-payments.allocate', $payment) }}" class="inline-action">
                         @csrf
-                        <button class="btn-secondary" type="submit">Allocate FIFO</button>
+                        <button class="btn-pay-bill" type="submit">Pay Bill</button>
                     </form>
                     <form method="post" action="{{ route('partner-payments.confirm', $payment) }}" class="inline-action">
                         @csrf
-                        <button class="btn-primary" type="submit">Confirm</button>
+                        <button class="btn-confirm-pay" type="submit">Confirm</button>
                     </form>
                 @else
-                    <a class="btn-danger" href="{{ route('partner-payments.index') }}">Cancel</a>
+                    <button type="button" class="btn-primary" onclick="window.print()">
+                        <i class="fa fa-print"></i> Print
+                    </button>
+                @endif
+                @if ($payment->pharmacy_customer_id)
+                    <a class="btn-secondary" href="#invoice-payment-history" id="btn-payment-history">Payment History</a>
+                @endif
+                @if ($payment->isCheque() && ! $payment->isBounced() && $payment->state !== 'cancelled')
+                    <form method="post" action="{{ route('partner-payments.bounce', $payment) }}" class="inline-action">
+                        @csrf
+                        <button class="btn-bounce-cheque" type="submit">Bounce Cheque</button>
+                    </form>
+                    <form method="post" action="{{ route('partner-payments.clear-cheque', $payment) }}" class="inline-action">
+                        @csrf
+                        <button class="btn-clear-cheque" type="submit">Clear Cheque</button>
+                    </form>
+                @endif
+                @if ($payment->isDraft())
+                    <form method="post" action="{{ route('partner-payments.destroy', $payment) }}" class="inline-action" onsubmit="return confirm('Cancel this draft payment?')">
+                        @csrf
+                        @method('DELETE')
+                        <button class="btn-cancel-pay" type="submit">Cancel</button>
+                    </form>
+                    <a class="btn-ghost" href="{{ route('partner-payments.edit', $payment) }}">Edit</a>
+                @else
+                    <a class="btn-cancel-pay" href="{{ route('partner-payments.index') }}">Cancel</a>
                 @endif
             </div>
         </div>
@@ -104,7 +115,7 @@
         </button>
     </div>
 
-    <div class="cpay-info-grid">
+    <div class="cpay-info-grid {{ $payment->isCheque() ? 'cpay-info-grid-3' : '' }}">
         <section class="cpay-card">
             <h2><i class="fa fa-user"></i> Customer &amp; Payment Info</h2>
             <dl class="cpay-fields">
@@ -143,8 +154,24 @@
                     <dd>{{ number_format($advanceAmount, 2) }}</dd>
                 </div>
                 <div>
+                    <dt>Use Advance</dt>
+                    <dd>
+                        <label class="cpay-check">
+                            <input type="checkbox" {{ $payment->use_advance ? 'checked' : '' }} disabled>
+                        </label>
+                    </dd>
+                </div>
+                <div>
                     <dt>Old Balance</dt>
                     <dd>{{ number_format($oldBalance, 2) }}</dd>
+                </div>
+                <div>
+                    <dt>Pay Old Balance</dt>
+                    <dd>
+                        <label class="cpay-check">
+                            <input type="checkbox" {{ $payment->paid_old_balance ? 'checked' : '' }} disabled>
+                        </label>
+                    </dd>
                 </div>
                 <div>
                     <dt>Payment Mode</dt>
@@ -156,6 +183,38 @@
                 </div>
             </dl>
         </section>
+
+        @if ($payment->isCheque())
+            <section class="cpay-card">
+                <h2><i class="fa fa-university"></i> Cheque Details</h2>
+                <dl class="cpay-fields">
+                    <div>
+                        <dt>Cheque No</dt>
+                        <dd>{{ $payment->cheque_no ?: '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt>Bank</dt>
+                        <dd>{{ $payment->cheque_bank ?: '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt>Branch</dt>
+                        <dd>{{ $payment->cheque_branch ?: '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt>IFSC</dt>
+                        <dd>{{ $payment->cheque_ifsc ?: '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt>Credited To</dt>
+                        <dd>{{ $payment->bankDetail?->bank_name ?: '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt>Cheque Date</dt>
+                        <dd>{{ optional($payment->cheque_date)->format('d/m/Y') ?: '—' }}</dd>
+                    </div>
+                </dl>
+            </section>
+        @endif
     </div>
 
     <div class="cpay-invoices list-panel">
@@ -240,5 +299,15 @@
         <div><span>Balance Amount</span><strong>₹ {{ number_format($balanceAmount, 2) }}</strong></div>
         <div><span>Validated By</span><strong>{{ $validatedBy }}</strong></div>
     </aside>
+
+    <div class="invoice-payment-history-wrap" id="invoice-payment-history-wrap">
+        @include('pharmacy.partner-payments._history_tables', [
+            'customer' => $paymentHistoryCustomer ?? $payment->customer,
+            'receipts' => $paymentReceipts ?? collect(),
+            'lineHistory' => $paymentLineHistory ?? collect(),
+            'totalAmount' => $paymentHistoryTotal ?? 0,
+            'balanceAmount' => $paymentHistoryBalance ?? 0,
+        ])
+    </div>
 </div>
 @endsection

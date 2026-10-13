@@ -84,6 +84,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('Billed By');
         $response->assertSee('Verified By');
         $response->assertSee('Expense Amt');
+        $response->assertSee('>New</a>', false);
+        $response->assertSee(route('customer-invoices.create'), false);
         $response->assertSee('Save');
         $response->assertSee('Save As Holding Invoice');
         $response->assertSee('Print Invoice(F10)');

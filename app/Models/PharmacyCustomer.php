@@ -99,7 +99,7 @@ class PharmacyCustomer extends Model
     }
 
     /**
-     * Customers with posted unpaid credit bills (allocatable for partner payments).
+     * Customers with open unpaid credit bills (allocatable for partner payments).
      */
     public function scopeWithOutstandingCreditBills(Builder $query): Builder
     {
@@ -107,13 +107,27 @@ class PharmacyCustomer extends Model
             $q->where('is_holding_invoice', false)
                 ->where('is_packing_invoice', false)
                 ->where('is_quotation_invoice', false)
-                ->where('state', 'posted')
+                ->whereIn('state', ['draft', 'posted', 'partial'])
                 ->where(function ($inner): void {
                     $inner->where('payment_mode', 'credit')
                         ->orWhere('is_credit_customer', true);
                 })
                 ->where('balance', '>', 0)
-                ->whereNotIn('payment_state', ['paid', 'reversed']);
+                ->where(function ($inner): void {
+                    $inner->whereNull('payment_state')
+                        ->orWhereNotIn('payment_state', ['paid', 'reversed']);
+                });
+        });
+    }
+
+    /**
+     * Customers who can receive a partner payment (credit bills and/or old balance).
+     */
+    public function scopePayableForPartnerPayment(Builder $query): Builder
+    {
+        return $query->where(function (Builder $outer): void {
+            $outer->withOutstandingCreditBills()
+                ->orWhere('old_balance', '>', 0);
         });
     }
 

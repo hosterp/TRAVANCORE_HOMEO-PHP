@@ -8,9 +8,11 @@
     $backUrl = $isEdit
         ? route('partner-payments.show', $payment)
         : route('partner-payments.index');
-    $submitLabel = $isEdit ? 'Update & Re-allocate' : 'Create & Allocate (FIFO)';
     $pipeline = ['draft', 'bounced', 'paid', 'confirmed', 'cancelled'];
     $activeState = strtolower((string) (optional($payment)->state ?? 'draft'));
+    $validatedDisplay = old('validated_by', optional($payment)->validated_by ?: (auth()->user()?->name ?? '—'));
+    $paymentMode = old('payment_mode', optional($payment)->payment_mode ?? 'cash');
+    $isChequeMode = $paymentMode === 'cheque';
 @endphp
 
 <div class="list-page payment-book customer-payment-page cpay-form-page">
@@ -21,9 +23,25 @@
                 <span>/</span>
                 <strong>{{ $titleRef }}</strong>
             </nav>
-            <div class="cpay-actions">
-                <a class="btn-ghost" href="{{ $backUrl }}">Back</a>
-                <button type="submit" form="cpay-main-form" class="btn-primary">{{ $submitLabel }}</button>
+            <div class="cpay-actions cpay-action-bar">
+                <button type="submit" form="cpay-main-form" name="after_action" value="pay_bill" class="btn-pay-bill">Pay Bill</button>
+                <button type="submit" form="cpay-main-form" name="after_action" value="confirm" class="btn-confirm-pay">Confirm</button>
+                <span id="cpay-cheque-actions" class="cpay-cheque-actions" @if(! $isChequeMode) hidden @endif>
+                    @if ($isEdit && $payment->isCheque())
+                        <form method="post" action="{{ route('partner-payments.bounce', $payment) }}" class="inline-action">
+                            @csrf
+                            <button type="submit" class="btn-bounce-cheque">Bounce Cheque</button>
+                        </form>
+                        <form method="post" action="{{ route('partner-payments.clear-cheque', $payment) }}" class="inline-action">
+                            @csrf
+                            <button type="submit" class="btn-clear-cheque">Clear Cheque</button>
+                        </form>
+                    @else
+                        <button type="button" class="btn-bounce-cheque" disabled title="Save payment first">Bounce Cheque</button>
+                        <button type="button" class="btn-clear-cheque" disabled title="Save payment first">Clear Cheque</button>
+                    @endif
+                </span>
+                <a class="btn-cancel-pay" href="{{ $isEdit ? route('partner-payments.show', $payment) : $backUrl }}">Cancel</a>
             </div>
         </div>
         <div class="cpay-toolbar-right">
@@ -52,8 +70,8 @@
             </div>
         </div>
         <div class="cpay-hero-balance">
-            <span>{{ $isEdit ? 'Payment Amount' : 'New Receipt' }}</span>
-            <strong id="cpay-hero-amount">₹ {{ number_format((float) old('received_amount', optional($payment)->received_amount ?? 0), 2) }}</strong>
+            <span id="cpay-hero-label">Outstanding Balance</span>
+            <strong id="cpay-hero-amount">₹ 0.00</strong>
         </div>
     </header>
 
@@ -63,17 +81,21 @@
             @method('PUT')
         @endif
 
-        <div class="cpay-info-grid">
+        <div class="cpay-info-grid {{ $isChequeMode ? 'cpay-info-grid-3' : '' }}" id="cpay-info-grid">
             <section class="cpay-card">
                 <h2><i class="fa fa-user"></i> Customer &amp; Payment Info</h2>
                 <div class="cpay-form-fields">
                     <label>
                         <span>Customer</span>
-                        <select name="pharmacy_customer_id" required>
-                            <option value="">Select credit bill customer</option>
+                        <select name="pharmacy_customer_id" id="cpay-customer" required>
+                            <option value="">Select customer</option>
                             @foreach ($customers as $c)
-                                <option value="{{ $c->id }}" @selected(old('pharmacy_customer_id', optional($payment)->pharmacy_customer_id) == $c->id)>
-                                    {{ $c->name }}{{ $c->place ? ', '.$c->place : '' }}
+                                <option
+                                    value="{{ $c->id }}"
+                                    data-old-balance="{{ number_format((float) $c->old_balance, 2, '.', '') }}"
+                                    @selected(old('pharmacy_customer_id', optional($payment)->pharmacy_customer_id) == $c->id)
+                                >
+                                    {{ $c->name }}
                                 </option>
                             @endforeach
                         </select>
@@ -115,62 +137,261 @@
                         >
                     </label>
                     <label>
+                        <span>Advance Amt</span>
+                        <input type="text" id="cpay-advance-amt" value="{{ number_format((float) old('advance_amt', optional($payment)->advance_amt ?? 0), 2, '.', '') }}" readonly class="cpay-readonly">
+                    </label>
+                    <label class="cpay-check-label">
+                        <span>Use Advance</span>
+                        <span class="cpay-check">
+                            <input type="checkbox" name="use_advance" value="1" @checked(old('use_advance', optional($payment)->use_advance))>
+                        </span>
+                    </label>
+                    <label>
+                        <span>Old Balance</span>
+                        <input
+                            type="text"
+                            id="cpay-old-balance"
+                            value="{{ number_format((float) old('old_balance', optional($payment)->old_balance ?? 0), 2, '.', '') }}"
+                            readonly
+                            class="cpay-readonly"
+                        >
+                    </label>
+                    <label class="cpay-check-label">
+                        <span>Pay Old Balance</span>
+                        <span class="cpay-check">
+                            <input type="checkbox" name="paid_old_balance" value="1" @checked(old('paid_old_balance', optional($payment)->paid_old_balance))>
+                        </span>
+                    </label>
+                    <label>
                         <span>Payment Mode</span>
-                        <select name="payment_mode" required class="cpay-mode-select">
+                        <select name="payment_mode" id="cpay-payment-mode" required class="cpay-mode-select">
                             @foreach (['cash','upi','card','cheque'] as $mode)
-                                <option value="{{ $mode }}" @selected(old('payment_mode', optional($payment)->payment_mode ?? 'cash') === $mode)>{{ ucfirst($mode) }}</option>
+                                <option value="{{ $mode }}" @selected($paymentMode === $mode)>{{ ucfirst($mode) }}</option>
                             @endforeach
                         </select>
                     </label>
-                    <label class="cpay-span-2">
+                    <label>
+                        <span>Validated By</span>
+                        <input type="text" value="{{ $validatedDisplay }}" readonly class="cpay-readonly">
+                    </label>
+                    <label class="cpay-span-2" id="cpay-remarks-wrap">
                         <span>Remarks / Narration</span>
                         <textarea name="remarks" rows="3">{{ old('remarks', optional($payment)->remarks) }}</textarea>
                     </label>
                 </div>
             </section>
+
+            <section class="cpay-card cpay-cheque-card" id="cpay-cheque-card" @if(! $isChequeMode) hidden @endif>
+                <h2><i class="fa fa-university"></i> Cheque Details</h2>
+                <div class="cpay-form-fields cpay-form-fields-1">
+                    <label>
+                        <span>Cheque No</span>
+                        <input type="text" name="cheque_no" value="{{ old('cheque_no', optional($payment)->cheque_no) }}">
+                    </label>
+                    <label>
+                        <span>Bank</span>
+                        <input type="text" name="cheque_bank" value="{{ old('cheque_bank', optional($payment)->cheque_bank) }}" placeholder="Issuing bank">
+                    </label>
+                    <label>
+                        <span>Branch</span>
+                        <input type="text" name="cheque_branch" value="{{ old('cheque_branch', optional($payment)->cheque_branch) }}">
+                    </label>
+                    <label>
+                        <span>IFSC</span>
+                        <input type="text" name="cheque_ifsc" value="{{ old('cheque_ifsc', optional($payment)->cheque_ifsc) }}">
+                    </label>
+                    <label>
+                        <span>Credited To</span>
+                        <select name="bank_detail_id">
+                            <option value="">—</option>
+                            @foreach ($banks as $b)
+                                <option value="{{ $b->id }}" @selected(old('bank_detail_id', optional($payment)->bank_detail_id) == $b->id)>{{ $b->bank_name }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>
+                        <span>Cheque Date</span>
+                        <input type="date" name="cheque_date" value="{{ old('cheque_date', optional($payment)->cheque_date?->toDateString()) }}">
+                    </label>
+                </div>
+            </section>
         </div>
 
-        <section class="cpay-card cpay-cheque-card">
-            <h2><i class="fa fa-university"></i> Cheque &amp; Bank (optional)</h2>
-            <div class="cpay-form-fields cpay-form-fields-4">
-                <label>
-                    <span>Cheque No</span>
-                    <input type="text" name="cheque_no" value="{{ old('cheque_no', optional($payment)->cheque_no) }}">
-                </label>
-                <label>
-                    <span>Cheque Date</span>
-                    <input type="date" name="cheque_date" value="{{ old('cheque_date', optional($payment)->cheque_date?->toDateString()) }}">
-                </label>
-                <label>
-                    <span>Bank</span>
-                    <select name="bank_detail_id">
-                        <option value="">—</option>
-                        @foreach ($banks as $b)
-                            <option value="{{ $b->id }}" @selected(old('bank_detail_id', optional($payment)->bank_detail_id) == $b->id)>{{ $b->bank_name }}</option>
-                        @endforeach
-                    </select>
+        <div class="cpay-invoices list-panel">
+            <div class="cpay-tab-row">
+                <div class="cpay-tab">Invoices</div>
+                <label class="cpay-invoice-search">
+                    <i class="fa fa-search" aria-hidden="true"></i>
+                    <input type="search" id="cpay-invoice-scan" placeholder="Scan or type invoice" autocomplete="off">
                 </label>
             </div>
-        </section>
-
-        <div class="cpay-form-actions">
-            <button type="submit" class="btn-primary">{{ $submitLabel }}</button>
-            <a class="btn-ghost" href="{{ $backUrl }}">Cancel</a>
+            <div class="table-scroll">
+                <table class="pro-table cpay-table" id="cpay-invoices-table">
+                    <thead>
+                    <tr>
+                        <th>Number</th>
+                        <th>Invoice Date</th>
+                        <th class="num">Total</th>
+                        <th class="num">Balance</th>
+                        <th class="num">Pay Amount</th>
+                        <th>Status</th>
+                        <th>Responsible Person</th>
+                        <th>Narration</th>
+                        <th class="num">Select</th>
+                    </tr>
+                    </thead>
+                    <tbody id="cpay-invoices-body">
+                        <tr class="cpay-empty-row"><td colspan="9" class="empty-row">Select a customer to list open credit bills.</td></tr>
+                    </tbody>
+                    <tfoot id="cpay-invoices-foot" hidden>
+                    <tr>
+                        <td colspan="2" class="cell-strong">Totals</td>
+                        <td class="num cell-strong" id="cpay-total-sum">₹ 0.00</td>
+                        <td class="num cell-strong" id="cpay-balance-sum">₹ 0.00</td>
+                        <td class="num cell-strong" id="cpay-pay-sum">₹ 0.00</td>
+                        <td colspan="4"></td>
+                    </tr>
+                    </tfoot>
+                </table>
+            </div>
         </div>
+
+        <aside class="cpay-footer-summary" id="cpay-footer-summary">
+            <div><span>Total Amount</span><strong id="cpay-footer-total">₹ 0.00</strong></div>
+            <div><span>Balance Amount</span><strong id="cpay-footer-balance">₹ 0.00</strong></div>
+            <div><span>Validated By</span><strong>{{ $validatedDisplay }}</strong></div>
+        </aside>
+
     </form>
 </div>
 
 @push('scripts')
 <script>
 (() => {
-    const input = document.getElementById('cpay-received-amount');
+    const money = (value) => '₹ ' + Number(value || 0).toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+    const moneyPlain = (value) => Number(value || 0).toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+
+    const customer = document.getElementById('cpay-customer');
+    const oldBalance = document.getElementById('cpay-old-balance');
+    const advanceAmt = document.getElementById('cpay-advance-amt');
     const hero = document.getElementById('cpay-hero-amount');
-    if (!input || !hero) return;
-    const sync = () => {
-        const value = Number(input.value || 0);
-        hero.textContent = '₹ ' + value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const body = document.getElementById('cpay-invoices-body');
+    const foot = document.getElementById('cpay-invoices-foot');
+    const scan = document.getElementById('cpay-invoice-scan');
+    const invoicesUrlTemplate = @json(route('partner-payments.customer-invoices', ['pharmacy_customer' => '__ID__']));
+    let invoiceRows = [];
+
+    const renderEmpty = (message) => {
+        body.innerHTML = `<tr class="cpay-empty-row"><td colspan="9" class="empty-row">${message}</td></tr>`;
+        foot.hidden = true;
+        hero.textContent = money(0);
+        document.getElementById('cpay-footer-total').textContent = money(0);
+        document.getElementById('cpay-footer-balance').textContent = money(0);
+        document.getElementById('cpay-total-sum').textContent = money(0);
+        document.getElementById('cpay-balance-sum').textContent = money(0);
+        document.getElementById('cpay-pay-sum').textContent = money(0);
     };
-    input.addEventListener('input', sync);
+
+    const renderInvoices = (rows) => {
+        const query = (scan?.value || '').trim().toLowerCase();
+        const visible = rows.filter((row) => !query || String(row.number).toLowerCase().includes(query));
+        if (!visible.length) {
+            renderEmpty(rows.length ? 'No matching invoices.' : 'No open credit bills for this customer.');
+            if (rows.length) {
+                const total = rows.reduce((sum, row) => sum + Number(row.total || 0), 0);
+                const balance = rows.reduce((sum, row) => sum + Number(row.balance || 0), 0);
+                hero.textContent = money(balance);
+            }
+            return;
+        }
+
+        body.innerHTML = visible.map((row) => `
+            <tr data-number="${String(row.number).toLowerCase()}">
+                <td class="cell-strong">${row.number}</td>
+                <td>${row.invoice_date}</td>
+                <td class="num">${money(row.total)}</td>
+                <td class="num">${money(row.balance)}</td>
+                <td class="num">${money(row.pay_amount)}</td>
+                <td><span class="badge badge-${String(row.status_key || 'not_paid').replace(/_/g, '-')}">${row.status}</span></td>
+                <td>${row.responsible || '—'}</td>
+                <td>${row.narration || ''}</td>
+                <td class="num"><input type="checkbox" disabled></td>
+            </tr>
+        `).join('');
+
+        const total = rows.reduce((sum, row) => sum + Number(row.total || 0), 0);
+        const balance = rows.reduce((sum, row) => sum + Number(row.balance || 0), 0);
+        const pay = rows.reduce((sum, row) => sum + Number(row.pay_amount || 0), 0);
+        foot.hidden = false;
+        document.getElementById('cpay-total-sum').textContent = money(total);
+        document.getElementById('cpay-balance-sum').textContent = money(balance);
+        document.getElementById('cpay-pay-sum').textContent = money(pay);
+        document.getElementById('cpay-footer-total').textContent = money(total);
+        document.getElementById('cpay-footer-balance').textContent = money(balance);
+        hero.textContent = money(balance);
+    };
+
+    const loadCustomerInvoices = async (customerId) => {
+        if (!customerId) {
+            invoiceRows = [];
+            if (oldBalance) oldBalance.value = '0.00';
+            if (advanceAmt) advanceAmt.value = '0.00';
+            renderEmpty('Select a customer to list open credit bills.');
+            return;
+        }
+
+        body.innerHTML = `<tr class="cpay-empty-row"><td colspan="9" class="empty-row">Loading invoices…</td></tr>`;
+        try {
+            const response = await fetch(invoicesUrlTemplate.replace('__ID__', encodeURIComponent(customerId)), {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            if (!response.ok) {
+                throw new Error('Failed to load invoices');
+            }
+            const data = await response.json();
+            if (oldBalance) oldBalance.value = moneyPlain(data.old_balance);
+            if (advanceAmt) advanceAmt.value = moneyPlain(data.advance_amt);
+            invoiceRows = Array.isArray(data.invoices) ? data.invoices : [];
+            renderInvoices(invoiceRows);
+        } catch (error) {
+            invoiceRows = [];
+            renderEmpty('Could not load invoices for this customer.');
+        }
+    };
+
+    if (customer) {
+        customer.addEventListener('change', () => loadCustomerInvoices(customer.value));
+        if (customer.value) {
+            loadCustomerInvoices(customer.value);
+        } else {
+            renderEmpty('Select a customer to list open credit bills.');
+        }
+    }
+
+    if (scan) {
+        scan.addEventListener('input', () => renderInvoices(invoiceRows));
+    }
+
+    const modeSelect = document.getElementById('cpay-payment-mode');
+    const chequeCard = document.getElementById('cpay-cheque-card');
+    const chequeActions = document.getElementById('cpay-cheque-actions');
+    const infoGrid = document.getElementById('cpay-info-grid');
+    const syncChequeMode = () => {
+        const isCheque = modeSelect && modeSelect.value === 'cheque';
+        if (chequeCard) chequeCard.hidden = !isCheque;
+        if (chequeActions) chequeActions.hidden = !isCheque;
+        if (infoGrid) infoGrid.classList.toggle('cpay-info-grid-3', !!isCheque);
+    };
+    if (modeSelect) {
+        modeSelect.addEventListener('change', syncChequeMode);
+        syncChequeMode();
+    }
 })();
 </script>
 @endpush

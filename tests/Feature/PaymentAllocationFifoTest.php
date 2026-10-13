@@ -138,6 +138,17 @@ class PaymentAllocationFifoTest extends TestCase
         $customer->refresh();
         $this->assertEquals(1500.0, (float) $customer->credit_used_amount);
         $this->assertEquals(3500.0, (float) $customer->credit_remaining_amount);
+
+        $cancelled = $service->cancel($confirmed->fresh());
+        $this->assertSame('cancelled', $cancelled->state);
+
+        $invoice->refresh();
+        $this->assertEquals(2500.0, (float) $invoice->balance);
+        $this->assertSame('not_paid', $invoice->payment_state);
+
+        $customer->refresh();
+        $this->assertEquals(4000.0, (float) $customer->credit_used_amount);
+        $this->assertEquals(1000.0, (float) $customer->credit_remaining_amount);
     }
 
     public function test_partial_payment_marks_invoice_partial(): void
@@ -179,5 +190,47 @@ class PaymentAllocationFifoTest extends TestCase
         $invoice->refresh();
         $this->assertEquals(600.0, (float) $invoice->balance);
         $this->assertSame('partial', $invoice->payment_state);
+    }
+
+    public function test_fifo_allocates_draft_credit_invoices_with_null_payment_state(): void
+    {
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Draft Credit Alloc '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit' => 12000,
+            'credit_limit_amount' => 12000,
+            'credit_remaining_amount' => 1000,
+            'credit_used_amount' => 11000,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'R0-DRAFT',
+            'invoice_date' => now()->toDateString(),
+            'total' => 11000,
+            'balance' => 11000,
+            'payment_mode' => 'credit',
+            'state' => 'draft',
+            'status' => 'draft',
+            'payment_state' => null,
+            'is_credit_customer' => false,
+        ]);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/DRAFT-1',
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 1000,
+            'state' => 'draft',
+        ]);
+
+        $service = app(PaymentAllocationService::class);
+        $payment = $service->allocateFifo($payment);
+
+        $line = $payment->lines->firstWhere('customer_invoice_id', $invoice->id);
+        $this->assertNotNull($line);
+        $this->assertSame(1000.0, (float) $line->amount_to_pay);
+        $this->assertTrue((bool) $line->selected);
     }
 }

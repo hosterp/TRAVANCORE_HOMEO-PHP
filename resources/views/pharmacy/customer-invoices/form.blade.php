@@ -339,10 +339,21 @@
                     </div>
                 </div>
                 <div class="cci-actions">
-                    @if ($isQuotationForm)
-                        <a class="btn-primary" href="{{ route('quotations.create') }}">New</a>
-                    @else
+                    <a class="btn-primary" href="{{ route($prefix.'.create') }}">New</a>
+                    @if (! $isQuotationForm)
                         <a class="btn-ghost" href="{{ route($prefix.'.index') }}">Back</a>
+                    @endif
+                    @php
+                        $paymentHistoryCustomerId = (int) ($selectedCustomerId ?: 0);
+                    @endphp
+                    @if (! $isQuotationForm && ! $isReturnNoteForm)
+                        <a
+                            class="btn-secondary{{ $paymentHistoryCustomerId > 0 ? '' : ' is-disabled' }}"
+                            id="btn-payment-history"
+                            href="#invoice-payment-history"
+                            data-history-fragment-base="{{ url('/partner-payments/customers') }}"
+                            @if ($paymentHistoryCustomerId <= 0) aria-disabled="true" tabindex="-1" title="Select a customer first" @endif
+                        >Payment History</a>
                     @endif
                     @if ($invoice->exists && $invoiceState !== 'cancelled')
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
@@ -457,14 +468,19 @@
                             @endforeach
                         </select>
                     </td>
-                    <td class="invoice-header-label" id="responsible-label">Responsible</td>
+                    <td class="invoice-header-label" id="responsible-label">Responsible <span class="req">*</span></td>
                     <td class="invoice-header-value">
-                        <select name="responsible_person_id" id="invoice-responsible">
-                            <option value="">—</option>
-                            @foreach ($responsibles as $r)
-                                <option value="{{ $r->id }}" @selected(old('responsible_person_id', $invoice->responsible_person_id) == $r->id)>{{ $r->name }}</option>
-                            @endforeach
-                        </select>
+                        <div class="invoice-field-with-add">
+                            <select name="responsible_person_id" id="invoice-responsible">
+                                <option value="">—</option>
+                                @foreach ($responsibles as $r)
+                                    <option value="{{ $r->id }}" @selected(old('responsible_person_id', $invoice->responsible_person_id) == $r->id)>{{ $r->name }}</option>
+                                @endforeach
+                            </select>
+                            <a class="invoice-master-add" href="{{ route('masters.responsibles.create') }}" target="_blank" title="Create responsible person in Master">
+                                <i class="fa fa-plus"></i>
+                            </a>
+                        </div>
                     </td>
                 </tr>
                 <tr>
@@ -826,6 +842,18 @@
             @endunless
         </div>
     </form>
+
+    @if (! $isQuotationForm && ! $isReturnNoteForm)
+        <div class="invoice-payment-history-wrap" id="invoice-payment-history-wrap">
+            @include('pharmacy.partner-payments._history_tables', [
+                'customer' => $paymentHistoryCustomer ?? null,
+                'receipts' => $paymentReceipts ?? collect(),
+                'lineHistory' => $paymentLineHistory ?? collect(),
+                'totalAmount' => $paymentHistoryTotal ?? 0,
+                'balanceAmount' => $paymentHistoryBalance ?? 0,
+            ])
+        </div>
+    @endif
 
     @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice)
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
@@ -2113,11 +2141,96 @@
         el.addEventListener('click', closeCreateCustomerWizard);
     });
 
+    function paymentHistoryFragmentUrl(customerId) {
+        var btn = document.getElementById('btn-payment-history');
+        var base = btn ? (btn.getAttribute('data-history-fragment-base') || '') : '';
+        if (!customerId || !base) {
+            return '';
+        }
+        return base.replace(/\/$/, '') + '/' + encodeURIComponent(customerId) + '/history-fragment';
+    }
+
+    function syncPaymentHistoryButton() {
+        var btn = document.getElementById('btn-payment-history');
+        if (!btn) {
+            return;
+        }
+        var customerId = customerField ? String(customerField.value || '').trim() : '';
+        if (customerId && customerId !== '__create__') {
+            btn.classList.remove('is-disabled');
+            btn.removeAttribute('aria-disabled');
+            btn.removeAttribute('tabindex');
+            btn.removeAttribute('title');
+            btn.setAttribute('href', '#invoice-payment-history');
+            return;
+        }
+        btn.classList.add('is-disabled');
+        btn.setAttribute('aria-disabled', 'true');
+        btn.setAttribute('tabindex', '-1');
+        btn.setAttribute('title', 'Select a customer first');
+        btn.setAttribute('href', '#invoice-payment-history');
+    }
+
+    function refreshPaymentHistoryTables(scrollIntoView) {
+        var wrap = document.getElementById('invoice-payment-history-wrap');
+        if (!wrap) {
+            return;
+        }
+        var customerId = customerField ? String(customerField.value || '').trim() : '';
+        if (!customerId || customerId === '__create__') {
+            wrap.innerHTML = '<div class="invoice-payment-history" id="invoice-payment-history"><div class="cpay-invoices list-panel"><div class="cpay-tab">Previous Receipt History</div><div class="table-scroll"><table class="pro-table cpay-table"><tbody><tr><td class="empty-row">Select a customer to view payment history.</td></tr></tbody></table></div></div></div>';
+            return;
+        }
+        var url = paymentHistoryFragmentUrl(customerId);
+        if (!url) {
+            return;
+        }
+        fetch(url, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' },
+            credentials: 'same-origin'
+        })
+            .then(function (res) {
+                if (!res.ok) {
+                    throw new Error('Could not load payment history.');
+                }
+                return res.text();
+            })
+            .then(function (html) {
+                wrap.innerHTML = html;
+                if (scrollIntoView) {
+                    var section = document.getElementById('invoice-payment-history');
+                    if (section) {
+                        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                }
+            })
+            .catch(function () {
+                // Keep existing server-rendered history if refresh fails.
+            });
+    }
+
+    var paymentHistoryBtn = document.getElementById('btn-payment-history');
+    if (paymentHistoryBtn) {
+        paymentHistoryBtn.addEventListener('click', function (e) {
+            if (paymentHistoryBtn.classList.contains('is-disabled') || paymentHistoryBtn.getAttribute('aria-disabled') === 'true') {
+                e.preventDefault();
+                return;
+            }
+            e.preventDefault();
+            var section = document.getElementById('invoice-payment-history');
+            if (section) {
+                section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
+    }
+
     if (customerField) {
         customerField.addEventListener('change', function () {
             if (customerField.value === '__create__') {
                 customerField.value = '';
                 openCreateCustomerWizard();
+                syncPaymentHistoryButton();
+                refreshPaymentHistoryTables(false);
                 return;
             }
             var opt = selectedCustomerOption();
@@ -2126,7 +2239,10 @@
                 phoneInput.value = opt.getAttribute('data-phone');
             }
             refreshLiveCredit();
+            syncPaymentHistoryButton();
+            refreshPaymentHistoryTables(false);
         });
+        syncPaymentHistoryButton();
     }
 
     if (createCustomerForm) {

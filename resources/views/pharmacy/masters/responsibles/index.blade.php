@@ -1,53 +1,83 @@
 @extends('layouts.pharmacy')
 
-@section('title', 'Responsibles')
+@section('title', 'Responsible Person')
 
 @section('content')
-<div class="list-page master-page-wrap">
-    @include('pharmacy.masters._flash')
+@php
+    $from = $items->firstItem() ?? 0;
+    $to = $items->lastItem() ?? 0;
+    $total = $items->total();
+@endphp
+<div class="odoo-list-page">
+    @if(session('success'))
+        <div class="flash flash-success">{{ session('success') }}</div>
+    @endif
+    @if($errors->any())
+        <div class="flash flash-error"><ul>@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
+    @endif
 
-    <div class="list-page-header">
-        <div>
-            <h1 class="list-page-title">Responsibles</h1>
-            <p class="list-page-subtitle">Master data</p>
+    <div class="odoo-control-panel odoo-list-cp">
+        <div class="odoo-cp-left">
+            <a class="odoo-btn-new" href="{{ route('masters.responsibles.create') }}">New</a>
+            <span class="odoo-list-title">Responsible Person</span>
         </div>
-        <a class="btn-new" href="{{ route('masters.responsibles.create') }}"><i class="fa fa-plus"></i> Create</a>
+        <form method="get" class="odoo-search" role="search">
+            <i class="fa fa-search" aria-hidden="true"></i>
+            <input type="search" name="q" value="{{ $q ?? '' }}" placeholder="Search..." autocomplete="off">
+        </form>
+        <div class="odoo-cp-right">
+            <span class="odoo-pager-count">{{ $from }}-{{ $to }} / {{ $total }}</span>
+            <div class="odoo-pager">
+                @if($items->onFirstPage())
+                    <span class="odoo-pager-btn is-disabled">‹</span>
+                @else
+                    <a class="odoo-pager-btn" href="{{ $items->previousPageUrl() }}">‹</a>
+                @endif
+                @if($items->hasMorePages())
+                    <a class="odoo-pager-btn" href="{{ $items->nextPageUrl() }}">›</a>
+                @else
+                    <span class="odoo-pager-btn is-disabled">›</span>
+                @endif
+            </div>
+        </div>
     </div>
 
-    <div class="list-panel">
+    <div class="odoo-list-sheet">
         <div class="table-scroll">
-            <table class="pro-table">
+            <table class="odoo-list-table">
                 <thead>
                 <tr>
                     <th>Name</th>
                     <th>Mobile</th>
                     <th>Email</th>
-                    <th class="actions-col"></th>
+                    <th>Address</th>
+                    <th class="col-actions"></th>
                 </tr>
                 </thead>
                 <tbody>
-                @forelse ($items as $item)
+                @forelse($items as $item)
                     <tr>
-                <td class="cell-strong">{{ $item->name }}</td>
-                <td>{{ $item->mobile }}</td>
-                <td>{{ $item->email }}</td>
-                <td class="actions-col">
-                    <a class="btn-ghost" href="{{ route('masters.responsibles.edit', $item) }}">Edit</a>
-                    <form style="display:inline" method="post" action="{{ route('masters.responsibles.destroy', $item) }}" onsubmit="return confirm('Delete?')">
-                        @csrf @method('DELETE')
-                        <button class="btn-danger btn-sm" type="submit">Delete</button>
-                    </form>
-                </td>
-            </tr>
+                        <td>
+                            <a class="odoo-row-link" href="{{ route('masters.responsibles.edit', $item) }}">{{ $item->name }}</a>
+                        </td>
+                        <td>{{ $item->mobile ?: '—' }}</td>
+                        <td>{{ $item->email ?: '—' }}</td>
+                        <td>{{ $item->address ?: '—' }}</td>
+                        <td class="col-actions">
+                            <form method="post" action="{{ route('masters.responsibles.destroy', $item) }}" onsubmit="return confirm('Delete this responsible person?')">
+                                @csrf @method('DELETE')
+                                <button type="submit" class="odoo-row-delete" title="Delete"><i class="fa fa-trash"></i></button>
+                            </form>
+                        </td>
+                    </tr>
                 @empty
-                    <tr><td colspan="4" class="empty-row">No records yet.</td></tr>
+                    <tr>
+                        <td colspan="5" class="empty-row">No responsible persons yet. Click New to create one.</td>
+                    </tr>
                 @endforelse
                 </tbody>
             </table>
         </div>
-        @if(method_exists($items, 'links'))
-            <div class="list-pagination">{{ $items->links() }}</div>
-        @endif
     </div>
 </div>
 @endsection

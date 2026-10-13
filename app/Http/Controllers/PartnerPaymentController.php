@@ -6,8 +6,10 @@ use App\Models\BankDetail;
 use App\Models\PartnerPayment;
 use App\Models\PharmacyCustomer;
 use App\Models\PharmacyResponsible;
+use App\Services\Pharmacy\CustomerPaymentHistoryService;
 use App\Services\Pharmacy\PaymentAllocationService;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -16,12 +18,13 @@ class PartnerPaymentController extends Controller
 {
     public function __construct(
         private readonly PaymentAllocationService $allocation,
+        private readonly CustomerPaymentHistoryService $paymentHistory,
     ) {}
 
     public function index(Request $request): View
     {
         $query = PartnerPayment::query()
-            ->with(['customer', 'responsiblePerson'])
+            ->with(['customer', 'responsiblePerson', 'lines'])
             ->orderByDesc('date')
             ->orderByDesc('id');
 
@@ -31,11 +34,21 @@ class PartnerPaymentController extends Controller
         if ($request->filled('pharmacy_customer_id')) {
             $query->where('pharmacy_customer_id', $request->integer('pharmacy_customer_id'));
         }
+        if ($request->filled('q')) {
+            $term = '%'.trim((string) $request->string('q')).'%';
+            $query->where(function ($q) use ($term): void {
+                $q->where('name', 'like', $term)
+                    ->orWhere('cheque_no', 'like', $term)
+                    ->orWhereHas('customer', fn ($c) => $c->where('name', 'like', $term)->orWhere('place', 'like', $term))
+                    ->orWhereHas('responsiblePerson', fn ($r) => $r->where('name', 'like', $term));
+            });
+        }
 
         return view('pharmacy.partner-payments.index', [
-            'payments' => $query->paginate(25)->withQueryString(),
+            'payments' => $query->paginate(80)->withQueryString(),
             'customers' => PharmacyCustomer::orderBy('name')->get(),
-            'filters' => $request->only(['state', 'pharmacy_customer_id']),
+            'filters' => $request->only(['state', 'pharmacy_customer_id', 'q']),
+            'q' => (string) $request->string('q'),
         ]);
     }
 
@@ -52,15 +65,25 @@ class PartnerPaymentController extends Controller
     {
         $data = $this->validated($request);
         $data['state'] = 'draft';
+        $data['validated_by'] = auth()->user()?->name;
         $next = (int) PartnerPayment::query()->count() + 1;
         $data['name'] = $data['name'] ?? ('PAY/'.str_pad((string) $next, 5, '0', STR_PAD_LEFT));
 
         $payment = PartnerPayment::create($data);
         $this->allocation->allocateFifo($payment);
 
+        $afterAction = (string) $request->input('after_action', 'pay_bill');
+        if ($afterAction === 'confirm') {
+            $this->allocation->confirm($payment->fresh());
+
+            return redirect()
+                ->route('partner-payments.show', $payment)
+                ->with('status', 'Payment confirmed. Invoices and credit updated.');
+        }
+
         return redirect()
             ->route('partner-payments.show', $payment)
-            ->with('status', 'Payment draft created and allocated (FIFO).');
+            ->with('status', 'Payment draft created and bills allocated.');
     }
 
     public function show(PartnerPayment $partnerPayment): View
@@ -81,6 +104,8 @@ class PartnerPaymentController extends Controller
         $prevId = ($index !== false && $index > 0) ? $orderedIds[$index - 1] : null;
         $nextId = ($index !== false && $index < count($orderedIds) - 1) ? $orderedIds[$index + 1] : null;
 
+        $history = $this->paymentHistory->forCustomer($partnerPayment->customer);
+
         return view('pharmacy.partner-payments.show', [
             'payment' => $partnerPayment,
             'nav' => [
@@ -89,6 +114,11 @@ class PartnerPaymentController extends Controller
                 'position' => $index === false ? null : $index + 1,
                 'total' => count($orderedIds),
             ],
+            'paymentHistoryCustomer' => $history['customer'],
+            'paymentReceipts' => $history['receipts'],
+            'paymentLineHistory' => $history['lineHistory'],
+            'paymentHistoryTotal' => $history['totalAmount'],
+            'paymentHistoryBalance' => $history['balanceAmount'],
         ]);
     }
 
@@ -96,7 +126,7 @@ class PartnerPaymentController extends Controller
     {
         abort_unless($partnerPayment->isDraft(), 403, 'Only draft payments can be edited.');
 
-        $partnerPayment->load('lines');
+        $partnerPayment->load(['lines.invoice', 'responsiblePerson']);
 
         return view('pharmacy.partner-payments.edit', [
             'payment' => $partnerPayment,
@@ -113,9 +143,18 @@ class PartnerPaymentController extends Controller
         $partnerPayment->update($this->validated($request));
         $this->allocation->allocateFifo($partnerPayment->fresh());
 
+        $afterAction = (string) $request->input('after_action', 'pay_bill');
+        if ($afterAction === 'confirm') {
+            $this->allocation->confirm($partnerPayment->fresh());
+
+            return redirect()
+                ->route('partner-payments.show', $partnerPayment)
+                ->with('status', 'Payment confirmed. Invoices and credit updated.');
+        }
+
         return redirect()
             ->route('partner-payments.show', $partnerPayment)
-            ->with('status', 'Payment updated and re-allocated.');
+            ->with('status', 'Payment updated and bills allocated.');
     }
 
     public function destroy(PartnerPayment $partnerPayment): RedirectResponse
@@ -141,9 +180,94 @@ class PartnerPaymentController extends Controller
         abort_unless($partnerPayment->isDraft(), 403);
         $this->allocation->confirm($partnerPayment);
 
+        return back()->with('status', 'Payment confirmed. Invoices and credit updated.');
+    }
+
+    public function cancel(PartnerPayment $partnerPayment): RedirectResponse
+    {
+        abort_if($partnerPayment->state === 'cancelled', 403, 'Payment is already cancelled.');
+
+        $this->allocation->cancel($partnerPayment);
+
+        return back()->with('status', 'Payment cancelled.');
+    }
+
+    public function bounce(PartnerPayment $partnerPayment): RedirectResponse
+    {
+        abort_unless($partnerPayment->isCheque(), 422, 'Only cheque payments can be bounced.');
+        abort_unless(in_array($partnerPayment->state, ['draft', 'confirmed', 'paid'], true), 403);
+
+        $partnerPayment->update(['state' => 'bounced']);
+
         return redirect()
             ->route('partner-payments.show', $partnerPayment)
-            ->with('status', 'Payment confirmed. Invoices and credit updated.');
+            ->with('status', 'Cheque marked as bounced.');
+    }
+
+    public function clearCheque(PartnerPayment $partnerPayment): RedirectResponse
+    {
+        abort_unless($partnerPayment->isCheque(), 422, 'Only cheque payments can be cleared.');
+        abort_unless(in_array($partnerPayment->state, ['draft', 'paid', 'confirmed'], true), 403);
+
+        if ($partnerPayment->isDraft()) {
+            $this->allocation->confirm($partnerPayment->fresh());
+            $partnerPayment->refresh();
+        }
+
+        $partnerPayment->update([
+            'deposit_date' => $partnerPayment->deposit_date ?: now()->toDateString(),
+            'state' => 'confirmed',
+        ]);
+
+        return redirect()
+            ->route('partner-payments.show', $partnerPayment)
+            ->with('status', 'Cheque cleared and payment confirmed.');
+    }
+
+    public function customerHistory(PharmacyCustomer $pharmacyCustomer): View
+    {
+        return view('pharmacy.partner-payments.history', $this->paymentHistory->forCustomer($pharmacyCustomer));
+    }
+
+    public function customerHistoryFragment(PharmacyCustomer $pharmacyCustomer): View
+    {
+        return view('pharmacy.partner-payments._history_tables', $this->paymentHistory->forCustomer($pharmacyCustomer));
+    }
+
+    public function customerInvoices(PharmacyCustomer $pharmacyCustomer): JsonResponse
+    {
+        $invoices = $this->allocation->openCreditInvoicesForCustomer((int) $pharmacyCustomer->id);
+        $rows = $invoices->map(function ($invoice): array {
+            $status = (string) ($invoice->payment_state ?: 'not_paid');
+
+            return [
+                'id' => $invoice->id,
+                'number' => $invoice->invoice_number ?: $invoice->displayNumber(),
+                'invoice_date' => optional($invoice->invoice_date)->format('d/m/Y') ?? '—',
+                'total' => round((float) $invoice->total, 2),
+                'balance' => round((float) $invoice->balance, 2),
+                'pay_amount' => 0.0,
+                'status' => str_replace('_', ' ', ucwords(str_replace('_', ' ', $status))),
+                'status_key' => $status,
+                'responsible' => $invoice->responsiblePerson?->name ?? '—',
+                'narration' => '',
+            ];
+        })->values();
+
+        $outstanding = round((float) $rows->sum('balance'), 2);
+        $advance = round((float) PartnerPayment::query()
+            ->where('pharmacy_customer_id', $pharmacyCustomer->id)
+            ->where('state', 'confirmed')
+            ->sum('advance_amt'), 2);
+
+        return response()->json([
+            'customer_id' => $pharmacyCustomer->id,
+            'customer_name' => $pharmacyCustomer->name,
+            'old_balance' => round((float) ($pharmacyCustomer->old_balance ?? 0), 2),
+            'advance_amt' => $advance,
+            'outstanding_balance' => $outstanding,
+            'invoices' => $rows,
+        ]);
     }
 
     /**
@@ -151,32 +275,57 @@ class PartnerPaymentController extends Controller
      */
     private function validated(Request $request): array
     {
-        return $request->validate([
+        $payload = $request->all();
+        foreach (['deposit_date', 'cheque_date', 'responsible_person_id', 'bank_detail_id', 'cheque_no', 'cheque_bank', 'cheque_branch', 'cheque_ifsc', 'remarks'] as $optional) {
+            if (array_key_exists($optional, $payload) && $payload[$optional] === '') {
+                $payload[$optional] = null;
+            }
+        }
+        $request->merge($payload);
+
+        $data = $request->validate([
             'name' => ['nullable', 'string', 'max:64'],
             'date' => ['required', 'date'],
             'pharmacy_customer_id' => [
                 'required',
                 'integer',
                 function (string $attribute, mixed $value, \Closure $fail): void {
-                    $hasCreditBill = PharmacyCustomer::query()
-                        ->withOutstandingCreditBills()
+                    $payable = PharmacyCustomer::query()
+                        ->payableForPartnerPayment()
                         ->whereKey($value)
                         ->exists();
 
-                    if (! $hasCreditBill) {
-                        $fail('Select a customer with an outstanding credit bill.');
+                    if (! $payable) {
+                        $fail('Select a customer with an outstanding credit bill or old balance.');
                     }
                 },
             ],
             'responsible_person_id' => ['nullable', 'exists:pharmacy_responsibles,id'],
             'payment_mode' => ['required', 'in:cash,upi,card,cheque'],
             'received_amount' => ['required', 'numeric', 'min:0.01'],
+            'paid_old_balance' => ['sometimes', 'boolean'],
+            'use_advance' => ['sometimes', 'boolean'],
             'remarks' => ['nullable', 'string'],
             'cheque_no' => ['nullable', 'string', 'max:64'],
+            'cheque_bank' => ['nullable', 'string', 'max:150'],
+            'cheque_branch' => ['nullable', 'string', 'max:150'],
+            'cheque_ifsc' => ['nullable', 'string', 'max:32'],
             'cheque_date' => ['nullable', 'date'],
             'deposit_date' => ['nullable', 'date'],
             'bank_detail_id' => ['nullable', 'exists:bank_details,id'],
+            'after_action' => ['nullable', 'in:pay_bill,confirm'],
         ]);
+
+        $data['paid_old_balance'] = $request->boolean('paid_old_balance');
+        $data['use_advance'] = $request->boolean('use_advance');
+        $customer = PharmacyCustomer::query()->find($data['pharmacy_customer_id']);
+        $data['old_balance'] = round((float) ($customer?->old_balance ?? 0), 2);
+        $data['advance_amt'] = 0;
+        // Clearance date is optional for cheque drafts; set later via Clear Cheque.
+        $data['deposit_date'] = $data['deposit_date'] ?? null;
+        unset($data['after_action']);
+
+        return $data;
     }
 
     /**
@@ -185,7 +334,7 @@ class PartnerPaymentController extends Controller
     private function creditBillCustomers(?int $includeCustomerId = null): Collection
     {
         return PharmacyCustomer::query()
-            ->withOutstandingCreditBills()
+            ->payableForPartnerPayment()
             ->when($includeCustomerId, function ($query) use ($includeCustomerId): void {
                 $query->orWhereKey($includeCustomerId);
             })
