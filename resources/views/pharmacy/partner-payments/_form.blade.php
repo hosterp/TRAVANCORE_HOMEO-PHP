@@ -92,7 +92,8 @@
                             @foreach ($customers as $c)
                                 <option
                                     value="{{ $c->id }}"
-                                    data-old-balance="{{ number_format((float) $c->old_balance, 2, '.', '') }}"
+                                    data-old-balance="{{ number_format((float) ($c->old_balance ?? 0), 2, '.', '') }}"
+                                    data-advance-amount="{{ number_format((float) ($c->advance_amount ?? 0), 2, '.', '') }}"
                                     @selected(old('pharmacy_customer_id', optional($payment)->pharmacy_customer_id) == $c->id)
                                 >
                                     {{ $c->name }}
@@ -337,6 +338,14 @@
         hero.textContent = money(balance);
     };
 
+    const applyCustomerBalancesFromOption = () => {
+        const selected = customer?.options?.[customer.selectedIndex];
+        const optionOld = selected ? Number(selected.getAttribute('data-old-balance') || 0) : 0;
+        const optionAdvance = selected ? Number(selected.getAttribute('data-advance-amount') || 0) : 0;
+        if (oldBalance) oldBalance.value = moneyPlain(optionOld);
+        if (advanceAmt) advanceAmt.value = moneyPlain(optionAdvance);
+    };
+
     const loadCustomerInvoices = async (customerId) => {
         if (!customerId) {
             invoiceRows = [];
@@ -346,6 +355,7 @@
             return;
         }
 
+        applyCustomerBalancesFromOption();
         body.innerHTML = `<tr class="cpay-empty-row"><td colspan="9" class="empty-row">Loading invoices…</td></tr>`;
         try {
             const response = await fetch(invoicesUrlTemplate.replace('__ID__', encodeURIComponent(customerId)), {

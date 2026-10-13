@@ -8,10 +8,12 @@ use App\Models\PharmacyCustomer;
 use App\Models\PharmacyResponsible;
 use App\Services\Pharmacy\CustomerPaymentHistoryService;
 use App\Services\Pharmacy\PaymentAllocationService;
+use App\Services\Pharmacy\WkhtmlToPdf;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 
 class PartnerPaymentController extends Controller
@@ -19,6 +21,7 @@ class PartnerPaymentController extends Controller
     public function __construct(
         private readonly PaymentAllocationService $allocation,
         private readonly CustomerPaymentHistoryService $paymentHistory,
+        private readonly WkhtmlToPdf $wkhtmlToPdf,
     ) {}
 
     public function index(Request $request): View
@@ -224,6 +227,31 @@ class PartnerPaymentController extends Controller
             ->with('status', 'Cheque cleared and payment confirmed.');
     }
 
+    public function print(PartnerPayment $partnerPayment): View|Response
+    {
+        $partnerPayment->load(['customer', 'lines.invoice', 'responsiblePerson']);
+
+        if (request()->boolean('html') || request()->boolean('noprint') || request()->boolean('autoprint')) {
+            return view('pharmacy.partner-payments.print', [
+                'payment' => $partnerPayment,
+                'pdfMode' => false,
+            ]);
+        }
+
+        $html = view('pharmacy.partner-payments.print', [
+            'payment' => $partnerPayment,
+            'pdfMode' => true,
+        ])->render();
+
+        $pdf = $this->wkhtmlToPdf->fromHtml($html);
+        $filename = 'Payment Receipt - '.str_replace('/', '_', (string) ($partnerPayment->name ?? $partnerPayment->id)).'.pdf';
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
+        ]);
+    }
+
     public function customerHistory(PharmacyCustomer $pharmacyCustomer): View
     {
         return view('pharmacy.partner-payments.history', $this->paymentHistory->forCustomer($pharmacyCustomer));
@@ -255,16 +283,19 @@ class PartnerPaymentController extends Controller
         })->values();
 
         $outstanding = round((float) $rows->sum('balance'), 2);
-        $advance = round((float) PartnerPayment::query()
+        // Prefer the master customer advance; fall back to leftover payment advances.
+        $customerAdvance = round((float) ($pharmacyCustomer->advance_amount ?? 0), 2);
+        $paymentAdvance = round((float) PartnerPayment::query()
             ->where('pharmacy_customer_id', $pharmacyCustomer->id)
             ->where('state', 'confirmed')
             ->sum('advance_amt'), 2);
+        $advance = $customerAdvance > 0 ? $customerAdvance : $paymentAdvance;
 
         return response()->json([
             'customer_id' => $pharmacyCustomer->id,
             'customer_name' => $pharmacyCustomer->name,
             'old_balance' => round((float) ($pharmacyCustomer->old_balance ?? 0), 2),
-            'advance_amt' => $advance,
+            'advance_amt' => round($advance, 2),
             'outstanding_balance' => $outstanding,
             'invoices' => $rows,
         ]);
@@ -334,9 +365,12 @@ class PartnerPaymentController extends Controller
     private function creditBillCustomers(?int $includeCustomerId = null): Collection
     {
         return PharmacyCustomer::query()
-            ->payableForPartnerPayment()
-            ->when($includeCustomerId, function ($query) use ($includeCustomerId): void {
-                $query->orWhereKey($includeCustomerId);
+            ->where(function ($query) use ($includeCustomerId): void {
+                $query->payableForPartnerPayment();
+
+                if ($includeCustomerId) {
+                    $query->orWhere($query->getModel()->getQualifiedKeyName(), $includeCustomerId);
+                }
             })
             ->orderBy('name')
             ->get();

@@ -135,7 +135,8 @@
                                 <form method="post" action="{{ route('partner-payments.confirm', $p) }}" class="inline-action">
                                     @csrf
                                     <button type="submit" class="pay-tree-btn pay-tree-confirm" title="Confirm">
-                                        <i class="fa fa-check"></i>
+                                        <i class="fa fa-check" aria-hidden="true"></i>
+                                        <span>Confirm</span>
                                     </button>
                                 </form>
                             @endif
@@ -143,7 +144,8 @@
                                 <form method="post" action="{{ route('partner-payments.cancel', $p) }}" class="inline-action" onsubmit="return confirm('Cancel this payment?')">
                                     @csrf
                                     <button type="submit" class="pay-tree-btn pay-tree-cancel" title="Cancel">
-                                        <i class="fa fa-times"></i>
+                                        <i class="fa fa-times" aria-hidden="true"></i>
+                                        <span>Cancel</span>
                                     </button>
                                 </form>
                             @endif

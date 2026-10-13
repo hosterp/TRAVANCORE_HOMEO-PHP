@@ -150,6 +150,8 @@ class CustomerPaymentPageTest extends TestCase
         $response->assertSee('CHQ-9');
         $response->assertSee('pay-tree-confirm', false);
         $response->assertSee('pay-tree-cancel', false);
+        $response->assertSee('>Confirm</span>', false);
+        $response->assertSee('>Cancel</span>', false);
         $response->assertSee('pay-clickable-row', false);
         $response->assertSee('data-href="'.route('partner-payments.edit', $payment).'"', false);
         $response->assertSee(route('partner-payments.confirm', $payment), false);
@@ -414,6 +416,7 @@ class CustomerPaymentPageTest extends TestCase
             'name' => 'List Bills Customer '.uniqid(),
             'is_credit_customer' => true,
             'old_balance' => 2503,
+            'advance_amount' => 175.25,
             'credit_limit' => 10000,
             'credit_limit_amount' => 10000,
         ]);
@@ -439,13 +442,36 @@ class CustomerPaymentPageTest extends TestCase
         $create->assertSee('__ID__', false);
         $create->assertSee('Select a customer to list open credit bills.');
 
+        $create->assertSee('data-advance-amount="175.25"', false);
+
         $json = $this->getJson(route('partner-payments.customer-invoices', $customer));
         $json->assertOk();
         $json->assertJsonPath('customer_id', $customer->id);
         $json->assertJsonPath('old_balance', 2503);
+        $json->assertJsonPath('advance_amt', 175.25);
         $json->assertJsonPath('outstanding_balance', 378.5);
         $json->assertJsonPath('invoices.0.id', $invoice->id);
         $json->assertJsonPath('invoices.0.balance', 378.5);
         $json->assertJsonFragment(['id' => $invoice->id, 'balance' => 378.5]);
+    }
+
+    public function test_customer_with_only_advance_amount_appears_in_payment_dropdown(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Advance Only Customer '.uniqid(),
+            'is_credit_customer' => false,
+            'old_balance' => 0,
+            'advance_amount' => 500,
+        ]);
+
+        $response = $this->get(route('partner-payments.create'));
+        $response->assertOk();
+        $response->assertSee($customer->name);
+        $response->assertSee('data-advance-amount="500.00"', false);
     }
 }

@@ -153,6 +153,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/partner-payments/customers/{pharmacy_customer}/history-fragment', [PartnerPaymentController::class, 'customerHistoryFragment'])
         ->name('partner-payments.customer-history-fragment');
     Route::resource('partner-payments', PartnerPaymentController::class);
+    Route::get('/partner-payments/{partner_payment}/print', [PartnerPaymentController::class, 'print'])->name('partner-payments.print');
     Route::post('/partner-payments/{partner_payment}/allocate', [PartnerPaymentController::class, 'allocate'])->name('partner-payments.allocate');
     Route::post('/partner-payments/{partner_payment}/confirm', [PartnerPaymentController::class, 'confirm'])->name('partner-payments.confirm');
     Route::post('/partner-payments/{partner_payment}/cancel', [PartnerPaymentController::class, 'cancel'])->name('partner-payments.cancel');

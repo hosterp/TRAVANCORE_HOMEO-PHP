@@ -243,4 +243,34 @@ class PartnerPaymentFieldsTest extends TestCase
         $response->assertSee('Confirm');
         $response->assertSee('Cancel');
     }
+
+    public function test_edit_page_loads_even_when_customer_has_no_open_payable_balance(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Settled Edit Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'old_balance' => 0,
+        ]);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/EDIT79',
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 100,
+            'state' => 'draft',
+        ]);
+
+        $response = $this->get(route('partner-payments.edit', $payment));
+
+        $response->assertOk();
+        $response->assertSee('PAY/EDIT79');
+        $response->assertSee($customer->name);
+        $response->assertSee('Pay Bill');
+    }
 }

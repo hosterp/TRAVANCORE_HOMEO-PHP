@@ -44,6 +44,11 @@
                     </select>
                 </div>
                 <div class="form-row"><label for="old_balance">Old Balance</label><input id="old_balance" type="number" step="0.01" name="old_balance" value="{{ old('old_balance', $item->old_balance ?? 0) }}"></div>
+                <div class="form-row">
+                    <label for="advance_amount">Advance Amount</label>
+                    <input id="advance_amount" type="number" step="0.01" min="0" name="advance_amount" value="{{ old('advance_amount', $item->advance_amount ?? 0) }}">
+                    <small class="form-hint">Customer advance available for future payments (Use Advance).</small>
+                </div>
             </div>
 
             <div class="customer-form-col customer-credit-col">

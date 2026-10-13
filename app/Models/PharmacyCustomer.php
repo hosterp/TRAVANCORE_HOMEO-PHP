@@ -29,6 +29,7 @@ class PharmacyCustomer extends Model
         'credit_used_amount',
         'discount_category_id',
         'old_balance',
+        'advance_amount',
     ];
 
     protected $casts = [
@@ -40,6 +41,7 @@ class PharmacyCustomer extends Model
         'credit_remaining_amount' => 'float',
         'credit_used_amount' => 'float',
         'old_balance' => 'float',
+        'advance_amount' => 'float',
         'credit_end_date' => 'date',
     ];
 
@@ -127,7 +129,8 @@ class PharmacyCustomer extends Model
     {
         return $query->where(function (Builder $outer): void {
             $outer->withOutstandingCreditBills()
-                ->orWhere('old_balance', '>', 0);
+                ->orWhere('old_balance', '>', 0)
+                ->orWhere('advance_amount', '>', 0);
         });
     }
 

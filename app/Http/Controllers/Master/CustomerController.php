@@ -134,11 +134,14 @@ class CustomerController extends Controller
             'credit_add_amount' => ['nullable', 'numeric', 'min:0'],
             'discount_category_id' => ['nullable', 'exists:customer_discounts,id'],
             'old_balance' => ['nullable', 'numeric'],
+            'advance_amount' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $data['is_b2b'] = $request->boolean('is_b2b');
         $data['is_b2c'] = $request->boolean('is_b2c');
         $data['is_credit_customer'] = $request->boolean('is_credit_customer');
+        $data['old_balance'] = round((float) ($data['old_balance'] ?? 0), 2);
+        $data['advance_amount'] = round((float) ($data['advance_amount'] ?? 0), 2);
 
         $limit = (float) ($data['credit_limit_amount'] ?? $data['credit_limit'] ?? $existing?->credit_limit_amount ?? 0);
         $used = (float) ($existing?->credit_used_amount ?? 0);

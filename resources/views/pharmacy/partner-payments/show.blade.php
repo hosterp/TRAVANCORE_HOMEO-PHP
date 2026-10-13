@@ -35,11 +35,10 @@
                         @csrf
                         <button class="btn-confirm-pay" type="submit">Confirm</button>
                     </form>
-                @else
-                    <button type="button" class="btn-primary" onclick="window.print()">
-                        <i class="fa fa-print"></i> Print
-                    </button>
                 @endif
+                <a class="btn-primary" href="{{ route('partner-payments.print', ['partner_payment' => $payment, 'html' => 1, 'autoprint' => 1]) }}" target="_blank">
+                    <i class="fa fa-print"></i> Print
+                </a>
                 @if ($payment->pharmacy_customer_id)
                     <a class="btn-secondary" href="#invoice-payment-history" id="btn-payment-history">Payment History</a>
                 @endif
@@ -110,9 +109,9 @@
     </header>
 
     <div class="cpay-print-row">
-        <button type="button" class="btn-primary" onclick="window.print()">
+        <a class="btn-primary" href="{{ route('partner-payments.print', ['partner_payment' => $payment, 'html' => 1, 'autoprint' => 1]) }}" target="_blank">
             <i class="fa fa-print"></i> Print
-        </button>
+        </a>
     </div>
 
     <div class="cpay-info-grid {{ $payment->isCheque() ? 'cpay-info-grid-3' : '' }}">
