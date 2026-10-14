@@ -36,12 +36,18 @@
             </div>
         </div>
         <div class="nav-dropdown">
-            <button type="button" class="nav-dropdown-toggle">Stock ▾</button>
+            <button type="button" class="nav-dropdown-toggle">Stock Entry ▾</button>
             <div class="nav-dropdown-menu">
-                <a href="{{ route('stock.entries.index') }}">Stock Entry</a>
-                <a href="{{ route('stock.entries.index') }}">Stock Search</a>
-                <a href="{{ route('stock.expiry') }}">Expiry Search</a>
-                <a href="{{ route('stock.transfers.index') }}">Transfer</a>
+                <a href="{{ route('stock.entries.index') }}">Stock</a>
+                <a href="{{ route('stock.rack-details') }}">Rack Stock Details</a>
+                <a href="{{ route('stock.transfers.index') }}">Rack Stock Transfer</a>
+                <a href="{{ route('stock.stock-in') }}">Stock In</a>
+                <a href="{{ route('stock.medicine-details') }}">Medicine Stock Details</a>
+                <a href="{{ route('stock.transfers.create') }}">Medicine Location Transfer</a>
+                <hr class="nav-menu-sep" role="separator">
+                <a href="{{ route('stock.purchase-sales') }}">Purchase &amp; Sales Details</a>
+                <a href="{{ route('stock.create-order') }}">Create Order</a>
+                <a href="{{ route('stock.search') }}">Stock Search</a>
             </div>
         </div>
         <div class="nav-dropdown">

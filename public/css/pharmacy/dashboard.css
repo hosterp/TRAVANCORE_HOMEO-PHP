@@ -108,6 +108,13 @@ body.pharmacy-app {
     white-space: nowrap;
 }
 .nav-dropdown-menu a:hover { background: #f5f5f5; color: #111 !important; }
+.nav-dropdown-menu .nav-menu-sep {
+    display: block;
+    height: 1px;
+    margin: 0.35rem 0.75rem;
+    border: 0;
+    background: #e5e7eb;
+}
 
 /* Master menu — Odoo / Athurasramam style */
 .nav-dropdown-master .master-menu {

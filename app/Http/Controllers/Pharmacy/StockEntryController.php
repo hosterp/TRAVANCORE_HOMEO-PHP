@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Pharmacy;
 
 use App\Http\Controllers\Controller;
 use App\Models\EntryStock;
+use App\Models\PharmacyRack;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class StockEntryController extends Controller
@@ -39,18 +41,72 @@ class StockEntryController extends Controller
         ]);
     }
 
+    public function rackDetails(Request $request): View
+    {
+        $search = trim((string) $request->input('q', $request->input('search', '')));
+        $rackFilter = trim((string) $request->input('rack', ''));
+
+        $query = $this->baseStockQuery($search);
+
+        if ($rackFilter !== '') {
+            $query->whereHas('rack', function (Builder $rack) use ($rackFilter): void {
+                $this->whereInsensitive($rack, 'name', $rackFilter);
+            });
+        }
+
+        $stocks = $query
+            ->leftJoin('pharmacy_racks', 'pharmacy_racks.id', '=', 'entry_stocks.rack_id')
+            ->select('entry_stocks.*')
+            ->orderByRaw("COALESCE(pharmacy_racks.name, '—') asc")
+            ->orderByDesc('entry_stocks.id')
+            ->get();
+
+        $groups = $stocks
+            ->groupBy(fn (EntryStock $stock): string => (string) ($stock->rack?->name ?: '—'))
+            ->map(function (Collection $lines, string $rackName): array {
+                return [
+                    'rack' => $rackName,
+                    'count' => $lines->count(),
+                    'item_qty' => (float) $lines->sum('item_qty'),
+                    'stock' => (float) $lines->sum('stock'),
+                    'mrp' => (float) $lines->sum('mrp'),
+                    'gst' => (float) $lines->sum('gst_percent'),
+                    'lines' => $lines->values(),
+                ];
+            })
+            ->values();
+
+        return view('pharmacy.stock.rack-details', [
+            'groups' => $groups,
+            'q' => $search,
+            'rackFilter' => $rackFilter,
+            'totalCount' => $stocks->count(),
+            'racks' => PharmacyRack::query()->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
     /**
      * @return LengthAwarePaginator<int, EntryStock>
      */
     private function filteredEntries(string $search): LengthAwarePaginator
+    {
+        return $this->baseStockQuery($search)
+            ->orderByDesc('id')
+            ->paginate(80)
+            ->withQueryString();
+    }
+
+    /**
+     * @return Builder<EntryStock>
+     */
+    private function baseStockQuery(string $search): Builder
     {
         $query = EntryStock::query()
             ->with(['medicine', 'potency', 'packing', 'company', 'group', 'rack.stockLocations'])
             ->whereNotNull('medicine_id')
             ->whereHas('medicine', function (Builder $m): void {
                 $m->whereNotNull('name')->where('name', '!=', '');
-            })
-            ->orderByDesc('id');
+            });
 
         if ($search !== '') {
             // One letter = starts-with (A/a same). Longer text = contains, still case-insensitive.
@@ -75,7 +131,7 @@ class StockEntryController extends Controller
             });
         }
 
-        return $query->paginate(80)->withQueryString();
+        return $query;
     }
 
     private function whereInsensitive(Builder $query, string $column, string $pattern): void
