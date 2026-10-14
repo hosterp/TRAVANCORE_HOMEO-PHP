@@ -1,12 +1,13 @@
 @extends('layouts.pharmacy')
 
-@section('title', 'Tax Report')
+@php $taxFocus = $focus ?? 'sales'; @endphp
+@section('title', $taxFocus === 'purchase' ? 'Purchase Tax Report' : 'GST TAX report (Sales)')
 
 @section('content')
 <div class="list-page report-page">
     <div class="list-page-header">
         <div>
-            <h1 class="list-page-title">GST Tax Report</h1>
+            <h1 class="list-page-title">{{ $taxFocus === 'purchase' ? 'Purchase Tax Report' : 'GST TAX report (Sales)' }}</h1>
             <p class="list-page-subtitle">B2B / B2C sales &amp; purchase tax summary</p>
         </div>
         <a class="btn-ghost" href="{{ route('reports.tax.export', request()->query()) }}"><i class="fa fa-download"></i> Export CSV</a>

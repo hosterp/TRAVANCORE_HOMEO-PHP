@@ -5,85 +5,48 @@ namespace App\Http\Controllers;
 use App\Models\CustomerInvoice;
 use App\Models\PartnerPayment;
 use App\Models\PharmacyCustomer;
-use App\Models\SupplierInvoice;
 use App\Models\User;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
 {
-    public function tax(Request $request): View
+    public function expenseBook(): View
     {
-        $dateFrom = $request->input('from', $request->input('date_from', now()->startOfMonth()->toDateString()));
-        $dateTo = $request->input('to', $request->input('date_to', now()->toDateString()));
-
-        $sales = CustomerInvoice::query()
-            ->with('customer')
-            ->where('state', 'posted')
-            ->where('is_holding_invoice', false)
-            ->where('is_packing_invoice', false)
-            ->where('is_quotation_invoice', false)
-            ->whereDate('invoice_date', '>=', $dateFrom)
-            ->whereDate('invoice_date', '<=', $dateTo)
-            ->orderBy('invoice_date')
-            ->get();
-
-        $purchases = SupplierInvoice::query()
-            ->with('supplier')
-            ->whereIn('state', ['posted', 'paid'])
-            ->whereDate('invoice_date', '>=', $dateFrom)
-            ->whereDate('invoice_date', '<=', $dateTo)
-            ->orderBy('invoice_date')
-            ->get();
-
-        return view('pharmacy.reports.tax', [
-            'sales' => $sales,
-            'purchases' => $purchases,
-            'from' => $dateFrom,
-            'to' => $dateTo,
-            'rows' => $sales,
-            'dateFrom' => $dateFrom,
-            'dateTo' => $dateTo,
-        ]);
+        return $this->placeholder('Expense Book', 'Record and review pharmacy expenses.');
     }
 
-    public function taxExport(Request $request): StreamedResponse
+    public function expenseTypes(): View
     {
-        $request->merge(['export' => 'csv']);
-
-        return $this->taxReport($request);
+        return $this->placeholder('Expense Types', 'Configure expense type masters.');
     }
 
-    public function taxReport(Request $request): View|StreamedResponse
+    public function customerInvoices(): View
     {
-        $dateFrom = $request->input('date_from', $request->input('from', now()->startOfMonth()->toDateString()));
-        $dateTo = $request->input('date_to', $request->input('to', now()->toDateString()));
+        return $this->placeholder('Customer Invoice Report', 'Detailed customer invoice listing and totals.');
+    }
 
-        $rows = CustomerInvoice::query()
-            ->with('customer')
-            ->where('state', 'posted')
-            ->where('is_holding_invoice', false)
-            ->where('is_packing_invoice', false)
-            ->where('is_quotation_invoice', false)
-            ->whereDate('invoice_date', '>=', $dateFrom)
-            ->whereDate('invoice_date', '<=', $dateTo)
-            ->orderBy('invoice_date')
-            ->get();
+    public function supplierInvoices(): View
+    {
+        return $this->placeholder('Supplier Invoice Report', 'Detailed supplier bill listing and totals.');
+    }
 
-        if ($request->input('export') === 'csv') {
-            return $this->exportTaxCsv($rows, $dateFrom, $dateTo);
-        }
+    public function customerPendingInvoices(): RedirectResponse
+    {
+        return redirect()->route('unpaid-dues.index');
+    }
 
-        return view('pharmacy.reports.tax', [
-            'rows' => $rows,
-            'sales' => $rows,
-            'purchases' => collect(),
-            'dateFrom' => $dateFrom,
-            'dateTo' => $dateTo,
-            'from' => $dateFrom,
-            'to' => $dateTo,
+    public function purchase(): View
+    {
+        return $this->placeholder('Purchase Report', 'Purchase order and supplier purchase summary.');
+    }
+
+    protected function placeholder(string $title, string $subtitle): View
+    {
+        return view('pharmacy.invoices.placeholder', [
+            'title' => $title,
+            'subtitle' => $subtitle,
         ]);
     }
 
@@ -181,36 +144,6 @@ class ReportController extends Controller
             'customers' => PharmacyCustomer::query()->orderBy('name')->get(['id', 'name', 'place']),
             'users' => User::query()->orderBy('name')->get(['id', 'name']),
             'print' => $request->boolean('print'),
-        ]);
-    }
-
-    /**
-     * Placeholder Excel/CSV export for Tax/GST report.
-     *
-     * @param  Collection<int, CustomerInvoice>  $rows
-     */
-    private function exportTaxCsv($rows, string $dateFrom, string $dateTo): StreamedResponse
-    {
-        $filename = "tax-gst-report-{$dateFrom}-{$dateTo}.csv";
-
-        return response()->streamDownload(function () use ($rows) {
-            $out = fopen('php://output', 'w');
-            fputcsv($out, ['Invoice', 'Date', 'Customer', 'Total', 'CGST', 'SGST', 'Tax Total', 'Payment Mode']);
-            foreach ($rows as $row) {
-                fputcsv($out, [
-                    $row->invoice_number,
-                    $row->invoice_date?->toDateString(),
-                    $row->customer?->name,
-                    $row->total,
-                    $row->cgst ?? 0,
-                    $row->sgst ?? 0,
-                    $row->tax_total ?? 0,
-                    $row->payment_mode,
-                ]);
-            }
-            fclose($out);
-        }, $filename, [
-            'Content-Type' => 'text/csv',
         ]);
     }
 }

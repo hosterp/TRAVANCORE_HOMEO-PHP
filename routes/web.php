@@ -28,11 +28,14 @@ use App\Http\Controllers\Pharmacy\CashCreditTimerLogController;
 use App\Http\Controllers\Pharmacy\CreditNoteController;
 use App\Http\Controllers\Pharmacy\CustomerInvoiceController;
 use App\Http\Controllers\Pharmacy\DebitNoteController;
+use App\Http\Controllers\Pharmacy\EnquiryController;
+use App\Http\Controllers\Pharmacy\GstTaxReportController;
 use App\Http\Controllers\Pharmacy\HoldingInvoiceController;
 use App\Http\Controllers\Pharmacy\PackingSlipController;
 use App\Http\Controllers\Pharmacy\PurchaseOrderController;
 use App\Http\Controllers\Pharmacy\PurchaseSalesDetailsController;
 use App\Http\Controllers\Pharmacy\QuotationController;
+use App\Http\Controllers\Pharmacy\SalesReportController;
 use App\Http\Controllers\Pharmacy\StockEntryController;
 use App\Http\Controllers\Pharmacy\StockExpiryController;
 use App\Http\Controllers\Pharmacy\StockInController;
@@ -180,10 +183,30 @@ Route::middleware('auth')->group(function () {
     Route::post('/cheque-entries/{cheque_entry}/clear', [ChequeEntryController::class, 'clear'])->name('cheque-entries.clear');
     Route::post('/cheque-entries/{cheque_entry}/bounce', [ChequeEntryController::class, 'bounce'])->name('cheque-entries.bounce');
 
-    Route::get('/reports/tax', [ReportController::class, 'tax'])->name('reports.tax');
-    Route::get('/reports/tax/export', [ReportController::class, 'taxExport'])->name('reports.tax.export');
+    Route::get('/reports/tax', [GstTaxReportController::class, 'index'])->name('reports.tax');
+    Route::get('/reports/tax/pdf', [GstTaxReportController::class, 'pdf'])->name('reports.tax.pdf');
+    Route::get('/reports/tax/excel', [GstTaxReportController::class, 'excel'])->name('reports.tax.excel');
+    Route::get('/reports/tax/export', [GstTaxReportController::class, 'excel'])->name('reports.tax.export');
+    Route::get('/reports/purchase-tax', [GstTaxReportController::class, 'purchase'])->name('reports.purchase-tax');
+    Route::get('/reports/sales', [SalesReportController::class, 'index'])->name('reports.sales');
+    Route::get('/reports/sales/excel', [SalesReportController::class, 'excel'])->name('reports.sales.excel');
+    Route::get('/reports/expense-book', [ReportController::class, 'expenseBook'])->name('reports.expense-book');
+    Route::get('/reports/expense-types', [ReportController::class, 'expenseTypes'])->name('reports.expense-types');
+    Route::get('/reports/customer-invoices', [ReportController::class, 'customerInvoices'])->name('reports.customer-invoices');
+    Route::get('/reports/supplier-invoices', [ReportController::class, 'supplierInvoices'])->name('reports.supplier-invoices');
+    Route::get('/reports/customer-pending-invoices', [ReportController::class, 'customerPendingInvoices'])->name('reports.customer-pending-invoices');
+    Route::get('/reports/purchase', [ReportController::class, 'purchase'])->name('reports.purchase');
     Route::get('/reports/cashbook', [ReportController::class, 'cashbook'])->name('reports.cashbook');
     Route::get('/reports/customer-payments', [ReportController::class, 'customerPayments'])->name('reports.customer-payments');
+
+    Route::get('/enquiries', [EnquiryController::class, 'index'])->name('enquiries.index');
+    Route::get('/enquiries/create', [EnquiryController::class, 'create'])->name('enquiries.create');
+    Route::get('/enquiries/{enquiry}/edit', [EnquiryController::class, 'edit'])->name('enquiries.edit');
+    Route::put('/enquiries/{enquiry}', [EnquiryController::class, 'update'])->name('enquiries.update');
+    Route::post('/enquiries/{enquiry}/order', [EnquiryController::class, 'order'])->name('enquiries.order');
+    Route::post('/enquiries/{enquiry}/purchased', [EnquiryController::class, 'purchased'])->name('enquiries.purchased');
+    Route::get('/enquiries/{enquiry}/print-excel', [EnquiryController::class, 'printExcel'])->name('enquiries.print-excel');
+    Route::get('/enquiries/{enquiry}/print-pdf', [EnquiryController::class, 'printPdf'])->name('enquiries.print-pdf');
 
     Route::get('/unpaid-dues', [StockAlertController::class, 'unpaidDues'])->name('unpaid-dues.index');
     Route::get('/employee-performance', [StockAlertController::class, 'employeePerformance'])->name('employee-performance.index');

@@ -20,7 +20,32 @@
         <span>Athurasramam Homeo</span>
     </a>
     <nav>
-        <a href="{{ route('pharmacy.home') }}">Home</a>
+        <div class="nav-dropdown nav-dropdown-home">
+            <button type="button" class="nav-dropdown-toggle">Home ▾</button>
+            <div class="nav-dropdown-menu home-menu">
+                <a href="{{ route('pharmacy.home') }}">Home</a>
+
+                <div class="master-menu-section">Supplier and Invoice</div>
+                <a href="{{ route('supplier-invoices.index') }}">Supplier Invoices</a>
+                <a href="{{ route('purchase-orders.index') }}">Purchase Order</a>
+
+                <div class="master-menu-section">Customer and Invoices</div>
+                <a href="{{ route('customer-invoices.index') }}">Customer Invoice</a>
+                <a href="{{ route('holding-invoices.index') }}">Holding Invoice</a>
+                <a href="{{ route('packing-slips.index') }}">Packing Invoice</a>
+                <a href="{{ route('stock.transfers.index') }}">Medicine Transfered</a>
+                <a href="{{ route('partner-payments.index') }}">Customer Payment</a>
+
+                <div class="master-menu-section">Medicine Details</div>
+                <a href="{{ route('stock.entries.index') }}">Product Stock Entry</a>
+                <a href="{{ route('stock.transfers.create', ['mode' => 'full']) }}">Full Stock Transfer</a>
+                <a href="{{ route('stock.transfers.create', ['mode' => 'partial']) }}">Partial Stock Transfer</a>
+
+                <div class="master-menu-section">Transactions</div>
+                <a href="{{ route('cheque-entries.index') }}">Cheque Details</a>
+                <a href="{{ route('stock.search') }}">Search</a>
+            </div>
+        </div>
         <div class="nav-dropdown">
             <button type="button" class="nav-dropdown-toggle">Invoices ▾</button>
             <div class="nav-dropdown-menu">
@@ -67,11 +92,26 @@
                 <a href="{{ route('reports.customer-payments') }}">Customer Payment Report</a>
             </div>
         </div>
-        <div class="nav-dropdown">
+        <div class="nav-dropdown nav-dropdown-reports">
             <button type="button" class="nav-dropdown-toggle">Reports ▾</button>
-            <div class="nav-dropdown-menu">
-                <a href="{{ route('reports.tax') }}">Tax / GST</a>
-                <a href="{{ route('reports.cashbook') }}">Cashbook</a>
+            <div class="nav-dropdown-menu reports-menu">
+                <div class="master-menu-section">Sales Report</div>
+                <a href="{{ route('reports.sales') }}">Sales Report</a>
+                <a href="{{ route('employee-performance.index') }}">Employee Performance</a>
+
+                <div class="master-menu-section">Tax report</div>
+                <a href="{{ route('reports.tax') }}">GST TAX report (Sales)</a>
+                <a href="{{ route('reports.purchase-tax') }}">Purchase Tax Report</a>
+
+                <div class="master-menu-section">Expense Book</div>
+                <a href="{{ route('reports.expense-book') }}">Expense Book</a>
+                <a href="{{ route('reports.expense-types') }}">Expense Types</a>
+
+                <div class="master-menu-section">Invoice Report</div>
+                <a href="{{ route('reports.customer-invoices') }}">Customer Invoice Report</a>
+                <a href="{{ route('reports.supplier-invoices') }}">Supplier Invoice Report</a>
+                <a href="{{ route('reports.customer-pending-invoices') }}">Customer Pending Invoice Report</a>
+                <a href="{{ route('reports.purchase') }}">Purchase Report</a>
             </div>
         </div>
         <div class="nav-dropdown nav-dropdown-master">
@@ -105,6 +145,7 @@
                 <a href="{{ route('masters.account-periods.index') }}">Account Period</a>
             </div>
         </div>
+        <a href="{{ route('enquiries.index') }}">Enquiry</a>
     </nav>
     <form method="post" action="{{ route('logout') }}" class="logout-form">
         @csrf

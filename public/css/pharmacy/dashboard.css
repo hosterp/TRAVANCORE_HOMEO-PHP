@@ -118,6 +118,48 @@ body.pharmacy-app {
     background: #e5e7eb;
 }
 
+/* Home menu — Odoo-style sectioned shortcuts */
+.nav-dropdown-home .home-menu {
+    min-width: 248px;
+    max-height: min(78vh, 560px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0.25rem 0;
+    border-radius: 2px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+    border: 1px solid #d4d4d4;
+}
+.nav-dropdown-home .home-menu a {
+    padding: 0.48rem 1.1rem;
+    font-size: 0.9rem;
+    color: #2c2c2c !important;
+}
+.nav-dropdown-home .home-menu a:hover {
+    background: #e9ecef;
+    color: #111 !important;
+}
+
+/* Reports menu — Odoo-style sectioned shortcuts */
+.nav-dropdown-reports .reports-menu {
+    min-width: 280px;
+    max-height: min(78vh, 560px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0.25rem 0;
+    border-radius: 2px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+    border: 1px solid #d4d4d4;
+}
+.nav-dropdown-reports .reports-menu a {
+    padding: 0.48rem 1.1rem;
+    font-size: 0.9rem;
+    color: #2c2c2c !important;
+}
+.nav-dropdown-reports .reports-menu a:hover {
+    background: #e9ecef;
+    color: #111 !important;
+}
+
 /* Master menu — Odoo / Athurasramam style */
 .nav-dropdown-master .master-menu {
     min-width: 248px;
