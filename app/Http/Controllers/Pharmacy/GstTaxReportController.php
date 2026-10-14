@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pharmacy;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerInvoice;
 use App\Models\SupplierInvoice;
+use App\Support\Exports\BtobTaxReportXlsxWriter;
 use App\Support\Exports\BtocTaxReportXlsxWriter;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -40,11 +41,23 @@ class GstTaxReportController extends Controller
         $mode = $this->activeMode($filters);
         $rows = $this->buildRows($filters);
 
-        $title = ($filters['report_type'] ?? 'sales') === 'purchase'
-            ? 'Purchase Tax Report'
-            : 'Sales Tax Report';
-        if ($mode === 'b2c' && ($filters['report_type'] ?? 'sales') === 'sales') {
-            $title = 'ATHURASRAMAM BTOC TAX REPORT';
+        $isPurchase = ($filters['report_type'] ?? 'sales') === 'purchase';
+        $title = $isPurchase ? 'Purchase Tax Report' : 'Sales Tax Report';
+        if (! $isPurchase) {
+            if ($mode === 'b2c') {
+                $title = 'ATHURASRAMAM BTOC TAX REPORT';
+            } elseif ($mode === 'b2b') {
+                $title = 'ATHURASRAMAM BTOB TAX REPORT BY BILL';
+            } elseif ($mode === 'b2b_hsn_bill') {
+                $typeLabel = match ((string) ($filters['type'] ?? 'all')) {
+                    'local' => 'Local',
+                    'interstate' => 'Interstate',
+                    default => 'All',
+                };
+                $title = 'Sales BtoB HSN Report by Bill ('.$typeLabel.')';
+            }
+        } elseif ($mode === 'b2b_hsn_bill') {
+            $title = 'Purchase BtoB HSN Report by Bill';
         }
 
         return view('pharmacy.reports.gst-tax-print', [
@@ -53,6 +66,9 @@ class GstTaxReportController extends Controller
             'mode' => $mode,
             'title' => $title,
             'dateRangeLabel' => $this->dateRangeLabel($filters),
+            'hsnDateRangeLabel' => $this->hsnDateRangeLabel($filters),
+            'companyName' => 'ATHURASRAMAM HOMOEO MEDICALS',
+            'companyGstin' => '32AGKPJ1493Q1ZX',
         ]);
     }
 
@@ -63,7 +79,7 @@ class GstTaxReportController extends Controller
         $mode = $this->activeMode($filters);
         $reportLabel = ($filters['report_type'] ?? 'sales') === 'purchase' ? 'Purchase' : 'Sales';
 
-        if ($mode === 'b2c' && ($filters['report_type'] ?? 'sales') === 'sales') {
+        if (in_array($mode, ['b2c', 'b2b'], true) && ($filters['report_type'] ?? 'sales') === 'sales') {
             $from = filled($filters['date_from'] ?? null)
                 ? Carbon::parse($filters['date_from'])->format('Y-m-d')
                 : 'all';
@@ -71,8 +87,11 @@ class GstTaxReportController extends Controller
                 ? Carbon::parse($filters['date_to'])->format('Y-m-d')
                 : 'all';
             $filename = 'Tax_Report_'.$from.'_to_'.$to.'.xlsx';
+            $binary = $mode === 'b2b'
+                ? (new BtobTaxReportXlsxWriter)->build($rows)
+                : (new BtocTaxReportXlsxWriter)->build($rows);
 
-            return response((new BtocTaxReportXlsxWriter)->build($rows), 200, [
+            return response($binary, 200, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                 'Content-Disposition' => 'attachment; filename="'.$filename.'"',
             ]);
@@ -403,6 +422,21 @@ class GstTaxReportController extends Controller
 
     /**
      * @param  array<string, mixed>  $filters
+     */
+    protected function hsnDateRangeLabel(array $filters): string
+    {
+        $from = filled($filters['date_from'] ?? null)
+            ? Carbon::parse($filters['date_from'])->format('d/m/Y')
+            : '—';
+        $to = filled($filters['date_to'] ?? null)
+            ? Carbon::parse($filters['date_to'])->format('d/m/Y')
+            : '—';
+
+        return '( '.$from.' to '.$to.' )';
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
      * @return Collection<int, CustomerInvoice>
      */
     protected function salesInvoices(array $filters): Collection
@@ -512,7 +546,7 @@ class GstTaxReportController extends Controller
             foreach ($invoice->lines as $line) {
                 [$hsn, $tax, $qty, $taxAmt, $total] = $this->lineTaxValues($line);
                 $lines[] = [
-                    'hsn' => $hsn ?: '—',
+                    'hsn' => $hsn,
                     'qty' => $qty,
                     'tax' => $tax,
                     'tax_amt' => $taxAmt,
@@ -525,13 +559,15 @@ class GstTaxReportController extends Controller
                     ? ($invoice->supplier?->name ?: '—')
                     : ($invoice->customer?->name ?: 'Walk-in'),
                 'gstin' => $isPurchase
-                    ? ($invoice->supplier?->gst_no ?: '—')
-                    : ($invoice->customer?->gst_no ?: '—'),
+                    ? ($invoice->supplier?->gst_no ?: '')
+                    : ($invoice->customer?->gst_no ?: ''),
                 'bill_no' => $isPurchase
                     ? ($invoice->supplier_invoice_no ?: $invoice->displayNumber())
                     : $invoice->displayNumber(),
                 'date' => optional($invoice->invoice_date)->format('d/m/Y') ?: '—',
                 'lines' => $lines,
+                'tax_amt_total' => collect($lines)->sum('tax_amt'),
+                'bill_total' => collect($lines)->sum('total'),
             ];
         }
 

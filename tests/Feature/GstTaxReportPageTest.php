@@ -146,4 +146,183 @@ class GstTaxReportPageTest extends TestCase
         $pdf->assertSee($invoice->displayNumber());
         $pdf->assertSee('To');
     }
+
+    public function test_b2b_pdf_matches_athurasramam_by_bill_format(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'B2B Customer '.uniqid(),
+            'is_b2b' => true,
+            'gst_no' => '32AAAAA0000A1Z5',
+        ]);
+        $medicine = PharmacyMedicine::query()->create(['name' => 'B2B Med '.uniqid()]);
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+            'total' => 105,
+            'tax_total' => 5,
+            'is_b2b_invoice' => true,
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+        ]);
+        CustomerInvoiceLine::query()->create([
+            'customer_invoice_id' => $invoice->id,
+            'medicine_id' => $medicine->id,
+            'qty' => 1,
+            'tax_percent' => 5,
+            'tax_amt' => 5,
+            'total' => 105,
+            'hsn' => '3004',
+        ]);
+
+        $excel = $this->get(route('reports.tax.excel', [
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+            'report_type' => 'sales',
+            'type' => 'all',
+            'section' => 'b2b',
+        ]));
+        $excel->assertOk();
+        $this->assertStringContainsString(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            (string) $excel->headers->get('content-type')
+        );
+        $this->assertStringContainsString(
+            'Tax_Report_'.now()->toDateString().'_to_'.now()->toDateString().'.xlsx',
+            (string) $excel->headers->get('content-disposition')
+        );
+
+        $tmp = tempnam(sys_get_temp_dir(), 'btob_test_');
+        $this->assertNotFalse($tmp);
+        file_put_contents($tmp, $excel->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($tmp) === true);
+        $sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $workbook = $zip->getFromName('xl/workbook.xml');
+        $zip->close();
+        @unlink($tmp);
+
+        $this->assertIsString($sheet);
+        $this->assertIsString($workbook);
+        $this->assertStringContainsString('ATHURASRAMAM BTOB TAX REPORT BY BILL', $sheet);
+        $this->assertStringContainsString('SI No', $sheet);
+        $this->assertStringContainsString('Bill Date', $sheet);
+        $this->assertStringContainsString('Bill No', $sheet);
+        $this->assertStringContainsString('Customer', $sheet);
+        $this->assertStringContainsString('GST NO', $sheet);
+        $this->assertStringContainsString('Sales5%', $sheet);
+        $this->assertStringContainsString('Sales12%', $sheet);
+        $this->assertStringContainsString('Sales18%', $sheet);
+        $this->assertStringContainsString('BILL AMOUNT', $sheet);
+        $this->assertStringContainsString('mergeCell ref="A1:O1"', $sheet);
+        $this->assertStringContainsString('mergeCell ref="F2:H2"', $sheet);
+        $this->assertStringContainsString('Total', $sheet);
+        $this->assertStringContainsString($customer->name, $sheet);
+        $this->assertStringContainsString($customer->gst_no, $sheet);
+        $this->assertStringContainsString($invoice->displayNumber(), $sheet);
+        $this->assertStringContainsString('BTOB TAX REPORT BY BILL', $workbook);
+
+        $pdf = $this->get(route('reports.tax.pdf', [
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+            'report_type' => 'sales',
+            'section' => 'b2b',
+        ]));
+        $pdf->assertOk();
+        $pdf->assertSee('ATHURASRAMAM BTOB TAX REPORT BY BILL');
+        $pdf->assertSee('Sl No');
+        $pdf->assertSee('Bill Date');
+        $pdf->assertSee('Bill No');
+        $pdf->assertSee('Customer');
+        $pdf->assertSee('GST NO');
+        $pdf->assertSee('Sales5%');
+        $pdf->assertSee('Sales12%');
+        $pdf->assertSee('Sales18%');
+        $pdf->assertSee('CGST');
+        $pdf->assertSee('SGST');
+        $pdf->assertSee('BILL AMOUNT');
+        $pdf->assertSee('gst_table', false);
+        $pdf->assertSee('colspan="3"', false);
+        $pdf->assertSee('Total');
+        $pdf->assertSee($customer->name);
+        $pdf->assertSee($customer->gst_no);
+        $pdf->assertSee($invoice->displayNumber());
+        $pdf->assertSee('To');
+    }
+
+    public function test_b2b_hsn_by_bill_pdf_matches_athurasramam_layout(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'HSN Bill Customer '.uniqid(),
+            'is_b2b' => true,
+            'gst_no' => '32BBBBB0000B1Z5',
+        ]);
+        $medicine = PharmacyMedicine::query()->create(['name' => 'HSN Bill Med '.uniqid()]);
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+            'total' => 105,
+            'tax_total' => 5,
+            'is_b2b_invoice' => true,
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+        ]);
+        CustomerInvoiceLine::query()->create([
+            'customer_invoice_id' => $invoice->id,
+            'medicine_id' => $medicine->id,
+            'qty' => 2,
+            'tax_percent' => 5,
+            'tax_amt' => 5,
+            'total' => 105,
+            'hsn' => '3005',
+        ]);
+
+        $pdf = $this->get(route('reports.tax.pdf', [
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+            'report_type' => 'sales',
+            'type' => 'all',
+            'section' => 'b2b_hsn_bill',
+        ]));
+        $pdf->assertOk();
+        $pdf->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
+        $pdf->assertSee('GSTIN:32AGKPJ1493Q1ZX');
+        $pdf->assertSee('Sales BtoB HSN Report by Bill (All)');
+        $pdf->assertSee('Customer Name');
+        $pdf->assertSee('Bill NO');
+        $pdf->assertSee('Bill Date');
+        $pdf->assertSee('HSN');
+        $pdf->assertSee('QTY');
+        $pdf->assertSee('TAX AMT');
+        $pdf->assertSee('TOTAL');
+        $pdf->assertSee('gst_table', false);
+        $pdf->assertSee('<table', false);
+        $pdf->assertSee('Total');
+        $pdf->assertSee($customer->name);
+        $pdf->assertSee($customer->gst_no);
+        $pdf->assertSee($invoice->displayNumber());
+        $pdf->assertSee('3005');
+        $pdf->assertSee('to');
+    }
 }
