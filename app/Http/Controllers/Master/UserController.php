@@ -108,10 +108,12 @@ class UserController extends Controller
             'password' => [
                 $isUpdate ? 'nullable' : 'required',
                 'confirmed',
-                Password::defaults(),
+                Password::min(8),
             ],
             'staff_password' => ['nullable', 'string', 'min:4', 'max:255'],
         ]);
+
+        $data['email'] = strtolower(trim((string) $data['email']));
 
         if ($isUpdate && blank($data['password'] ?? null)) {
             unset($data['password']);

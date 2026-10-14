@@ -5,8 +5,6 @@ namespace Tests\Feature;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceLine;
 use App\Models\EntryStock;
-use App\Models\PartnerPayment;
-use App\Models\PartnerPaymentLine;
 use App\Models\PharmacyCustomer;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyResponsible;
@@ -54,37 +52,14 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
             'status' => 'draft',
         ]);
 
-        $payment = PartnerPayment::query()->create([
-            'name' => 'PAY/INV-HIST',
-            'date' => now()->toDateString(),
-            'pharmacy_customer_id' => $customer->id,
-            'payment_mode' => 'cash',
-            'received_amount' => 100,
-            'state' => 'confirmed',
-        ]);
-
-        PartnerPaymentLine::query()->create([
-            'partner_payment_id' => $payment->id,
-            'customer_invoice_id' => $invoice->id,
-            'invoice_number' => 'HIST-1',
-            'total' => 500,
-            'balance_due' => 500,
-            'amount_to_pay' => 100,
-            'balance_after' => 400,
-            'selected' => true,
-        ]);
-
         $response = $this->get(route('customer-invoices.edit', $invoice));
         $response->assertOk();
         $response->assertSee('>New</a>', false);
         $response->assertSee(route('customer-invoices.create'), false);
-        $response->assertSee('id="btn-payment-history"', false);
-        $response->assertSee('Payment History');
-        $response->assertSee('id="invoice-payment-history"', false);
-        $response->assertSee('Previous Receipt History');
-        $response->assertSee('Invoice Line Payment History');
-        $response->assertSee('PAY/INV-HIST');
-        $response->assertSee('HIST-1');
+        $response->assertDontSee('id="btn-payment-history"', false);
+        $response->assertDontSee('Previous Receipt History');
+        $response->assertDontSee('Invoice Line Payment History');
+        $response->assertDontSee('id="invoice-payment-history"', false);
         $response->assertSee('id="btn-save-invoice"', false);
         $response->assertSee('Save As Holding Invoice');
         $response->assertSee('Print Invoice(F10)');

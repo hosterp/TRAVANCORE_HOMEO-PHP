@@ -56,24 +56,29 @@
                     <input id="user_name" class="odoo-input" type="text" name="name" value="{{ old('name', $item->name) }}" required autofocus>
                 </div>
                 <div class="odoo-form-group odoo-inline-field">
-                    <label class="odoo-field-label" for="user_email">Email</label>
-                    <input id="user_email" class="odoo-input" type="email" name="email" value="{{ old('email', $item->email) }}" required>
+                    <label class="odoo-field-label" for="user_email">Email (login)</label>
+                    <input id="user_email" class="odoo-input" type="email" name="email" value="{{ old('email', $item->email) }}" required autocomplete="username">
+                    <small class="odoo-field-help">Users log in with this email, not the name.</small>
                 </div>
                 <div class="odoo-form-group odoo-inline-field">
-                    <label class="odoo-field-label" for="user_password">Password</label>
-                    <input id="user_password" class="odoo-input" type="password" name="password" {{ $item->exists ? '' : 'required' }} autocomplete="new-password">
-                    @if($item->exists)
-                        <small class="odoo-field-help">Leave blank to keep the current password.</small>
-                    @endif
+                    <label class="odoo-field-label" for="user_password">Login Password</label>
+                    <input id="user_password" class="odoo-input" type="password" name="password" {{ $item->exists ? '' : 'required' }} autocomplete="new-password" minlength="8">
+                    <small class="odoo-field-help">
+                        @if($item->exists)
+                            Leave blank to keep the current login password. Minimum 8 characters when changing.
+                        @else
+                            Required for login. Minimum 8 characters.
+                        @endif
+                    </small>
                 </div>
                 <div class="odoo-form-group odoo-inline-field">
-                    <label class="odoo-field-label" for="user_password_confirmation">Confirm Password</label>
-                    <input id="user_password_confirmation" class="odoo-input" type="password" name="password_confirmation" {{ $item->exists ? '' : 'required' }} autocomplete="new-password">
+                    <label class="odoo-field-label" for="user_password_confirmation">Confirm Login Password</label>
+                    <input id="user_password_confirmation" class="odoo-input" type="password" name="password_confirmation" {{ $item->exists ? '' : 'required' }} autocomplete="new-password" minlength="8">
                 </div>
                 <div class="odoo-form-group odoo-inline-field">
                     <label class="odoo-field-label" for="user_staff_password">Staff Password</label>
                     <input id="user_staff_password" class="odoo-input" type="password" name="staff_password" autocomplete="new-password">
-                    <small class="odoo-field-help">Optional. Used for staff verification on bills.</small>
+                    <small class="odoo-field-help">Optional bill verification PIN. This is not the login password.</small>
                 </div>
             </div>
         </div>

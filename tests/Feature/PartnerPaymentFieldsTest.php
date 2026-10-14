@@ -31,6 +31,7 @@ class PartnerPaymentFieldsTest extends TestCase
         $response->assertSee('Old Balance');
         $response->assertSee('Pay Old Balance');
         $response->assertSee('Payment Mode');
+        $response->assertSee('value="credit"', false);
         $response->assertSee('Validated By');
         $response->assertSee('Pay Bill');
         $response->assertSee('Confirm');
@@ -152,9 +153,13 @@ class PartnerPaymentFieldsTest extends TestCase
         $create->assertSee('Bounce Cheque');
         $create->assertSee('Clear Cheque');
         $create->assertSee('name="cheque_bank"', false);
+        $create->assertSee('id="cpay-cheque-bank"', false);
+        $create->assertSee(route('masters.bank-details.index'), false);
+        $create->assertSee('Bank page');
         $create->assertSee('name="cheque_branch"', false);
         $create->assertSee('name="cheque_ifsc"', false);
         $create->assertSee('Credited To');
+        $create->assertSee(route('masters.bank-details.create'), false);
     }
 
     public function test_cheque_payment_saves_without_clearance_date(): void

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\CustomerInvoice;
+use App\Models\PartnerPayment;
+use App\Models\PharmacyCustomer;
 use App\Models\SupplierInvoice;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -131,6 +133,52 @@ class ReportController extends Controller
             'to' => $dateTo,
             'paymentMode' => $paymentMode,
             'userId' => $userId,
+            'users' => User::query()->orderBy('name')->get(['id', 'name']),
+            'print' => $request->boolean('print'),
+        ]);
+    }
+
+    public function customerPayments(Request $request): View
+    {
+        $dateFrom = $request->input('from', $request->input('date_from', now()->startOfMonth()->toDateString()));
+        $dateTo = $request->input('to', $request->input('date_to', now()->toDateString()));
+        $customerId = $request->filled('pharmacy_customer_id') ? $request->integer('pharmacy_customer_id') : null;
+        $receiptNumber = trim((string) $request->input('receipt_number', ''));
+        $userId = $request->filled('user_id') ? $request->integer('user_id') : null;
+        $userName = $userId
+            ? User::query()->whereKey($userId)->value('name')
+            : null;
+
+        $query = PartnerPayment::query()
+            ->with(['customer', 'lines'])
+            ->whereDate('date', '>=', $dateFrom)
+            ->whereDate('date', '<=', $dateTo)
+            ->where('state', '!=', 'cancelled');
+
+        if ($customerId) {
+            $query->where('pharmacy_customer_id', $customerId);
+        }
+        if ($receiptNumber !== '') {
+            $query->where('name', 'like', '%'.$receiptNumber.'%');
+        }
+        if ($userName) {
+            $query->where('validated_by', $userName);
+        }
+
+        $rows = $query->orderBy('date')->orderBy('name')->get();
+        $total = (float) $rows->sum('received_amount');
+
+        return view('pharmacy.reports.customer-payments', [
+            'rows' => $rows,
+            'total' => $total,
+            'dateFrom' => $dateFrom,
+            'dateTo' => $dateTo,
+            'from' => $dateFrom,
+            'to' => $dateTo,
+            'customerId' => $customerId,
+            'receiptNumber' => $receiptNumber,
+            'userId' => $userId,
+            'customers' => PharmacyCustomer::query()->orderBy('name')->get(['id', 'name', 'place']),
             'users' => User::query()->orderBy('name')->get(['id', 'name']),
             'print' => $request->boolean('print'),
         ]);

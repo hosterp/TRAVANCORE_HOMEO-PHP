@@ -64,6 +64,8 @@ class CashBookPageTest extends TestCase
         $response->assertSee($customer->name);
         $response->assertSee('200.00');
         $response->assertSee('cashbook-page', false);
+        $response->assertSee('payment-tree-page', false);
+        $response->assertSee('cashbook-field', false);
         $response->assertSee('Total :');
     }
 }

@@ -167,7 +167,7 @@
                     <label>
                         <span>Payment Mode</span>
                         <select name="payment_mode" id="cpay-payment-mode" required class="cpay-mode-select">
-                            @foreach (['cash','upi','card','cheque'] as $mode)
+                            @foreach (['cash', 'credit', 'upi', 'card', 'cheque'] as $mode)
                                 <option value="{{ $mode }}" @selected($paymentMode === $mode)>{{ ucfirst($mode) }}</option>
                             @endforeach
                         </select>
@@ -190,24 +190,57 @@
                         <span>Cheque No</span>
                         <input type="text" name="cheque_no" value="{{ old('cheque_no', optional($payment)->cheque_no) }}">
                     </label>
+                    @php
+                        $selectedChequeBank = old('cheque_bank', optional($payment)->cheque_bank);
+                        $bankNames = collect($banks)->pluck('bank_name')->filter()->unique()->values();
+                    @endphp
                     <label>
-                        <span>Bank</span>
-                        <input type="text" name="cheque_bank" value="{{ old('cheque_bank', optional($payment)->cheque_bank) }}" placeholder="Issuing bank">
+                        <span class="cpay-label-with-link">
+                            Bank
+                            <a class="cpay-master-link" href="{{ route('masters.bank-details.index') }}" target="_blank" title="Open Credited Bank master">
+                                Bank page <i class="fa fa-external-link" aria-hidden="true"></i>
+                            </a>
+                        </span>
+                        <select name="cheque_bank" id="cpay-cheque-bank">
+                            <option value="">Select bank</option>
+                            @foreach ($banks as $b)
+                                <option
+                                    value="{{ $b->bank_name }}"
+                                    data-branch="{{ $b->branch }}"
+                                    data-ifsc="{{ $b->ifsc_no }}"
+                                    @selected((string) $selectedChequeBank === (string) $b->bank_name)
+                                >{{ $b->bank_name }}@if($b->account_no) ({{ $b->account_no }})@endif</option>
+                            @endforeach
+                            @if ($selectedChequeBank && ! $bankNames->contains($selectedChequeBank))
+                                <option value="{{ $selectedChequeBank }}" selected>{{ $selectedChequeBank }}</option>
+                            @endif
+                        </select>
                     </label>
                     <label>
                         <span>Branch</span>
-                        <input type="text" name="cheque_branch" value="{{ old('cheque_branch', optional($payment)->cheque_branch) }}">
+                        <input type="text" id="cpay-cheque-branch" name="cheque_branch" value="{{ old('cheque_branch', optional($payment)->cheque_branch) }}">
                     </label>
                     <label>
                         <span>IFSC</span>
-                        <input type="text" name="cheque_ifsc" value="{{ old('cheque_ifsc', optional($payment)->cheque_ifsc) }}">
+                        <input type="text" id="cpay-cheque-ifsc" name="cheque_ifsc" value="{{ old('cheque_ifsc', optional($payment)->cheque_ifsc) }}">
                     </label>
                     <label>
-                        <span>Credited To</span>
-                        <select name="bank_detail_id">
+                        <span class="cpay-label-with-link">
+                            Credited To
+                            <a class="cpay-master-link" href="{{ route('masters.bank-details.create') }}" target="_blank" title="Add bank">
+                                Add bank <i class="fa fa-plus" aria-hidden="true"></i>
+                            </a>
+                        </span>
+                        <select name="bank_detail_id" id="cpay-bank-detail">
                             <option value="">—</option>
                             @foreach ($banks as $b)
-                                <option value="{{ $b->id }}" @selected(old('bank_detail_id', optional($payment)->bank_detail_id) == $b->id)>{{ $b->bank_name }}</option>
+                                <option
+                                    value="{{ $b->id }}"
+                                    data-bank-name="{{ $b->bank_name }}"
+                                    data-branch="{{ $b->branch }}"
+                                    data-ifsc="{{ $b->ifsc_no }}"
+                                    @selected(old('bank_detail_id', optional($payment)->bank_detail_id) == $b->id)
+                                >{{ $b->bank_name }}@if($b->account_no) — {{ $b->account_no }}@endif</option>
                             @endforeach
                         </select>
                     </label>
@@ -463,6 +496,28 @@
     if (modeSelect) {
         modeSelect.addEventListener('change', syncChequeMode);
         syncChequeMode();
+    }
+
+    const chequeBank = document.getElementById('cpay-cheque-bank');
+    const chequeBranch = document.getElementById('cpay-cheque-branch');
+    const chequeIfsc = document.getElementById('cpay-cheque-ifsc');
+    const fillBranchIfscFromOption = (option) => {
+        if (! option || (! chequeBranch && ! chequeIfsc)) {
+            return;
+        }
+        const branch = option.getAttribute('data-branch') || '';
+        const ifsc = option.getAttribute('data-ifsc') || '';
+        if (chequeBranch && branch) {
+            chequeBranch.value = branch;
+        }
+        if (chequeIfsc && ifsc) {
+            chequeIfsc.value = ifsc;
+        }
+    };
+    if (chequeBank) {
+        chequeBank.addEventListener('change', () => {
+            fillBranchIfscFromOption(chequeBank.options[chequeBank.selectedIndex]);
+        });
     }
 })();
 </script>

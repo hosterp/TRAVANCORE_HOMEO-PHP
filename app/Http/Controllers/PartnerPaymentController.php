@@ -346,7 +346,7 @@ class PartnerPaymentController extends Controller
                 },
             ],
             'responsible_person_id' => ['nullable', 'exists:pharmacy_responsibles,id'],
-            'payment_mode' => ['required', 'in:cash,upi,card,cheque'],
+            'payment_mode' => ['required', 'in:cash,credit,upi,card,cheque'],
             'received_amount' => ['required', 'numeric', 'min:0.01'],
             'paid_old_balance' => ['sometimes', 'boolean'],
             'use_advance' => ['sometimes', 'boolean'],

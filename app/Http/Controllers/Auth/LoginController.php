@@ -20,6 +20,7 @@ class LoginController extends Controller
             'email' => ['required', 'email'],
             'password' => ['required'],
         ]);
+        $credentials['email'] = strtolower(trim((string) $credentials['email']));
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             $request->session()->regenerate();
@@ -27,7 +28,9 @@ class LoginController extends Controller
             return redirect()->intended(route('pharmacy.home'));
         }
 
-        return back()->withErrors(['email' => 'Invalid credentials.'])->onlyInput('email');
+        return back()
+            ->withErrors(['email' => 'Invalid email or password. Use the user Email from Master → Users (not the name).'])
+            ->onlyInput('email');
     }
 
     public function destroy(Request $request)

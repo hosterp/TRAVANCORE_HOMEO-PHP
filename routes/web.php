@@ -169,6 +169,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/tax', [ReportController::class, 'tax'])->name('reports.tax');
     Route::get('/reports/tax/export', [ReportController::class, 'taxExport'])->name('reports.tax.export');
     Route::get('/reports/cashbook', [ReportController::class, 'cashbook'])->name('reports.cashbook');
+    Route::get('/reports/customer-payments', [ReportController::class, 'customerPayments'])->name('reports.customer-payments');
 
     Route::get('/unpaid-dues', [StockAlertController::class, 'unpaidDues'])->name('unpaid-dues.index');
     Route::get('/employee-performance', [StockAlertController::class, 'employeePerformance'])->name('employee-performance.index');

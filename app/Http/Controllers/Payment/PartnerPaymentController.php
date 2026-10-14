@@ -36,7 +36,7 @@ class PartnerPaymentController extends Controller
         $data = $request->validate([
             'pharmacy_customer_id' => 'required|exists:pharmacy_customers,id',
             'date' => 'required|date',
-            'payment_mode' => 'required|in:cash,upi,card,cheque',
+            'payment_mode' => 'required|in:cash,credit,upi,card,cheque',
             'received_amount' => 'required|numeric|min:0.01',
             'responsible_person_id' => 'nullable|exists:pharmacy_responsibles,id',
             'remarks' => 'nullable|string',

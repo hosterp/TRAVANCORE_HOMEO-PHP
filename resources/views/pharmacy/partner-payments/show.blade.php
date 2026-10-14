@@ -201,7 +201,13 @@
                     </div>
                     <div>
                         <dt>Bank</dt>
-                        <dd>{{ $payment->cheque_bank ?: '—' }}</dd>
+                        <dd>
+                            @if ($payment->cheque_bank)
+                                <a class="pdc-link" href="{{ route('masters.bank-details.index') }}">{{ $payment->cheque_bank }}</a>
+                            @else
+                                —
+                            @endif
+                        </dd>
                     </div>
                     <div>
                         <dt>Branch</dt>

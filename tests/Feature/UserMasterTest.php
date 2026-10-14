@@ -51,6 +51,37 @@ class UserMasterTest extends TestCase
         $this->assertTrue(Hash::check('staff-pin', $created->staff_password));
     }
 
+    public function test_created_user_can_login_with_email_and_password(): void
+    {
+        $admin = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($admin);
+
+        $email = 'login.'.uniqid().'@example.com';
+        $password = 'LoginPass99';
+
+        $this->post(route('masters.users.store'), [
+            'name' => 'Login Able User',
+            'email' => strtoupper($email),
+            'password' => $password,
+            'password_confirmation' => $password,
+        ])->assertRedirect();
+
+        $created = User::query()->where('email', $email)->first();
+        $this->assertNotNull($created);
+        $this->assertSame($email, $created->email);
+
+        auth()->logout();
+
+        $this->post(route('login'), [
+            'email' => $email,
+            'password' => $password,
+        ])->assertRedirect(route('pharmacy.home'));
+
+        $this->assertAuthenticatedAs($created);
+    }
+
     public function test_cannot_delete_own_user_account(): void
     {
         $admin = User::where('email', 'admin@homeo.local')->first()
