@@ -281,6 +281,13 @@
         });
     });
 
+    // After Pay submits the invoice form, reopen the payment modal on reload.
+    if (@json(session('open_pay', false)) || new URLSearchParams(window.location.search).get('open_pay') === '1') {
+        window.setTimeout(function () {
+            openPayModal();
+        }, 50);
+    }
+
     document.querySelectorAll('.js-close-pay-modal').forEach(function (el) {
         el.addEventListener('click', function (e) {
             e.preventDefault();

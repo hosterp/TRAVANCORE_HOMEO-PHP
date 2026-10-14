@@ -179,7 +179,13 @@ class SupplierInvoiceController extends Controller
         $keptUids = $supplierInvoice->lines()->pluck('line_uid')->filter();
         $this->service->removeOrphanStock($previousUids->diff($keptUids));
 
-        return redirect()->route('supplier-invoices.edit', $supplierInvoice)->with('status', 'Updated.');
+        $redirect = redirect()->route('supplier-invoices.edit', $supplierInvoice)->with('status', 'Updated.');
+
+        if ($request->boolean('open_pay')) {
+            return $redirect->with('open_pay', true);
+        }
+
+        return $redirect;
     }
 
     public function post(SupplierInvoice $supplierInvoice): RedirectResponse

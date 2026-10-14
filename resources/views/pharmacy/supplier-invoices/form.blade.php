@@ -314,7 +314,7 @@
                 </div>
                 <div class="cci-actions">
                     @if ($invoice->exists && in_array($invoiceState, ['draft', 'posted'], true))
-                        <button type="button" class="btn-primary js-open-pay-modal">Pay</button>
+                        <button type="submit" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Save invoice and open payment">Pay</button>
                         <button form="cancel-form" class="btn-danger" type="submit">Cancel Invoice</button>
                     @endif
                     @if ($invoice->exists)
