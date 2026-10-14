@@ -41,7 +41,7 @@
                 <a href="{{ route('stock.entries.index') }}">Stock</a>
                 <a href="{{ route('stock.rack-details') }}">Rack Stock Details</a>
                 <a href="{{ route('stock.transfers.index') }}">Rack Stock Transfer</a>
-                <a href="{{ route('stock.stock-in') }}">Stock In</a>
+                <a href="{{ route('stock.stock-ins.index') }}">Stock In</a>
                 <a href="{{ route('stock.medicine-details') }}">Medicine Stock Details</a>
                 <a href="{{ route('stock.transfers.create') }}">Medicine Location Transfer</a>
                 <hr class="nav-menu-sep" role="separator">

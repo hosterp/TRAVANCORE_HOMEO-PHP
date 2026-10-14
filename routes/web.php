@@ -34,6 +34,7 @@ use App\Http\Controllers\Pharmacy\PurchaseOrderController;
 use App\Http\Controllers\Pharmacy\QuotationController;
 use App\Http\Controllers\Pharmacy\StockEntryController;
 use App\Http\Controllers\Pharmacy\StockExpiryController;
+use App\Http\Controllers\Pharmacy\StockInController;
 use App\Http\Controllers\Pharmacy\StockSearchController;
 use App\Http\Controllers\Pharmacy\StockTransferController;
 use App\Http\Controllers\Pharmacy\SupplierInvoiceController;
@@ -84,9 +85,14 @@ Route::middleware('auth')->group(function () {
     Route::get('/stock/expiry', [StockExpiryController::class, 'index'])->name('stock.expiry');
     Route::get('/stock/rack-details', [StockEntryController::class, 'rackDetails'])->name('stock.rack-details');
     Route::redirect('/stock/medicine-details', '/stock/entries')->name('stock.medicine-details');
-    Route::redirect('/stock/stock-in', '/supplier-invoices')->name('stock.stock-in');
     Route::redirect('/stock/purchase-sales', '/purchase-orders')->name('stock.purchase-sales');
     Route::redirect('/stock/create-order', '/purchase-orders')->name('stock.create-order');
+    Route::resource('stock/stock-ins', StockInController::class)
+        ->parameters(['stock-ins' => 'stock_in'])
+        ->names('stock.stock-ins');
+    Route::post('/stock/stock-ins/{stock_in}/confirm', [StockInController::class, 'confirm'])
+        ->name('stock.stock-ins.confirm');
+    Route::redirect('/stock/stock-in', '/stock/stock-ins')->name('stock.stock-in');
     Route::resource('stock/transfers', StockTransferController::class)
         ->only(['index', 'create', 'store', 'show'])
         ->names('stock.transfers');

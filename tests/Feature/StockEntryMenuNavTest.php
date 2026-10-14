@@ -29,7 +29,7 @@ class StockEntryMenuNavTest extends TestCase
         $home->assertSee(route('stock.entries.index'), false);
         $home->assertSee(route('stock.rack-details'), false);
         $home->assertSee(route('stock.transfers.index'), false);
-        $home->assertSee(route('stock.stock-in'), false);
+        $home->assertSee(route('stock.stock-ins.index'), false);
         $home->assertSee(route('stock.medicine-details'), false);
         $home->assertSee(route('stock.transfers.create'), false);
         $home->assertSee(route('stock.purchase-sales'), false);
@@ -50,7 +50,10 @@ class StockEntryMenuNavTest extends TestCase
         $this->get(route('stock.medicine-details'))
             ->assertRedirect('/stock/entries');
         $this->get(route('stock.stock-in'))
-            ->assertRedirect('/supplier-invoices');
+            ->assertRedirect('/stock/stock-ins');
+        $this->get(route('stock.stock-ins.index'))
+            ->assertOk()
+            ->assertSee('Stock In');
         $this->get(route('stock.purchase-sales'))
             ->assertRedirect('/purchase-orders');
         $this->get(route('stock.create-order'))

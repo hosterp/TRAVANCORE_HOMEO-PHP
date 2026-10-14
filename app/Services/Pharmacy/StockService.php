@@ -3,6 +3,7 @@
 namespace App\Services\Pharmacy;
 
 use App\Models\EntryStock;
+use App\Models\PharmacyStockIn;
 use App\Models\PharmacyStockTransfer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -112,6 +113,66 @@ class StockService
             }
             $transfer->state = 'done';
             $transfer->save();
+        });
+    }
+
+    public function confirmStockIn(PharmacyStockIn $stockIn): void
+    {
+        if ($stockIn->isStockedIn()) {
+            return;
+        }
+
+        $stockIn->loadMissing('lines.medicine');
+
+        if ($stockIn->lines->isEmpty()) {
+            throw ValidationException::withMessages([
+                'lines' => 'Add at least one medicine line before Stock In.',
+            ]);
+        }
+
+        DB::transaction(function () use ($stockIn): void {
+            foreach ($stockIn->lines as $line) {
+                $qty = (float) $line->qty;
+                if ($qty <= 0 || ! $line->medicine_id) {
+                    continue;
+                }
+
+                $stock = EntryStock::query()->firstOrNew([
+                    'line_uid' => $line->line_uid ?: (string) Str::uuid(),
+                ]);
+
+                if (! $stock->exists) {
+                    $stock->line_uid = $line->line_uid ?: (string) Str::uuid();
+                    $stock->hold_qty = 0;
+                }
+
+                $stock->fill([
+                    'medicine_id' => $line->medicine_id,
+                    'potency_id' => $line->potency_id,
+                    'packing_id' => $line->packing_id,
+                    'company_id' => $line->company_id,
+                    'group_id' => $line->group_id,
+                    'rack_id' => $line->rack_id,
+                    'item_qty' => $qty,
+                    'stock' => $qty,
+                    'stock_date' => $stockIn->date?->toDateString() ?: now()->toDateString(),
+                    'mrp' => $line->mrp,
+                    'batch' => $line->batch,
+                    'mfd_date' => $line->mfd_date,
+                    'exp_date' => $line->exp_date,
+                    'hsn_code' => $line->hsn_code,
+                    'gst_percent' => $line->gst_percent,
+                ]);
+                $stock->save();
+
+                if (! $line->line_uid) {
+                    $line->line_uid = $stock->line_uid;
+                    $line->save();
+                }
+            }
+
+            $stockIn->state = 'stocked_in';
+            $stockIn->save();
         });
     }
 }
