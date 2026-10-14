@@ -48,7 +48,8 @@ class StockEntryMenuNavTest extends TestCase
             ->assertOk()
             ->assertSee('Rack Stock Details');
         $this->get(route('stock.medicine-details'))
-            ->assertRedirect('/stock/entries');
+            ->assertOk()
+            ->assertSee('Medicine Stock Details');
         $this->get(route('stock.stock-in'))
             ->assertRedirect('/stock/stock-ins');
         $this->get(route('stock.stock-ins.index'))

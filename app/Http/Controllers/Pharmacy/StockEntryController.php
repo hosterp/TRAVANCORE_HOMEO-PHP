@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pharmacy;
 
 use App\Http\Controllers\Controller;
 use App\Models\EntryStock;
+use App\Models\PharmacyMedicine;
 use App\Models\PharmacyRack;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -84,6 +85,50 @@ class StockEntryController extends Controller
             'rackFilter' => $rackFilter,
             'totalCount' => $stocks->count(),
             'racks' => PharmacyRack::query()->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    public function medicineDetails(Request $request): View
+    {
+        $search = trim((string) $request->input('q', $request->input('search', '')));
+        $medicineId = $request->filled('medicine_id') ? $request->integer('medicine_id') : null;
+
+        $query = $this->baseStockQuery($search);
+
+        if ($medicineId) {
+            $query->where('medicine_id', $medicineId);
+        }
+
+        $stocks = $query
+            ->orderByDesc('id')
+            ->get()
+            ->sortBy([
+                fn (EntryStock $stock): string => mb_strtoupper((string) ($stock->medicine?->name ?: '—')),
+                fn (EntryStock $stock): int => -1 * (int) $stock->id,
+            ])
+            ->values();
+
+        $groups = $stocks
+            ->groupBy(fn (EntryStock $stock): string => (string) ($stock->medicine?->name ?: '—'))
+            ->map(function (Collection $lines, string $medicineName): array {
+                return [
+                    'medicine' => $medicineName,
+                    'count' => $lines->count(),
+                    'item_qty' => (float) $lines->sum('item_qty'),
+                    'stock' => (float) $lines->sum('stock'),
+                    'mrp' => (float) $lines->sum('mrp'),
+                    'gst' => (float) $lines->sum('gst_percent'),
+                    'lines' => $lines->values(),
+                ];
+            })
+            ->values();
+
+        return view('pharmacy.stock.medicine-details', [
+            'groups' => $groups,
+            'q' => $search,
+            'medicineId' => $medicineId,
+            'totalCount' => $stocks->count(),
+            'medicines' => PharmacyMedicine::query()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

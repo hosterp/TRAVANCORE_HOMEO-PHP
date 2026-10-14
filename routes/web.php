@@ -84,7 +84,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/stock/search', [StockSearchController::class, 'index'])->name('stock.search');
     Route::get('/stock/expiry', [StockExpiryController::class, 'index'])->name('stock.expiry');
     Route::get('/stock/rack-details', [StockEntryController::class, 'rackDetails'])->name('stock.rack-details');
-    Route::redirect('/stock/medicine-details', '/stock/entries')->name('stock.medicine-details');
+    Route::get('/stock/medicine-details', [StockEntryController::class, 'medicineDetails'])->name('stock.medicine-details');
     Route::redirect('/stock/purchase-sales', '/purchase-orders')->name('stock.purchase-sales');
     Route::redirect('/stock/create-order', '/purchase-orders')->name('stock.create-order');
     Route::resource('stock/stock-ins', StockInController::class)
