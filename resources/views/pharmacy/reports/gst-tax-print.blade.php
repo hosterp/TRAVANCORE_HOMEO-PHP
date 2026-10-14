@@ -259,7 +259,34 @@
                 </tfoot>
             @endif
         </table>
-    @elseif (in_array($mode, ['b2c_hsn_code', 'b2b_hsn_code'], true))
+    @elseif ($mode === 'b2c_hsn_code' && ($filters['report_type'] ?? 'sales') === 'sales')
+        <h1>{{ $title }}</h1>
+
+        <table class="gst_table" border="1" cellspacing="0" cellpadding="4" style="font-size: 11px; table-layout: auto;">
+            <thead>
+            <tr>
+                <th style="background: #e8e8e8; text-align: left;">Item Description</th>
+                <th style="background: #e8e8e8; text-align: right;">Count Of Qty</th>
+                <th style="background: #e8e8e8; text-align: right;">Tax Percent</th>
+                <th style="background: #e8e8e8; text-align: right;">Total Tax</th>
+                <th style="background: #e8e8e8; text-align: right;">Total Amount</th>
+            </tr>
+            </thead>
+            <tbody>
+            @forelse ($rows as $row)
+                <tr>
+                    <td class="text-left">{{ $row['item_descri'] ?? $row['hsn'] ?? '' }}</td>
+                    <td class="text-right">{{ number_format((float) $row['qty'], 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['tax'], 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['tax_amt'], 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['total'], 1, '.', '') }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="5" class="text-center">No records found.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    @elseif ($mode === 'b2b_hsn_code' || $mode === 'b2c_hsn_code')
         <h1>{{ $title }}</h1>
         <div class="meta">
             <div><strong>From:</strong> {{ $filters['date_from'] ?: '—' }}</div>
@@ -280,7 +307,7 @@
             @forelse ($rows as $i => $row)
                 <tr>
                     <td class="text-center">{{ $row['si_no'] ?? ($i + 1) }}</td>
-                    <td>{{ $row['hsn'] }}</td>
+                    <td>{{ $row['hsn'] ?: '' }}</td>
                     <td class="text-right">{{ number_format((float) $row['qty'], 2) }}</td>
                     <td class="text-right">{{ number_format((float) $row['tax'], 2) }}</td>
                     <td class="text-right">{{ number_format((float) $row['tax_amt'], 2) }}</td>

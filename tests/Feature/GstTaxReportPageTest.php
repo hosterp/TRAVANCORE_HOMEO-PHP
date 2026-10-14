@@ -325,4 +325,101 @@ class GstTaxReportPageTest extends TestCase
         $pdf->assertSee('3005');
         $pdf->assertSee('to');
     }
+
+    public function test_b2c_hsn_code_pdf_matches_odoo_format(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'B2C HSN Customer '.uniqid(),
+            'is_b2b' => false,
+            'gst_no' => null,
+        ]);
+        $medicine = PharmacyMedicine::query()->create(['name' => 'B2C HSN Med '.uniqid()]);
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'paid',
+            'total' => 105,
+            'tax_total' => 5,
+            'is_b2b_invoice' => false,
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+        ]);
+        CustomerInvoiceLine::query()->create([
+            'customer_invoice_id' => $invoice->id,
+            'medicine_id' => $medicine->id,
+            'qty' => 2,
+            'tax_percent' => 5,
+            'tax_amt' => 5,
+            'total' => 105,
+            'hsn' => '30049014',
+        ]);
+
+        $excel = $this->get(route('reports.tax.excel', [
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+            'report_type' => 'sales',
+            'type' => 'all',
+            'section' => 'b2c_hsn_code',
+        ]));
+        $excel->assertOk();
+        $this->assertStringContainsString(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            (string) $excel->headers->get('content-type')
+        );
+        $this->assertStringContainsString(
+            'Tax_Report_'.now()->toDateString().'_to_'.now()->toDateString().'.xlsx',
+            (string) $excel->headers->get('content-disposition')
+        );
+
+        $tmp = tempnam(sys_get_temp_dir(), 'b2c_hsn_test_');
+        $this->assertNotFalse($tmp);
+        file_put_contents($tmp, $excel->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($tmp) === true);
+        $sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $workbook = $zip->getFromName('xl/workbook.xml');
+        $zip->close();
+        @unlink($tmp);
+
+        $this->assertIsString($sheet);
+        $this->assertIsString($workbook);
+        $this->assertStringContainsString('ATHURASRAMAM HOMOEO-GST TAX REPORT', $sheet);
+        $this->assertStringContainsString('B2C TAX REPORT BY HSN WISE', $sheet);
+        $this->assertStringContainsString('Item Description', $sheet);
+        $this->assertStringContainsString('Count Of Qty', $sheet);
+        $this->assertStringContainsString('Tax Percent', $sheet);
+        $this->assertStringContainsString('Total Tax', $sheet);
+        $this->assertStringContainsString('Total Amount', $sheet);
+        $this->assertStringContainsString('mergeCell ref="A1:E1"', $sheet);
+        $this->assertStringContainsString('Total', $sheet);
+        $this->assertStringContainsString('30049014', $sheet);
+        $this->assertStringContainsString('B2C HSN', $workbook);
+
+        $pdf = $this->get(route('reports.tax.pdf', [
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+            'report_type' => 'sales',
+            'type' => 'all',
+            'section' => 'b2c_hsn_code',
+        ]));
+        $pdf->assertOk();
+        $pdf->assertSee('SALES REPORT BY B2C HSN BILL (ALL)');
+        $pdf->assertSee('Item Description');
+        $pdf->assertSee('Count Of Qty');
+        $pdf->assertSee('Tax Percent');
+        $pdf->assertSee('Total Tax');
+        $pdf->assertSee('Total Amount');
+        $pdf->assertSee('30049014');
+        $pdf->assertSee('gst_table', false);
+    }
 }

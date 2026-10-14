@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pharmacy;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerInvoice;
 use App\Models\SupplierInvoice;
+use App\Support\Exports\B2cHsnTaxReportXlsxWriter;
 use App\Support\Exports\BtobTaxReportXlsxWriter;
 use App\Support\Exports\BtocTaxReportXlsxWriter;
 use Carbon\Carbon;
@@ -49,12 +50,9 @@ class GstTaxReportController extends Controller
             } elseif ($mode === 'b2b') {
                 $title = 'ATHURASRAMAM BTOB TAX REPORT BY BILL';
             } elseif ($mode === 'b2b_hsn_bill') {
-                $typeLabel = match ((string) ($filters['type'] ?? 'all')) {
-                    'local' => 'Local',
-                    'interstate' => 'Interstate',
-                    default => 'All',
-                };
-                $title = 'Sales BtoB HSN Report by Bill ('.$typeLabel.')';
+                $title = 'Sales BtoB HSN Report by Bill ('.$this->typeLabel($filters, upper: false).')';
+            } elseif ($mode === 'b2c_hsn_code') {
+                $title = 'SALES REPORT BY B2C HSN BILL ('.$this->typeLabel($filters).')';
             }
         } elseif ($mode === 'b2b_hsn_bill') {
             $title = 'Purchase BtoB HSN Report by Bill';
@@ -79,7 +77,7 @@ class GstTaxReportController extends Controller
         $mode = $this->activeMode($filters);
         $reportLabel = ($filters['report_type'] ?? 'sales') === 'purchase' ? 'Purchase' : 'Sales';
 
-        if (in_array($mode, ['b2c', 'b2b'], true) && ($filters['report_type'] ?? 'sales') === 'sales') {
+        if (in_array($mode, ['b2c', 'b2b', 'b2c_hsn_code'], true) && ($filters['report_type'] ?? 'sales') === 'sales') {
             $from = filled($filters['date_from'] ?? null)
                 ? Carbon::parse($filters['date_from'])->format('Y-m-d')
                 : 'all';
@@ -87,9 +85,16 @@ class GstTaxReportController extends Controller
                 ? Carbon::parse($filters['date_to'])->format('Y-m-d')
                 : 'all';
             $filename = 'Tax_Report_'.$from.'_to_'.$to.'.xlsx';
-            $binary = $mode === 'b2b'
-                ? (new BtobTaxReportXlsxWriter)->build($rows)
-                : (new BtocTaxReportXlsxWriter)->build($rows);
+
+            $binary = match ($mode) {
+                'b2b' => (new BtobTaxReportXlsxWriter)->build($rows),
+                'b2c_hsn_code' => (new B2cHsnTaxReportXlsxWriter)->build(
+                    $rows,
+                    filled($filters['date_from'] ?? null) ? Carbon::parse($filters['date_from'])->format('d-m-Y') : '—',
+                    filled($filters['date_to'] ?? null) ? Carbon::parse($filters['date_to'])->format('d-m-Y') : '—',
+                ),
+                default => (new BtocTaxReportXlsxWriter)->build($rows),
+            };
 
             return response($binary, 200, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -437,6 +442,20 @@ class GstTaxReportController extends Controller
 
     /**
      * @param  array<string, mixed>  $filters
+     */
+    protected function typeLabel(array $filters, bool $upper = true): string
+    {
+        $label = match ((string) ($filters['type'] ?? 'all')) {
+            'local' => 'Local',
+            'interstate' => 'Interstate',
+            default => 'All',
+        };
+
+        return $upper ? strtoupper($label) : $label;
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
      * @return Collection<int, CustomerInvoice>
      */
     protected function salesInvoices(array $filters): Collection
@@ -506,7 +525,14 @@ class GstTaxReportController extends Controller
                 if ($aggregate) {
                     $key = $hsn.'|'.$tax;
                     if (! isset($map[$key])) {
-                        $map[$key] = ['hsn' => $hsn ?: '—', 'tax' => $tax, 'qty' => 0.0, 'tax_amt' => 0.0, 'total' => 0.0];
+                        $map[$key] = [
+                            'hsn' => $hsn,
+                            'item_descri' => $hsn,
+                            'tax' => $tax,
+                            'qty' => 0.0,
+                            'tax_amt' => 0.0,
+                            'total' => 0.0,
+                        ];
                     }
                     $map[$key]['qty'] += $qty;
                     $map[$key]['tax_amt'] += $taxAmt;
@@ -514,7 +540,8 @@ class GstTaxReportController extends Controller
                 } else {
                     $flat[] = [
                         'si_no' => $si++,
-                        'hsn' => $hsn ?: '—',
+                        'hsn' => $hsn,
+                        'item_descri' => $hsn,
                         'qty' => $qty,
                         'tax' => $tax,
                         'tax_amt' => $taxAmt,
