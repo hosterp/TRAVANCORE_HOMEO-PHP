@@ -152,6 +152,81 @@ class CashCreditTimerLogTest extends TestCase
         $this->assertSame('Started', $log->userTimings->first()->role);
     }
 
+    public function test_record_for_invoice_uses_hold_restart_work_hours(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local', 'name' => 'JAMES']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Hold Restart Customer '.uniqid(),
+        ]);
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'status' => 'draft',
+            'total' => 50,
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+            'is_credit_note' => false,
+            'is_debit_note' => false,
+        ]);
+
+        $started = now()->subMinutes(5);
+        $holdStart = now()->subMinutes(3);
+        $holdEnd = now()->subMinutes(2);
+        $ended = now();
+
+        $log = app(CashCreditTimerLogService::class)->recordForInvoice(
+            $invoice->fresh('customer'),
+            $user,
+            timing: [
+                'started_at' => $started->toIso8601String(),
+                'ended_at' => $ended->toIso8601String(),
+                'total_break_seconds' => 60,
+                'breaks' => [[
+                    'started_at' => $holdStart->toIso8601String(),
+                    'ended_at' => $holdEnd->toIso8601String(),
+                    'duration_seconds' => 60,
+                    'note' => 'Hold',
+                ]],
+            ],
+        );
+
+        $this->assertSame(60, (int) $log->total_break_seconds);
+        $this->assertSame(1, (int) $log->breaks_count);
+        $this->assertSame(240, (int) $log->work_duration_seconds);
+        $this->assertSame(1, $log->breaks()->count());
+        $this->assertSame('Hold', $log->breaks->first()->note);
+        $this->assertSame(60, (int) $log->breaks->first()->duration_seconds);
+    }
+
+    public function test_timing_from_request_parses_hidden_timer_fields(): void
+    {
+        $service = app(CashCreditTimerLogService::class);
+
+        $timing = $service->timingFromRequest([
+            'timer_started_at' => '2026-10-14T10:00:00+05:30',
+            'timer_ended_at' => '2026-10-14T10:05:00+05:30',
+            'timer_break_seconds' => 30,
+            'timer_breaks_json' => json_encode([[
+                'started_at' => '2026-10-14T10:02:00+05:30',
+                'ended_at' => '2026-10-14T10:02:30+05:30',
+                'duration_seconds' => 30,
+                'note' => 'Hold',
+            ]]),
+        ]);
+
+        $this->assertNotNull($timing);
+        $this->assertSame(30, $timing['total_break_seconds']);
+        $this->assertCount(1, $timing['breaks']);
+    }
+
     public function test_timer_logs_menu_opens_list(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()

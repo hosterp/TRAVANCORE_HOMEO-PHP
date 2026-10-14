@@ -255,17 +255,34 @@ class CustomerInvoiceService
         return $this->saveAsHolding($invoice->fresh('lines'), $user, $password);
     }
 
-    public function verifyAndPost(CustomerInvoice $invoice, User $user, string $password): CustomerInvoice
+    /**
+     * @param  array{
+     *     started_at?: string|null,
+     *     ended_at?: string|null,
+     *     total_break_seconds?: int|float|string|null,
+     *     breaks?: list<array{started_at?: string|null, ended_at?: string|null, duration_seconds?: int|float|string|null, note?: string|null}>
+     * }|null  $timing
+     */
+    public function verifyAndPost(CustomerInvoice $invoice, User $user, string $password, ?array $timing = null): CustomerInvoice
     {
         $this->assertStaffPassword($user, $password);
 
-        return $this->post($invoice->fresh('lines'), $user);
+        return $this->post($invoice->fresh('lines'), $user, $timing);
     }
 
-    /** Alias used by Pharmacy CustomerInvoiceController. */
-    public function verify(CustomerInvoice $invoice, User $user, string $password): CustomerInvoice
+    /**
+     * Alias used by Pharmacy CustomerInvoiceController.
+     *
+     * @param  array{
+     *     started_at?: string|null,
+     *     ended_at?: string|null,
+     *     total_break_seconds?: int|float|string|null,
+     *     breaks?: list<array{started_at?: string|null, ended_at?: string|null, duration_seconds?: int|float|string|null, note?: string|null}>
+     * }|null  $timing
+     */
+    public function verify(CustomerInvoice $invoice, User $user, string $password, ?array $timing = null): CustomerInvoice
     {
-        return $this->verifyAndPost($invoice, $user, $password);
+        return $this->verifyAndPost($invoice, $user, $password, $timing);
     }
 
     /**
@@ -273,8 +290,14 @@ class CustomerInvoiceService
      * Draft/holding bills are posted first, then balance / payment_state are updated.
      *
      * @param  array{payment_amount?: float|int|string, payment_mode?: string, payment_date?: string}  $payment
+     * @param  array{
+     *     started_at?: string|null,
+     *     ended_at?: string|null,
+     *     total_break_seconds?: int|float|string|null,
+     *     breaks?: list<array{started_at?: string|null, ended_at?: string|null, duration_seconds?: int|float|string|null, note?: string|null}>
+     * }|null  $timing
      */
-    public function pay(CustomerInvoice $invoice, array $payment, ?User $user = null): CustomerInvoice
+    public function pay(CustomerInvoice $invoice, array $payment, ?User $user = null, ?array $timing = null): CustomerInvoice
     {
         $invoice = $invoice->fresh(['lines', 'customer']) ?? $invoice;
 
@@ -300,7 +323,7 @@ class CustomerInvoiceService
             $mode = (string) ($payment['payment_mode'] ?? $invoice->payment_mode ?: 'cash');
             $invoice->payment_mode = $mode;
             $invoice->save();
-            $invoice = $this->post($invoice, $user);
+            $invoice = $this->post($invoice, $user, $timing);
         }
 
         $invoice = $invoice->fresh(['lines', 'customer']) ?? $invoice;
@@ -358,13 +381,21 @@ class CustomerInvoiceService
         });
     }
 
-    public function post(CustomerInvoice $invoice, ?User $user = null): CustomerInvoice
+    /**
+     * @param  array{
+     *     started_at?: string|null,
+     *     ended_at?: string|null,
+     *     total_break_seconds?: int|float|string|null,
+     *     breaks?: list<array{started_at?: string|null, ended_at?: string|null, duration_seconds?: int|float|string|null, note?: string|null}>
+     * }|null  $timing
+     */
+    public function post(CustomerInvoice $invoice, ?User $user = null, ?array $timing = null): CustomerInvoice
     {
         $invoice = $invoice->fresh('lines') ?? $invoice;
         $this->recalculate($invoice);
         $this->assertCreditLimit($invoice);
 
-        return DB::transaction(function () use ($invoice, $user) {
+        return DB::transaction(function () use ($invoice, $user, $timing) {
             // Qty was already taken from stock when the draft/hold bill was saved.
             // Only clear any legacy hold_qty if present.
             foreach ($invoice->lines as $line) {
@@ -408,7 +439,7 @@ class CustomerInvoiceService
                 && ! $posted->is_credit_note
                 && ! $posted->is_debit_note
             ) {
-                app(CashCreditTimerLogService::class)->recordForInvoice($posted, $user);
+                app(CashCreditTimerLogService::class)->recordForInvoice($posted, $user, timing: $timing);
             }
 
             return $posted;

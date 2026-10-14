@@ -132,6 +132,26 @@
         color: #fff !important;
         border-color: #b91c1c !important;
     }
+    .invoice-form-page .cci-action-hold {
+        background: #f97316 !important;
+        color: #111827 !important;
+        border-color: #ea580c !important;
+        min-width: 5.5rem !important;
+    }
+    .invoice-form-page .cci-action-restart {
+        background: #2563eb !important;
+        color: #fff !important;
+        border-color: #1d4ed8 !important;
+        min-width: 5.5rem !important;
+    }
+    .invoice-form-page .cci-work-elapsed {
+        font-size: 0.82rem !important;
+        font-weight: 700 !important;
+        color: #0f172a !important;
+        font-variant-numeric: tabular-nums;
+        min-width: 3.5rem;
+        text-align: center;
+    }
     .invoice-form-page .invoice-lines-table input[type="number"] {
         -moz-appearance: textfield;
     }
@@ -352,7 +372,7 @@
                         <a class="btn-ghost" href="{{ route($prefix.'.index') }}">Back</a>
                     @endif
                     @if ($canPayInvoice)
-                        <button type="button" class="btn-primary js-open-pay-modal">Pay</button>
+                        <button type="submit" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Save invoice and open payment">Pay</button>
                     @endif
                     @if ($invoice->exists && $invoiceState !== 'cancelled')
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
@@ -568,13 +588,26 @@
                         <span class="cci-tool-sep"></span>
                         <label class="cci-tool-label cci-tool-check">
                             Start
-                            <input type="checkbox" name="search_start" value="1">
+                            <input type="checkbox" id="cci-work-start" name="search_start" value="1">
                         </label>
+                        <span class="cci-tool-sep"></span>
+                        <button
+                            type="button"
+                            class="cci-action-btn cci-action-hold"
+                            id="cci-work-hold-restart"
+                            disabled
+                            title="Hold pauses work hours; Restart resumes"
+                        >Hold</button>
+                        <span class="cci-work-elapsed" id="cci-work-elapsed" title="Work hours (excludes holds)">00:00</span>
                         <span class="cci-tool-sep"></span>
                         <label class="cci-tool-label cci-tool-check">
                             End
-                            <input type="checkbox" name="search_end" value="1">
+                            <input type="checkbox" id="cci-work-end" name="search_end" value="1">
                         </label>
+                        <input type="hidden" name="timer_started_at" id="timer-started-at" value="">
+                        <input type="hidden" name="timer_ended_at" id="timer-ended-at" value="">
+                        <input type="hidden" name="timer_break_seconds" id="timer-break-seconds" value="0">
+                        <input type="hidden" name="timer_breaks_json" id="timer-breaks-json" value="[]">
                     </div>
                 @else
                     <div class="cci-lines-tools"></div>
@@ -2772,6 +2805,363 @@
 
     bindPasswordWizard('.js-open-hold-wizard', 'hold-password-wizard');
     bindPasswordWizard('.js-open-cancel-wizard', 'cancel-password-wizard');
+
+    (function initWorkHourTimer() {
+        var startEl = document.getElementById('cci-work-start');
+        var endEl = document.getElementById('cci-work-end');
+        var holdBtn = document.getElementById('cci-work-hold-restart');
+        var elapsedEl = document.getElementById('cci-work-elapsed');
+        var startedField = document.getElementById('timer-started-at');
+        var endedField = document.getElementById('timer-ended-at');
+        var breakSecondsField = document.getElementById('timer-break-seconds');
+        var breaksJsonField = document.getElementById('timer-breaks-json');
+        if (!startEl || !endEl || !holdBtn) {
+            return;
+        }
+
+        var invoiceId = @json($invoice->id ?? 'new');
+        var storageKey = 'cci-work-timer-' + invoiceId;
+        var tickTimer = null;
+        var state = {
+            status: 'idle',
+            startedAt: null,
+            endedAt: null,
+            holdStartedAt: null,
+            totalBreakSeconds: 0,
+            breaks: [],
+            segmentStartedAt: null,
+            accumulatedWorkMs: 0
+        };
+
+        function nowIso() {
+            return new Date().toISOString();
+        }
+
+        function parseIso(value) {
+            if (!value) {
+                return null;
+            }
+            var d = new Date(value);
+            return isNaN(d.getTime()) ? null : d;
+        }
+
+        function formatElapsed(totalSeconds) {
+            var sec = Math.max(0, Math.floor(totalSeconds));
+            var h = Math.floor(sec / 3600);
+            var m = Math.floor((sec % 3600) / 60);
+            var s = sec % 60;
+            if (h > 0) {
+                return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+            }
+            return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+        }
+
+        function workMsNow() {
+            var ms = state.accumulatedWorkMs || 0;
+            if (state.status === 'running' && state.segmentStartedAt) {
+                var seg = parseIso(state.segmentStartedAt);
+                if (seg) {
+                    ms += Math.max(0, Date.now() - seg.getTime());
+                }
+            }
+            return ms;
+        }
+
+        function persist() {
+            try {
+                localStorage.setItem(storageKey, JSON.stringify(state));
+            } catch (e) {}
+            if (startedField) {
+                startedField.value = state.startedAt || '';
+            }
+            if (endedField) {
+                endedField.value = state.endedAt || '';
+            }
+            if (breakSecondsField) {
+                breakSecondsField.value = String(Math.max(0, Math.floor(state.totalBreakSeconds || 0)));
+            }
+            if (breaksJsonField) {
+                breaksJsonField.value = JSON.stringify(state.breaks || []);
+            }
+            syncExternalForms();
+        }
+
+        function syncExternalForms() {
+            var pairs = [
+                ['pay-timer-started-at', state.startedAt || ''],
+                ['pay-timer-ended-at', state.endedAt || ''],
+                ['pay-timer-break-seconds', String(Math.max(0, Math.floor(state.totalBreakSeconds || 0)))],
+                ['pay-timer-breaks-json', JSON.stringify(state.breaks || [])]
+            ];
+            pairs.forEach(function (pair) {
+                var el = document.getElementById(pair[0]);
+                if (el) {
+                    el.value = pair[1];
+                }
+            });
+        }
+
+        function ensureTimerFieldsOnForm(form) {
+            if (!form) {
+                return;
+            }
+            [
+                ['timer_started_at', state.startedAt || ''],
+                ['timer_ended_at', state.endedAt || ''],
+                ['timer_break_seconds', String(Math.max(0, Math.floor(state.totalBreakSeconds || 0)))],
+                ['timer_breaks_json', JSON.stringify(state.breaks || [])]
+            ].forEach(function (pair) {
+                var input = form.querySelector('input[name="' + pair[0] + '"]');
+                if (!input) {
+                    input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = pair[0];
+                    form.appendChild(input);
+                }
+                input.value = pair[1];
+            });
+        }
+
+        function render() {
+            startEl.checked = state.status !== 'idle';
+            endEl.checked = state.status === 'ended';
+            startEl.disabled = state.status === 'ended';
+            endEl.disabled = state.status === 'idle' || state.status === 'ended';
+
+            if (state.status === 'running') {
+                holdBtn.disabled = false;
+                holdBtn.textContent = 'Hold';
+                holdBtn.classList.remove('cci-action-restart');
+                holdBtn.classList.add('cci-action-hold');
+            } else if (state.status === 'held') {
+                holdBtn.disabled = false;
+                holdBtn.textContent = 'Restart';
+                holdBtn.classList.remove('cci-action-hold');
+                holdBtn.classList.add('cci-action-restart');
+            } else {
+                holdBtn.disabled = true;
+                holdBtn.textContent = 'Hold';
+                holdBtn.classList.remove('cci-action-restart');
+                holdBtn.classList.add('cci-action-hold');
+            }
+
+            if (elapsedEl) {
+                elapsedEl.textContent = formatElapsed(workMsNow() / 1000);
+            }
+            persist();
+        }
+
+        function startTick() {
+            if (tickTimer) {
+                clearInterval(tickTimer);
+            }
+            tickTimer = setInterval(function () {
+                if (elapsedEl) {
+                    elapsedEl.textContent = formatElapsed(workMsNow() / 1000);
+                }
+            }, 1000);
+        }
+
+        function stopTick() {
+            if (tickTimer) {
+                clearInterval(tickTimer);
+                tickTimer = null;
+            }
+        }
+
+        function beginRunning() {
+            var iso = nowIso();
+            if (!state.startedAt) {
+                state.startedAt = iso;
+            }
+            state.status = 'running';
+            state.segmentStartedAt = iso;
+            state.endedAt = null;
+            startTick();
+            render();
+        }
+
+        function holdTimer() {
+            if (state.status !== 'running') {
+                return;
+            }
+            var now = Date.now();
+            var seg = parseIso(state.segmentStartedAt);
+            if (seg) {
+                state.accumulatedWorkMs += Math.max(0, now - seg.getTime());
+            }
+            state.segmentStartedAt = null;
+            state.holdStartedAt = nowIso();
+            state.status = 'held';
+            stopTick();
+            render();
+        }
+
+        function restartTimer() {
+            if (state.status !== 'held') {
+                return;
+            }
+            var holdStart = parseIso(state.holdStartedAt);
+            var holdEndIso = nowIso();
+            var holdEnd = parseIso(holdEndIso);
+            var duration = 0;
+            if (holdStart && holdEnd) {
+                duration = Math.max(0, Math.floor((holdEnd.getTime() - holdStart.getTime()) / 1000));
+            }
+            state.totalBreakSeconds = Math.max(0, (state.totalBreakSeconds || 0) + duration);
+            state.breaks.push({
+                started_at: state.holdStartedAt,
+                ended_at: holdEndIso,
+                duration_seconds: duration,
+                note: 'Hold'
+            });
+            state.holdStartedAt = null;
+            beginRunning();
+        }
+
+        function endTimer() {
+            if (state.status === 'idle' || state.status === 'ended') {
+                return;
+            }
+            if (state.status === 'held') {
+                var holdStart = parseIso(state.holdStartedAt);
+                var holdEndIso = nowIso();
+                var holdEnd = parseIso(holdEndIso);
+                var duration = 0;
+                if (holdStart && holdEnd) {
+                    duration = Math.max(0, Math.floor((holdEnd.getTime() - holdStart.getTime()) / 1000));
+                }
+                state.totalBreakSeconds = Math.max(0, (state.totalBreakSeconds || 0) + duration);
+                state.breaks.push({
+                    started_at: state.holdStartedAt,
+                    ended_at: holdEndIso,
+                    duration_seconds: duration,
+                    note: 'Hold'
+                });
+                state.holdStartedAt = null;
+            } else if (state.status === 'running') {
+                var now = Date.now();
+                var seg = parseIso(state.segmentStartedAt);
+                if (seg) {
+                    state.accumulatedWorkMs += Math.max(0, now - seg.getTime());
+                }
+                state.segmentStartedAt = null;
+            }
+            state.endedAt = nowIso();
+            state.status = 'ended';
+            stopTick();
+            render();
+            try {
+                localStorage.removeItem(storageKey);
+            } catch (e) {}
+        }
+
+        function loadState() {
+            try {
+                var raw = localStorage.getItem(storageKey);
+                if (!raw) {
+                    return;
+                }
+                var saved = JSON.parse(raw);
+                if (!saved || typeof saved !== 'object') {
+                    return;
+                }
+                state = Object.assign(state, saved);
+            } catch (e) {}
+        }
+
+        loadState();
+        if (state.status === 'ended') {
+            state = {
+                status: 'idle',
+                startedAt: null,
+                endedAt: null,
+                holdStartedAt: null,
+                totalBreakSeconds: 0,
+                breaks: [],
+                segmentStartedAt: null,
+                accumulatedWorkMs: 0
+            };
+        }
+        if (state.status === 'running' || state.status === 'held') {
+            if (state.status === 'running') {
+                startTick();
+            }
+            render();
+        } else {
+            beginRunning();
+        }
+
+        startEl.addEventListener('change', function () {
+            if (state.status === 'ended') {
+                startEl.checked = true;
+                return;
+            }
+            if (startEl.checked) {
+                if (state.status === 'idle') {
+                    beginRunning();
+                }
+            } else {
+                startEl.checked = true;
+            }
+        });
+
+        endEl.addEventListener('change', function () {
+            if (endEl.checked) {
+                endTimer();
+            } else if (state.status === 'ended') {
+                endEl.checked = true;
+            }
+        });
+
+        holdBtn.addEventListener('click', function () {
+            if (state.status === 'running') {
+                holdTimer();
+            } else if (state.status === 'held') {
+                restartTimer();
+            }
+        });
+
+        var invoiceForm = document.getElementById('invoice-form');
+        if (invoiceForm) {
+            invoiceForm.addEventListener('submit', function () {
+                if (state.status === 'running' || state.status === 'held') {
+                    // Keep running across Save; snapshot current fields for any post/pay that may follow.
+                    persist();
+                }
+                ensureTimerFieldsOnForm(invoiceForm);
+            });
+        }
+
+        var payForm = document.getElementById('pay-modal-form');
+        if (payForm) {
+            payForm.addEventListener('submit', function () {
+                if (state.status !== 'ended' && (state.status === 'running' || state.status === 'held')) {
+                    endTimer();
+                } else {
+                    persist();
+                }
+                ensureTimerFieldsOnForm(payForm);
+            });
+        }
+
+        ['hold-password-form', 'cancel-password-form'].forEach(function (formId) {
+            var form = document.getElementById(formId);
+            if (!form) {
+                return;
+            }
+            form.addEventListener('submit', function () {
+                persist();
+                ensureTimerFieldsOnForm(form);
+            });
+        });
+
+        window.cciWorkHourTimer = {
+            getState: function () { return state; },
+            end: endTimer,
+            persist: persist
+        };
+    })();
 
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && stockWizard && !stockWizard.hidden) {

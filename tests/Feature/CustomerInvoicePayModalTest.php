@@ -11,6 +11,7 @@ use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
+use App\Models\PharmacyResponsible;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
@@ -43,7 +44,9 @@ class CustomerInvoicePayModalTest extends TestCase
 
         $response = $this->get(route('customer-invoices.edit', $invoice));
         $response->assertOk();
-        $response->assertSee('>Pay</button>', false);
+        $response->assertSee('id="btn-pay-invoice"', false);
+        $response->assertSee('name="open_pay"', false);
+        $response->assertSee('value="1"', false);
         $response->assertSee('Pay Invoice');
         $response->assertSee('Payment Amount');
         $response->assertSee('Register Payment');
@@ -53,6 +56,63 @@ class CustomerInvoicePayModalTest extends TestCase
         $response->assertSee('pay-open-password-wizard', false);
         $response->assertSee('name="staff_password"', false);
         $response->assertSee(route('customer-invoices.pay', $invoice), false);
+        $response->assertSee('open_pay', false);
+    }
+
+    public function test_pay_button_save_redirect_opens_payment_modal(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Pay Save Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit_amount' => 10000,
+            'credit_used_amount' => 0,
+            'credit_remaining_amount' => 10000,
+        ]);
+        $responsible = PharmacyResponsible::query()->create([
+            'name' => 'Pay Save Responsible '.uniqid(),
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'responsible_person_id' => $responsible->id,
+            'invoice_number' => 'RPAY-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'total' => 500,
+            'balance' => 500,
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+            'is_credit_customer' => true,
+        ]);
+
+        $response = $this->put(route('customer-invoices.update', $invoice), [
+            'pharmacy_customer_id' => $customer->id,
+            'responsible_person_id' => $responsible->id,
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'discount_total' => 0,
+            'open_pay' => '1',
+            'lines' => [],
+        ]);
+
+        $response->assertRedirect(route('customer-invoices.edit', $invoice));
+        $response->assertSessionHas('open_pay', true);
+        $response->assertSessionHas('status', 'Invoice saved.');
+
+        $edit = $this->followRedirects($response);
+        $edit->assertOk();
+        $edit->assertSee('Pay Invoice');
+        $edit->assertSee('true || new URLSearchParams', false);
     }
 
     public function test_register_payment_requires_correct_staff_password(): void

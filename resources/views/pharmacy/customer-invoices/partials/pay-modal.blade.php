@@ -23,6 +23,10 @@
             @csrf
             <input type="hidden" name="staff_password" id="pay-staff-password-hidden" value="">
             <input type="hidden" name="remarks" id="pay-remarks-hidden" value="">
+            <input type="hidden" name="timer_started_at" id="pay-timer-started-at" value="">
+            <input type="hidden" name="timer_ended_at" id="pay-timer-ended-at" value="">
+            <input type="hidden" name="timer_break_seconds" id="pay-timer-break-seconds" value="0">
+            <input type="hidden" name="timer_breaks_json" id="pay-timer-breaks-json" value="[]">
 
             <div class="pay-modal-field">
                 <label>Customer</label>
@@ -282,6 +286,13 @@
             openPayModal();
         });
     });
+
+    // After Pay submits the invoice form, reopen the payment modal on reload.
+    if (@json(session('open_pay', false)) || new URLSearchParams(window.location.search).get('open_pay') === '1') {
+        window.setTimeout(function () {
+            openPayModal();
+        }, 50);
+    }
 
     document.querySelectorAll('.js-close-pay-modal').forEach(function (el) {
         el.addEventListener('click', function (e) {

@@ -15,6 +15,7 @@ use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
 use App\Models\PharmacyRack;
 use App\Models\PharmacyResponsible;
+use App\Services\Pharmacy\CashCreditTimerLogService;
 use App\Services\Pharmacy\CustomerInvoiceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,6 +27,7 @@ class CustomerInvoiceController extends Controller
 {
     public function __construct(
         protected readonly CustomerInvoiceService $service,
+        protected readonly CashCreditTimerLogService $timerLogService,
     ) {}
 
     public function index(): View
@@ -135,18 +137,26 @@ class CustomerInvoiceController extends Controller
             return back()->withInput()->withErrors(['credit' => $e->getMessage()]);
         }
 
-        return redirect()->route('customer-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
+        $redirect = redirect()->route('customer-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
+
+        if ($request->boolean('open_pay')) {
+            return $redirect->with('open_pay', true);
+        }
+
+        return $redirect;
     }
 
     public function verify(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
     {
         $data = $request->validate(['password' => ['required', 'string']]);
+        $timing = $this->timerLogService->timingFromRequest($request->all());
 
         try {
             $this->service->verifyAndPost(
                 $customerInvoice->fresh('lines'),
                 $request->user(),
-                $data['password']
+                $data['password'],
+                $timing
             );
         } catch (ValidationException $e) {
             return back()->withInput()->withErrors($e->errors());
@@ -194,8 +204,10 @@ class CustomerInvoiceController extends Controller
 
     public function post(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
     {
+        $timing = $this->timerLogService->timingFromRequest($request->all());
+
         try {
-            $this->service->post($customerInvoice->fresh('lines'), $request->user());
+            $this->service->post($customerInvoice->fresh('lines'), $request->user(), $timing);
         } catch (ValidationException $e) {
             return back()->withInput()->withErrors($e->errors());
         }
@@ -214,6 +226,10 @@ class CustomerInvoiceController extends Controller
             'payment_ref' => ['nullable', 'string', 'max:100'],
             'staff_password' => ['required', 'string'],
             'remarks' => ['nullable', 'string'],
+            'timer_started_at' => ['nullable', 'string', 'max:64'],
+            'timer_ended_at' => ['nullable', 'string', 'max:64'],
+            'timer_break_seconds' => ['nullable', 'integer', 'min:0'],
+            'timer_breaks_json' => ['nullable', 'string'],
         ], [
             'staff_password.required' => 'Staff password is required.',
         ]);
@@ -224,8 +240,10 @@ class CustomerInvoiceController extends Controller
                 ->withErrors(['staff_password' => 'Invalid Staff Password.']);
         }
 
+        $timing = $this->timerLogService->timingFromRequest($data);
+
         try {
-            $this->service->pay($customerInvoice->fresh('lines'), $data, $request->user());
+            $this->service->pay($customerInvoice->fresh('lines'), $data, $request->user(), $timing);
         } catch (ValidationException $e) {
             return back()->withInput($request->except('staff_password'))->withErrors($e->errors());
         }
