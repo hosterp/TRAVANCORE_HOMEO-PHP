@@ -63,7 +63,6 @@
             <div class="nav-dropdown-menu">
                 <a href="{{ route('partner-payments.index') }}">Customer Payments</a>
                 <a href="{{ route('cheque-entries.index') }}">Cheque Details</a>
-                <a href="{{ route('payment-book.index') }}">Payment Book</a>
                 <a href="{{ route('reports.cashbook') }}">Cash Book</a>
                 <a href="{{ route('reports.customer-payments') }}">Customer Payment Report</a>
             </div>

@@ -204,6 +204,37 @@ class CustomerInvoiceController extends Controller
             ->with('status', 'Invoice posted.');
     }
 
+    public function pay(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
+    {
+        $data = $request->validate([
+            'payment_amount' => ['required', 'numeric', 'min:0.01'],
+            'payment_mode' => ['required', 'in:cash,credit,upi,card,cheque'],
+            'cash_given' => ['nullable', 'numeric', 'min:0'],
+            'payment_date' => ['required', 'date'],
+            'payment_ref' => ['nullable', 'string', 'max:100'],
+            'staff_password' => ['required', 'string'],
+            'remarks' => ['nullable', 'string'],
+        ], [
+            'staff_password.required' => 'Staff password is required.',
+        ]);
+
+        if (! $request->user()?->verifyStaffPassword($data['staff_password'])) {
+            return back()
+                ->withInput($request->except('staff_password'))
+                ->withErrors(['staff_password' => 'Invalid Staff Password.']);
+        }
+
+        try {
+            $this->service->pay($customerInvoice->fresh('lines'), $data, $request->user());
+        } catch (ValidationException $e) {
+            return back()->withInput($request->except('staff_password'))->withErrors($e->errors());
+        }
+
+        return redirect()
+            ->route('customer-invoices.edit', $customerInvoice)
+            ->with('status', 'Payment registered.');
+    }
+
     public function print(CustomerInvoice $customerInvoice): View
     {
         $customerInvoice->load(['customer', 'doctor', 'lines.medicine']);

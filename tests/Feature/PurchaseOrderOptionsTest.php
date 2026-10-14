@@ -56,11 +56,16 @@ class PurchaseOrderOptionsTest extends TestCase
             'id' => $draft->id,
             'name' => $draft->name,
         ]);
-        $this->assertCount(2, $response->json('orders'));
+        // All open POs stay listed (linked to purchase_orders); supplier's POs sort first.
+        $orderIds = collect($response->json('orders'))->pluck('id')->all();
+        $this->assertContains($mine->id, $orderIds);
+        $this->assertContains($draft->id, $orderIds);
         $this->assertContains(
             route('purchase-orders.show', $mine),
             collect($response->json('orders'))->pluck('url')->all()
         );
+        $preferred = collect($response->json('orders'))->take(2)->pluck('id')->all();
+        $this->assertEqualsCanonicalizing([$mine->id, $draft->id], $preferred);
     }
 
     public function test_options_lists_all_purchase_order_numbers_without_supplier(): void
@@ -94,6 +99,7 @@ class PurchaseOrderOptionsTest extends TestCase
         $this->actingAs($user);
 
         $supplier = PharmacySupplier::query()->create(['name' => 'Inv PO Supplier '.uniqid()]);
+        $other = PharmacySupplier::query()->create(['name' => 'Other Inv PO Supplier '.uniqid()]);
         $order = PurchaseOrder::query()->create([
             'name' => PurchaseOrder::nextName(),
             'pharmacy_supplier_id' => $supplier->id,
@@ -103,6 +109,11 @@ class PurchaseOrderOptionsTest extends TestCase
             'name' => PurchaseOrder::nextName(),
             'pharmacy_supplier_id' => $supplier->id,
             'state' => 'draft',
+        ]);
+        $otherOrder = PurchaseOrder::query()->create([
+            'name' => PurchaseOrder::nextName(),
+            'pharmacy_supplier_id' => $other->id,
+            'state' => 'order',
         ]);
 
         $invoice = SupplierInvoice::query()->create([
@@ -117,6 +128,8 @@ class PurchaseOrderOptionsTest extends TestCase
             ->assertSee('— Select PO —')
             ->assertSee($order->name)
             ->assertSee($draft->name)
+            ->assertSee($otherOrder->name)
+            ->assertSee($other->name)
             ->assertSee('refreshPurchaseOrders', false)
             ->assertDontSee('id="po-number-open"', false);
     }

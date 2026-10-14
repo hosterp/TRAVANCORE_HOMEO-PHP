@@ -305,7 +305,8 @@
 
     <div class="po-topbar">
         <div class="po-actions">
-            <a class="btn-primary btn-sm" href="{{ route('purchase-orders.index') }}">New</a>
+            <a class="btn-ghost btn-sm" href="{{ route('purchase-orders.index') }}">Back</a>
+            <a class="btn-primary btn-sm" href="{{ route('purchase-orders.create') }}">New</a>
 
             @if ($isConfirmed && $pager)
                 <span class="po-pager" aria-label="Purchase order pager">
@@ -443,7 +444,7 @@
     </form>
 
     @unless ($isConfirmed)
-        <form method="get" action="{{ route('purchase-orders.index') }}" id="po-load-form" style="display:none;">
+        <form method="get" action="{{ route('purchase-orders.create') }}" id="po-load-form" style="display:none;">
             <input type="hidden" name="tab" value="stock">
             <input type="hidden" name="load" value="1">
             <input type="hidden" name="pharmacy_supplier_id" id="po-load-supplier">

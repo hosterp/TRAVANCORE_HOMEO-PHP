@@ -80,7 +80,7 @@
                 </thead>
                 <tbody>
                 @forelse ($invoice->lines as $line)
-                    <tr>
+                    <tr data-line-id="{{ $line->id }}" data-entry-stock-id="{{ $line->entry_stock_id }}">
                         <td class="cell-strong">{{ $line->medicine?->name }}</td>
                         <td>{{ $line->batch }}</td>
                         <td class="num">{{ number_format($line->mrp, 2) }}</td>
@@ -177,3 +177,5 @@
 })();
 </script>
 @endpush
+
+@include('pharmacy.partials.highlight-invoice-line')

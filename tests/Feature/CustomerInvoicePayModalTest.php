@@ -1,0 +1,174 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CustomerInvoice;
+use App\Models\CustomerInvoiceLine;
+use App\Models\EntryStock;
+use App\Models\PharmacyCompany;
+use App\Models\PharmacyCustomer;
+use App\Models\PharmacyGroup;
+use App\Models\PharmacyMedicine;
+use App\Models\PharmacyPacking;
+use App\Models\PharmacyPotency;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class CustomerInvoicePayModalTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    public function test_edit_page_shows_pay_invoice_modal_like_supplier(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create(['name' => 'Pay Modal Customer '.uniqid()]);
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'RPAY-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'total' => 500,
+            'balance' => 500,
+            'payment_mode' => 'credit',
+            'state' => 'draft',
+            'status' => 'draft',
+            'payment_state' => 'not_paid',
+            'is_credit_customer' => true,
+        ]);
+
+        $response = $this->get(route('customer-invoices.edit', $invoice));
+        $response->assertOk();
+        $response->assertSee('>Pay</button>', false);
+        $response->assertSee('Pay Invoice');
+        $response->assertSee('Payment Amount');
+        $response->assertSee('Register Payment');
+        $response->assertSee('Invoice Password Wizard');
+        $response->assertSee('Staff Password');
+        $response->assertSee('ENTER REMARKS', false);
+        $response->assertSee('pay-open-password-wizard', false);
+        $response->assertSee('name="staff_password"', false);
+        $response->assertSee(route('customer-invoices.pay', $invoice), false);
+    }
+
+    public function test_register_payment_requires_correct_staff_password(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Pay Auth Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit_amount' => 10000,
+            'credit_used_amount' => 0,
+            'credit_remaining_amount' => 10000,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'RPAY-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'total' => 200,
+            'balance' => 200,
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+            'is_credit_customer' => true,
+        ]);
+
+        $payload = [
+            'payment_amount' => 200,
+            'payment_mode' => 'cash',
+            'cash_given' => 200,
+            'payment_date' => now()->toDateString(),
+            'payment_ref' => $invoice->invoice_number,
+            'staff_password' => 'wrong-password',
+        ];
+
+        $this->from(route('customer-invoices.edit', $invoice))
+            ->post(route('customer-invoices.pay', $invoice), $payload)
+            ->assertRedirect(route('customer-invoices.edit', $invoice))
+            ->assertSessionHasErrors('staff_password');
+
+        $this->post(route('customer-invoices.pay', $invoice), array_merge($payload, [
+            'staff_password' => 'staff123',
+        ]))->assertRedirect(route('customer-invoices.edit', $invoice));
+
+        $invoice->refresh();
+        $this->assertSame('paid', $invoice->payment_state);
+        $this->assertEquals(0.0, (float) $invoice->balance);
+    }
+
+    public function test_pay_posts_draft_cash_invoice_with_stock(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create(['name' => 'Pay Draft Customer '.uniqid()]);
+        $group = PharmacyGroup::query()->create(['name' => 'Pay Group '.uniqid(), 'tax' => 5, 'type' => 'mrp']);
+        $potency = PharmacyPotency::query()->create(['name' => 'Pay Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Pay Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'Pay Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Pay Med '.uniqid(),
+            'can_be_sold' => true,
+        ]);
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'group_id' => $group->id,
+            'stock' => 50,
+            'item_qty' => 50,
+            'mrp' => 100,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'RPAY-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'total' => 100,
+            'balance' => 0,
+            'subtotal' => 100,
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+        CustomerInvoiceLine::query()->create([
+            'customer_invoice_id' => $invoice->id,
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'group_id' => $group->id,
+            'entry_stock_id' => $stock->id,
+            'qty' => 1,
+            'mrp' => 100,
+            'total' => 100,
+        ]);
+
+        $this->post(route('customer-invoices.pay', $invoice), [
+            'payment_amount' => 100,
+            'payment_mode' => 'cash',
+            'cash_given' => 100,
+            'payment_date' => now()->toDateString(),
+            'staff_password' => 'staff123',
+        ])->assertRedirect(route('customer-invoices.edit', $invoice));
+
+        $invoice->refresh();
+        $this->assertSame('posted', $invoice->state);
+        $this->assertSame('paid', $invoice->payment_state);
+    }
+}

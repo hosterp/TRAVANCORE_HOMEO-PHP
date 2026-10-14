@@ -338,10 +338,21 @@
                         </label>
                     </div>
                 </div>
+                @php
+                    $canPayInvoice = $invoice->exists
+                        && ! $isReturnNoteForm
+                        && ! $isQuotationForm
+                        && ! $isPackingForm
+                        && in_array($invoiceState, ['draft', 'holding', 'posted'], true)
+                        && ($invoice->payment_state ?? '') !== 'paid';
+                @endphp
                 <div class="cci-actions">
                     <a class="btn-primary" href="{{ route($prefix.'.create') }}">New</a>
                     @if (! $isQuotationForm)
                         <a class="btn-ghost" href="{{ route($prefix.'.index') }}">Back</a>
+                    @endif
+                    @if ($canPayInvoice)
+                        <button type="button" class="btn-primary js-open-pay-modal">Pay</button>
                     @endif
                     @if ($invoice->exists && $invoiceState !== 'cancelled')
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
@@ -848,6 +859,9 @@
             'action' => route('customer-invoices.cancel', $invoice),
             'submitLabel' => 'Cancel Invoice',
         ])
+    @endif
+    @if ($invoice->exists && ! $isReturnNoteForm && ! $isQuotationForm && ! $isPackingForm && in_array($invoiceState, ['draft', 'holding', 'posted'], true) && ($invoice->payment_state ?? '') !== 'paid')
+        @include('pharmacy.customer-invoices.partials.pay-modal', ['invoice' => $invoice])
     @endif
 
     <div class="pay-modal" id="create-customer-wizard" hidden aria-hidden="true">
@@ -2783,3 +2797,5 @@
 })();
 </script>
 @endpush
+
+@include('pharmacy.partials.highlight-invoice-line')

@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Models\CustomerInvoice;
 use App\Models\PharmacyCustomer;
 use App\Models\PharmacyHomeCard;
 use App\Models\User;
@@ -50,18 +49,7 @@ class PharmacyHomeSeeder extends Seeder
             ['is_credit_customer' => false]
         );
 
-        CustomerInvoice::query()->firstOrCreate(
-            ['invoice_number' => 'R0001'],
-            [
-                'pharmacy_customer_id' => $customer->id,
-                'invoice_date' => now()->toDateString(),
-                'balance' => 0,
-                'total' => 1500,
-                'payment_mode' => 'cash',
-                'status' => 'posted',
-                'state' => 'posted',
-                'payment_state' => 'paid',
-            ]
-        );
+        // Do not seed a posted invoice header without lines — the list would show
+        // an amount while Open/Edit correctly shows empty product rows.
     }
 }

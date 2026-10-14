@@ -354,7 +354,7 @@
                             $selectedPo = old('po_number', $invoice->po_number);
                             $purchaseOrders = $purchaseOrders ?? collect();
                         @endphp
-                        <select id="po-number" name="po_number" title="Select a purchase order number">
+                        <select id="po-number" name="po_number" title="Select a purchase order">
                             <option value="">— Select PO —</option>
                             @foreach ($purchaseOrders as $po)
                                 <option
@@ -362,7 +362,7 @@
                                     data-id="{{ $po->id }}"
                                     data-supplier-id="{{ $po->pharmacy_supplier_id }}"
                                     @selected((string) $selectedPo === (string) $po->name)
-                                >{{ $po->name }}{{ $po->state ? ' · '.ucfirst((string) $po->state) : '' }}</option>
+                                >{{ collect([$po->name, $po->state ? ucfirst((string) $po->state) : null, $po->supplier?->name])->filter()->implode(' · ') }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -756,7 +756,8 @@
             }
             var selected = poNumberField.options[poNumberField.selectedIndex];
             var poSupplierId = selected ? selected.getAttribute('data-supplier-id') : null;
-            if (poSupplierId && supplierField && !supplierField.value) {
+            // Keep supplier invoice linked to the purchase order's supplier.
+            if (poSupplierId && supplierField && supplierField.value !== String(poSupplierId)) {
                 supplierField.value = String(poSupplierId);
                 if (addressField) {
                     var supplierOpt = supplierField.options[supplierField.selectedIndex];
@@ -1615,3 +1616,5 @@
 })();
 </script>
 @endpush
+
+@include('pharmacy.partials.highlight-invoice-line')

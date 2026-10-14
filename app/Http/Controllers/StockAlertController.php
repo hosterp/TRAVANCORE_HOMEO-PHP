@@ -73,11 +73,7 @@ class StockAlertController extends Controller
     {
         $invoices = CustomerInvoice::query()
             ->with('customer')
-            ->where('is_holding_invoice', false)
-            ->where('is_packing_invoice', false)
-            ->where('is_quotation_invoice', false)
-            ->where('state', 'posted')
-            ->whereNotIn('payment_state', ['paid', 'in_payment', 'reversed'])
+            ->unpaidDues()
             ->orderByDesc('invoice_date')
             ->paginate(50);
 

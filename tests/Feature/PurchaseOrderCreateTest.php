@@ -133,14 +133,14 @@ class PurchaseOrderCreateTest extends TestCase
 
         $this->actingAs($user);
 
-        $this->from(route('purchase-orders.index'))
+        $this->from(route('purchase-orders.create'))
             ->post(route('purchase-orders.store'), [
                 'order_qty' => [],
             ])
             ->assertSessionHasErrors(['pharmacy_supplier_id']);
 
         $supplier = PharmacySupplier::query()->create(['name' => 'Need Qty '.uniqid()]);
-        $this->from(route('purchase-orders.index'))
+        $this->from(route('purchase-orders.create'))
             ->post(route('purchase-orders.store'), [
                 'pharmacy_supplier_id' => $supplier->id,
                 'order_qty' => [],

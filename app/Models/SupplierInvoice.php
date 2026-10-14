@@ -112,6 +112,11 @@ class SupplierInvoice extends Model
         return $this->belongsTo(PharmacySupplier::class, 'pharmacy_supplier_id');
     }
 
+    public function purchaseOrder(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseOrder::class, 'po_number', 'name');
+    }
+
     public function lines(): HasMany
     {
         return $this->hasMany(SupplierInvoiceLine::class);

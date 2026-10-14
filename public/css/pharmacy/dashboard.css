@@ -86,7 +86,9 @@ body.pharmacy-app {
     position: absolute;
     top: calc(100% + 4px);
     left: 0;
-    min-width: 200px;
+    min-width: 240px;
+    max-height: min(70vh, 420px);
+    overflow-y: auto;
     background: #fff;
     color: #0f172a;
     padding: 0.35rem 0;

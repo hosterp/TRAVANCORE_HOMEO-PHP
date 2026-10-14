@@ -30,13 +30,18 @@ class PurchaseOrderController extends Controller
             'pharmacy_supplier_id' => ['nullable', 'exists:pharmacy_suppliers,id'],
         ]);
 
+        $supplierId = isset($data['pharmacy_supplier_id']) ? (int) $data['pharmacy_supplier_id'] : null;
+
         $orders = PurchaseOrder::query()
             ->with('supplier')
-            ->when(
-                ! empty($data['pharmacy_supplier_id']),
-                fn ($q) => $q->where('pharmacy_supplier_id', $data['pharmacy_supplier_id'])
-            )
             ->whereIn('state', ['draft', 'order', 'purchased'])
+            ->when(
+                $supplierId,
+                fn ($q) => $q->orderByRaw(
+                    'case when pharmacy_supplier_id = ? then 0 else 1 end',
+                    [$supplierId]
+                )
+            )
             ->orderByDesc('id')
             ->limit(100)
             ->get()
@@ -44,8 +49,11 @@ class PurchaseOrderController extends Controller
                 'id' => $order->id,
                 'name' => $order->name,
                 'pharmacy_supplier_id' => $order->pharmacy_supplier_id,
-                'label' => $order->name
-                    .($order->state ? ' · '.ucfirst((string) $order->state) : ''),
+                'label' => collect([
+                    $order->name,
+                    $order->state ? ucfirst((string) $order->state) : null,
+                    $order->supplier?->name,
+                ])->filter()->implode(' · '),
                 'url' => route('purchase-orders.show', $order),
             ])
             ->values();
@@ -177,6 +185,31 @@ class PurchaseOrderController extends Controller
 
     public function index(Request $request): View
     {
+        $q = trim((string) $request->input('q', ''));
+
+        $orders = PurchaseOrder::query()
+            ->with(['supplier', 'company'])
+            ->when($q !== '', function ($query) use ($q) {
+                $like = '%'.$q.'%';
+                $query->where(function ($inner) use ($like) {
+                    $inner->where('name', 'ilike', $like)
+                        ->orWhere('state', 'ilike', $like)
+                        ->orWhereHas('supplier', fn ($supplier) => $supplier->where('name', 'ilike', $like))
+                        ->orWhereHas('company', fn ($company) => $company->where('name', 'ilike', $like));
+                });
+            })
+            ->orderByDesc('id')
+            ->paginate(40)
+            ->withQueryString();
+
+        return view('pharmacy.purchase-orders.tree', [
+            'orders' => $orders,
+            'q' => $q,
+        ]);
+    }
+
+    public function create(Request $request): View
+    {
         $filters = $this->validatedFilters($request);
         $tab = $filters['tab'] ?? 'stock';
         $loadStock = $request->boolean('load') || $request->has('load');
@@ -186,7 +219,7 @@ class PurchaseOrderController extends Controller
             $stocks = $this->filteredStocks($filters);
         }
 
-        return view('pharmacy.purchase-orders.index', [
+        return view('pharmacy.purchase-orders.form', [
             'purchaseOrder' => null,
             'pager' => null,
             'filters' => $this->filterDefaults($filters),
@@ -217,7 +250,7 @@ class PurchaseOrderController extends Controller
         $previousId = $position > 0 ? $ids[$position - 1] : null;
         $nextId = $position < $total - 1 ? $ids[$position + 1] : null;
 
-        return view('pharmacy.purchase-orders.index', [
+        return view('pharmacy.purchase-orders.form', [
             'purchaseOrder' => $purchaseOrder,
             'pager' => [
                 'position' => $position + 1,

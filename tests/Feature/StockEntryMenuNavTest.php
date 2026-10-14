@@ -56,8 +56,9 @@ class StockEntryMenuNavTest extends TestCase
             ->assertOk()
             ->assertSee('Stock In');
         $this->get(route('stock.purchase-sales'))
-            ->assertRedirect('/purchase-orders');
+            ->assertOk()
+            ->assertSee('Purchase &amp; Sales Details', false);
         $this->get(route('stock.create-order'))
-            ->assertRedirect('/purchase-orders');
+            ->assertRedirect('/purchase-orders/create');
     }
 }

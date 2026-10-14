@@ -72,7 +72,7 @@ class PurchaseOrderHistoryTest extends TestCase
 
         $this->actingAs($user);
 
-        $this->get(route('purchase-orders.index'))
+        $this->get(route('purchase-orders.create'))
             ->assertOk()
             ->assertSee('id="po-history-open"', false)
             ->assertSee('Previous Purchase History')

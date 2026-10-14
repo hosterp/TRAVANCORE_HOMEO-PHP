@@ -31,6 +31,7 @@ use App\Http\Controllers\Pharmacy\DebitNoteController;
 use App\Http\Controllers\Pharmacy\HoldingInvoiceController;
 use App\Http\Controllers\Pharmacy\PackingSlipController;
 use App\Http\Controllers\Pharmacy\PurchaseOrderController;
+use App\Http\Controllers\Pharmacy\PurchaseSalesDetailsController;
 use App\Http\Controllers\Pharmacy\QuotationController;
 use App\Http\Controllers\Pharmacy\StockEntryController;
 use App\Http\Controllers\Pharmacy\StockExpiryController;
@@ -85,8 +86,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/stock/expiry', [StockExpiryController::class, 'index'])->name('stock.expiry');
     Route::get('/stock/rack-details', [StockEntryController::class, 'rackDetails'])->name('stock.rack-details');
     Route::get('/stock/medicine-details', [StockEntryController::class, 'medicineDetails'])->name('stock.medicine-details');
-    Route::redirect('/stock/purchase-sales', '/purchase-orders')->name('stock.purchase-sales');
-    Route::redirect('/stock/create-order', '/purchase-orders')->name('stock.create-order');
+    Route::get('/stock/purchase-sales', [PurchaseSalesDetailsController::class, 'index'])->name('stock.purchase-sales');
+    Route::redirect('/stock/create-order', '/purchase-orders/create')->name('stock.create-order');
     Route::resource('stock/stock-ins', StockInController::class)
         ->parameters(['stock-ins' => 'stock_in'])
         ->names('stock.stock-ins');
@@ -104,6 +105,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/customer-invoices/{customer_invoice}/hold', [CustomerInvoiceController::class, 'hold'])->name('customer-invoices.hold');
     Route::post('/customer-invoices/{customer_invoice}/cancel', [CustomerInvoiceController::class, 'cancel'])->name('customer-invoices.cancel');
     Route::post('/customer-invoices/{customer_invoice}/post', [CustomerInvoiceController::class, 'post'])->name('customer-invoices.post');
+    Route::post('/customer-invoices/{customer_invoice}/pay', [CustomerInvoiceController::class, 'pay'])->name('customer-invoices.pay');
     Route::get('/customer-invoices/{customer_invoice}/print', [CustomerInvoiceController::class, 'print'])->name('customer-invoices.print');
 
     Route::resource('holding-invoices', HoldingInvoiceController::class)->except(['destroy']);
@@ -136,6 +138,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/supplier-invoices/open-search', [SupplierInvoiceController::class, 'openSearch'])->name('supplier-invoices.open-search');
     Route::get('/supplier-invoices/bill-details', [SupplierInvoiceController::class, 'billDetails'])->name('supplier-invoices.bill-details');
     Route::get('/purchase-orders', [PurchaseOrderController::class, 'index'])->name('purchase-orders.index');
+    Route::get('/purchase-orders/create', [PurchaseOrderController::class, 'create'])->name('purchase-orders.create');
     Route::get('/purchase-orders/options', [PurchaseOrderController::class, 'options'])->name('purchase-orders.options');
     Route::get('/purchase-orders/purchase-history', [PurchaseOrderController::class, 'purchaseHistory'])->name('purchase-orders.purchase-history');
     Route::post('/purchase-orders', [PurchaseOrderController::class, 'store'])->name('purchase-orders.store');

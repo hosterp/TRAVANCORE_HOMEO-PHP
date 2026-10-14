@@ -373,6 +373,30 @@ class CustomerInvoice extends Model
     }
 
     /**
+     * Posted sales invoices with an outstanding balance (or unpaid payment state).
+     *
+     * Uses balance > 0 as the primary signal. Also includes not_paid / partial states
+     * and null payment_state (PostgreSQL excludes NULLs from WHERE NOT IN).
+     */
+    public function scopeUnpaidDues(Builder $query): Builder
+    {
+        return $query
+            ->where('is_holding_invoice', false)
+            ->where('is_packing_invoice', false)
+            ->where('is_quotation_invoice', false)
+            ->where('state', 'posted')
+            ->where(function (Builder $inner): void {
+                $inner->where('balance', '>', 0)
+                    ->orWhereNull('payment_state')
+                    ->orWhereIn('payment_state', ['not_paid', 'partial', 'partially_paid']);
+            })
+            ->where(function (Builder $inner): void {
+                $inner->whereNull('payment_state')
+                    ->orWhereNotIn('payment_state', ['paid', 'in_payment', 'reversed']);
+            });
+    }
+
+    /**
      * Bills that belong under the B2B Invoices menu.
      */
     public function scopeB2bBills(Builder $query): Builder

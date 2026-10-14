@@ -102,7 +102,7 @@
                 </thead>
                 <tbody>
                 @forelse ($invoice->lines as $line)
-                    <tr>
+                    <tr data-line-id="{{ $line->id }}" data-line-uid="{{ $line->line_uid }}" data-entry-stock-id="{{ $line->entry_stock_id ?? '' }}">
                         <td class="cell-strong">{{ $line->medicine?->name }}</td>
                         <td>{{ $line->potency?->name }}</td>
                         <td>{{ $line->company?->name }}</td>
@@ -143,3 +143,5 @@ document.addEventListener('keydown', function (e) {
 });
 </script>
 @endpush
+
+@include('pharmacy.partials.highlight-invoice-line')

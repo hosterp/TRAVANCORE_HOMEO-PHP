@@ -7,7 +7,12 @@
     $racks = $racks ?? collect();
     $invoice = $invoice ?? null;
 @endphp
-<tr class="invoice-line-row">
+<tr
+    class="invoice-line-row"
+    data-line-id="{{ $line->id ?? '' }}"
+    data-line-uid="{{ $line->line_uid ?? '' }}"
+    data-entry-stock-id="{{ $line->entry_stock_id ?? '' }}"
+>
     <td>
         <input type="hidden" name="lines[{{ $i }}][line_uid]" class="js-line-uid" value="{{ $line->line_uid ?? '' }}">
         <select name="lines[{{ $i }}][medicine_id]" class="js-line-medicine js-line-required" data-required-label="Product">

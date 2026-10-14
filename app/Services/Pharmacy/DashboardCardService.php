@@ -123,10 +123,7 @@ class DashboardCardService
             return (string) $this->baseCustomerInvoices()->count();
         }
         if (str_contains($upper, 'UNPAID DUES')) {
-            return (string) $this->baseCustomerInvoices()
-                ->where('state', 'posted')
-                ->whereNotIn('payment_state', ['paid', 'in_payment', 'reversed'])
-                ->count();
+            return (string) CustomerInvoice::query()->unpaidDues()->count();
         }
         if (str_contains($upper, 'CHEQUE CLEARANCE') || str_contains($upper, 'TODAY CHEQUE')) {
             return (string) ChequeEntry::query()

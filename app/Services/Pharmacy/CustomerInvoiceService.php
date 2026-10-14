@@ -268,6 +268,96 @@ class CustomerInvoiceService
         return $this->verifyAndPost($invoice, $user, $password);
     }
 
+    /**
+     * Register payment on a cash/credit invoice (mirrors supplier invoice Pay).
+     * Draft/holding bills are posted first, then balance / payment_state are updated.
+     *
+     * @param  array{payment_amount?: float|int|string, payment_mode?: string, payment_date?: string}  $payment
+     */
+    public function pay(CustomerInvoice $invoice, array $payment, ?User $user = null): CustomerInvoice
+    {
+        $invoice = $invoice->fresh(['lines', 'customer']) ?? $invoice;
+
+        if ($invoice->is_packing_invoice || $invoice->is_quotation_invoice || $invoice->is_credit_note || $invoice->is_debit_note) {
+            throw ValidationException::withMessages([
+                'pay' => 'This document type cannot be paid from the invoice form.',
+            ]);
+        }
+
+        if (! in_array($invoice->state, ['draft', 'holding', 'posted'], true)) {
+            throw ValidationException::withMessages([
+                'pay' => 'Only draft, holding, or posted invoices can be paid.',
+            ]);
+        }
+
+        if (! $invoice->pharmacy_customer_id) {
+            throw ValidationException::withMessages([
+                'pay' => 'Select a customer before paying this bill.',
+            ]);
+        }
+
+        if (in_array($invoice->state, ['draft', 'holding'], true)) {
+            $mode = (string) ($payment['payment_mode'] ?? $invoice->payment_mode ?: 'cash');
+            $invoice->payment_mode = $mode;
+            $invoice->save();
+            $invoice = $this->post($invoice, $user);
+        }
+
+        $invoice = $invoice->fresh(['lines', 'customer']) ?? $invoice;
+
+        // Cash / non-credit bills are already settled when posted.
+        if ((string) $invoice->payment_state === 'paid' && (float) $invoice->balance <= 0) {
+            return $invoice;
+        }
+
+        $due = round((float) ($invoice->balance > 0 ? $invoice->balance : $invoice->total), 2);
+        $amount = round((float) ($payment['payment_amount'] ?? $due), 2);
+
+        if ($amount <= 0) {
+            throw ValidationException::withMessages([
+                'payment_amount' => 'Payment amount must be greater than zero.',
+            ]);
+        }
+
+        if ($amount > $due + 0.009) {
+            throw ValidationException::withMessages([
+                'payment_amount' => sprintf('Payment amount cannot exceed balance ₹%.2f.', $due),
+            ]);
+        }
+
+        return DB::transaction(function () use ($invoice, $payment, $amount, $due) {
+            $mode = (string) ($payment['payment_mode'] ?? $invoice->payment_mode ?: 'cash');
+            $wasCreditOutstanding = $invoice->payment_mode === 'credit'
+                && in_array((string) $invoice->payment_state, ['not_paid', 'partial', 'partially_paid'], true);
+
+            $newBalance = max(0.0, round($due - $amount, 2));
+            $invoice->payment_mode = $mode;
+            $invoice->balance = $newBalance;
+            $invoice->payment_state = $newBalance <= 0.009 ? 'paid' : 'partially_paid';
+            if ($newBalance <= 0.009) {
+                $invoice->balance = 0;
+            }
+            $invoice->save();
+
+            if ($wasCreditOutstanding && $invoice->pharmacy_customer_id) {
+                $customer = PharmacyCustomer::query()->lockForUpdate()->find($invoice->pharmacy_customer_id);
+                if ($customer) {
+                    $customer->credit_used_amount = max(
+                        0.0,
+                        round((float) $customer->credit_used_amount - $amount, 2)
+                    );
+                    $customer->credit_remaining_amount = max(
+                        0.0,
+                        round($customer->creditLimitValue() - (float) $customer->credit_used_amount, 2)
+                    );
+                    $customer->save();
+                }
+            }
+
+            return $invoice->fresh(['lines', 'customer']) ?? $invoice;
+        });
+    }
+
     public function post(CustomerInvoice $invoice, ?User $user = null): CustomerInvoice
     {
         $invoice = $invoice->fresh('lines') ?? $invoice;
