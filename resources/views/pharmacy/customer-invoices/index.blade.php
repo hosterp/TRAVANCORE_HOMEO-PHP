@@ -46,7 +46,8 @@
                 @forelse ($invoices as $inv)
                     @php
                         $editRoute = str_replace('.show', '.edit', $showRoute);
-                        $openRoute = strtolower((string) ($inv->state ?? 'draft')) === 'draft' && \Illuminate\Support\Facades\Route::has($editRoute)
+                        $invoiceState = strtolower((string) ($inv->state ?? 'draft'));
+                        $openRoute = $invoiceState !== 'cancelled' && \Illuminate\Support\Facades\Route::has($editRoute)
                             ? route($editRoute, $inv)
                             : route($showRoute, $inv);
                     @endphp

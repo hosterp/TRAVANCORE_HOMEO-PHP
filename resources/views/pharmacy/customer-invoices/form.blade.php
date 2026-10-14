@@ -346,7 +346,7 @@
                     @if ($invoice->exists && $invoiceState !== 'cancelled')
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
                     @endif
-                    @if (! in_array($invoiceState, ['posted', 'cancelled', 'paid'], true))
+                    @if ($invoiceState !== 'cancelled')
                         <button class="btn-primary" type="submit" id="btn-save-invoice">Save</button>
                     @endif
                     @if ($isQuotationForm && $invoice->exists && $invoiceState !== 'cancelled')

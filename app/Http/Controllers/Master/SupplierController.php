@@ -76,6 +76,8 @@ class SupplierController extends Controller
 
         $data['is_b2b'] = $request->boolean('is_b2b');
         $data['is_b2c'] = $request->boolean('is_b2c');
+        $data['credit_limit_amount'] = (float) ($data['credit_limit_amount'] ?? 0);
+        $data['credit_limit_days'] = (int) ($data['credit_limit_days'] ?? 0);
 
         if ($data['is_b2b']) {
             $gst = strtoupper((string) ($data['gst_no'] ?? ''));

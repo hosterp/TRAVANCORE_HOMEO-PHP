@@ -9,6 +9,8 @@ use App\Models\PharmacyStockTransfer;
 use App\Services\Pharmacy\StockService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class StockTransferController extends Controller
@@ -30,9 +32,10 @@ class StockTransferController extends Controller
         $sourceStocks = collect();
         if ($fromRackId) {
             $sourceStocks = EntryStock::query()
-                ->with('medicine')
+                ->with(['medicine', 'potency', 'packing', 'company', 'rack'])
                 ->where('rack_id', $fromRackId)
                 ->whereRaw('(stock - hold_qty) > 0')
+                ->orderByDesc('id')
                 ->get();
         }
 
@@ -51,11 +54,54 @@ class StockTransferController extends Controller
             'from_rack_id' => ['required', 'exists:pharmacy_racks,id'],
             'to_rack_id' => ['required', 'different:from_rack_id', 'exists:pharmacy_racks,id'],
             'note' => ['nullable', 'string'],
+            'action' => ['nullable', 'in:draft,transfer'],
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.entry_stock_id' => ['required', 'exists:entry_stocks,id'],
-            'lines.*.transfer_qty' => ['required', 'numeric', 'min:0.01'],
+            'lines.*.transfer_qty' => ['nullable', 'numeric', 'min:0'],
             'lines.*.is_select' => ['nullable'],
         ]);
+
+        /** @var Collection<int, array<string, mixed>> $selectedLines */
+        $selectedLines = collect($data['lines'])
+            ->filter(fn (array $line): bool => (bool) ($line['is_select'] ?? false))
+            ->values();
+
+        if ($selectedLines->isEmpty()) {
+            throw ValidationException::withMessages([
+                'lines' => 'Select at least one stock line to transfer.',
+            ]);
+        }
+
+        $preparedLines = [];
+        foreach ($selectedLines as $index => $line) {
+            $stock = EntryStock::query()->findOrFail($line['entry_stock_id']);
+            if ((int) $stock->rack_id !== (int) $data['from_rack_id']) {
+                throw ValidationException::withMessages([
+                    "lines.$index.entry_stock_id" => 'Selected stock does not belong to the source rack.',
+                ]);
+            }
+
+            $available = $stock->availableQty();
+            $transferQty = round((float) ($line['transfer_qty'] ?? 0), 2);
+
+            if ($transferQty <= 0) {
+                throw ValidationException::withMessages([
+                    "lines.$index.transfer_qty" => 'Transfer Qty must be greater than zero for selected lines.',
+                ]);
+            }
+
+            if ($transferQty > $available) {
+                throw ValidationException::withMessages([
+                    "lines.$index.transfer_qty" => "Transfer Qty cannot exceed available stock ({$available}) for batch {$stock->batch}.",
+                ]);
+            }
+
+            $preparedLines[] = [
+                'entry_stock_id' => $stock->id,
+                'quantity' => $available,
+                'transfer_qty' => $transferQty,
+            ];
+        }
 
         $transfer = PharmacyStockTransfer::query()->create([
             'name' => 'TR/',
@@ -68,20 +114,29 @@ class StockTransferController extends Controller
         $transfer->name = 'TR/'.str_pad((string) $transfer->id, 4, '0', STR_PAD_LEFT);
         $transfer->save();
 
-        foreach ($data['lines'] as $line) {
-            if (! ($line['is_select'] ?? true)) {
-                continue;
-            }
-            $stock = EntryStock::query()->findOrFail($line['entry_stock_id']);
-            $transfer->lines()->create([
-                'entry_stock_id' => $stock->id,
-                'quantity' => $stock->availableQty(),
-                'transfer_qty' => $line['transfer_qty'],
-                'is_select' => true,
-            ]);
+        foreach ($preparedLines as $preparedLine) {
+            $transfer->lines()->create($preparedLine);
         }
 
-        return redirect()->route('stock.transfers.show', $transfer)->with('status', 'Transfer draft saved.');
+        $shouldTransfer = ($data['action'] ?? 'draft') === 'transfer';
+
+        if ($shouldTransfer) {
+            try {
+                $this->stock->confirmTransfer($transfer->fresh('lines'));
+            } catch (ValidationException $e) {
+                return redirect()
+                    ->route('stock.transfers.show', $transfer)
+                    ->withErrors($e->errors());
+            }
+
+            return redirect()
+                ->route('stock.transfers.show', $transfer)
+                ->with('status', 'Stock transferred successfully.');
+        }
+
+        return redirect()
+            ->route('stock.transfers.show', $transfer)
+            ->with('status', 'Transfer draft saved. Use Transfer to move full or partial quantities.');
     }
 
     public function show(PharmacyStockTransfer $transfer): View
@@ -94,11 +149,13 @@ class StockTransferController extends Controller
     public function confirm(PharmacyStockTransfer $transfer): RedirectResponse
     {
         try {
-            $this->stock->confirmTransfer($transfer);
-        } catch (\InvalidArgumentException $e) {
-            return back()->withErrors(['transfer' => $e->getMessage()]);
+            $this->stock->confirmTransfer($transfer->fresh('lines'));
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
         }
 
-        return redirect()->route('stock.transfers.show', $transfer)->with('status', 'Transfer confirmed.');
+        return redirect()
+            ->route('stock.transfers.show', $transfer)
+            ->with('status', 'Transfer confirmed.');
     }
 }

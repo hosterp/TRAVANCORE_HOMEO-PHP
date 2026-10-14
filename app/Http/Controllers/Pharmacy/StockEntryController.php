@@ -55,11 +55,13 @@ class StockEntryController extends Controller
         }
 
         $stocks = $query
-            ->leftJoin('pharmacy_racks', 'pharmacy_racks.id', '=', 'entry_stocks.rack_id')
-            ->select('entry_stocks.*')
-            ->orderByRaw("COALESCE(pharmacy_racks.name, '—') asc")
-            ->orderByDesc('entry_stocks.id')
-            ->get();
+            ->orderByDesc('id')
+            ->get()
+            ->sortBy([
+                fn (EntryStock $stock): string => (string) ($stock->rack?->name ?: '—'),
+                fn (EntryStock $stock): int => -1 * (int) $stock->id,
+            ])
+            ->values();
 
         $groups = $stocks
             ->groupBy(fn (EntryStock $stock): string => (string) ($stock->rack?->name ?: '—'))

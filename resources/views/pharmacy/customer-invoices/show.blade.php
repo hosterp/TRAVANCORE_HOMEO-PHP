@@ -29,7 +29,7 @@
                 <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
             @endif
             <a class="btn-secondary" id="btn-print-invoice" href="{{ route('customer-invoices.print', $invoice) }}" target="_blank">Print Invoice(F10)</a>
-            @if (! in_array($invoiceState, ['posted', 'cancelled', 'paid'], true))
+            @if ($invoiceState !== 'cancelled')
                 <a class="btn-ghost" href="{{ route($prefix.'.edit', $invoice) }}">Edit</a>
             @endif
             <a class="btn-ghost" href="{{ route($prefix.'.index') }}">Back</a>
@@ -98,8 +98,10 @@
     </div>
 
     <div class="invoice-actions-bar">
-        @if (! in_array($invoiceState, ['posted', 'cancelled', 'paid'], true))
+        @if ($invoiceState !== 'cancelled')
             <a class="btn-ghost" href="{{ route($prefix.'.edit', $invoice) }}">Edit</a>
+        @endif
+        @if (! in_array($invoiceState, ['posted', 'cancelled', 'paid'], true))
             <form method="post" action="{{ route('customer-invoices.verify', $invoice) }}" class="inline-action">
                 @csrf
                 <input type="password" name="password" placeholder="Staff password" required>

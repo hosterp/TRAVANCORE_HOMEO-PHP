@@ -127,4 +127,38 @@ class RackStockDetailsPageTest extends TestCase
         $response->assertDontSee('HIDE-BATCH');
         $response->assertSee($rackKeep->name.' (1)', false);
     }
+
+    public function test_rack_stock_details_numeric_search_does_not_error(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $rack = PharmacyRack::query()->create(['name' => 'NumSearch-'.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Numeric Search Med '.uniqid(),
+            'can_be_purchased' => true,
+        ]);
+
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'rack_id' => $rack->id,
+            'stock' => 4,
+            'item_qty' => 4,
+            'batch' => 'NUM-12',
+            'stock_date' => now()->toDateString(),
+            'line_uid' => (string) Str::uuid(),
+        ]);
+
+        $response = $this->get(route('stock.rack-details', [
+            'q' => (string) $stock->id,
+            'rack' => '',
+        ]));
+
+        $response->assertOk();
+        $response->assertSee('Rack Stock Details');
+        $response->assertSee($medicine->name);
+        $response->assertSee('NUM-12');
+    }
 }

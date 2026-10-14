@@ -102,9 +102,10 @@ class CustomerInvoiceController extends Controller
 
     public function edit(CustomerInvoice $customerInvoice): View|RedirectResponse
     {
-        if ($customerInvoice->state === 'posted') {
+        if (strtolower((string) $customerInvoice->state) === 'cancelled') {
             return redirect()->route('customer-invoices.show', $customerInvoice);
         }
+
         $customerInvoice->load('lines');
 
         return $this->form($customerInvoice);
@@ -112,8 +113,8 @@ class CustomerInvoiceController extends Controller
 
     public function update(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
     {
-        if ($customerInvoice->state === 'posted') {
-            return back()->withErrors(['state' => 'Posted invoices cannot be edited.']);
+        if (strtolower((string) $customerInvoice->state) === 'cancelled') {
+            return back()->withErrors(['state' => 'Cancelled invoices cannot be edited.']);
         }
         $lines = $this->validatedLines($request);
         $customerInvoice->loadMissing('lines');
