@@ -89,6 +89,8 @@ class CustomerInvoiceController extends Controller
                 ->withErrors(['credit' => $e->getMessage()]);
         }
 
+        $this->rememberWorkTimerState($request, (int) $invoice->id);
+
         return redirect()->route('customer-invoices.edit', $invoice)->with('status', 'Invoice saved.');
     }
 
@@ -136,6 +138,8 @@ class CustomerInvoiceController extends Controller
         } catch (\InvalidArgumentException $e) {
             return back()->withInput()->withErrors(['credit' => $e->getMessage()]);
         }
+
+        $this->rememberWorkTimerState($request, (int) $customerInvoice->id);
 
         $redirect = redirect()->route('customer-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
 
@@ -301,6 +305,49 @@ class CustomerInvoiceController extends Controller
                 ->limit(50)
                 ->get(['id', 'invoice_number']),
             'routePrefix' => 'customer-invoices',
+            'workTimerState' => $invoice->id
+                ? session('cci_work_timer_'.$invoice->id)
+                : null,
+        ]);
+    }
+
+    /**
+     * Keep Start/End work-timer state across Save redirects in edit mode.
+     */
+    protected function rememberWorkTimerState(Request $request, int $invoiceId): void
+    {
+        $startedAt = trim((string) $request->input('timer_started_at', ''));
+        $endedAt = trim((string) $request->input('timer_ended_at', ''));
+        $status = trim((string) $request->input('timer_status', ''));
+        $workMs = (int) $request->input('timer_work_ms', 0);
+
+        if ($startedAt === '' && $endedAt === '' && $status === '') {
+            return;
+        }
+
+        if ($status === '' && $endedAt !== '') {
+            $status = 'ended';
+        }
+        if ($status === '' && $startedAt !== '') {
+            $status = 'running';
+        }
+
+        $breaks = json_decode((string) $request->input('timer_breaks_json', '[]'), true);
+        if (! is_array($breaks)) {
+            $breaks = [];
+        }
+
+        session([
+            'cci_work_timer_'.$invoiceId => [
+                'status' => $status ?: 'idle',
+                'startedAt' => $startedAt !== '' ? $startedAt : null,
+                'endedAt' => $endedAt !== '' ? $endedAt : null,
+                'holdStartedAt' => null,
+                'totalBreakSeconds' => max(0, (int) $request->input('timer_break_seconds', 0)),
+                'breaks' => $breaks,
+                'segmentStartedAt' => null,
+                'accumulatedWorkMs' => max(0, $workMs),
+            ],
         ]);
     }
 

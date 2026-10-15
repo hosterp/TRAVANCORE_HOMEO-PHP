@@ -32,6 +32,7 @@ use App\Http\Controllers\Pharmacy\EnquiryController;
 use App\Http\Controllers\Pharmacy\GstTaxReportController;
 use App\Http\Controllers\Pharmacy\HoldingInvoiceController;
 use App\Http\Controllers\Pharmacy\PackingSlipController;
+use App\Http\Controllers\Pharmacy\ProductSearchController;
 use App\Http\Controllers\Pharmacy\PurchaseOrderController;
 use App\Http\Controllers\Pharmacy\PurchaseSalesDetailsController;
 use App\Http\Controllers\Pharmacy\QuotationController;
@@ -86,6 +87,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/stock/entries', [StockEntryController::class, 'index'])->name('stock.entries.index');
     Route::get('/stock/search', [StockSearchController::class, 'index'])->name('stock.search');
+    Route::get('/product-search', [ProductSearchController::class, 'show'])->name('product-search.show');
     Route::get('/stock/expiry', [StockExpiryController::class, 'index'])->name('stock.expiry');
     Route::get('/stock/rack-details', [StockEntryController::class, 'rackDetails'])->name('stock.rack-details');
     Route::get('/stock/medicine-details', [StockEntryController::class, 'medicineDetails'])->name('stock.medicine-details');
