@@ -85,6 +85,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('Verified By');
         $response->assertSee('Expense Amt');
         $response->assertSee('>New</a>', false);
+        $response->assertSee('cci-back-btn', false);
+        $response->assertSee('>Back</a>', false);
         $response->assertSee(route('customer-invoices.create'), false);
         $response->assertSee('Save');
         $response->assertSee('Save As Holding Invoice');
@@ -113,6 +115,7 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('stock-wizard', false);
         $response->assertSee('wizard=1', false);
         $response->assertSee('product-search-enabled', false);
+        $response->assertDontSee('id="product-search-enabled" value="1" checked', false);
         $response->assertSee('product-search-wizard', false);
         $response->assertSee('openProductSearch', false);
         $response->assertSee('isProductSearchEnabled', false);

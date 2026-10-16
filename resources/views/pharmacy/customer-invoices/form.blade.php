@@ -492,6 +492,9 @@
         <div class="list-panel form-panel cash-credit-invoice">
             <div class="cci-topbar">
                 <div class="cci-status">
+                    @if (! $isQuotationForm)
+                        <a class="btn-ghost cci-back-btn" href="{{ route($prefix.'.index') }}">Back</a>
+                    @endif
                     @if ($isReturnNoteForm)
                         <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
                         <span class="cci-status-pill {{ $invoiceState === 'posted' ? 'is-active' : '' }}">Posted</span>
@@ -543,9 +546,6 @@
                 @endphp
                 <div class="cci-actions">
                     <a class="btn-primary" href="{{ route($prefix.'.create') }}">New</a>
-                    @if (! $isQuotationForm)
-                        <a class="btn-ghost" href="{{ route($prefix.'.index') }}">Back</a>
-                    @endif
                     @if ($canPayInvoice)
                         <button type="submit" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Save invoice and open payment">Pay</button>
                     @endif
@@ -758,7 +758,7 @@
                     <div class="cci-lines-tools">
                         <label class="cci-tool-label cci-tool-check">
                             Product Search
-                            <input type="checkbox" name="product_search_enabled" id="product-search-enabled" value="1" checked>
+                            <input type="checkbox" name="product_search_enabled" id="product-search-enabled" value="1">
                         </label>
                         <span class="cci-tool-sep"></span>
                         <label class="cci-tool-label cci-tool-check">
