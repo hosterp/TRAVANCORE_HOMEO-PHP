@@ -83,12 +83,14 @@ class BtocTaxReportXlsxWriter
         $slab12 = $isPurchase ? 'Purchase12%' : 'Sales12%';
         $slab18 = $isPurchase ? 'Purchase18%' : 'Sales18%';
 
+        // Odoo layout: blank row 1, orange title row 2, two header rows, then data.
         $rowsXml = '';
-        $rowsXml .= $this->rowXml(1, [
+        $rowsXml .= $this->rowXml(1, [], 15);
+        $rowsXml .= $this->rowXml(2, [
             ['A', 'inline', $title, 1],
         ], 22);
 
-        $rowsXml .= $this->rowXml(2, [
+        $rowsXml .= $this->rowXml(3, [
             ['A', 'inline', 'Sl No', 2],
             ['B', 'inline', 'Bill Date', 2],
             ['C', 'inline', $slab5, 2],
@@ -98,7 +100,7 @@ class BtocTaxReportXlsxWriter
             ['M', 'inline', 'BILL No', 2],
         ]);
 
-        $rowsXml .= $this->rowXml(3, [
+        $rowsXml .= $this->rowXml(4, [
             ['C', 'inline', $slab5, 2],
             ['D', 'inline', 'CGST', 2],
             ['E', 'inline', 'SGST', 2],
@@ -110,7 +112,7 @@ class BtocTaxReportXlsxWriter
             ['K', 'inline', 'SGST', 2],
         ]);
 
-        $r = 4;
+        $r = 5;
         foreach ($rows as $i => $row) {
             $rowsXml .= $this->rowXml($r, [
                 ['A', 'n', (int) ($row['si_no'] ?? ($i + 1)), 3],
@@ -148,20 +150,20 @@ class BtocTaxReportXlsxWriter
                 ['M', 'inline', '', 7],
             ]);
         } else {
-            $totalRow = 3;
+            $totalRow = 4;
         }
 
-        $lastDataRow = max(3, $rows->isNotEmpty() ? $totalRow : 3);
+        $lastDataRow = max(4, $rows->isNotEmpty() ? $totalRow : 4);
 
         $merges = [
-            'A1:M1',
-            'A2:A3',
-            'B2:B3',
-            'C2:E2',
-            'F2:H2',
-            'I2:K2',
-            'L2:L3',
-            'M2:M3',
+            'A2:M2',
+            'A3:A4',
+            'B3:B4',
+            'C3:E3',
+            'F3:H3',
+            'I3:K3',
+            'L3:L4',
+            'M3:M4',
         ];
         $mergeXml = '<mergeCells count="'.count($merges).'">';
         foreach ($merges as $ref) {
@@ -265,7 +267,7 @@ class BtocTaxReportXlsxWriter
             .'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
             .'<numFmts count="2">'
             .'<numFmt numFmtId="164" formatCode="0.0"/>'
-            .'<numFmt numFmtId="165" formatCode="0.00"/>'
+            .'<numFmt numFmtId="165" formatCode="#,##0.00"/>'
             .'</numFmts>'
             .'<fonts count="3">'
             .'<font><sz val="11"/><name val="Calibri"/></font>'

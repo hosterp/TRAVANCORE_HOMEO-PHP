@@ -162,8 +162,9 @@ class GstTaxReportPageTest extends TestCase
         $this->assertStringContainsString('SGST', $sheet);
         $this->assertStringContainsString('BILL AMOUNT', $sheet);
         $this->assertStringContainsString('BILL No', $sheet);
-        $this->assertStringContainsString('mergeCell ref="A1:M1"', $sheet);
-        $this->assertStringContainsString('mergeCell ref="C2:E2"', $sheet);
+        $this->assertStringContainsString('mergeCell ref="A2:M2"', $sheet);
+        $this->assertStringContainsString('mergeCell ref="C3:E3"', $sheet);
+        $this->assertStringContainsString('mergeCell ref="A3:A4"', $sheet);
         $this->assertStringContainsString('Total', $sheet);
         $this->assertStringContainsString($invoice->displayNumber(), $sheet);
         $this->assertStringContainsString('BTOC BILL BY DATE WISE', $workbook);
