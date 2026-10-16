@@ -17,8 +17,10 @@ use App\Models\PharmacyRack;
 use App\Models\PharmacyResponsible;
 use App\Services\Pharmacy\CashCreditTimerLogService;
 use App\Services\Pharmacy\CustomerInvoiceService;
+use App\Services\Pharmacy\WkhtmlToPdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -28,6 +30,7 @@ class CustomerInvoiceController extends Controller
     public function __construct(
         protected readonly CustomerInvoiceService $service,
         protected readonly CashCreditTimerLogService $timerLogService,
+        protected readonly WkhtmlToPdf $wkhtmlToPdf,
     ) {}
 
     public function index(): View
@@ -273,11 +276,36 @@ class CustomerInvoiceController extends Controller
             ->with('print_after_pay_id', $customerInvoice->id);
     }
 
-    public function print(CustomerInvoice $customerInvoice): View
+    public function print(CustomerInvoice $customerInvoice): View|Response
     {
-        $customerInvoice->load(['customer', 'doctor', 'lines.medicine']);
+        $customerInvoice->load([
+            'customer',
+            'doctor',
+            'lines.medicine',
+            'lines.potency',
+            'lines.packing',
+        ]);
 
-        return view('pharmacy.customer-invoices.print', ['invoice' => $customerInvoice]);
+        // HTML for tests / debugging: ?html=1 — default is A4 PDF (browser print preview stays correct).
+        if (request()->boolean('html') || request()->boolean('noprint')) {
+            return view('pharmacy.customer-invoices.print', [
+                'invoice' => $customerInvoice,
+                'pdfMode' => false,
+            ]);
+        }
+
+        $html = view('pharmacy.customer-invoices.print', [
+            'invoice' => $customerInvoice,
+            'pdfMode' => true,
+        ])->render();
+
+        $pdf = $this->wkhtmlToPdf->fromHtml($html);
+        $filename = 'Tax Invoice '.$customerInvoice->displayNumber().'.pdf';
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
+        ]);
     }
 
     protected function form(CustomerInvoice $invoice, string $view = 'pharmacy.customer-invoices.form'): View

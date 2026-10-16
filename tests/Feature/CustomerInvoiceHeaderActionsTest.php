@@ -287,17 +287,36 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
             'total' => 50,
         ]);
 
-        $response = $this->get(route('customer-invoices.print', $invoice));
+        $response = $this->get(route('customer-invoices.print', ['customer_invoice' => $invoice, 'html' => 1]));
         $response->assertOk();
-        $response->assertSee('Athurasramam Homeo');
-        $response->assertSee('window.print()', false);
-        $response->assertSee('print-cancel-btn', false);
-        $response->assertSee('afterprint', false);
-        $response->assertSee('closePharmacyPrintOverlay', false);
-        $response->assertSee('pharmacy-print-done', false);
-        $response->assertSee('openNewInvoiceAndCloseWindows', false);
-        $response->assertSee('/customer-invoices/create', false);
+        $response->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
+        $response->assertSee('TAX INVOICE');
+        $response->assertSee('(Goods and services tax invoice rule)');
+        $response->assertSee('Customer Name');
+        $response->assertSee('Invoice No');
+        $response->assertSee('PRODUCT NAME');
+        $response->assertSee('RATE');
+        $response->assertSee('GST%', false);
+        $response->assertSee('GROSS AMT');
+        $response->assertSee('BANK DETAILS');
+        $response->assertSee('Federal Bank 19520200000244');
+        $response->assertSee('Tax Details');
+        $response->assertSee('GST 5');
+        $response->assertSee('GST 28');
+        $response->assertSee('CGST');
+        $response->assertSee('SGST');
+        $response->assertSee('Authorised Signatory');
+        $response->assertSee('Invoice Amount');
+        $response->assertSee('Computer Generated Invoice');
+        $response->assertSee('height: 15px', false);
+        $response->assertSee('class="cell"', false);
+        $response->assertSee('Open PDF');
         $response->assertSee($invoice->displayNumber());
+
+        $pdf = $this->get(route('customer-invoices.print', $invoice));
+        $pdf->assertOk();
+        $pdf->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
     }
 
     public function test_cancel_posted_invoice_restores_stock_with_staff_password(): void

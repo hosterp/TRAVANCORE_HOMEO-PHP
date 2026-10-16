@@ -1087,6 +1087,9 @@
             aria-label="Print invoice"
         >
             <div style="flex:0 0 auto;display:flex;justify-content:flex-end;gap:0.5rem;padding:0.5rem 0.75rem;background:#0f172a;">
+                <button type="button" id="pay-print-overlay-print" class="btn-primary" style="margin:0;">
+                    Print
+                </button>
                 <button type="button" id="pay-print-overlay-close" class="btn-primary" style="margin:0;">
                     Close / New Invoice
                 </button>
@@ -1114,6 +1117,24 @@
                 closeBtn.addEventListener('click', function (e) {
                     e.preventDefault();
                     closePayPrintOverlay();
+                });
+            }
+
+            var printBtn = document.getElementById('pay-print-overlay-print');
+            if (printBtn) {
+                printBtn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    var frame = document.getElementById('pay-print-frame');
+                    try {
+                        if (frame && frame.contentWindow) {
+                            frame.contentWindow.focus();
+                            frame.contentWindow.print();
+                            return;
+                        }
+                    } catch (err) {}
+                    if (frame && frame.src) {
+                        window.open(frame.src, '_blank');
+                    }
                 });
             }
 

@@ -1,86 +1,596 @@
+@php
+    $fy = \App\Models\CustomerInvoice::financialYearLabel(optional($invoice->invoice_date)->toDateString());
+    $fyParts = explode('-', $fy);
+    $fyShort = isset($fyParts[1]) ? substr($fyParts[0], -2).'-'.$fyParts[1] : $fy;
+
+    $taxTotal = (float) ($invoice->tax_total ?? 0);
+    if ($taxTotal <= 0) {
+        $taxTotal = (float) $invoice->lines->sum('tax_amt');
+    }
+    $cgst = round((float) ($invoice->cgst ?? 0), 2);
+    $sgst = round((float) ($invoice->sgst ?? 0), 2);
+    if ($cgst <= 0 && $sgst <= 0 && $taxTotal > 0) {
+        $cgst = round($taxTotal / 2, 2);
+        $sgst = round($taxTotal - $cgst, 2);
+    }
+
+    $grossAmount = (float) ($invoice->subtotal ?? 0);
+    if ($grossAmount <= 0) {
+        $grossAmount = round((float) $invoice->lines->sum('total'), 2);
+    }
+    $invoiceAmount = (float) ($invoice->total ?? 0);
+    if ($grossAmount <= 0.004 && $invoiceAmount > 0.004) {
+        $grossAmount = max(0, round($invoiceAmount - $cgst - $sgst, 2));
+    }
+    $roundOff = round($invoiceAmount - ($grossAmount + $cgst + $sgst), 2);
+
+    $taxBuckets = [
+        '5' => ['cgst' => 0.0, 'sgst' => 0.0],
+        '12' => ['cgst' => 0.0, 'sgst' => 0.0],
+        '18' => ['cgst' => 0.0, 'sgst' => 0.0],
+        '28' => ['cgst' => 0.0, 'sgst' => 0.0],
+    ];
+    foreach ($invoice->lines as $line) {
+        $rateKey = (string) (int) round((float) $line->tax_percent);
+        $lineTax = (float) ($line->tax_amt ?? 0);
+        if (! isset($taxBuckets[$rateKey])) {
+            $taxBuckets[$rateKey] = ['cgst' => 0.0, 'sgst' => 0.0];
+        }
+        $half = round($lineTax / 2, 2);
+        $taxBuckets[$rateKey]['cgst'] += $half;
+        $taxBuckets[$rateKey]['sgst'] += round($lineTax - $half, 2);
+    }
+
+    if (class_exists(\NumberFormatter::class)) {
+        $formatter = new \NumberFormatter('en_IN', \NumberFormatter::SPELLOUT);
+        $raw = ucwords($formatter->format((int) floor(abs($invoiceAmount))));
+        $amountWords = preg_replace('/\bThousand\s+(\w+\s+Hundred)/', 'Thousand, $1', $raw);
+        $amountWords = preg_replace('/\s+/', ' ', trim((string) $amountWords)).' Only';
+    } else {
+        $amountWords = number_format($invoiceAmount, 2).' Only';
+    }
+
+    $qrPayload = $invoice->displayNumber().'|'.optional($invoice->invoice_date)->format('Y-m-d').'|'.number_format($invoiceAmount, 2, '.', '');
+    $lines = $invoice->lines->values();
+    $totalBodyRows = 12;
+
+    $customerName = strtoupper((string) ($invoice->customer?->name ?: 'Walk-in'));
+    $customerAddress = strtoupper((string) ($invoice->address ?: ($invoice->customer?->address ?: ($invoice->customer?->place ?: ''))));
+    $customerGst = (string) ($invoice->customer?->gst_no ?: '');
+    $invNo = $invoice->displayNumber();
+    $invDate = optional($invoice->invoice_date)->format('d/m/y');
+
+    $logoPath = public_path('images/login/athurasramam-logo.jpg');
+    $logoSrc = asset('images/login/athurasramam-logo.jpg');
+    if (is_file($logoPath)) {
+        $logoSrc = 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($logoPath));
+    }
+
+    $pdfMode = $pdfMode ?? false;
+@endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Print {{ $invoice->displayNumber() }}</title>
+    <title>Tax Invoice {{ $invoice->displayNumber() }}</title>
     <style>
-        body { font-family: Georgia, 'Times New Roman', serif; margin: 1.5rem; color: #111; }
-        h1 { margin: 0 0 0.25rem; font-size: 1.4rem; }
-        .meta { margin: 0 0 1rem; font-size: 0.95rem; }
-        table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
-        th, td { border: 1px solid #333; padding: 0.35rem 0.5rem; text-align: left; font-size: 0.9rem; }
-        th { background: #f3f4f6; }
-        tfoot th { text-align: right; }
-        .no-print { margin-bottom: 1rem; display: flex; gap: 0.5rem; align-items: center; }
-        .no-print button {
-            font: inherit;
-            padding: 0.4rem 0.9rem;
-            cursor: pointer;
-            border: 1px solid #94a3b8;
-            border-radius: 4px;
+        @page { size: A4 portrait; margin: 5mm; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
             background: #fff;
+            color: #000;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 11px;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+            color-adjust: exact !important;
         }
-        .no-print button.primary {
+        .toolbar { display: flex; gap: 8px; margin: 8px; }
+        .toolbar button {
+            border: 1px solid #1e3a5f;
             background: #1d4ed8;
-            border-color: #1d4ed8;
             color: #fff;
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            cursor: pointer;
+            font-family: inherit;
         }
+        .toolbar button.secondary { background: #64748b; }
+
+        /*
+         * No flex/grid on the page shell — Firefox print stretches flex children
+         * and makes empty table rows look huge ("Fit to page width" makes it worse).
+         */
+        /* Screen preview uses A4 content width so print scale stays near 100%. */
+        .page {
+            width: 200mm;
+            max-width: 100%;
+            margin: 8px auto;
+            border: 1px solid #000;
+            padding: 2mm 2.5mm 2mm;
+        }
+
+        .top-dl {
+            display: table;
+            width: 100%;
+            table-layout: fixed;
+            font-size: 9px;
+            font-weight: 700;
+            margin-bottom: 2px;
+        }
+        .top-dl span { display: table-cell; }
+        .top-dl span:last-child { text-align: right; }
+
+        .header {
+            position: relative;
+            text-align: center;
+            padding-bottom: 4px;
+            min-height: 78px;
+        }
+        .header img {
+            position: absolute;
+            left: 2px;
+            top: 0;
+            width: 58px;
+            height: 58px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+        .header h1 {
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+            padding: 0 64px;
+            line-height: 1.15;
+        }
+        .header .line {
+            font-size: 10px;
+            line-height: 1.3;
+            padding: 0 64px;
+            text-transform: uppercase;
+        }
+        .header .gst {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 0 50px;
+            text-transform: uppercase;
+        }
+
+        .title {
+            text-align: center;
+            margin: 6px 0 8px;
+            line-height: 1.25;
+        }
+        .title strong {
+            display: block;
+            font-size: 13px;
+            font-weight: 700;
+            text-transform: uppercase;
+            margin-bottom: 2px;
+        }
+        .title span {
+            display: block;
+            font-size: 10px;
+            margin-top: 2px;
+            line-height: 1.3;
+        }
+
+        table.party {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            margin-bottom: 2px;
+        }
+        table.party td {
+            vertical-align: top;
+            font-size: 11px;
+            padding: 1px 2px;
+        }
+        table.party td.l { width: 58%; }
+        table.party td.r { width: 42%; }
+        table.party .row { margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        table.party .lab { font-weight: 700; }
+
+        /* Items — fixed row height (no flex stretch in Firefox) */
+        table.items {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            border-top: 1px solid #000;
+        }
+        table.items th {
+            border: 1px solid #000;
+            font-size: 8px;
+            font-weight: 700;
+            text-align: center;
+            padding: 2px 1px;
+            height: 22px;
+            vertical-align: middle;
+            line-height: 1.1;
+            background-color: #e8e8e8 !important;
+        }
+        table.items td {
+            border-left: 1px solid #000;
+            border-right: 1px solid #000;
+            border-bottom: 1px solid #000;
+            font-size: 9px;
+            padding: 0;
+            height: 15px;
+            max-height: 15px;
+            vertical-align: middle;
+            overflow: hidden;
+        }
+        /* Inner cell lock — Firefox print often ignores td/tr height alone. */
+        table.items td .cell {
+            display: block;
+            height: 14px;
+            max-height: 14px;
+            line-height: 14px;
+            overflow: hidden;
+            padding: 0 2px;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+        table.items tbody tr { height: 15px; }
+        table.items .c .cell { text-align: center; }
+        table.items .n .cell { text-align: right; font-variant-numeric: tabular-nums; }
+        table.items .l .cell { text-align: left; }
+
+        table.foot {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            border-top: 1px solid #000;
+            margin-top: 0;
+        }
+        table.foot > tbody > tr > td {
+            vertical-align: top;
+            padding: 4px 3px 2px;
+        }
+        .f-left { width: 46%; }
+        .f-mid { width: 16%; text-align: center; }
+        .f-right { width: 38%; }
+
+        .bank-h {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            margin-bottom: 2px;
+        }
+        .bank-b { font-size: 10px; line-height: 1.35; }
+        .bank-b p { margin: 1px 0; }
+        .words {
+            margin: 6px 0 5px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        table.tax {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 9px;
+            margin-top: 2px;
+        }
+        table.tax th, table.tax td {
+            border: 1px solid #000;
+            padding: 2px 3px;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+        table.tax th { text-align: center; font-weight: 700; }
+        table.tax td:first-child, table.tax th:first-child { text-align: left; }
+
+        .qr {
+            width: 90px;
+            height: 90px;
+            display: block;
+            margin: 12px auto 0;
+        }
+        .qr-fallback {
+            width: 90px;
+            height: 90px;
+            border: 1px solid #000;
+            margin: 12px auto 0;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            font-size: 8px;
+            padding: 3px;
+            word-break: break-all;
+        }
+
+        table.totals {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+            margin-top: 2px;
+        }
+        table.totals td {
+            padding: 3px 0;
+            vertical-align: middle;
+        }
+        table.totals td.lbl { font-weight: 700; white-space: nowrap; }
+        table.totals td.val {
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+            border-bottom: 1px solid #000;
+            min-width: 78px;
+            padding-left: 10px;
+        }
+        table.totals tr.grand td.lbl,
+        table.totals tr.grand td.val {
+            font-weight: 700;
+            font-size: 12px;
+            border-top: 1px solid #000;
+            padding-top: 5px;
+        }
+        table.totals tr.grand td.val { border-bottom: 2px solid #000; }
+
+        .sign {
+            margin-top: 36px;
+            text-align: right;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        table.bottom {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 4px;
+            border-top: 1px solid #000;
+            font-size: 9px;
+        }
+        table.bottom td {
+            padding-top: 3px;
+            vertical-align: bottom;
+        }
+        table.bottom td.mid { text-align: center; width: 34%; }
+        table.bottom td.right { text-align: right; font-weight: 700; width: 22%; }
+
         @media print {
-            .no-print { display: none !important; }
-            body { margin: 0.5rem; }
+            .toolbar { display: none !important; }
+            @page { size: A4 portrait; margin: 6mm; }
+            html, body {
+                width: auto !important;
+                height: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #fff !important;
+            }
+            .page {
+                width: auto !important;
+                max-width: none !important;
+                margin: 0 !important;
+                border: 1px solid #000 !important;
+                padding: 1.5mm 2mm !important;
+                box-shadow: none !important;
+                transform: none !important;
+            }
+            table.items th {
+                background-color: #e8e8e8 !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            table.items td,
+            table.items tbody tr {
+                height: 15px !important;
+                max-height: 15px !important;
+            }
+            table.items td .cell {
+                height: 14px !important;
+                max-height: 14px !important;
+                line-height: 14px !important;
+            }
+            .header, .title, table.party, table.items, table.foot, table.bottom {
+                page-break-inside: avoid;
+            }
         }
     </style>
 </head>
 <body>
-<div class="no-print">
-    <button class="primary" type="button" id="print-again-btn">Print</button>
-    <button type="button" id="print-cancel-btn">Cancel</button>
+@unless ($pdfMode)
+<div class="toolbar no-print">
+    <button type="button" id="print-again-btn">Print</button>
+    <button type="button" class="secondary" id="print-cancel-btn">Cancel</button>
+    <a class="secondary" href="{{ route('customer-invoices.print', $invoice) }}" style="display:inline-block;padding:6px 12px;background:#0f766e;color:#fff;border-radius:4px;text-decoration:none;font-size:12px;">Open PDF</a>
 </div>
-<h1>Athurasramam Homeo</h1>
-<p class="meta">
-    <strong>{{ $invoice->displayNumber() }}</strong>
-    — {{ optional($invoice->invoice_date)->format('d/m/Y') }}
-    · {{ strtoupper((string) $invoice->payment_mode) }}
-    · {{ strtoupper((string) $invoice->gst_type) }}
-</p>
-<p class="meta">
-    Customer: {{ $invoice->customer?->name ?? 'Walk-in' }}
-    | Phone: {{ $invoice->phone_no ?: '—' }}
-    | Doctor: {{ $invoice->doctor?->name ?: '—' }}
-</p>
-<table>
-    <thead>
-    <tr>
-        <th>Item</th>
-        <th>Batch</th>
-        <th>Qty</th>
-        <th>MRP</th>
-        <th>Tax</th>
-        <th>Total</th>
-    </tr>
-    </thead>
-    <tbody>
-    @forelse ($invoice->lines as $line)
+@endunless
+
+<div class="page">
+    <div class="top-dl">
+        <span>DLNO:4-01/20 C/2007/ADC-SZ</span>
+        <span>4-02/20 D/2007/ADC-SZ</span>
+    </div>
+
+    <div class="header">
+        <img src="{{ $logoSrc }}" alt="Logo">
+        <h1>ATHURASRAMAM HOMOEO MEDICALS</h1>
+        <div class="line">SACHIVOTHAMAPURAM PO ,KERALA-32</div>
+        <div class="line">KOTTAYAM - 686532 , EMAIL : athurasramammedicals@gmail.com</div>
+        <div class="line">MOB : 9446201433,9446570243,8086304533</div>
+        <div class="gst">GSTNO :32AGKPJ1493Q1ZX , DLNO:4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ</div>
+    </div>
+
+    <div class="title">
+        <strong>TAX INVOICE ({{ $fyShort }})</strong>
+        <span>(Goods and services tax invoice rule)</span>
+    </div>
+
+    <table class="party">
         <tr>
-            <td>{{ $line->medicine?->name }}</td>
-            <td>{{ $line->batch }}</td>
-            <td>{{ number_format((float) $line->qty, 2) }}</td>
-            <td>{{ number_format((float) $line->mrp, 2) }}</td>
-            <td>{{ number_format((float) $line->tax_amt, 2) }}</td>
-            <td>{{ number_format((float) $line->total, 2) }}</td>
+            <td class="l">
+                <div class="row"><span class="lab">Customer Name :</span> {{ $customerName }}</div>
+                <div class="row"><span class="lab">Address :</span> {{ $customerAddress }}</div>
+                <div class="row"><span class="lab">GST No :</span> {{ $customerGst }}</div>
+            </td>
+            <td class="r">
+                <div class="row"><span class="lab">Invoice No :</span> {{ $invNo }}</div>
+                <div class="row" style="margin-top:14px;"><span class="lab">Date :</span> {{ $invDate }}</div>
+            </td>
         </tr>
-    @empty
-        <tr><td colspan="6">No lines</td></tr>
-    @endforelse
-    </tbody>
-    <tfoot>
-    <tr><th colspan="5">Tax Total</th><th>{{ number_format((float) $invoice->tax_total, 2) }}</th></tr>
-    <tr><th colspan="5">Grand Total</th><th>{{ number_format((float) $invoice->total, 2) }}</th></tr>
-    </tfoot>
-</table>
+    </table>
+
+    <table class="items">
+        <colgroup>
+            <col style="width:3.5%">
+            <col style="width:22%">
+            <col style="width:7%">
+            <col style="width:7%">
+            <col style="width:6.5%">
+            <col style="width:5.5%">
+            <col style="width:6.5%">
+            <col style="width:6.5%">
+            <col style="width:5.5%">
+            <col style="width:5%">
+            <col style="width:7%">
+            <col style="width:9%">
+        </colgroup>
+        <thead>
+        <tr>
+            <th>SL<br>NO</th>
+            <th>PRODUCT NAME</th>
+            <th>HSN</th>
+            <th>BATCH</th>
+            <th>EXPIRY</th>
+            <th>QTY</th>
+            <th>MRP</th>
+            <th>RATE</th>
+            <th>DISC%</th>
+            <th>GST%</th>
+            <th>GST</th>
+            <th>GROSS AMT</th>
+        </tr>
+        </thead>
+        <tbody>
+        @for ($i = 0; $i < $totalBodyRows; $i++)
+            @php
+                $line = $lines->get($i);
+                $qty = $line ? (float) $line->qty : null;
+                $rate = $line ? (float) ($line->unit_p ?: $line->mrp) : null;
+                $gross = $line ? (float) ($line->total ?: round(((float) $rate) * ((float) $qty), 2)) : null;
+                $taxAmt = $line ? (float) ($line->tax_amt ?? 0) : null;
+                $product = $line ? trim(implode(' ', array_filter([
+                    $line->medicine?->name,
+                    $line->potency?->name,
+                    $line->packing?->name,
+                ]))) : '';
+                $expiry = '';
+                if ($line && $line->exp) {
+                    $expiry = $line->exp instanceof \Carbon\Carbon
+                        ? $line->exp->format('m/y')
+                        : \Carbon\Carbon::parse($line->exp)->format('m/y');
+                }
+            @endphp
+            <tr style="height:15px">
+                <td class="c"><div class="cell">{{ $line ? ($i + 1) : '' }}</div></td>
+                <td class="l"><div class="cell">{{ $product !== '' ? strtoupper($product) : '' }}</div></td>
+                <td class="c"><div class="cell">{{ $line?->hsn }}</div></td>
+                <td class="c"><div class="cell">{{ $line?->batch }}</div></td>
+                <td class="c"><div class="cell">{{ $expiry }}</div></td>
+                <td class="n"><div class="cell">{{ $line ? number_format((float) $qty, 2) : '' }}</div></td>
+                <td class="n"><div class="cell">{{ $line ? number_format((float) $line->mrp, 2) : '' }}</div></td>
+                <td class="n"><div class="cell">{{ $line ? number_format((float) $rate, 2) : '' }}</div></td>
+                <td class="n"><div class="cell">{{ $line ? number_format((float) $line->discount_percent, 2) : '' }}</div></td>
+                <td class="c"><div class="cell">{{ $line ? number_format((float) $line->tax_percent, 0) : '' }}</div></td>
+                <td class="n"><div class="cell">{{ $line ? number_format((float) $taxAmt, 2) : '' }}</div></td>
+                <td class="n"><div class="cell">{{ $line ? number_format((float) $gross, 2) : '' }}</div></td>
+            </tr>
+        @endfor
+        </tbody>
+    </table>
+
+    <table class="foot">
+        <tr>
+            <td class="f-left">
+                <div class="bank-h">BANK DETAILS</div>
+                <div class="bank-b">
+                    <p>Federal Bank 19520200000244 IFSC FDRL0001952</p>
+                    <p>HDFC 14988620000025 IFSC HDFC0001498</p>
+                    <p>FEDERAL BANK 19520100030820 IFSC FDRL0001952</p>
+                    <p>Google Pay No: 8086304533</p>
+                </div>
+                <div class="words">{{ $amountWords }}</div>
+                <table class="tax">
+                    <thead>
+                    <tr>
+                        <th>Tax Details</th>
+                        <th>GST 5</th>
+                        <th>GST 12</th>
+                        <th>GST 18</th>
+                        <th>GST 28</th>
+                        <th>Total</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr>
+                        <td>CGST</td>
+                        <td>{{ number_format($taxBuckets['5']['cgst'], 2) }}</td>
+                        <td>{{ number_format($taxBuckets['12']['cgst'], 2) }}</td>
+                        <td>{{ number_format($taxBuckets['18']['cgst'], 2) }}</td>
+                        <td>{{ number_format($taxBuckets['28']['cgst'], 2) }}</td>
+                        <td>{{ number_format($cgst, 2) }}</td>
+                    </tr>
+                    <tr>
+                        <td>SGST</td>
+                        <td>{{ number_format($taxBuckets['5']['sgst'], 2) }}</td>
+                        <td>{{ number_format($taxBuckets['12']['sgst'], 2) }}</td>
+                        <td>{{ number_format($taxBuckets['18']['sgst'], 2) }}</td>
+                        <td>{{ number_format($taxBuckets['28']['sgst'], 2) }}</td>
+                        <td>{{ number_format($sgst, 2) }}</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </td>
+            <td class="f-mid">
+                <img
+                    class="qr"
+                    src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&amp;data={{ urlencode($qrPayload) }}"
+                    alt="QR"
+                    onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                >
+                <div class="qr-fallback">{{ $invoice->displayNumber() }}</div>
+            </td>
+            <td class="f-right">
+                <table class="totals">
+                    <tr>
+                        <td class="lbl">Gross Amount :</td>
+                        <td class="val">{{ number_format($grossAmount, 2) }}</td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">CGST :</td>
+                        <td class="val">{{ number_format($cgst, 2) }}</td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">SGST :</td>
+                        <td class="val">{{ number_format($sgst, 2) }}</td>
+                    </tr>
+                    <tr>
+                        <td class="lbl">Round Off :</td>
+                        <td class="val">{{ number_format($roundOff, 2) }}</td>
+                    </tr>
+                    <tr class="grand">
+                        <td class="lbl">Invoice Amount :</td>
+                        <td class="val">{{ number_format($invoiceAmount, 2) }}</td>
+                    </tr>
+                </table>
+                <div class="sign">Authorised Signatory</div>
+            </td>
+        </tr>
+    </table>
+
+    <table class="bottom">
+        <tr>
+            <td>Declaration:Certified that the particulars given above are true and correct</td>
+            <td class="mid">This is a Computer Generated Invoice</td>
+            <td class="right"></td>
+        </tr>
+    </table>
+</div>
+
+@unless ($pdfMode)
 <script>
 (function () {
-    // Relative path keeps the current host:port (APP_URL may omit :8000).
     var newInvoiceUrl = @json(parse_url(route('customer-invoices.create'), PHP_URL_PATH) ?: '/customer-invoices/create', JSON_UNESCAPED_SLASHES);
     var leaving = false;
     var sawBeforePrint = false;
@@ -151,42 +661,14 @@
         openNewInvoiceAndCloseWindows();
     });
 
-    if (window.matchMedia) {
-        var printMq = window.matchMedia('print');
-        var onPrintMq = function (event) {
-            var matches = typeof event.matches === 'boolean' ? event.matches : printMq.matches;
-            if (!matches && sawBeforePrint) {
-                openNewInvoiceAndCloseWindows();
-            }
-        };
-        if (typeof printMq.addEventListener === 'function') {
-            printMq.addEventListener('change', onPrintMq);
-        } else if (typeof printMq.addListener === 'function') {
-            printMq.addListener(onPrintMq);
-        }
-    }
-
-    window.addEventListener('focus', function () {
-        if (sawBeforePrint && !leaving) {
-            window.setTimeout(function () {
-                if (!leaving) {
-                    openNewInvoiceAndCloseWindows();
-                }
-            }, 250);
-        }
-    });
-
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
             e.preventDefault();
             openNewInvoiceAndCloseWindows();
         }
     });
-
-    window.addEventListener('load', function () {
-        runPrint();
-    });
 })();
 </script>
+@endunless
 </body>
 </html>

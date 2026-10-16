@@ -22,7 +22,7 @@ class QuotationController extends CustomerInvoiceController
         ]);
     }
 
-    public function create(): RedirectResponse
+    public function create(Request $request): RedirectResponse
     {
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),

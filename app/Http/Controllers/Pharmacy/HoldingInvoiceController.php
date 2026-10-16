@@ -22,7 +22,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
         ]);
     }
 
-    public function create(): View|RedirectResponse
+    public function create(Request $request): View|RedirectResponse
     {
         $invoice = new CustomerInvoice([
             'invoice_date' => now()->toDateString(),
