@@ -86,7 +86,7 @@
                     type="button"
                     class="btn-primary btn-sm js-stock-pick-add"
                     @disabled($available <= 0)
-                    title="{{ $available > 0 ? 'Add to invoice' : 'No stock available' }}"
+                    title="{{ $available > 0 ? 'Add to invoice (Space)' : 'No stock available' }}"
                 >
                     Add
                 </button>

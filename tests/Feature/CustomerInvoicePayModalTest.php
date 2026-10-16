@@ -166,7 +166,8 @@ class CustomerInvoicePayModalTest extends TestCase
         $this->post(route('customer-invoices.pay', $invoice), array_merge($payload, [
             'staff_password' => 'staff123',
         ]))
-            ->assertRedirect(route('customer-invoices.print', $invoice));
+            ->assertRedirect(route('customer-invoices.create', ['print_paid' => $invoice->id]))
+            ->assertSessionHas('print_after_pay_id', $invoice->id);
 
         $invoice->refresh();
         $this->assertSame('paid', $invoice->payment_state);
@@ -201,7 +202,8 @@ class CustomerInvoicePayModalTest extends TestCase
             'payment_date' => now()->toDateString(),
             'staff_password' => 'staff123',
         ])
-            ->assertRedirect(route('customer-invoices.print', $invoice))
+            ->assertRedirect(route('customer-invoices.create', ['print_paid' => $invoice->id]))
+            ->assertSessionHas('print_after_pay_id', $invoice->id)
             ->assertSessionDoesntHaveErrors('pay');
 
         $invoice->refresh();
@@ -267,10 +269,51 @@ class CustomerInvoicePayModalTest extends TestCase
             'cash_given' => 100,
             'payment_date' => now()->toDateString(),
             'staff_password' => 'staff123',
-        ])->assertRedirect(route('customer-invoices.print', $invoice));
+        ])
+            ->assertRedirect(route('customer-invoices.create', ['print_paid' => $invoice->id]))
+            ->assertSessionHas('print_after_pay_id', $invoice->id);
 
         $invoice->refresh();
         $this->assertSame('posted', $invoice->state);
         $this->assertSame('paid', $invoice->payment_state);
+    }
+
+    public function test_pay_redirect_opens_new_invoice_with_print_overlay(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => null,
+            'invoice_number' => 'RPAY-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'total' => 80,
+            'balance' => 80,
+            'subtotal' => 80,
+            'payment_mode' => 'cash',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+        ]);
+
+        $response = $this->followingRedirects()->post(route('customer-invoices.pay', $invoice), [
+            'payment_amount' => 80,
+            'payment_mode' => 'cash',
+            'cash_given' => 80,
+            'payment_date' => now()->toDateString(),
+            'staff_password' => 'staff123',
+        ]);
+
+        $response->assertOk();
+        $response->assertSee('pay-print-overlay', false);
+        $response->assertSee('pay-print-overlay-close', false);
+        $response->assertSee('closePharmacyPrintOverlay', false);
+        $response->assertSee('pharmacy-print-done', false);
+        $response->assertSee('/customer-invoices/'.$invoice->id.'/print', false);
+        $response->assertDontSee('http://localhost/customer-invoices/'.$invoice->id.'/print', false);
+        $response->assertSee('Payment registered.');
     }
 }

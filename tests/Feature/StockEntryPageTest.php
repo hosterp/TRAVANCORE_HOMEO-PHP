@@ -38,8 +38,11 @@ class StockEntryPageTest extends TestCase
         $wizard->assertSee('js-stock-pick-qty', false);
         $wizard->assertSee('js-stock-pick-add', false);
         $wizard->assertSee('pickAllEnteredQty', false);
+        $wizard->assertSee('addEnteredQtyAndExit', false);
+        $wizard->assertSee("e.key === ' '", false);
         $wizard->assertSee('pharmacy-stock-pick-batch', false);
         $wizard->assertSee('>Qty</th>', false);
+        $wizard->assertSee('Add to invoice (Space)', false);
 
         $ajax = $this->getJson(route('stock.entries.index', ['wizard' => 1, 'ajax' => 1]));
         $ajax->assertOk();

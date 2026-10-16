@@ -43,7 +43,7 @@ class CustomerInvoiceController extends Controller
         ]);
     }
 
-    public function create(): View|RedirectResponse
+    public function create(Request $request): View|RedirectResponse
     {
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
@@ -61,7 +61,20 @@ class CustomerInvoiceController extends Controller
             'is_quotation_invoice' => false,
         ]);
 
-        return redirect()->route('customer-invoices.edit', $invoice);
+        $redirect = redirect()->route('customer-invoices.edit', $invoice);
+
+        // create() always redirects to edit — reflash so pay→create→edit keeps print overlay data.
+        foreach (['status', 'success', 'print_after_pay_id'] as $flashKey) {
+            if (session()->has($flashKey)) {
+                $redirect->with($flashKey, session($flashKey));
+            }
+        }
+
+        if ($request->filled('print_paid')) {
+            $redirect->with('print_after_pay_id', (int) $request->query('print_paid'));
+        }
+
+        return $redirect;
     }
 
     public function store(Request $request): RedirectResponse
@@ -252,11 +265,12 @@ class CustomerInvoiceController extends Controller
             return back()->withInput($request->except('staff_password'))->withErrors($e->errors());
         }
 
-        // Redirect straight to print (not edit + window.open). Popup blockers
-        // routinely block window.open after a form redirect, so the print page never opened.
+        // New invoice first, then print overlay on that page. Cancel/close removes the
+        // overlay (browsers cannot window.close() a same-tab redirect to print).
         return redirect()
-            ->route('customer-invoices.print', $customerInvoice)
-            ->with('status', 'Payment registered.');
+            ->route('customer-invoices.create', ['print_paid' => $customerInvoice->id])
+            ->with('status', 'Payment registered.')
+            ->with('print_after_pay_id', $customerInvoice->id);
     }
 
     public function print(CustomerInvoice $customerInvoice): View

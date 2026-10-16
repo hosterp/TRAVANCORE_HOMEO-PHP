@@ -11,7 +11,20 @@
         th, td { border: 1px solid #333; padding: 0.35rem 0.5rem; text-align: left; font-size: 0.9rem; }
         th { background: #f3f4f6; }
         tfoot th { text-align: right; }
-        .no-print { margin-bottom: 1rem; }
+        .no-print { margin-bottom: 1rem; display: flex; gap: 0.5rem; align-items: center; }
+        .no-print button {
+            font: inherit;
+            padding: 0.4rem 0.9rem;
+            cursor: pointer;
+            border: 1px solid #94a3b8;
+            border-radius: 4px;
+            background: #fff;
+        }
+        .no-print button.primary {
+            background: #1d4ed8;
+            border-color: #1d4ed8;
+            color: #fff;
+        }
         @media print {
             .no-print { display: none !important; }
             body { margin: 0.5rem; }
@@ -19,7 +32,10 @@
     </style>
 </head>
 <body>
-<button class="no-print" type="button" onclick="window.print()">Print</button>
+<div class="no-print">
+    <button class="primary" type="button" id="print-again-btn">Print</button>
+    <button type="button" id="print-cancel-btn">Cancel</button>
+</div>
 <h1>Athurasramam Homeo</h1>
 <p class="meta">
     <strong>{{ $invoice->displayNumber() }}</strong>
@@ -63,9 +79,114 @@
     </tfoot>
 </table>
 <script>
-window.addEventListener('load', function () {
-    window.print();
-});
+(function () {
+    // Relative path keeps the current host:port (APP_URL may omit :8000).
+    var newInvoiceUrl = @json(parse_url(route('customer-invoices.create'), PHP_URL_PATH) ?: '/customer-invoices/create', JSON_UNESCAPED_SLASHES);
+    var leaving = false;
+    var sawBeforePrint = false;
+
+    function notifyParentOverlayClosed() {
+        try {
+            if (window.parent && window.parent !== window) {
+                if (typeof window.parent.closePharmacyPrintOverlay === 'function') {
+                    window.parent.closePharmacyPrintOverlay();
+                    return true;
+                }
+                window.parent.postMessage({ type: 'pharmacy-print-done' }, '*');
+                return true;
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    function openNewInvoiceAndCloseWindows() {
+        if (leaving) {
+            return;
+        }
+        leaving = true;
+
+        if (notifyParentOverlayClosed()) {
+            return;
+        }
+
+        try {
+            if (window.opener && !window.opener.closed) {
+                window.opener.location.href = newInvoiceUrl;
+                window.opener.focus();
+            }
+        } catch (e) {}
+
+        try {
+            window.close();
+        } catch (e) {}
+
+        window.location.replace(newInvoiceUrl);
+    }
+
+    function runPrint() {
+        sawBeforePrint = false;
+        window.print();
+    }
+
+    var printBtn = document.getElementById('print-again-btn');
+    if (printBtn) {
+        printBtn.addEventListener('click', function () {
+            leaving = false;
+            runPrint();
+        });
+    }
+
+    var cancelBtn = document.getElementById('print-cancel-btn');
+    if (cancelBtn) {
+        cancelBtn.addEventListener('click', function () {
+            openNewInvoiceAndCloseWindows();
+        });
+    }
+
+    window.addEventListener('beforeprint', function () {
+        sawBeforePrint = true;
+    });
+
+    window.addEventListener('afterprint', function () {
+        openNewInvoiceAndCloseWindows();
+    });
+
+    if (window.matchMedia) {
+        var printMq = window.matchMedia('print');
+        var onPrintMq = function (event) {
+            var matches = typeof event.matches === 'boolean' ? event.matches : printMq.matches;
+            if (!matches && sawBeforePrint) {
+                openNewInvoiceAndCloseWindows();
+            }
+        };
+        if (typeof printMq.addEventListener === 'function') {
+            printMq.addEventListener('change', onPrintMq);
+        } else if (typeof printMq.addListener === 'function') {
+            printMq.addListener(onPrintMq);
+        }
+    }
+
+    window.addEventListener('focus', function () {
+        if (sawBeforePrint && !leaving) {
+            window.setTimeout(function () {
+                if (!leaving) {
+                    openNewInvoiceAndCloseWindows();
+                }
+            }, 250);
+        }
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            openNewInvoiceAndCloseWindows();
+        }
+    });
+
+    window.addEventListener('load', function () {
+        runPrint();
+    });
+})();
 </script>
 </body>
 </html>

@@ -342,25 +342,48 @@
         return true;
     }
 
+    function addEnteredQtyAndExit(preferredRow) {
+        // Space / Add: commit every filled Qty and close the stock wizard.
+        if (pickAllEnteredQty({ close: true })) {
+            return true;
+        }
+        if (preferredRow && pickStockFromRow(preferredRow)) {
+            return true;
+        }
+        return false;
+    }
+
     tbody.addEventListener('click', function (e) {
         var btn = e.target && e.target.closest ? e.target.closest('.js-stock-pick-add') : null;
         if (!btn) {
             return;
         }
         e.preventDefault();
-        // Add commits every row that already has Qty entered (not only this row).
-        if (!pickAllEnteredQty({ close: true })) {
-            pickStockFromRow(btn.closest('tr.stock-entry-row'));
-        }
+        addEnteredQtyAndExit(btn.closest('tr.stock-entry-row'));
     });
 
     tbody.addEventListener('keydown', function (e) {
-        if (e.key !== 'Enter') {
-            return;
-        }
         var qtyInput = e.target && e.target.classList && e.target.classList.contains('js-stock-pick-qty')
             ? e.target
             : null;
+        var isSpace = e.key === ' ' || e.key === 'Spacebar' || e.code === 'Space';
+
+        // Space on Qty = Add and exit (same as Add button).
+        if (isSpace) {
+            var spaceRow = qtyInput
+                ? qtyInput.closest('tr.stock-entry-row')
+                : (e.target && e.target.closest ? e.target.closest('tr.stock-entry-row') : null);
+            if (!spaceRow && !qtyInput) {
+                return;
+            }
+            e.preventDefault();
+            addEnteredQtyAndExit(spaceRow);
+            return;
+        }
+
+        if (e.key !== 'Enter') {
+            return;
+        }
         if (!qtyInput) {
             return;
         }

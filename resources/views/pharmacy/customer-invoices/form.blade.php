@@ -1074,6 +1074,65 @@
         @include('pharmacy.customer-invoices.partials.pay-modal', ['invoice' => $invoice])
     @endif
 
+    @if (session('print_after_pay_id'))
+        @php
+            $printAfterPayPath = parse_url(
+                route('customer-invoices.print', (int) session('print_after_pay_id')),
+                PHP_URL_PATH
+            );
+        @endphp
+        <div
+            id="pay-print-overlay"
+            style="position:fixed;inset:0;z-index:100000;background:#fff;display:flex;flex-direction:column;"
+            aria-label="Print invoice"
+        >
+            <div style="flex:0 0 auto;display:flex;justify-content:flex-end;gap:0.5rem;padding:0.5rem 0.75rem;background:#0f172a;">
+                <button type="button" id="pay-print-overlay-close" class="btn-primary" style="margin:0;">
+                    Close / New Invoice
+                </button>
+            </div>
+            <iframe
+                id="pay-print-frame"
+                title="Print invoice"
+                src="{{ $printAfterPayPath }}"
+                style="flex:1 1 auto;width:100%;height:100%;border:0;background:#fff;"
+            ></iframe>
+        </div>
+        <script>
+        (function () {
+            function closePayPrintOverlay() {
+                var overlay = document.getElementById('pay-print-overlay');
+                if (overlay) {
+                    overlay.remove();
+                }
+            }
+            // Same-origin iframe calls this directly (postMessage breaks when APP_URL host/port differs).
+            window.closePharmacyPrintOverlay = closePayPrintOverlay;
+
+            var closeBtn = document.getElementById('pay-print-overlay-close');
+            if (closeBtn) {
+                closeBtn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    closePayPrintOverlay();
+                });
+            }
+
+            window.addEventListener('message', function (event) {
+                var data = event.data || {};
+                if (data.type === 'pharmacy-print-done') {
+                    closePayPrintOverlay();
+                }
+            });
+
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && document.getElementById('pay-print-overlay')) {
+                    closePayPrintOverlay();
+                }
+            });
+        })();
+        </script>
+    @endif
+
     <div class="pay-modal" id="create-customer-wizard" hidden aria-hidden="true">
         <div class="pay-modal-backdrop js-close-create-customer-wizard"></div>
         <div class="pay-modal-dialog pay-modal-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="create-customer-wizard-title">

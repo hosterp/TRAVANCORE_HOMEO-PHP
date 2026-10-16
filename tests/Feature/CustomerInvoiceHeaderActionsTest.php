@@ -291,6 +291,12 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $response->assertOk();
         $response->assertSee('Athurasramam Homeo');
         $response->assertSee('window.print()', false);
+        $response->assertSee('print-cancel-btn', false);
+        $response->assertSee('afterprint', false);
+        $response->assertSee('closePharmacyPrintOverlay', false);
+        $response->assertSee('pharmacy-print-done', false);
+        $response->assertSee('openNewInvoiceAndCloseWindows', false);
+        $response->assertSee('/customer-invoices/create', false);
         $response->assertSee($invoice->displayNumber());
     }
 
