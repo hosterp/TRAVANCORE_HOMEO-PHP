@@ -10,9 +10,17 @@ class BtocTaxReportXlsxWriter
     /**
      * @param  Collection<int, array<string, mixed>>  $rows
      */
-    public function build(Collection $rows): string
+    public function toWorksheetXml(Collection $rows, bool $isPurchase = false): string
     {
-        $sheetXml = $this->worksheetXml($rows);
+        return $this->worksheetXml($rows, $isPurchase);
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $rows
+     */
+    public function build(Collection $rows, bool $isPurchase = false): string
+    {
+        $sheetXml = $this->worksheetXml($rows, $isPurchase);
         $tmp = tempnam(sys_get_temp_dir(), 'btoc_xlsx_');
         if ($tmp === false) {
             throw new \RuntimeException('Unable to create temporary XLSX file.');
@@ -26,7 +34,7 @@ class BtocTaxReportXlsxWriter
 
         $zip->addFromString('[Content_Types].xml', $this->contentTypesXml());
         $zip->addFromString('_rels/.rels', $this->rootRelsXml());
-        $zip->addFromString('xl/workbook.xml', $this->workbookXml());
+        $zip->addFromString('xl/workbook.xml', $this->workbookXml($isPurchase));
         $zip->addFromString('xl/_rels/workbook.xml.rels', $this->workbookRelsXml());
         $zip->addFromString('xl/styles.xml', $this->stylesXml());
         $zip->addFromString('xl/worksheets/sheet1.xml', $sheetXml);
@@ -45,7 +53,7 @@ class BtocTaxReportXlsxWriter
     /**
      * @param  Collection<int, array<string, mixed>>  $rows
      */
-    protected function worksheetXml(Collection $rows): string
+    protected function worksheetXml(Collection $rows, bool $isPurchase = false): string
     {
         $cols = [
             'A' => 6,
@@ -70,29 +78,34 @@ class BtocTaxReportXlsxWriter
             $index++;
         }
 
+        $title = $isPurchase ? 'ATHURASRAMAM BTOC PURCHASE TAX REPORT' : 'ATHURASRAMAM BTOC TAX REPORT';
+        $slab5 = $isPurchase ? 'Purchase5%' : 'Sales5%';
+        $slab12 = $isPurchase ? 'Purchase12%' : 'Sales12%';
+        $slab18 = $isPurchase ? 'Purchase18%' : 'Sales18%';
+
         $rowsXml = '';
         $rowsXml .= $this->rowXml(1, [
-            ['A', 'inline', 'ATHURASRAMAM BTOC TAX REPORT', 1],
+            ['A', 'inline', $title, 1],
         ], 22);
 
         $rowsXml .= $this->rowXml(2, [
             ['A', 'inline', 'Sl No', 2],
             ['B', 'inline', 'Bill Date', 2],
-            ['C', 'inline', 'Sales5%', 2],
-            ['F', 'inline', 'Sales12%', 2],
-            ['I', 'inline', 'Sales18%', 2],
+            ['C', 'inline', $slab5, 2],
+            ['F', 'inline', $slab12, 2],
+            ['I', 'inline', $slab18, 2],
             ['L', 'inline', 'BILL AMOUNT', 2],
             ['M', 'inline', 'BILL No', 2],
         ]);
 
         $rowsXml .= $this->rowXml(3, [
-            ['C', 'inline', 'Sales5%', 2],
+            ['C', 'inline', $slab5, 2],
             ['D', 'inline', 'CGST', 2],
             ['E', 'inline', 'SGST', 2],
-            ['F', 'inline', 'Sales12%', 2],
+            ['F', 'inline', $slab12, 2],
             ['G', 'inline', 'CGST', 2],
             ['H', 'inline', 'SGST', 2],
-            ['I', 'inline', 'Sales18%', 2],
+            ['I', 'inline', $slab18, 2],
             ['J', 'inline', 'CGST', 2],
             ['K', 'inline', 'SGST', 2],
         ]);
@@ -223,13 +236,15 @@ class BtocTaxReportXlsxWriter
             .'</Relationships>';
     }
 
-    protected function workbookXml(): string
+    protected function workbookXml(bool $isPurchase = false): string
     {
+        $sheetName = $isPurchase ? 'BTOC PURCHASE BY DATE' : 'BTOC BILL BY DATE WISE';
+
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
             .' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
             .'<sheets>'
-            .'<sheet name="BTOC BILL BY DATE WISE" sheetId="1" r:id="rId1"/>'
+            .'<sheet name="'.$this->xml($sheetName).'" sheetId="1" r:id="rId1"/>'
             .'</sheets>'
             .'</workbook>';
     }
@@ -253,9 +268,9 @@ class BtocTaxReportXlsxWriter
             .'<numFmt numFmtId="165" formatCode="0.00"/>'
             .'</numFmts>'
             .'<fonts count="3">'
-            .'<font><sz val="10"/><name val="Arial"/></font>'
-            .'<font><b/><sz val="12"/><name val="Arial"/></font>'
-            .'<font><b/><sz val="10"/><name val="Arial"/></font>'
+            .'<font><sz val="11"/><name val="Calibri"/></font>'
+            .'<font><b/><sz val="14"/><name val="Calibri"/></font>'
+            .'<font><b/><sz val="11"/><name val="Calibri"/></font>'
             .'</fonts>'
             .'<fills count="3">'
             .'<fill><patternFill patternType="none"/></fill>'

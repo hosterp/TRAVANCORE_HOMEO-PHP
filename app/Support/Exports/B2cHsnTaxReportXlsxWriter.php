@@ -10,6 +10,14 @@ class B2cHsnTaxReportXlsxWriter
     /**
      * @param  Collection<int, array<string, mixed>>  $rows
      */
+    public function toWorksheetXml(Collection $rows, string $dateFromLabel, string $dateToLabel): string
+    {
+        return $this->worksheetXml($rows, $dateFromLabel, $dateToLabel);
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $rows
+     */
     public function build(Collection $rows, string $dateFromLabel, string $dateToLabel): string
     {
         $sheetXml = $this->worksheetXml($rows, $dateFromLabel, $dateToLabel);

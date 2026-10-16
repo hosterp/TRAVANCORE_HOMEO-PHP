@@ -5,8 +5,11 @@
     <title>{{ $title }}</title>
     <style>
         @php
-            $isAthurasramamBillReport = ($filters['report_type'] ?? 'sales') === 'sales'
-                && in_array($mode, ['b2c', 'b2b', 'b2b_hsn_bill'], true);
+            $isPurchaseReport = ($filters['report_type'] ?? 'sales') === 'purchase';
+            $isAthurasramamBillReport = (
+                (! $isPurchaseReport && in_array($mode, ['b2c', 'b2b', 'b2b_hsn_bill'], true))
+                || ($isPurchaseReport && in_array($mode, ['b2b', 'b2c'], true))
+            );
         @endphp
         @page {
             size: A4 {{ $isAthurasramamBillReport ? 'landscape' : 'portrait' }};
@@ -259,6 +262,143 @@
                 </tfoot>
             @endif
         </table>
+    @elseif ($mode === 'b2c' && ($filters['report_type'] ?? 'sales') === 'purchase')
+        <h1>ATHURASRAMAM BTOC PURCHASE TAX REPORT</h1>
+        <div class="date-range">{{ $dateRangeLabel ?? '' }}</div>
+
+        <table class="gst_table" border="1" cellspacing="0" cellpadding="2">
+            <thead>
+            <tr>
+                <th rowspan="2" style="width: 4%;">Sl No</th>
+                <th rowspan="2" style="width: 8%;">Bill Date</th>
+                <th colspan="3">Purchase 5%</th>
+                <th colspan="3">Purchase 12%</th>
+                <th colspan="3">Purchase 18%</th>
+                <th rowspan="2" style="width: 9%;">BILL AMOUNT</th>
+                <th rowspan="2" style="width: 14%;">BILL No</th>
+            </tr>
+            <tr>
+                <th class="text-right">Purchase 5%</th>
+                <th class="text-right">CGST</th>
+                <th class="text-right">SGST</th>
+                <th class="text-right">Purchase 12%</th>
+                <th class="text-right">CGST</th>
+                <th class="text-right">SGST</th>
+                <th class="text-right">Purchase 18%</th>
+                <th class="text-right">CGST</th>
+                <th class="text-right">SGST</th>
+            </tr>
+            </thead>
+            <tbody>
+            @forelse ($rows as $i => $row)
+                <tr>
+                    <td class="text-center">{{ $row['si_no'] ?? ($i + 1) }}</td>
+                    <td class="text-center">{{ $row['date'] }}</td>
+                    <td class="text-right">{{ number_format((float) $row['sales_5'], 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['cgst_5'], 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['sgst_5'], 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['sales_12'], 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['cgst_12'], 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['sgst_12'], 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['sales_18'], 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['cgst_18'], 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['sgst_18'], 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['total_amount'], 2, '.', '') }}</td>
+                    <td class="text-left">{{ $row['bill_no'] }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="13" class="text-center">No records found.</td></tr>
+            @endforelse
+            </tbody>
+            @if ($rows->isNotEmpty())
+                <tfoot>
+                <tr>
+                    <td colspan="2" class="text-center">Total</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('sales_5'), 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('cgst_5'), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('sgst_5'), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('sales_12'), 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('cgst_12'), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('sgst_12'), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('sales_18'), 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('cgst_18'), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('sgst_18'), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('total_amount'), 2, '.', '') }}</td>
+                    <td></td>
+                </tr>
+                </tfoot>
+            @endif
+        </table>
+    @elseif ($mode === 'b2b' && ($filters['report_type'] ?? 'sales') === 'purchase')
+        <h1>{{ $title }}</h1>
+        <div class="date-range">{{ $dateRangeLabel ?? '' }}</div>
+
+        <table class="gst_table" border="1" cellspacing="0" cellpadding="2">
+            <thead>
+            <tr>
+                <th rowspan="2" style="width: 3%;">Sl No</th>
+                <th rowspan="2" style="width: 7%;">Bill Date</th>
+                <th rowspan="2" style="width: 9%;">Bill No</th>
+                <th rowspan="2" style="width: 12%;">Supplier</th>
+                <th rowspan="2" style="width: 11%;">GST NO</th>
+                <th colspan="3">Purchase5%</th>
+                <th colspan="3">Purchase12%</th>
+                <th colspan="3">Purchase18%</th>
+                <th rowspan="2" style="width: 8%;">BILL AMOUNT</th>
+            </tr>
+            <tr>
+                <th class="text-right">Purchase5%</th>
+                <th class="text-right">CGST</th>
+                <th class="text-right">SGST</th>
+                <th class="text-right">Purchase12%</th>
+                <th class="text-right">CGST</th>
+                <th class="text-right">SGST</th>
+                <th class="text-right">Purchase18%</th>
+                <th class="text-right">CGST</th>
+                <th class="text-right">SGST</th>
+            </tr>
+            </thead>
+            <tbody>
+            @forelse ($rows as $i => $row)
+                <tr>
+                    <td class="text-center">{{ $row['si_no'] ?? ($i + 1) }}</td>
+                    <td class="text-center">{{ $row['date'] }}</td>
+                    <td class="text-center">{{ $row['bill_no'] }}</td>
+                    <td class="text-left">{{ $row['partner'] ?? $row['customer'] ?? '—' }}</td>
+                    <td class="text-left">{{ ($row['gstin'] ?? '') === '—' ? '' : ($row['gstin'] ?? '') }}</td>
+                    <td class="text-right">{{ number_format((float) ($row['sales_5'] ?? 0), 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) ($row['cgst_5'] ?? 0), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) ($row['sgst_5'] ?? 0), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) ($row['sales_12'] ?? 0), 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) ($row['cgst_12'] ?? 0), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) ($row['sgst_12'] ?? 0), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) ($row['sales_18'] ?? 0), 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) ($row['cgst_18'] ?? 0), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) ($row['sgst_18'] ?? 0), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) ($row['total_amount'] ?? $row['total'] ?? 0), 2, '.', '') }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="15" class="text-center">No records found.</td></tr>
+            @endforelse
+            </tbody>
+            @if ($rows->isNotEmpty())
+                <tfoot>
+                <tr>
+                    <td colspan="5" class="text-center">Total</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('sales_5'), 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('cgst_5'), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('sgst_5'), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('sales_12'), 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('cgst_12'), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('sgst_12'), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('sales_18'), 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('cgst_18'), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('sgst_18'), 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $rows->sum('total_amount'), 2, '.', '') }}</td>
+                </tr>
+                </tfoot>
+            @endif
+        </table>
     @elseif ($mode === 'b2c_hsn_code' && ($filters['report_type'] ?? 'sales') === 'sales')
         <h1>{{ $title }}</h1>
 
@@ -283,6 +423,36 @@
                 </tr>
             @empty
                 <tr><td colspan="5" class="text-center">No records found.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    @elseif ($mode === 'b2b_hsn_code' && ($filters['report_type'] ?? 'sales') === 'sales')
+        <div class="hsn-company">{{ $companyName ?? 'ATHURASRAMAM HOMOEO MEDICALS' }}, GSTIN :{{ $companyGstin ?? '32AGKPJ1493Q1ZX' }}</div>
+        <div class="hsn-title">{{ $title }} {{ $hsnDateRangeLabel ?? $dateRangeLabel ?? '' }}</div>
+
+        <table class="gst_table" border="1" cellspacing="0" cellpadding="4" style="font-size: 11px; table-layout: auto;">
+            <thead>
+            <tr>
+                <th style="background: #e8e8e8; text-align: center;">SL No</th>
+                <th style="background: #e8e8e8; text-align: left;">Item Description</th>
+                <th style="background: #e8e8e8; text-align: right;">Count Of Qty</th>
+                <th style="background: #e8e8e8; text-align: right;">Tax Percent</th>
+                <th style="background: #e8e8e8; text-align: right;">Total Tax</th>
+                <th style="background: #e8e8e8; text-align: right;">TOTAL</th>
+            </tr>
+            </thead>
+            <tbody>
+            @forelse ($rows as $i => $row)
+                <tr>
+                    <td class="text-center">{{ $row['si_no'] ?? ($i + 1) }}</td>
+                    <td class="text-left">{{ $row['item_descri'] ?? $row['hsn'] ?? '' }}</td>
+                    <td class="text-right">{{ number_format((float) $row['qty'], 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['tax'], 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['tax_amt'], 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['total'], 1, '.', '') }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="6" class="text-center">No records found.</td></tr>
             @endforelse
             </tbody>
         </table>

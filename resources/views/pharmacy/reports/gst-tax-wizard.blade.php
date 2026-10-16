@@ -4,7 +4,7 @@
 
 @php
     $f = $filters ?? [];
-    $section = $f['section'] ?? 'b2c';
+    $section = $f['section'] ?? '';
 @endphp
 
 @push('styles')
@@ -219,13 +219,13 @@
             <div class="gst-tax-footer">
                 <button
                     type="submit"
-                    class="btn-primary gst-tax-btn-teal"
+                    class="btn-primary gst-tax-btn-teal js-gst-print"
                     formaction="{{ route('reports.tax.pdf') }}"
                     formtarget="_blank"
                 >Print PDF</button>
                 <button
                     type="submit"
-                    class="btn-primary gst-tax-btn-teal"
+                    class="btn-primary gst-tax-btn-teal js-gst-print"
                     formaction="{{ route('reports.tax.excel') }}"
                 >Print Excel Report</button>
                 <a class="btn-ghost" href="{{ route('pharmacy.home') }}">Cancel</a>
@@ -240,28 +240,40 @@
 (function () {
     var checks = Array.prototype.slice.call(document.querySelectorAll('.js-gst-section'));
     var sectionInput = document.getElementById('gst-section');
+    var form = document.getElementById('gst-tax-form');
+
+    function activeCheck() {
+        return checks.find(function (el) { return el.checked; }) || null;
+    }
 
     function syncSection() {
-        var active = checks.find(function (el) { return el.checked; });
+        var active = activeCheck();
         if (sectionInput) {
-            sectionInput.value = active ? active.value : 'b2c';
+            sectionInput.value = active ? active.value : '';
         }
     }
 
     checks.forEach(function (el) {
         el.addEventListener('change', function () {
+            // Exclusive select: checking one clears the others.
+            // Unchecking is allowed (Odoo-style boolean fields).
             if (el.checked) {
                 checks.forEach(function (other) {
                     if (other !== el) {
                         other.checked = false;
                     }
                 });
-            } else if (!checks.some(function (c) { return c.checked; })) {
-                el.checked = true;
             }
             syncSection();
         });
     });
+
+    if (form) {
+        form.addEventListener('submit', function () {
+            syncSection();
+            // Empty selection is allowed: Excel exports the combined multi-sheet workbook.
+        });
+    }
 
     syncSection();
 })();

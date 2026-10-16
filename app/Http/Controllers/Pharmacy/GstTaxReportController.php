@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\CustomerInvoice;
 use App\Models\SupplierInvoice;
 use App\Support\Exports\B2cHsnTaxReportXlsxWriter;
+use App\Support\Exports\BtobHsnTaxReportXlsxWriter;
 use App\Support\Exports\BtobTaxReportXlsxWriter;
 use App\Support\Exports\BtocTaxReportXlsxWriter;
+use App\Support\Exports\CombinedGstTaxReportXlsxWriter;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -53,9 +55,20 @@ class GstTaxReportController extends Controller
                 $title = 'Sales BtoB HSN Report by Bill ('.$this->typeLabel($filters, upper: false).')';
             } elseif ($mode === 'b2c_hsn_code') {
                 $title = 'SALES REPORT BY B2C HSN BILL ('.$this->typeLabel($filters).')';
+            } elseif ($mode === 'b2b_hsn_code') {
+                $title = 'Sales BtoB HSN Report ('.$this->typeLabel($filters, upper: false).')';
             }
+        } elseif ($mode === 'b2b') {
+            $title = 'ATHURASRAMAM BTOB PURCHASE TAX REPORT BY BILL';
+        } elseif ($mode === 'b2c') {
+            $title = 'ATHURASRAMAM BTOC PURCHASE TAX REPORT';
         } elseif ($mode === 'b2b_hsn_bill') {
             $title = 'Purchase BtoB HSN Report by Bill';
+        }
+
+        $dateRangeLabel = $this->dateRangeLabel($filters);
+        if ($isPurchase && $mode === 'b2c') {
+            $dateRangeLabel = $this->purchaseBtocDateRangeLabel($filters);
         }
 
         return view('pharmacy.reports.gst-tax-print', [
@@ -63,7 +76,7 @@ class GstTaxReportController extends Controller
             'rows' => $rows,
             'mode' => $mode,
             'title' => $title,
-            'dateRangeLabel' => $this->dateRangeLabel($filters),
+            'dateRangeLabel' => $dateRangeLabel,
             'hsnDateRangeLabel' => $this->hsnDateRangeLabel($filters),
             'companyName' => 'ATHURASRAMAM HOMOEO MEDICALS',
             'companyGstin' => '32AGKPJ1493Q1ZX',
@@ -73,19 +86,29 @@ class GstTaxReportController extends Controller
     public function excel(Request $request): StreamedResponse|Response
     {
         $filters = $this->validatedFilters($request);
-        $rows = $this->buildRows($filters);
-        $mode = $this->activeMode($filters);
+        $mode = (string) ($filters['section'] ?? '');
         $reportLabel = ($filters['report_type'] ?? 'sales') === 'purchase' ? 'Purchase' : 'Sales';
+        $isSales = ($filters['report_type'] ?? 'sales') === 'sales';
 
-        if (in_array($mode, ['b2c', 'b2b', 'b2c_hsn_code'], true) && ($filters['report_type'] ?? 'sales') === 'sales') {
-            $from = filled($filters['date_from'] ?? null)
-                ? Carbon::parse($filters['date_from'])->format('Y-m-d')
-                : 'all';
-            $to = filled($filters['date_to'] ?? null)
-                ? Carbon::parse($filters['date_to'])->format('Y-m-d')
-                : 'all';
-            $filename = 'Tax_Report_'.$from.'_to_'.$to.'.xlsx';
+        $from = filled($filters['date_from'] ?? null)
+            ? Carbon::parse($filters['date_from'])->format('Y-m-d')
+            : 'all';
+        $to = filled($filters['date_to'] ?? null)
+            ? Carbon::parse($filters['date_to'])->format('Y-m-d')
+            : 'all';
+        $xlsxFilename = 'Tax_Report_'.$from.'_to_'.$to.'.xlsx';
 
+        // Nothing selected → multi-sheet workbook (Odoo "all reports" Excel).
+        if ($isSales && $mode === '') {
+            return response($this->buildCombinedSalesExcel($filters), 200, [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'Content-Disposition' => 'attachment; filename="'.$xlsxFilename.'"',
+            ]);
+        }
+
+        $rows = $this->buildRows($filters);
+
+        if (in_array($mode, ['b2c', 'b2b', 'b2c_hsn_code', 'b2b_hsn_code'], true) && $isSales) {
             $binary = match ($mode) {
                 'b2b' => (new BtobTaxReportXlsxWriter)->build($rows),
                 'b2c_hsn_code' => (new B2cHsnTaxReportXlsxWriter)->build(
@@ -93,12 +116,32 @@ class GstTaxReportController extends Controller
                     filled($filters['date_from'] ?? null) ? Carbon::parse($filters['date_from'])->format('d-m-Y') : '—',
                     filled($filters['date_to'] ?? null) ? Carbon::parse($filters['date_to'])->format('d-m-Y') : '—',
                 ),
+                'b2b_hsn_code' => (new BtobHsnTaxReportXlsxWriter)->build(
+                    $this->hsnCodeRows($this->salesInvoices($filters), false, aggregate: true)
+                ),
                 default => (new BtocTaxReportXlsxWriter)->build($rows),
             };
 
             return response($binary, 200, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+                'Content-Disposition' => 'attachment; filename="'.$xlsxFilename.'"',
+            ]);
+        }
+
+        // Purchase reports (B2B/B2C or nothing selected) → Athurasramam XLSX, not CSV.
+        if (! $isSales && ($mode === '' || in_array($mode, ['b2b', 'b2c'], true))) {
+            if ($mode === 'b2c') {
+                $binary = (new BtocTaxReportXlsxWriter)->build($rows, isPurchase: true);
+            } else {
+                $purchaseRows = $mode === ''
+                    ? $this->buildRows(array_merge($filters, ['section' => 'b2b']))
+                    : $rows;
+                $binary = (new BtobTaxReportXlsxWriter)->build($purchaseRows, isPurchase: true);
+            }
+
+            return response($binary, 200, [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'Content-Disposition' => 'attachment; filename="'.$xlsxFilename.'"',
             ]);
         }
 
@@ -177,7 +220,7 @@ class GstTaxReportController extends Controller
             'date_to' => ['nullable', 'date'],
             'report_type' => ['nullable', 'in:sales,purchase'],
             'type' => ['nullable', 'in:all,local,interstate'],
-            'section' => ['nullable', 'in:b2c,b2b,b2b_hsn_bill,b2c_hsn_code,b2b_hsn_code'],
+            'section' => ['nullable', 'string'],
             'is_b2c' => ['nullable'],
             'is_b2b' => ['nullable'],
             'is_b2b_hsn_bill' => ['nullable'],
@@ -185,14 +228,18 @@ class GstTaxReportController extends Controller
             'is_b2b_hsn_code' => ['nullable'],
         ]);
 
+        $allowedSections = ['b2c', 'b2b', 'b2b_hsn_bill', 'b2c_hsn_code', 'b2b_hsn_code'];
         $section = $data['section'] ?? null;
-        if (! $section) {
+        if ($section === null || $section === '') {
             foreach (['is_b2c' => 'b2c', 'is_b2b' => 'b2b', 'is_b2b_hsn_bill' => 'b2b_hsn_bill', 'is_b2c_hsn_code' => 'b2c_hsn_code', 'is_b2b_hsn_code' => 'b2b_hsn_code'] as $key => $value) {
                 if ($request->boolean($key)) {
                     $section = $value;
                     break;
                 }
             }
+        }
+        if ($section !== null && $section !== '' && ! in_array($section, $allowedSections, true)) {
+            $section = '';
         }
 
         $dateFrom = $data['date_from'] ?? null;
@@ -206,7 +253,8 @@ class GstTaxReportController extends Controller
             'date_to' => $dateTo,
             'report_type' => $data['report_type'] ?? 'sales',
             'type' => $data['type'] ?? 'all',
-            'section' => $section ?: 'b2c',
+            // Empty string means "nothing selected" (combined Excel / no section).
+            'section' => $section ?? '',
         ];
     }
 
@@ -215,7 +263,91 @@ class GstTaxReportController extends Controller
      */
     protected function activeMode(array $filters): string
     {
-        return (string) ($filters['section'] ?? 'b2c');
+        $section = (string) ($filters['section'] ?? '');
+
+        return $section !== '' ? $section : 'b2c';
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    protected function buildCombinedSalesExcel(array $filters): string
+    {
+        $dateFromLabel = filled($filters['date_from'] ?? null)
+            ? Carbon::parse($filters['date_from'])->format('d-m-Y')
+            : '—';
+        $dateToLabel = filled($filters['date_to'] ?? null)
+            ? Carbon::parse($filters['date_to'])->format('d-m-Y')
+            : '—';
+
+        $b2cDateRows = $this->buildRows(array_merge($filters, ['section' => 'b2c']));
+        $b2cBillRows = $this->billWiseTaxSlabRows(
+            $this->salesInvoices(array_merge($filters, ['section' => 'b2c'])),
+            isPurchase: false
+        );
+        $b2bRows = $this->buildRows(array_merge($filters, ['section' => 'b2b']));
+        $b2cHsnRows = $this->buildRows(array_merge($filters, ['section' => 'b2c_hsn_code']));
+        $combinedHsnRows = $this->hsnCodeRows(
+            $this->salesInvoices(array_merge($filters, ['section' => 'b2c']))
+                ->concat($this->salesInvoices(array_merge($filters, ['section' => 'b2b']))),
+            isPurchase: false,
+            aggregate: true
+        );
+        $purchaseRows = $this->billWiseTaxSlabRows(
+            $this->purchaseInvoices(array_merge($filters, ['report_type' => 'purchase'])),
+            isPurchase: true
+        );
+        $creditRows = $this->billWiseTaxSlabRows(
+            $this->noteInvoices($filters, 'credit'),
+            isPurchase: false
+        );
+        $debitRows = $this->billWiseTaxSlabRows(
+            $this->noteInvoices($filters, 'debit'),
+            isPurchase: false
+        );
+
+        $byBill = new BtobTaxReportXlsxWriter;
+
+        return (new CombinedGstTaxReportXlsxWriter)->build([
+            [
+                'name' => 'BTOC BILL BY DATE WISE',
+                'xml' => (new BtocTaxReportXlsxWriter)->toWorksheetXml($b2cDateRows),
+            ],
+            [
+                'name' => 'BTOC TAX BY BILL',
+                'xml' => $byBill->toWorksheetXml($b2cBillRows, false, [
+                    'title' => 'ATHURASRAMAM BTOC TAX REPORT BY BILL',
+                ]),
+            ],
+            [
+                'name' => 'BTOB TAX BY BILL',
+                'xml' => $byBill->toWorksheetXml($b2bRows),
+            ],
+            [
+                'name' => 'HSN (B2B AND B2C)',
+                'xml' => (new BtobHsnTaxReportXlsxWriter)->toWorksheetXml($combinedHsnRows),
+            ],
+            [
+                'name' => 'BTOC HSN',
+                'xml' => (new B2cHsnTaxReportXlsxWriter)->toWorksheetXml($b2cHsnRows, $dateFromLabel, $dateToLabel),
+            ],
+            [
+                'name' => 'PURCHASE (Supplier)',
+                'xml' => $byBill->toWorksheetXml($purchaseRows, true),
+            ],
+            [
+                'name' => 'CREDIT NOTE REFUND',
+                'xml' => $byBill->toWorksheetXml($creditRows, false, [
+                    'title' => 'ATHURASRAMAM CREDIT NOTE REFUND',
+                ]),
+            ],
+            [
+                'name' => 'DEBIT NOTE',
+                'xml' => $byBill->toWorksheetXml($debitRows, false, [
+                    'title' => 'ATHURASRAMAM DEBIT NOTE',
+                ]),
+            ],
+        ]);
     }
 
     /**
@@ -238,10 +370,19 @@ class GstTaxReportController extends Controller
             return $this->hsnBillRows($invoices, $isPurchase);
         }
 
-        if ($mode === 'b2c' && ! $isPurchase) {
-            return $this->dateWiseB2cRows($invoices);
+        if ($mode === 'b2c') {
+            return $this->dateWiseB2cRows($invoices, $isPurchase);
         }
 
+        return $this->billWiseTaxSlabRows($invoices, $isPurchase);
+    }
+
+    /**
+     * @param  Collection<int, CustomerInvoice|SupplierInvoice>  $invoices
+     * @return Collection<int, array<string, mixed>>
+     */
+    protected function billWiseTaxSlabRows(Collection $invoices, bool $isPurchase): Collection
+    {
         return $invoices->values()->map(function ($invoice, int $index) use ($isPurchase) {
             $lineData = $this->emptyTaxSlabRow(
                 optional($invoice->invoice_date)->format('d-m-Y') ?: '',
@@ -268,18 +409,24 @@ class GstTaxReportController extends Controller
     }
 
     /**
-     * @param  Collection<int, CustomerInvoice>  $invoices
+     * @param  Collection<int, CustomerInvoice|SupplierInvoice>  $invoices
      * @return Collection<int, array<string, mixed>>
      */
-    protected function dateWiseB2cRows(Collection $invoices): Collection
+    protected function dateWiseB2cRows(Collection $invoices, bool $isPurchase = false): Collection
     {
-        $grouped = $invoices->groupBy(fn (CustomerInvoice $invoice) => optional($invoice->invoice_date)->toDateString() ?: 'unknown');
+        $grouped = $invoices->groupBy(fn ($invoice) => optional($invoice->invoice_date)->toDateString() ?: 'unknown');
 
         $rows = [];
         $si = 1;
         foreach ($grouped->sortKeys() as $dateKey => $dayInvoices) {
             $billNos = $dayInvoices
-                ->map(fn (CustomerInvoice $invoice) => $invoice->displayNumber())
+                ->map(function ($invoice) use ($isPurchase): string {
+                    if ($isPurchase) {
+                        return (string) ($invoice->supplier_invoice_no ?: $invoice->displayNumber());
+                    }
+
+                    return $invoice->displayNumber();
+                })
                 ->filter()
                 ->unique()
                 ->sort(function (string $a, string $b): int {
@@ -289,7 +436,8 @@ class GstTaxReportController extends Controller
 
             $first = $billNos->first() ?: '';
             $last = $billNos->last() ?: $first;
-            $billNoDisplay = $first === '' ? '' : ($first === $last ? $first.'-'.$first : $first.'-'.$last);
+            $separator = $isPurchase ? ' - ' : '-';
+            $billNoDisplay = $first === '' ? '' : ($first === $last ? $first.$separator.$first : $first.$separator.$last);
 
             $lineData = $this->emptyTaxSlabRow(
                 $dateKey !== 'unknown' ? Carbon::parse($dateKey)->format('d-m-Y') : '',
@@ -428,6 +576,21 @@ class GstTaxReportController extends Controller
     /**
      * @param  array<string, mixed>  $filters
      */
+    protected function purchaseBtocDateRangeLabel(array $filters): string
+    {
+        $from = filled($filters['date_from'] ?? null)
+            ? Carbon::parse($filters['date_from'])->format('d/m/Y')
+            : '—';
+        $to = filled($filters['date_to'] ?? null)
+            ? Carbon::parse($filters['date_to'])->format('d/m/Y')
+            : '—';
+
+        return '( '.$from.' To '.$to.' )';
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
     protected function hsnDateRangeLabel(array $filters): string
     {
         $from = filled($filters['date_from'] ?? null)
@@ -500,6 +663,26 @@ class GstTaxReportController extends Controller
         return SupplierInvoice::query()
             ->with(['supplier', 'lines'])
             ->whereIn('state', ['posted', 'paid'])
+            ->when(filled($filters['date_from']), fn ($q) => $q->whereDate('invoice_date', '>=', $filters['date_from']))
+            ->when(filled($filters['date_to']), fn ($q) => $q->whereDate('invoice_date', '<=', $filters['date_to']))
+            ->orderBy('invoice_date')
+            ->orderBy('id')
+            ->limit(1000)
+            ->get();
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Collection<int, CustomerInvoice>
+     */
+    protected function noteInvoices(array $filters, string $type): Collection
+    {
+        $flag = $type === 'debit' ? 'is_debit_note' : 'is_credit_note';
+
+        return CustomerInvoice::query()
+            ->with(['customer', 'lines'])
+            ->where('state', 'posted')
+            ->where($flag, true)
             ->when(filled($filters['date_from']), fn ($q) => $q->whereDate('invoice_date', '>=', $filters['date_from']))
             ->when(filled($filters['date_to']), fn ($q) => $q->whereDate('invoice_date', '<=', $filters['date_to']))
             ->orderBy('invoice_date')

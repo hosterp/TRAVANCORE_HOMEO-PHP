@@ -9,10 +9,20 @@ class BtobTaxReportXlsxWriter
 {
     /**
      * @param  Collection<int, array<string, mixed>>  $rows
+     * @param  array{title?: string, partner_label?: string, slab_prefix?: string, sheet_name?: string}  $options
      */
-    public function build(Collection $rows): string
+    public function toWorksheetXml(Collection $rows, bool $isPurchase = false, array $options = []): string
     {
-        $sheetXml = $this->worksheetXml($rows);
+        return $this->worksheetXml($rows, $isPurchase, $options);
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $rows
+     * @param  array{title?: string, partner_label?: string, slab_prefix?: string, sheet_name?: string}  $options
+     */
+    public function build(Collection $rows, bool $isPurchase = false, array $options = []): string
+    {
+        $sheetXml = $this->worksheetXml($rows, $isPurchase, $options);
         $tmp = tempnam(sys_get_temp_dir(), 'btob_xlsx_');
         if ($tmp === false) {
             throw new \RuntimeException('Unable to create temporary XLSX file.');
@@ -26,7 +36,7 @@ class BtobTaxReportXlsxWriter
 
         $zip->addFromString('[Content_Types].xml', $this->contentTypesXml());
         $zip->addFromString('_rels/.rels', $this->rootRelsXml());
-        $zip->addFromString('xl/workbook.xml', $this->workbookXml());
+        $zip->addFromString('xl/workbook.xml', $this->workbookXml($isPurchase, $options));
         $zip->addFromString('xl/_rels/workbook.xml.rels', $this->workbookRelsXml());
         $zip->addFromString('xl/styles.xml', $this->stylesXml());
         $zip->addFromString('xl/worksheets/sheet1.xml', $sheetXml);
@@ -44,8 +54,9 @@ class BtobTaxReportXlsxWriter
 
     /**
      * @param  Collection<int, array<string, mixed>>  $rows
+     * @param  array{title?: string, partner_label?: string, slab_prefix?: string, sheet_name?: string}  $options
      */
-    protected function worksheetXml(Collection $rows): string
+    protected function worksheetXml(Collection $rows, bool $isPurchase = false, array $options = []): string
     {
         $cols = [
             6, 12, 14, 18, 16,
@@ -61,31 +72,40 @@ class BtobTaxReportXlsxWriter
             $colXml .= '<col min="'.$index.'" max="'.$index.'" width="'.$width.'" customWidth="1"/>';
         }
 
+        $slabPrefix = $options['slab_prefix'] ?? ($isPurchase ? 'Purchase' : 'Sales');
+        $title = $options['title'] ?? ($isPurchase
+            ? 'ATHURASRAMAM BTOB PURCHASE TAX REPORT BY BILL'
+            : 'ATHURASRAMAM BTOB TAX REPORT BY BILL');
+        $partnerLabel = $options['partner_label'] ?? ($isPurchase ? 'Supplier' : 'Customer');
+        $slab5 = $slabPrefix.'5%';
+        $slab12 = $slabPrefix.'12%';
+        $slab18 = $slabPrefix.'18%';
+
         $rowsXml = '';
         $rowsXml .= $this->rowXml(1, [
-            ['A', 'inline', 'ATHURASRAMAM BTOB TAX REPORT BY BILL', 1],
+            ['A', 'inline', $title, 1],
         ], 22);
 
         $rowsXml .= $this->rowXml(2, [
-            ['A', 'inline', 'SI No', 2],
+            ['A', 'inline', 'Sl No', 2],
             ['B', 'inline', 'Bill Date', 2],
             ['C', 'inline', 'Bill No', 2],
-            ['D', 'inline', 'Customer', 2],
+            ['D', 'inline', $partnerLabel, 2],
             ['E', 'inline', 'GST NO', 2],
-            ['F', 'inline', 'Sales5%', 2],
-            ['I', 'inline', 'Sales12%', 2],
-            ['L', 'inline', 'Sales18%', 2],
+            ['F', 'inline', $slab5, 2],
+            ['I', 'inline', $slab12, 2],
+            ['L', 'inline', $slab18, 2],
             ['O', 'inline', 'BILL AMOUNT', 2],
         ]);
 
         $rowsXml .= $this->rowXml(3, [
-            ['F', 'inline', 'Sales5%', 2],
+            ['F', 'inline', $slab5, 2],
             ['G', 'inline', 'CGST', 2],
             ['H', 'inline', 'SGST', 2],
-            ['I', 'inline', 'Sales12%', 2],
+            ['I', 'inline', $slab12, 2],
             ['J', 'inline', 'CGST', 2],
             ['K', 'inline', 'SGST', 2],
-            ['L', 'inline', 'Sales18%', 2],
+            ['L', 'inline', $slab18, 2],
             ['M', 'inline', 'CGST', 2],
             ['N', 'inline', 'SGST', 2],
         ]);
@@ -222,13 +242,18 @@ class BtobTaxReportXlsxWriter
             .'</Relationships>';
     }
 
-    protected function workbookXml(): string
+    /**
+     * @param  array{title?: string, partner_label?: string, slab_prefix?: string, sheet_name?: string}  $options
+     */
+    protected function workbookXml(bool $isPurchase = false, array $options = []): string
     {
+        $sheetName = $options['sheet_name'] ?? ($isPurchase ? 'PURCHASE (Supplier)' : 'BTOB TAX BY BILL');
+
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
             .' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
             .'<sheets>'
-            .'<sheet name="BTOB TAX REPORT BY BILL" sheetId="1" r:id="rId1"/>'
+            .'<sheet name="'.$this->xml($sheetName).'" sheetId="1" r:id="rId1"/>'
             .'</sheets>'
             .'</workbook>';
     }
@@ -250,9 +275,9 @@ class BtobTaxReportXlsxWriter
             .'<numFmt numFmtId="165" formatCode="#,##0.00"/>'
             .'</numFmts>'
             .'<fonts count="3">'
-            .'<font><sz val="10"/><name val="Arial"/></font>'
-            .'<font><b/><sz val="12"/><name val="Arial"/></font>'
-            .'<font><b/><sz val="10"/><name val="Arial"/></font>'
+            .'<font><sz val="11"/><name val="Calibri"/></font>'
+            .'<font><b/><sz val="14"/><name val="Calibri"/></font>'
+            .'<font><b/><sz val="11"/><name val="Calibri"/></font>'
             .'</fonts>'
             .'<fills count="3">'
             .'<fill><patternFill patternType="none"/></fill>'
