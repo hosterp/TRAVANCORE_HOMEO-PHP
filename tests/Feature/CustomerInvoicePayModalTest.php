@@ -47,19 +47,23 @@ class CustomerInvoicePayModalTest extends TestCase
         $response->assertSee('id="btn-pay-invoice"', false);
         $response->assertSee('name="open_pay"', false);
         $response->assertSee('value="1"', false);
-        $response->assertSee('Pay Invoice');
-        $response->assertSee('Payment Amount');
-        $response->assertSee('Register Payment');
+        $response->assertDontSee('Pay Invoice');
+        $response->assertDontSee('Register Payment');
         $response->assertSee('Invoice Password Wizard');
         $response->assertSee('Staff Password');
         $response->assertSee('ENTER REMARKS', false);
-        $response->assertSee('pay-open-password-wizard', false);
         $response->assertSee('name="staff_password"', false);
+        $response->assertSee('name="payment_amount"', false);
         $response->assertSee(route('customer-invoices.pay', $invoice), false);
         $response->assertSee('open_pay', false);
+        $response->assertSee('pharmacyPayFlow', false);
+        $response->assertSee('handleF12', false);
+        $response->assertSee('openPrintWizard', false);
+        $response->assertSee('Pay (F12)');
+        $response->assertDontSee('Select a customer before paying this bill.');
     }
 
-    public function test_pay_button_save_redirect_opens_payment_modal(): void
+    public function test_pay_button_save_redirect_opens_password_wizard(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -111,8 +115,9 @@ class CustomerInvoicePayModalTest extends TestCase
 
         $edit = $this->followRedirects($response);
         $edit->assertOk();
-        $edit->assertSee('Pay Invoice');
-        $edit->assertSee('true || new URLSearchParams', false);
+        $edit->assertDontSee('Register Payment');
+        $edit->assertSee('Invoice Password Wizard');
+        $edit->assertSee('openPasswordWizard();', false);
     }
 
     public function test_register_payment_requires_correct_staff_password(): void
@@ -160,7 +165,44 @@ class CustomerInvoicePayModalTest extends TestCase
 
         $this->post(route('customer-invoices.pay', $invoice), array_merge($payload, [
             'staff_password' => 'staff123',
-        ]))->assertRedirect(route('customer-invoices.edit', $invoice));
+        ]))
+            ->assertRedirect(route('customer-invoices.print', $invoice));
+
+        $invoice->refresh();
+        $this->assertSame('paid', $invoice->payment_state);
+        $this->assertEquals(0.0, (float) $invoice->balance);
+    }
+
+    public function test_cash_pay_allowed_without_customer(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => null,
+            'invoice_number' => 'RPAY-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'total' => 150,
+            'balance' => 150,
+            'subtotal' => 150,
+            'payment_mode' => 'cash',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+        ]);
+
+        $this->post(route('customer-invoices.pay', $invoice), [
+            'payment_amount' => 150,
+            'payment_mode' => 'cash',
+            'cash_given' => 150,
+            'payment_date' => now()->toDateString(),
+            'staff_password' => 'staff123',
+        ])
+            ->assertRedirect(route('customer-invoices.print', $invoice))
+            ->assertSessionDoesntHaveErrors('pay');
 
         $invoice->refresh();
         $this->assertSame('paid', $invoice->payment_state);
@@ -225,7 +267,7 @@ class CustomerInvoicePayModalTest extends TestCase
             'cash_given' => 100,
             'payment_date' => now()->toDateString(),
             'staff_password' => 'staff123',
-        ])->assertRedirect(route('customer-invoices.edit', $invoice));
+        ])->assertRedirect(route('customer-invoices.print', $invoice));
 
         $invoice->refresh();
         $this->assertSame('posted', $invoice->state);

@@ -252,8 +252,10 @@ class CustomerInvoiceController extends Controller
             return back()->withInput($request->except('staff_password'))->withErrors($e->errors());
         }
 
+        // Redirect straight to print (not edit + window.open). Popup blockers
+        // routinely block window.open after a form redirect, so the print page never opened.
         return redirect()
-            ->route('customer-invoices.edit', $customerInvoice)
+            ->route('customer-invoices.print', $customerInvoice)
             ->with('status', 'Payment registered.');
     }
 

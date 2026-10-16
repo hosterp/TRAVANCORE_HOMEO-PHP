@@ -547,7 +547,7 @@
                 <div class="cci-actions">
                     <a class="btn-primary" href="{{ route($prefix.'.create') }}">New</a>
                     @if ($canPayInvoice)
-                        <button type="submit" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Save invoice and open payment">Pay</button>
+                        <button type="submit" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Save invoice and open payment (F12)">Pay (F12)</button>
                     @endif
                     @if ($invoice->exists && $invoiceState !== 'cancelled')
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
@@ -4187,6 +4187,18 @@
             var printBtn = document.getElementById('btn-print-invoice');
             if (printBtn && printBtn.href) {
                 window.open(printBtn.href, '_blank');
+            }
+            return;
+        }
+        if (e.key === 'F12') {
+            e.preventDefault();
+            if (window.pharmacyPayFlow && typeof window.pharmacyPayFlow.handleF12 === 'function') {
+                window.pharmacyPayFlow.handleF12();
+                return;
+            }
+            var payBtn = document.getElementById('btn-pay-invoice');
+            if (payBtn && !payBtn.disabled) {
+                payBtn.click();
             }
         }
     }, true);

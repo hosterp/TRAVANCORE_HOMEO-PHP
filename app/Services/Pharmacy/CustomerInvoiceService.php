@@ -313,12 +313,6 @@ class CustomerInvoiceService
             ]);
         }
 
-        if (! $invoice->pharmacy_customer_id) {
-            throw ValidationException::withMessages([
-                'pay' => 'Select a customer before paying this bill.',
-            ]);
-        }
-
         if (in_array($invoice->state, ['draft', 'holding'], true)) {
             $mode = (string) ($payment['payment_mode'] ?? $invoice->payment_mode ?: 'cash');
             $invoice->payment_mode = $mode;
