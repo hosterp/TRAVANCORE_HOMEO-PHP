@@ -318,7 +318,7 @@
                         <button form="cancel-form" class="btn-danger" type="submit">Cancel Invoice</button>
                     @endif
                     @if ($invoice->exists)
-                        <a class="btn-secondary" href="{{ route('supplier-invoices.print', $invoice) }}" target="_blank">Print Invoice (F10)</a>
+                        <a class="btn-secondary" id="btn-print-invoice" href="{{ route('supplier-invoices.print', $invoice) }}" target="_blank">Print Invoice (F10)</a>
                     @endif
                     <span class="cci-action-sep" aria-hidden="true"></span>
                     <a class="btn-ghost" href="{{ route('supplier-invoices.index') }}">Back</a>
@@ -572,6 +572,85 @@
             onsubmit="return confirm('Discard this draft invoice and all changes?')"
         >@csrf</form>
         <form id="group-discount-form" method="post" action="{{ route('supplier-invoices.group-discount', $invoice) }}" style="display:none">@csrf</form>
+    @endif
+
+    @if (session('print_after_pay_id'))
+        @php
+            $printAfterPayPath = parse_url(
+                route('supplier-invoices.print', (int) session('print_after_pay_id')),
+                PHP_URL_PATH
+            );
+        @endphp
+        <div
+            id="pay-print-overlay"
+            style="position:fixed;inset:0;z-index:100000;background:#fff;display:flex;flex-direction:column;"
+            aria-label="Print invoice"
+        >
+            <div style="flex:0 0 auto;display:flex;justify-content:flex-end;gap:0.5rem;padding:0.5rem 0.75rem;background:#0f172a;">
+                <button type="button" id="pay-print-overlay-print" class="btn-primary" style="margin:0;">
+                    Print
+                </button>
+                <button type="button" id="pay-print-overlay-close" class="btn-primary" style="margin:0;">
+                    Close / New Invoice
+                </button>
+            </div>
+            <iframe
+                id="pay-print-frame"
+                title="Print invoice"
+                src="{{ $printAfterPayPath }}"
+                style="flex:1 1 auto;width:100%;height:100%;border:0;background:#fff;"
+            ></iframe>
+        </div>
+        <script>
+        (function () {
+            function closePayPrintOverlay() {
+                var overlay = document.getElementById('pay-print-overlay');
+                if (overlay) {
+                    overlay.remove();
+                }
+            }
+            window.closePharmacyPrintOverlay = closePayPrintOverlay;
+
+            var closeBtn = document.getElementById('pay-print-overlay-close');
+            if (closeBtn) {
+                closeBtn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    closePayPrintOverlay();
+                });
+            }
+
+            var printBtn = document.getElementById('pay-print-overlay-print');
+            if (printBtn) {
+                printBtn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    var frame = document.getElementById('pay-print-frame');
+                    try {
+                        if (frame && frame.contentWindow) {
+                            frame.contentWindow.focus();
+                            frame.contentWindow.print();
+                            return;
+                        }
+                    } catch (err) {}
+                    if (frame && frame.src) {
+                        window.open(frame.src, '_blank');
+                    }
+                });
+            }
+
+            window.addEventListener('message', function (event) {
+                var data = event.data || {};
+                if (data.type === 'pharmacy-print-done') {
+                    closePayPrintOverlay();
+                }
+            });
+
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && document.getElementById('pay-print-overlay')) {
+                    closePayPrintOverlay();
+                }
+            });
+        })();
+        </script>
     @endif
 </div>
 

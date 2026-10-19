@@ -66,7 +66,7 @@ class SupplierInvoiceController extends Controller
         ]);
     }
 
-    public function create(): RedirectResponse
+    public function create(Request $request): RedirectResponse
     {
         $invoice = SupplierInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
@@ -74,7 +74,20 @@ class SupplierInvoiceController extends Controller
             'state' => 'draft',
         ]);
 
-        return redirect()->route('supplier-invoices.edit', $invoice);
+        $redirect = redirect()->route('supplier-invoices.edit', $invoice);
+
+        // create() always redirects to edit — reflash so pay→create→edit keeps print overlay data.
+        foreach (['status', 'success', 'print_after_pay_id'] as $flashKey) {
+            if (session()->has($flashKey)) {
+                $redirect->with($flashKey, session($flashKey));
+            }
+        }
+
+        if ($request->filled('print_paid')) {
+            $redirect->with('print_after_pay_id', (int) $request->query('print_paid'));
+        }
+
+        return $redirect;
     }
 
     public function store(Request $request): RedirectResponse
@@ -225,9 +238,11 @@ class SupplierInvoiceController extends Controller
             return back()->withErrors(['pay' => $e->getMessage()]);
         }
 
+        // New invoice first, then print overlay on that page (same as customer pay flow).
         return redirect()
-            ->route('supplier-invoices.show', $supplierInvoice)
-            ->with('status', 'Payment registered.');
+            ->route('supplier-invoices.create', ['print_paid' => $supplierInvoice->id])
+            ->with('status', 'Payment registered.')
+            ->with('print_after_pay_id', $supplierInvoice->id);
     }
 
     public function cancel(SupplierInvoice $supplierInvoice): RedirectResponse

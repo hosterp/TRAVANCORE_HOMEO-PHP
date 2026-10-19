@@ -7,19 +7,22 @@ use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoice;
 use App\Models\SupplierInvoiceLine;
 use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class SupplierInvoicePayModalTest extends TestCase
 {
+    use DatabaseTransactions;
+
     private function supplierId(): int
     {
         return (int) (PharmacySupplier::query()->value('id')
             ?? PharmacySupplier::query()->create(['name' => 'Pay Modal Supplier '.uniqid()])->id);
     }
 
-    public function test_edit_page_shows_pay_invoice_and_password_wizard(): void
+    public function test_edit_page_opens_password_wizard_without_register_payment(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -36,17 +39,52 @@ class SupplierInvoicePayModalTest extends TestCase
 
         $response = $this->get(route('supplier-invoices.edit', $invoice));
         $response->assertOk();
-        $response->assertSee('Pay Invoice');
-        $response->assertSee('Payment Amount');
-        $response->assertSee('Register Payment');
+        $response->assertDontSee('Pay Invoice');
+        $response->assertDontSee('Register Payment');
+        $response->assertDontSee('Payment Amount');
         $response->assertSee('Invoice Password Wizard');
         $response->assertSee('Staff Password');
         $response->assertSee('ENTER REMARKS', false);
-        $response->assertSee('pay-open-password-wizard', false);
         $response->assertSee('name="staff_password"', false);
+        $response->assertSee('name="payment_amount"', false);
+        $response->assertSee('openPasswordWizard();', false);
+        $response->assertSee(route('supplier-invoices.pay', $invoice), false);
     }
 
-    public function test_register_payment_requires_correct_staff_password(): void
+    public function test_pay_button_save_redirect_opens_password_wizard(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $this->supplierId(),
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+            'total' => 1050,
+            'balance' => 1050,
+        ]);
+
+        $response = $this->put(route('supplier-invoices.update', $invoice), [
+            'pharmacy_supplier_id' => $this->supplierId(),
+            'supplier_invoice_no' => 'PAY-OPEN-1',
+            'invoice_date' => now()->toDateString(),
+            'open_pay' => '1',
+            'lines' => [],
+        ]);
+
+        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
+        $response->assertSessionHas('open_pay', true);
+
+        $edit = $this->followRedirects($response);
+        $edit->assertOk();
+        $edit->assertDontSee('Register Payment');
+        $edit->assertSee('Invoice Password Wizard');
+        $edit->assertSee('openPasswordWizard();', false);
+    }
+
+    public function test_register_payment_requires_correct_staff_password_then_opens_print(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -78,7 +116,7 @@ class SupplierInvoicePayModalTest extends TestCase
         $payload = [
             'payment_amount' => 1050,
             'payment_mode' => 'cash',
-            'cash_given' => 1100,
+            'cash_given' => 1050,
             'payment_date' => now()->toDateString(),
             'payment_ref' => $invoice->displayNumber(),
             'remarks' => 'Paid at counter',
@@ -92,15 +130,20 @@ class SupplierInvoicePayModalTest extends TestCase
         $this->assertSame('draft', $invoice->fresh()->state);
 
         $ok = $this->post(route('supplier-invoices.pay', $invoice), $payload + ['staff_password' => 'staff123']);
-        $ok->assertRedirect(route('supplier-invoices.show', $invoice));
+        $ok->assertRedirect(route('supplier-invoices.create', ['print_paid' => $invoice->id]));
+        $ok->assertSessionHas('print_after_pay_id', $invoice->id);
 
         $invoice->refresh();
         $this->assertSame('paid', $invoice->state);
         $this->assertSame(0.0, (float) $invoice->balance);
         $this->assertSame('cash', $invoice->payment_mode);
         $this->assertSame(1050.0, (float) $invoice->payment_amount);
-        $this->assertSame(1100.0, (float) $invoice->cash_given);
         $this->assertSame('Paid at counter', $invoice->remarks);
+
+        $after = $this->followRedirects($ok);
+        $after->assertOk();
+        $after->assertSee('pay-print-overlay', false);
+        $after->assertSee('/supplier-invoices/'.$invoice->id.'/print', false);
     }
 
     public function test_pay_succeeds_when_entry_stock_already_exists_for_line_uid(): void
@@ -157,7 +200,8 @@ class SupplierInvoicePayModalTest extends TestCase
             'remarks' => 'Retry after stock already created',
         ]);
 
-        $response->assertRedirect(route('supplier-invoices.show', $invoice));
+        $response->assertRedirect(route('supplier-invoices.create', ['print_paid' => $invoice->id]));
+        $response->assertSessionHas('print_after_pay_id', $invoice->id);
         $this->assertSame('paid', $invoice->fresh()->state);
         $this->assertSame(1, EntryStock::query()->where('line_uid', $lineUid)->count());
     }

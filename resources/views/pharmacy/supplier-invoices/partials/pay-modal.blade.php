@@ -1,110 +1,24 @@
 @php
-    $payAmount = (float) ($invoice->balance ?? $invoice->total ?? $invoice->invoice_amount ?? 0);
+    $payAmount = (float) ($invoice->balance ?? $invoice->total ?? 0);
     if ($payAmount <= 0) {
         $payAmount = (float) ($invoice->total ?? 0);
     }
     $payDate = now()->format('Y-m-d');
     $payRef = $invoice->displayNumber();
-    $supplierName = $invoice->supplier?->name ?: '—';
     $hasSavedSupplier = filled($invoice->pharmacy_supplier_id);
 @endphp
-<div class="pay-modal" id="pay-modal" hidden aria-hidden="true">
-    <div class="pay-modal-backdrop js-close-pay-modal"></div>
-    <div class="pay-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="pay-modal-title">
-        <div class="pay-modal-header">
-            <h2 id="pay-modal-title">Pay Invoice</h2>
-            <button type="button" class="pay-modal-close js-close-pay-modal" aria-label="Close">&times;</button>
-        </div>
+{{-- Pay fields stay hidden; Pay goes straight to the password wizard (no Register Payment). --}}
+<form method="post" action="{{ route('supplier-invoices.pay', $invoice) }}" id="pay-modal-form" hidden aria-hidden="true">
+    @csrf
+    <input type="hidden" name="staff_password" id="pay-staff-password-hidden" value="">
+    <input type="hidden" name="remarks" id="pay-remarks-hidden" value="">
+    <input type="hidden" name="payment_amount" id="pay-amount" value="{{ number_format($payAmount, 2, '.', '') }}">
+    <input type="hidden" name="payment_mode" id="pay-mode" value="cash">
+    <input type="hidden" name="cash_given" id="pay-cash-given" value="{{ number_format($payAmount, 2, '.', '') }}">
+    <input type="hidden" name="payment_date" id="pay-date" value="{{ $payDate }}">
+    <input type="hidden" name="payment_ref" id="pay-ref" value="{{ $payRef }}">
+</form>
 
-        <form method="post" action="{{ route('supplier-invoices.pay', $invoice) }}" id="pay-modal-form" class="pay-modal-body">
-            @csrf
-            <input type="hidden" name="staff_password" id="pay-staff-password-hidden" value="">
-            <input type="hidden" name="remarks" id="pay-remarks-hidden" value="">
-
-            <div class="pay-modal-field">
-                <label>Supplier</label>
-                <div class="pay-modal-static">{{ $supplierName }}</div>
-            </div>
-
-            <div class="pay-modal-field">
-                <label for="pay-amount">Payment Amount</label>
-                <div class="pay-modal-amount-wrap">
-                    <span class="pay-modal-currency">₹</span>
-                    <input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        name="payment_amount"
-                        id="pay-amount"
-                        class="pay-modal-input"
-                        value="{{ number_format($payAmount, 2, '.', '') }}"
-                        required
-                    >
-                </div>
-            </div>
-
-            <div class="pay-modal-field">
-                <label for="pay-mode">Payment Mode</label>
-                <select name="payment_mode" id="pay-mode" class="pay-modal-input" required>
-                    <option value="cash" selected>Cash</option>
-                    <option value="upi">UPI</option>
-                    <option value="card">Card</option>
-                    <option value="cheque">Cheque</option>
-                    <option value="credit">Credit</option>
-                </select>
-            </div>
-
-            <div class="pay-modal-field" id="pay-cash-row">
-                <label for="pay-cash-given">Cash Given</label>
-                <div class="pay-modal-amount-wrap">
-                    <span class="pay-modal-currency">₹</span>
-                    <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        name="cash_given"
-                        id="pay-cash-given"
-                        class="pay-modal-input"
-                        value="0.00"
-                    >
-                </div>
-            </div>
-
-            <div class="pay-modal-field">
-                <label for="pay-balance">Balance</label>
-                <div class="pay-modal-amount-wrap">
-                    <span class="pay-modal-currency">₹</span>
-                    <input
-                        type="number"
-                        step="0.01"
-                        id="pay-balance"
-                        class="pay-modal-input"
-                        value="0.00"
-                        readonly
-                        tabindex="-1"
-                    >
-                </div>
-            </div>
-
-            <div class="pay-modal-field">
-                <label for="pay-date">Date</label>
-                <input type="date" name="payment_date" id="pay-date" class="pay-modal-input" value="{{ $payDate }}" required>
-            </div>
-
-            <div class="pay-modal-field">
-                <label for="pay-ref">Payment Ref</label>
-                <input type="text" name="payment_ref" id="pay-ref" class="pay-modal-input" value="{{ $payRef }}">
-            </div>
-
-            <div class="pay-modal-footer">
-                <button type="button" class="btn-ghost js-close-pay-modal">Close</button>
-                <button type="button" class="btn-primary" id="pay-open-password-wizard">Register Payment</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-{{-- Invoice Password Wizard (shown after Register Payment) --}}
 <div class="pay-modal" id="pay-password-wizard" hidden aria-hidden="true">
     <div class="pay-modal-backdrop js-close-password-wizard"></div>
     <div class="pay-modal-dialog pay-modal-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="pay-password-title">
@@ -142,22 +56,19 @@
 
 <script>
 (function () {
-    var modal = document.getElementById('pay-modal');
     var passwordWizard = document.getElementById('pay-password-wizard');
     var form = document.getElementById('pay-modal-form');
-    if (!modal || !passwordWizard || !form) {
+    if (!passwordWizard || !form) {
         return;
     }
 
     var amountEl = document.getElementById('pay-amount');
     var cashEl = document.getElementById('pay-cash-given');
-    var balanceEl = document.getElementById('pay-balance');
-    var modeEl = document.getElementById('pay-mode');
-    var cashRow = document.getElementById('pay-cash-row');
     var staffPasswordEl = document.getElementById('pay-staff-password');
     var remarksEl = document.getElementById('pay-remarks');
     var staffPasswordHidden = document.getElementById('pay-staff-password-hidden');
     var remarksHidden = document.getElementById('pay-remarks-hidden');
+    var hasSavedSupplier = @json($hasSavedSupplier);
 
     function money(n) {
         var v = parseFloat(n);
@@ -167,67 +78,48 @@
         return Math.round(v * 100) / 100;
     }
 
-    function recalcPayBalance() {
-        var amount = money(amountEl && amountEl.value);
-        var cash = money(cashEl && cashEl.value);
-        if (balanceEl) {
-            balanceEl.value = (cash - amount).toFixed(2);
-        }
-    }
-
-    function syncCashVisibility() {
-        var mode = modeEl ? modeEl.value : 'cash';
-        if (cashRow) {
-            cashRow.style.display = mode === 'cash' ? '' : 'none';
-        }
-        if (mode !== 'cash' && cashEl) {
-            cashEl.value = '0.00';
-        }
-        recalcPayBalance();
-    }
-
     function supplierIsSelected() {
         var supplierField = document.getElementById('invoice-supplier');
         if (supplierField) {
             return String(supplierField.value || '').trim() !== '';
         }
-        return @json($hasSavedSupplier);
+        return hasSavedSupplier;
     }
 
-    function openPayModal() {
+    function syncPayAmountFromInvoice() {
+        var balanceEl = document.getElementById('summary-balance');
+        var totalEl = document.getElementById('summary-total');
+        var amount = 0;
+        if (balanceEl) {
+            amount = money(balanceEl.value);
+        }
+        if (amount <= 0 && totalEl) {
+            amount = money(totalEl.value);
+        }
+        if (amount <= 0 && amountEl) {
+            amount = money(amountEl.value);
+        }
+        if (amountEl) {
+            amountEl.value = amount.toFixed(2);
+        }
+        if (cashEl) {
+            cashEl.value = amount.toFixed(2);
+        }
+        return amount;
+    }
+
+    function openPasswordWizard() {
         if (!supplierIsSelected()) {
             window.alert('Select a supplier before paying this bill.');
             var supplierField = document.getElementById('invoice-supplier');
             if (supplierField) {
                 supplierField.focus();
-                if (typeof supplierField.reportValidity === 'function') {
-                    supplierField.setCustomValidity('Supplier is required.');
-                    supplierField.reportValidity();
-                    supplierField.setCustomValidity('');
-                }
             }
             return;
         }
-        modal.hidden = false;
-        modal.setAttribute('aria-hidden', 'false');
-        document.body.classList.add('pay-modal-open');
-        syncCashVisibility();
-        if (amountEl) {
-            amountEl.focus();
-            amountEl.select();
-        }
-    }
-
-    function closePayModal() {
-        modal.hidden = true;
-        modal.setAttribute('aria-hidden', 'true');
-        if (passwordWizard.hidden) {
-            document.body.classList.remove('pay-modal-open');
-        }
-    }
-
-    function openPasswordWizard() {
-        if (!form.reportValidity()) {
+        var amount = syncPayAmountFromInvoice();
+        if (amount < 0.01) {
+            window.alert('Add products and save before paying this bill.');
             return;
         }
         passwordWizard.hidden = false;
@@ -245,11 +137,7 @@
     function closePasswordWizard() {
         passwordWizard.hidden = true;
         passwordWizard.setAttribute('aria-hidden', 'true');
-        if (modal.hidden) {
-            document.body.classList.remove('pay-modal-open');
-        } else if (amountEl) {
-            amountEl.focus();
-        }
+        document.body.classList.remove('pay-modal-open');
     }
 
     function submitWithPassword() {
@@ -265,6 +153,7 @@
             }
             return;
         }
+        syncPayAmountFromInvoice();
         if (staffPasswordHidden) {
             staffPasswordHidden.value = password;
         }
@@ -274,28 +163,36 @@
         form.submit();
     }
 
-    document.querySelectorAll('.js-open-pay-modal').forEach(function (btn) {
-        btn.addEventListener('click', function (e) {
-            e.preventDefault();
-            openPayModal();
-        });
-    });
+    function openPrintWizard() {
+        var printBtn = document.getElementById('btn-print-invoice');
+        if (!printBtn || !printBtn.href) {
+            return false;
+        }
+        window.location.assign(printBtn.href);
+        return true;
+    }
 
-    // After Pay submits the invoice form, reopen the payment modal on reload.
+    window.pharmacyPayFlow = {
+        openPayModal: openPasswordWizard,
+        openPasswordWizard: openPasswordWizard,
+        openPrintWizard: openPrintWizard
+    };
+
+    // After Pay saves the invoice, open password wizard only (no register-payment page).
     if (@json(session('open_pay', false)) || new URLSearchParams(window.location.search).get('open_pay') === '1') {
         window.setTimeout(function () {
-            openPayModal();
+            openPasswordWizard();
         }, 50);
     }
 
-    document.querySelectorAll('.js-close-pay-modal').forEach(function (el) {
-        el.addEventListener('click', function (e) {
-            e.preventDefault();
-            closePasswordWizard();
-            closePayModal();
-            document.body.classList.remove('pay-modal-open');
-        });
-    });
+    if (@json($errors->has('staff_password'))) {
+        window.setTimeout(function () {
+            openPasswordWizard();
+            if (staffPasswordEl) {
+                staffPasswordEl.focus();
+            }
+        }, 50);
+    }
 
     document.querySelectorAll('.js-close-password-wizard').forEach(function (el) {
         el.addEventListener('click', function (e) {
@@ -303,14 +200,6 @@
             closePasswordWizard();
         });
     });
-
-    var openWizardBtn = document.getElementById('pay-open-password-wizard');
-    if (openWizardBtn) {
-        openWizardBtn.addEventListener('click', function (e) {
-            e.preventDefault();
-            openPasswordWizard();
-        });
-    }
 
     var submitPwdBtn = document.getElementById('pay-password-submit');
     if (submitPwdBtn) {
@@ -330,29 +219,9 @@
     }
 
     document.addEventListener('keydown', function (e) {
-        if (e.key !== 'Escape') {
-            return;
-        }
-        if (!passwordWizard.hidden) {
+        if (e.key === 'Escape' && !passwordWizard.hidden) {
             closePasswordWizard();
-            return;
-        }
-        if (!modal.hidden) {
-            closePayModal();
-            document.body.classList.remove('pay-modal-open');
         }
     });
-
-    if (amountEl) {
-        amountEl.addEventListener('input', recalcPayBalance);
-    }
-    if (cashEl) {
-        cashEl.addEventListener('input', recalcPayBalance);
-    }
-    if (modeEl) {
-        modeEl.addEventListener('change', syncCashVisibility);
-    }
-
-    syncCashVisibility();
 })();
 </script>
