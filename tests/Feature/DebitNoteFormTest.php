@@ -12,10 +12,13 @@ use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
 use App\Models\User;
 use App\Services\Pharmacy\CustomerInvoiceService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class DebitNoteFormTest extends TestCase
 {
+    use DatabaseTransactions;
+
     public function test_debit_note_create_assigns_dr_number_and_opens_form(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()

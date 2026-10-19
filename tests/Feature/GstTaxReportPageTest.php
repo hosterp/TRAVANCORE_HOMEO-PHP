@@ -4,16 +4,80 @@ namespace Tests\Feature;
 
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceLine;
+use App\Models\PharmacyCompany;
 use App\Models\PharmacyCustomer;
+use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
+use App\Models\PharmacyPacking;
+use App\Models\PharmacyPotency;
 use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoice;
 use App\Models\SupplierInvoiceLine;
 use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class GstTaxReportPageTest extends TestCase
 {
+    use DatabaseTransactions;
+
+    /**
+     * @return array{
+     *     medicine: PharmacyMedicine,
+     *     potency: PharmacyPotency,
+     *     company: PharmacyCompany,
+     *     packing: PharmacyPacking,
+     *     group: PharmacyGroup
+     * }
+     */
+    private function makeSellableProduct(string $namePrefix): array
+    {
+        $group = PharmacyGroup::query()->create([
+            'name' => $namePrefix.' Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => $namePrefix.' Potency '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => $namePrefix.' Co '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => $namePrefix.' Pack '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => $namePrefix.' '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_sold' => true,
+        ]);
+
+        return compact('medicine', 'potency', 'company', 'packing', 'group');
+    }
+
+    /**
+     * @param  array{
+     *     medicine: PharmacyMedicine,
+     *     potency: PharmacyPotency,
+     *     company: PharmacyCompany,
+     *     packing: PharmacyPacking,
+     *     group: PharmacyGroup
+     * }  $product
+     * @param  array<string, mixed>  $attrs
+     */
+    private function createFullInvoiceLine(CustomerInvoice $invoice, array $product, array $attrs): CustomerInvoiceLine
+    {
+        return CustomerInvoiceLine::query()->create(array_merge([
+            'customer_invoice_id' => $invoice->id,
+            'medicine_id' => $product['medicine']->id,
+            'potency_id' => $product['potency']->id,
+            'company_id' => $product['company']->id,
+            'packing_id' => $product['packing']->id,
+            'group_id' => $product['group']->id,
+            'mrp' => 100,
+            'qty' => 1,
+            'discount_percent' => 0,
+            'tax_percent' => 5,
+            'tax_amt' => 5,
+            'total' => 105,
+            'hsn' => '3004',
+        ], $attrs));
+    }
+
     public function test_gst_tax_report_page_matches_odoo_wizard(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
@@ -102,7 +166,7 @@ class GstTaxReportPageTest extends TestCase
             'is_b2b' => false,
             'gst_no' => null,
         ]);
-        $medicine = PharmacyMedicine::query()->create(['name' => 'GST Med '.uniqid()]);
+        $product = $this->makeSellableProduct('GST Med');
         $invoice = CustomerInvoice::query()->create([
             'pharmacy_customer_id' => $customer->id,
             'invoice_date' => now()->toDateString(),
@@ -118,15 +182,7 @@ class GstTaxReportPageTest extends TestCase
             'is_packing_invoice' => false,
             'is_quotation_invoice' => false,
         ]);
-        CustomerInvoiceLine::query()->create([
-            'customer_invoice_id' => $invoice->id,
-            'medicine_id' => $medicine->id,
-            'qty' => 1,
-            'tax_percent' => 5,
-            'tax_amt' => 5,
-            'total' => 105,
-            'hsn' => '3004',
-        ]);
+        $this->createFullInvoiceLine($invoice, $product, []);
 
         $excel = $this->get(route('reports.tax.excel', [
             'date_from' => now()->toDateString(),
@@ -207,7 +263,7 @@ class GstTaxReportPageTest extends TestCase
             'is_b2b' => true,
             'gst_no' => '32AAAAA0000A1Z5',
         ]);
-        $medicine = PharmacyMedicine::query()->create(['name' => 'B2B Med '.uniqid()]);
+        $product = $this->makeSellableProduct('B2B Med');
         $invoice = CustomerInvoice::query()->create([
             'pharmacy_customer_id' => $customer->id,
             'invoice_date' => now()->toDateString(),
@@ -223,15 +279,7 @@ class GstTaxReportPageTest extends TestCase
             'is_packing_invoice' => false,
             'is_quotation_invoice' => false,
         ]);
-        CustomerInvoiceLine::query()->create([
-            'customer_invoice_id' => $invoice->id,
-            'medicine_id' => $medicine->id,
-            'qty' => 1,
-            'tax_percent' => 5,
-            'tax_amt' => 5,
-            'total' => 105,
-            'hsn' => '3004',
-        ]);
+        $this->createFullInvoiceLine($invoice, $product, []);
 
         $excel = $this->get(route('reports.tax.excel', [
             'date_from' => now()->toDateString(),
@@ -320,7 +368,7 @@ class GstTaxReportPageTest extends TestCase
             'is_b2b' => true,
             'gst_no' => '32BBBBB0000B1Z5',
         ]);
-        $medicine = PharmacyMedicine::query()->create(['name' => 'HSN Bill Med '.uniqid()]);
+        $product = $this->makeSellableProduct('HSN Bill Med');
         $invoice = CustomerInvoice::query()->create([
             'pharmacy_customer_id' => $customer->id,
             'invoice_date' => now()->toDateString(),
@@ -336,13 +384,8 @@ class GstTaxReportPageTest extends TestCase
             'is_packing_invoice' => false,
             'is_quotation_invoice' => false,
         ]);
-        CustomerInvoiceLine::query()->create([
-            'customer_invoice_id' => $invoice->id,
-            'medicine_id' => $medicine->id,
+        $this->createFullInvoiceLine($invoice, $product, [
             'qty' => 2,
-            'tax_percent' => 5,
-            'tax_amt' => 5,
-            'total' => 105,
             'hsn' => '3005',
         ]);
 
@@ -386,7 +429,7 @@ class GstTaxReportPageTest extends TestCase
             'is_b2b' => false,
             'gst_no' => null,
         ]);
-        $medicine = PharmacyMedicine::query()->create(['name' => 'B2C HSN Med '.uniqid()]);
+        $product = $this->makeSellableProduct('B2C HSN Med');
         $invoice = CustomerInvoice::query()->create([
             'pharmacy_customer_id' => $customer->id,
             'invoice_date' => now()->toDateString(),
@@ -402,13 +445,8 @@ class GstTaxReportPageTest extends TestCase
             'is_packing_invoice' => false,
             'is_quotation_invoice' => false,
         ]);
-        CustomerInvoiceLine::query()->create([
-            'customer_invoice_id' => $invoice->id,
-            'medicine_id' => $medicine->id,
+        $this->createFullInvoiceLine($invoice, $product, [
             'qty' => 2,
-            'tax_percent' => 5,
-            'tax_amt' => 5,
-            'total' => 105,
             'hsn' => '30049014',
         ]);
 
@@ -483,7 +521,7 @@ class GstTaxReportPageTest extends TestCase
             'is_b2b' => true,
             'gst_no' => '32CCCCC0000C1Z5',
         ]);
-        $medicine = PharmacyMedicine::query()->create(['name' => 'B2B HSN Code Med '.uniqid()]);
+        $product = $this->makeSellableProduct('B2B HSN Code Med');
         $invoice = CustomerInvoice::query()->create([
             'pharmacy_customer_id' => $customer->id,
             'invoice_date' => now()->toDateString(),
@@ -499,13 +537,7 @@ class GstTaxReportPageTest extends TestCase
             'is_packing_invoice' => false,
             'is_quotation_invoice' => false,
         ]);
-        CustomerInvoiceLine::query()->create([
-            'customer_invoice_id' => $invoice->id,
-            'medicine_id' => $medicine->id,
-            'qty' => 1,
-            'tax_percent' => 5,
-            'tax_amt' => 5,
-            'total' => 105,
+        $this->createFullInvoiceLine($invoice, $product, [
             'hsn' => '3005',
         ]);
 

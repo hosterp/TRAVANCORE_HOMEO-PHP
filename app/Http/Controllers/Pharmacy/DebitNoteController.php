@@ -122,8 +122,9 @@ class DebitNoteController extends CustomerInvoiceController
             'is_quotation_invoice' => false,
         ]);
         $debit_note->lines()->delete();
+        $debit_note->unsetRelation('lines');
         $this->syncLines($debit_note, $lines);
-        $this->service->recalculate($debit_note);
+        $this->service->recalculate($debit_note->fresh('lines'));
 
         return redirect()->route('debit-notes.edit', $debit_note)->with('status', 'Debit note saved.');
     }

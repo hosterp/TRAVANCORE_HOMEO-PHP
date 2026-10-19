@@ -84,8 +84,9 @@ class HoldingInvoiceController extends CustomerInvoiceController
             'holding_is_open' => true,
         ]);
         $customerInvoice->lines()->delete();
+        $customerInvoice->unsetRelation('lines');
         $this->syncLines($customerInvoice, $lines);
-        $this->service->recalculate($customerInvoice);
+        $this->service->recalculate($customerInvoice->fresh('lines'));
         $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
 
         return redirect()->route('holding-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');

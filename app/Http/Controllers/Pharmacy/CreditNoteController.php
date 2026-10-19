@@ -124,8 +124,9 @@ class CreditNoteController extends CustomerInvoiceController
             'is_quotation_invoice' => false,
         ]);
         $credit_note->lines()->delete();
+        $credit_note->unsetRelation('lines');
         $this->syncLines($credit_note, $lines);
-        $this->service->recalculate($credit_note);
+        $this->service->recalculate($credit_note->fresh('lines'));
 
         return redirect()->route('credit-notes.edit', $credit_note)->with('status', 'Credit note saved.');
     }

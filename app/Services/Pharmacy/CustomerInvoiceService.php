@@ -106,7 +106,11 @@ class CustomerInvoiceService
     {
         $subtotal = 0.0;
         $taxTotal = 0.0;
-        foreach ($invoice->lines as $line) {
+        // Always query DB — callers often delete()+syncLines while a stale
+        // `lines` relation is still loaded, which would keep header totals
+        // after lines were wiped or skip newly synced rows.
+        $lines = $invoice->lines()->get();
+        foreach ($lines as $line) {
             $qty = (float) $line->qty;
             $mrp = (float) $line->mrp;
             $unit = $mrp > 0 ? $mrp : (float) ($line->unit_p ?: 0);

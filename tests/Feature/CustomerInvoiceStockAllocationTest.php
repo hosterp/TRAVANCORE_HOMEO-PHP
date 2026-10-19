@@ -102,7 +102,53 @@ class CustomerInvoiceStockAllocationTest extends TestCase
         ])->assertRedirect(route('customer-invoices.edit', $invoice));
 
         $this->assertSame(10.0, (float) $stock->fresh()->stock);
-        $this->assertCount(0, $invoice->fresh()->lines);
+        $fresh = $invoice->fresh('lines');
+        $this->assertCount(0, $fresh->lines);
+        // Header totals must not stay behind after lines were wiped.
+        $this->assertSame(0.0, (float) $fresh->total);
+        $this->assertSame(0.0, (float) $fresh->subtotal);
+        $this->assertSame(0.0, (float) $fresh->tax_total);
+    }
+
+    public function test_recalculate_ignores_stale_lines_relation_after_delete(): void
+    {
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'expense' => 0,
+            'total' => 500,
+            'subtotal' => 475,
+            'tax_total' => 25,
+        ]);
+
+        $invoice->lines()->create([
+            'qty' => 1,
+            'mrp' => 100,
+            'discount_percent' => 0,
+            'tax_percent' => 5,
+            'unit_p' => 100,
+            'unit_tp' => 0,
+            'tax_amt' => 0,
+            'total' => 100,
+        ]);
+
+        $invoice->load('lines');
+        $this->assertCount(1, $invoice->lines);
+
+        $invoice->lines()->delete();
+        // Relation still holds the deleted model in memory — classic save bug.
+        $this->assertCount(1, $invoice->lines);
+        $this->assertSame(0, $invoice->lines()->count());
+
+        $recalculated = app(CustomerInvoiceService::class)->recalculate($invoice);
+
+        $this->assertCount(0, $recalculated->lines);
+        $this->assertSame(0.0, (float) $recalculated->total);
+        $this->assertSame(0.0, (float) $recalculated->subtotal);
+        $this->assertSame(0.0, (float) $recalculated->tax_total);
     }
 
     public function test_saving_with_entry_stock_id_only_reduces_stock(): void

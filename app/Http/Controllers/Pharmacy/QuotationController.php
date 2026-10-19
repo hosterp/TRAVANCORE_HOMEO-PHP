@@ -104,8 +104,9 @@ class QuotationController extends CustomerInvoiceController
             'is_debit_note' => false,
         ]);
         $quotation->lines()->delete();
+        $quotation->unsetRelation('lines');
         $this->syncLines($quotation, $lines);
-        $this->service->recalculate($quotation);
+        $this->service->recalculate($quotation->fresh('lines'));
 
         return redirect()->route('quotations.edit', $quotation)->with('status', 'Quotation saved.');
     }
@@ -135,8 +136,9 @@ class QuotationController extends CustomerInvoiceController
                 'is_debit_note' => false,
             ]);
             $quotation->lines()->delete();
+            $quotation->unsetRelation('lines');
             $this->syncLines($quotation, $lines);
-            $this->service->recalculate($quotation);
+            $this->service->recalculate($quotation->fresh('lines'));
         }
 
         $quotation->load('lines');

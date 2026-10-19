@@ -142,10 +142,11 @@ class CustomerInvoiceController extends Controller
 
         $customerInvoice->update($this->validatedHeader($request));
         $customerInvoice->lines()->delete();
+        $customerInvoice->unsetRelation('lines');
         $this->syncLines($customerInvoice, $lines);
 
         try {
-            $this->service->recalculate($customerInvoice);
+            $this->service->recalculate($customerInvoice->fresh('lines'));
             $this->service->assertCreditLimit($customerInvoice->fresh());
             // Deleted lines return qty; new/updated lines reduce stock again.
             $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);

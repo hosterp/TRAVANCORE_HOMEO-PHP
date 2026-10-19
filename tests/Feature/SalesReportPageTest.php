@@ -4,14 +4,21 @@ namespace Tests\Feature;
 
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceLine;
+use App\Models\PharmacyCompany;
 use App\Models\PharmacyCustomer;
+use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
+use App\Models\PharmacyPacking;
+use App\Models\PharmacyPotency;
 use App\Models\PharmacyResponsible;
 use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class SalesReportPageTest extends TestCase
 {
+    use DatabaseTransactions;
+
     public function test_sales_report_page_matches_odoo_layout(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
@@ -64,8 +71,18 @@ class SalesReportPageTest extends TestCase
         $responsible = PharmacyResponsible::query()->create([
             'name' => 'Sales Report Responsible '.uniqid(),
         ]);
+        $group = PharmacyGroup::query()->create([
+            'name' => 'Sales Report Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Sales Report Potency '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'Sales Report Co '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Sales Report Pack '.uniqid()]);
         $medicine = PharmacyMedicine::query()->create([
             'name' => 'Sales Report Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_sold' => true,
         ]);
 
         $invoice = CustomerInvoice::query()->create([
@@ -87,6 +104,10 @@ class SalesReportPageTest extends TestCase
         CustomerInvoiceLine::query()->create([
             'customer_invoice_id' => $invoice->id,
             'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'company_id' => $company->id,
+            'packing_id' => $packing->id,
+            'group_id' => $group->id,
             'qty' => 2,
             'mrp' => 125,
             'total' => 250,

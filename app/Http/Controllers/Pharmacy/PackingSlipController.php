@@ -92,8 +92,9 @@ class PackingSlipController extends CustomerInvoiceController
             'is_quotation_invoice' => false,
         ]);
         $packing_slip->lines()->delete();
+        $packing_slip->unsetRelation('lines');
         $this->syncLines($packing_slip, $lines);
-        $this->service->recalculate($packing_slip);
+        $this->service->recalculate($packing_slip->fresh('lines'));
         $this->service->resyncStockAllocations($packing_slip->fresh('lines'), $previousAllocations);
 
         return redirect()->route('packing-slips.edit', $packing_slip)->with('status', 'Packing slip saved.');

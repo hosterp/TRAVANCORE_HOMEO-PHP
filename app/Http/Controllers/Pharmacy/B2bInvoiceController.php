@@ -92,8 +92,9 @@ class B2bInvoiceController extends CustomerInvoiceController
             'is_quotation_invoice' => false,
         ]);
         $b2b_invoice->lines()->delete();
+        $b2b_invoice->unsetRelation('lines');
         $this->syncLines($b2b_invoice, $lines);
-        $this->service->recalculate($b2b_invoice);
+        $this->service->recalculate($b2b_invoice->fresh('lines'));
         $this->service->resyncStockAllocations($b2b_invoice->fresh('lines'), $previousAllocations);
 
         return redirect()->route('b2b-invoices.edit', $b2b_invoice)->with('status', 'Invoice saved.');

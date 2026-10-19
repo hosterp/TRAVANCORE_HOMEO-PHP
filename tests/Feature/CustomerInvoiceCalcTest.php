@@ -5,10 +5,13 @@ namespace Tests\Feature;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceLine;
 use App\Services\Pharmacy\CustomerInvoiceService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class CustomerInvoiceCalcTest extends TestCase
 {
+    use DatabaseTransactions;
+
     public function test_qty_and_mrp_auto_calculate_unit_tp_tax_and_total_for_gst_minus(): void
     {
         $invoice = CustomerInvoice::query()->create([

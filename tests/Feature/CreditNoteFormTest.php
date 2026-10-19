@@ -14,10 +14,13 @@ use App\Models\SupplierInvoice;
 use App\Models\SupplierInvoiceLine;
 use App\Models\User;
 use App\Services\Pharmacy\CustomerInvoiceService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class CreditNoteFormTest extends TestCase
 {
+    use DatabaseTransactions;
+
     public function test_credit_note_create_assigns_cr_number_and_opens_form(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
