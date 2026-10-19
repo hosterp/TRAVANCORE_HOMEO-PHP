@@ -86,6 +86,8 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::get('/stock/entries', [StockEntryController::class, 'index'])->name('stock.entries.index');
+    Route::get('/stock/entries/{entry_stock}/edit', [StockEntryController::class, 'edit'])->name('stock.entries.edit');
+    Route::put('/stock/entries/{entry_stock}', [StockEntryController::class, 'update'])->name('stock.entries.update');
     Route::get('/stock/search', [StockSearchController::class, 'index'])->name('stock.search');
     Route::get('/product-search', [ProductSearchController::class, 'show'])->name('product-search.show');
     Route::get('/stock/expiry', [StockExpiryController::class, 'index'])->name('stock.expiry');

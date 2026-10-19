@@ -55,6 +55,8 @@ class StockEntryPageTest extends TestCase
         $menu->assertSee('max-width: none', false);
         $menu->assertDontSee('stock-entry-qty-input', false);
         $menu->assertDontSee('js-stock-pick-add', false);
+
+        $wizard->assertDontSee('>Edit</a>', false);
     }
 
     public function test_stock_menu_page_lists_entry_stocks_with_expiry_legend(): void
@@ -69,7 +71,7 @@ class StockEntryPageTest extends TestCase
             'can_be_purchased' => true,
         ]);
 
-        EntryStock::query()->create([
+        $stock = EntryStock::query()->create([
             'medicine_id' => $medicine->id,
             'stock' => 12,
             'item_qty' => 12,
@@ -89,6 +91,121 @@ class StockEntryPageTest extends TestCase
         $response->assertSee('Safe Medicine');
         $response->assertSee($medicine->name);
         $response->assertSee('SE-BATCH');
+        $response->assertSee('Edit');
+        $response->assertSee(route('stock.entries.edit', $stock), false);
+    }
+
+    public function test_stock_entry_can_be_edited_and_saved(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'Edit Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Edit Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Edit Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'Edit Co '.uniqid()]);
+        $rack = PharmacyRack::query()->create(['name' => 'Edit Rack '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Edit Stock Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_purchased' => true,
+            'can_be_sold' => true,
+        ]);
+
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'stock' => 5,
+            'item_qty' => 5,
+            'hold_qty' => 1,
+            'mrp' => 20,
+            'batch' => 'EDIT-OLD',
+            'stock_date' => now()->toDateString(),
+            'line_uid' => (string) Str::uuid(),
+        ]);
+
+        $this->get(route('stock.entries.edit', $stock))
+            ->assertOk()
+            ->assertSee('Edit Stock Entry')
+            ->assertSee($medicine->name)
+            ->assertSee('EDIT-OLD');
+
+        $response = $this->put(route('stock.entries.update', $stock), [
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'group_id' => $group->id,
+            'rack_id' => $rack->id,
+            'stock_date' => now()->toDateString(),
+            'item_qty' => 12,
+            'stock' => 10,
+            'mrp' => 55,
+            'batch' => 'EDIT-NEW',
+            'mfd_date' => '01/2026',
+            'exp_date' => now()->addYear()->toDateString(),
+            'hsn_code' => '3004',
+            'gst_percent' => 5,
+        ]);
+
+        $response->assertRedirect(route('stock.entries.edit', $stock));
+        $response->assertSessionHas('status');
+
+        $this->assertDatabaseHas('entry_stocks', [
+            'id' => $stock->id,
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'group_id' => $group->id,
+            'rack_id' => $rack->id,
+            'batch' => 'EDIT-NEW',
+            'stock' => 10,
+            'item_qty' => 12,
+            'mrp' => 55,
+            'hsn_code' => '3004',
+            'gst_percent' => 5,
+        ]);
+    }
+
+    public function test_stock_entry_update_rejects_stock_below_hold_qty(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Hold Guard Med '.uniqid(),
+            'can_be_purchased' => true,
+        ]);
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'stock' => 8,
+            'item_qty' => 8,
+            'hold_qty' => 3,
+            'mrp' => 10,
+            'batch' => 'HOLD-1',
+            'line_uid' => (string) Str::uuid(),
+        ]);
+
+        $this->from(route('stock.entries.edit', $stock))
+            ->put(route('stock.entries.update', $stock), [
+                'medicine_id' => $medicine->id,
+                'item_qty' => 8,
+                'stock' => 2,
+                'mrp' => 10,
+                'batch' => 'HOLD-1',
+            ])
+            ->assertRedirect(route('stock.entries.edit', $stock))
+            ->assertSessionHasErrors('stock');
+
+        $this->assertSame(8.0, (float) $stock->fresh()->stock);
     }
 
     public function test_saving_supplier_invoice_creates_stock_entry_rows(): void

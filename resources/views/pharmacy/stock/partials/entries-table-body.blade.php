@@ -1,6 +1,6 @@
 @php
     $isWizard = (bool) ($wizard ?? false);
-    $colspan = $isWizard ? 19 : 17;
+    $colspan = $isWizard ? 19 : 18;
 @endphp
 @forelse ($items as $s)
     @php
@@ -90,6 +90,10 @@
                 >
                     Add
                 </button>
+            </td>
+        @else
+            <td class="actions-col">
+                <a class="btn-ghost" href="{{ route('stock.entries.edit', $s) }}">Edit</a>
             </td>
         @endif
     </tr>

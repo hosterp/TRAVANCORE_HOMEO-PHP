@@ -4,13 +4,19 @@ namespace App\Http\Controllers\Pharmacy;
 
 use App\Http\Controllers\Controller;
 use App\Models\EntryStock;
+use App\Models\PharmacyCompany;
+use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
+use App\Models\PharmacyPacking;
+use App\Models\PharmacyPotency;
 use App\Models\PharmacyRack;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class StockEntryController extends Controller
@@ -40,6 +46,84 @@ class StockEntryController extends Controller
             'q' => $search,
             'wizard' => $wizard,
         ]);
+    }
+
+    public function edit(EntryStock $entry_stock): View
+    {
+        $entry_stock->load(['medicine', 'potency', 'packing', 'company', 'group', 'rack']);
+
+        return view('pharmacy.stock.entry-form', [
+            'stock' => $entry_stock,
+            'medicines' => PharmacyMedicine::query()
+                ->where(function (Builder $query) use ($entry_stock): void {
+                    $query->where('can_be_sold', true)
+                        ->orWhere('can_be_purchased', true)
+                        ->orWhereNull('can_be_sold');
+                    if ($entry_stock->medicine_id) {
+                        $query->orWhere('id', $entry_stock->medicine_id);
+                    }
+                })
+                ->orderBy('name')
+                ->get(['id', 'name']),
+            'potencies' => PharmacyPotency::query()->orderBy('name')->get(['id', 'name']),
+            'packings' => PharmacyPacking::query()->orderBy('name')->get(['id', 'name']),
+            'companies' => PharmacyCompany::query()->orderBy('name')->get(['id', 'name']),
+            'groups' => PharmacyGroup::query()->orderBy('name')->get(['id', 'name']),
+            'racks' => PharmacyRack::query()->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    public function update(Request $request, EntryStock $entry_stock): RedirectResponse
+    {
+        $data = $request->validate([
+            'medicine_id' => ['required', 'exists:pharmacy_medicines,id'],
+            'potency_id' => ['nullable', 'exists:pharmacy_potencies,id'],
+            'packing_id' => ['nullable', 'exists:pharmacy_packings,id'],
+            'company_id' => ['nullable', 'exists:pharmacy_companies,id'],
+            'group_id' => ['nullable', 'exists:pharmacy_groups,id'],
+            'rack_id' => ['nullable', 'exists:pharmacy_racks,id'],
+            'stock_date' => ['nullable', 'date'],
+            'item_qty' => ['required', 'numeric', 'min:0'],
+            'stock' => ['required', 'numeric', 'min:0'],
+            'mrp' => ['required', 'numeric', 'min:0'],
+            'batch' => ['nullable', 'string', 'max:100'],
+            'mfd_date' => ['nullable', 'string', 'max:20'],
+            'exp_date' => ['nullable', 'date'],
+            'hsn_code' => ['nullable', 'string', 'max:50'],
+            'gst_percent' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $holdQty = (float) $entry_stock->hold_qty;
+        if ((float) $data['stock'] < $holdQty) {
+            throw ValidationException::withMessages([
+                'stock' => sprintf(
+                    'Stock cannot be less than hold quantity (%.2f).',
+                    $holdQty
+                ),
+            ]);
+        }
+
+        $entry_stock->update([
+            'medicine_id' => $data['medicine_id'],
+            'potency_id' => $data['potency_id'] ?? null,
+            'packing_id' => $data['packing_id'] ?? null,
+            'company_id' => $data['company_id'] ?? null,
+            'group_id' => $data['group_id'] ?? null,
+            'rack_id' => $data['rack_id'] ?? null,
+            'stock_date' => $data['stock_date'] ?? null,
+            'item_qty' => $data['item_qty'],
+            'stock' => $data['stock'],
+            'mrp' => $data['mrp'],
+            'batch' => $data['batch'] ?? null,
+            'mfd_date' => $data['mfd_date'] ?? null,
+            'exp_date' => $data['exp_date'] ?? null,
+            'hsn_code' => $data['hsn_code'] ?? null,
+            'gst_percent' => $data['gst_percent'] ?? 0,
+        ]);
+
+        return redirect()
+            ->route('stock.entries.edit', $entry_stock)
+            ->with('status', 'Stock entry saved.');
     }
 
     public function rackDetails(Request $request): View

@@ -112,6 +112,8 @@
                     <th class="num">GST %</th>
                     @if ($isWizard)
                         <th></th>
+                    @else
+                        <th class="actions-col"></th>
                     @endif
                 </tr>
                 </thead>
