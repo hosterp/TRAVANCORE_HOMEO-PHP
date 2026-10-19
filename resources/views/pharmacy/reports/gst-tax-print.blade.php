@@ -455,38 +455,86 @@
                 <tr><td colspan="6" class="text-center">No records found.</td></tr>
             @endforelse
             </tbody>
+            <tfoot>
+            <tr>
+                <td colspan="4" class="text-left" style="font-weight: 700;">Total</td>
+                <td class="text-right" style="font-weight: 700;">{{ number_format((float) $rows->sum('tax_amt'), 2, '.', '') }}</td>
+                <td class="text-right" style="font-weight: 700;">{{ number_format((float) $rows->sum('total'), 1, '.', '') }}</td>
+            </tr>
+            </tfoot>
         </table>
-    @elseif ($mode === 'b2b_hsn_code' || $mode === 'b2c_hsn_code')
-        <h1>{{ $title }}</h1>
-        <div class="meta">
-            <div><strong>From:</strong> {{ $filters['date_from'] ?: '—' }}</div>
-            <div><strong>To:</strong> {{ $filters['date_to'] ?: '—' }}</div>
-        </div>
-        <table class="gst_table">
+    @elseif ($mode === 'b2b_hsn_code' && ($filters['report_type'] ?? 'sales') === 'purchase')
+        <div class="hsn-company">{{ $companyName ?? 'ATHURASRAMAM HOMOEO MEDICALS' }}, GSTIN :{{ $companyGstin ?? '32AGKPJ1493Q1ZX' }}</div>
+        <div class="hsn-title">{{ $title }} {{ $hsnDateRangeLabel ?? $dateRangeLabel ?? '' }}</div>
+
+        <table class="gst_table" border="1" cellspacing="0" cellpadding="4" style="font-size: 11px; table-layout: auto;">
             <thead>
             <tr>
-                <th>SI No</th>
-                <th>HSN</th>
-                <th class="text-right">Qty</th>
-                <th class="text-right">Tax %</th>
-                <th class="text-right">Tax Amt</th>
-                <th class="text-right">Total</th>
+                <th style="background: #e8e8e8; text-align: center;">SL No</th>
+                <th style="background: #e8e8e8; text-align: left;">ItemDescri</th>
+                <th style="background: #e8e8e8; text-align: right;">CountOfQty</th>
+                <th style="background: #e8e8e8; text-align: right;">TaxPer</th>
+                <th style="background: #e8e8e8; text-align: right;">TotalTaxAmt</th>
+                <th style="background: #e8e8e8; text-align: right;">TOTAL</th>
             </tr>
             </thead>
             <tbody>
             @forelse ($rows as $i => $row)
                 <tr>
                     <td class="text-center">{{ $row['si_no'] ?? ($i + 1) }}</td>
-                    <td>{{ $row['hsn'] ?: '' }}</td>
-                    <td class="text-right">{{ number_format((float) $row['qty'], 2) }}</td>
-                    <td class="text-right">{{ number_format((float) $row['tax'], 2) }}</td>
-                    <td class="text-right">{{ number_format((float) $row['tax_amt'], 2) }}</td>
-                    <td class="text-right">{{ number_format((float) $row['total'], 2) }}</td>
+                    <td class="text-left">{{ $row['item_descri'] ?? $row['hsn'] ?? '' }}</td>
+                    <td class="text-right">{{ number_format((float) $row['qty'], 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['tax'], 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['tax_amt'], 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['total'], 1, '.', '') }}</td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="text-center">No records found.</td></tr>
+                {{-- Odoo still prints the Total row when empty --}}
             @endforelse
             </tbody>
+            <tfoot>
+            <tr>
+                <td colspan="4" class="text-left" style="font-weight: 700;">Total</td>
+                <td class="text-right" style="font-weight: 700;">{{ number_format((float) $rows->sum('tax_amt'), 2, '.', '') }}</td>
+                <td class="text-right" style="font-weight: 700;">{{ number_format((float) $rows->sum('total'), 1, '.', '') }}</td>
+            </tr>
+            </tfoot>
+        </table>
+    @elseif ($mode === 'b2c_hsn_code' && ($filters['report_type'] ?? 'sales') === 'purchase')
+        <div class="hsn-company">{{ $companyName ?? 'ATHURASRAMAM HOMOEO MEDICALS' }}, GSTIN :{{ $companyGstin ?? '32AGKPJ1493Q1ZX' }}</div>
+        <div class="hsn-title">{{ $title }} {{ $hsnDateRangeLabel ?? $dateRangeLabel ?? '' }}</div>
+
+        <table class="gst_table" border="1" cellspacing="0" cellpadding="4" style="font-size: 11px; table-layout: auto;">
+            <thead>
+            <tr>
+                <th style="background: #e8e8e8; text-align: center;">SL No</th>
+                <th style="background: #e8e8e8; text-align: left;">ItemDescri</th>
+                <th style="background: #e8e8e8; text-align: right;">CountOfQty</th>
+                <th style="background: #e8e8e8; text-align: right;">TaxPer</th>
+                <th style="background: #e8e8e8; text-align: right;">TotalTaxAmt</th>
+                <th style="background: #e8e8e8; text-align: right;">TOTAL</th>
+            </tr>
+            </thead>
+            <tbody>
+            @forelse ($rows as $i => $row)
+                <tr>
+                    <td class="text-center">{{ $row['si_no'] ?? ($i + 1) }}</td>
+                    <td class="text-left">{{ $row['item_descri'] ?? $row['hsn'] ?? '' }}</td>
+                    <td class="text-right">{{ number_format((float) $row['qty'], 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['tax'], 1, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['tax_amt'], 2, '.', '') }}</td>
+                    <td class="text-right">{{ number_format((float) $row['total'], 1, '.', '') }}</td>
+                </tr>
+            @empty
+            @endforelse
+            </tbody>
+            <tfoot>
+            <tr>
+                <td colspan="4" class="text-left" style="font-weight: 700;">Total</td>
+                <td class="text-right" style="font-weight: 700;">{{ number_format((float) $rows->sum('tax_amt'), 2, '.', '') }}</td>
+                <td class="text-right" style="font-weight: 700;">{{ number_format((float) $rows->sum('total'), 1, '.', '') }}</td>
+            </tr>
+            </tfoot>
         </table>
     @elseif ($mode === 'b2b_hsn_bill')
         <div class="hsn-company">{{ $companyName ?? 'ATHURASRAMAM HOMOEO MEDICALS' }}</div>

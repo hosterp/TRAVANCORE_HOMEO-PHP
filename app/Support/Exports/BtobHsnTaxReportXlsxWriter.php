@@ -10,17 +10,17 @@ class BtobHsnTaxReportXlsxWriter
     /**
      * @param  Collection<int, array<string, mixed>>  $rows
      */
-    public function toWorksheetXml(Collection $rows): string
+    public function toWorksheetXml(Collection $rows, bool $isPurchase = false): string
     {
-        return $this->worksheetXml($rows);
+        return $this->worksheetXml($rows, $isPurchase);
     }
 
     /**
      * @param  Collection<int, array<string, mixed>>  $rows
      */
-    public function build(Collection $rows): string
+    public function build(Collection $rows, bool $isPurchase = false): string
     {
-        $sheetXml = $this->worksheetXml($rows);
+        $sheetXml = $this->worksheetXml($rows, $isPurchase);
         $tmp = tempnam(sys_get_temp_dir(), 'btob_hsn_xlsx_');
         if ($tmp === false) {
             throw new \RuntimeException('Unable to create temporary XLSX file.');
@@ -34,7 +34,7 @@ class BtobHsnTaxReportXlsxWriter
 
         $zip->addFromString('[Content_Types].xml', $this->contentTypesXml());
         $zip->addFromString('_rels/.rels', $this->rootRelsXml());
-        $zip->addFromString('xl/workbook.xml', $this->workbookXml());
+        $zip->addFromString('xl/workbook.xml', $this->workbookXml($isPurchase));
         $zip->addFromString('xl/_rels/workbook.xml.rels', $this->workbookRelsXml());
         $zip->addFromString('xl/styles.xml', $this->stylesXml());
         $zip->addFromString('xl/worksheets/sheet1.xml', $sheetXml);
@@ -53,8 +53,12 @@ class BtobHsnTaxReportXlsxWriter
     /**
      * @param  Collection<int, array<string, mixed>>  $rows
      */
-    protected function worksheetXml(Collection $rows): string
+    protected function worksheetXml(Collection $rows, bool $isPurchase = false): string
     {
+        if ($isPurchase) {
+            return $this->purchaseWorksheetXml($rows);
+        }
+
         $colXml = '';
         foreach ([14, 12, 10, 14, 14] as $i => $width) {
             $index = $i + 1;
@@ -106,6 +110,71 @@ class BtobHsnTaxReportXlsxWriter
             .'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
             .' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
             .'<sheetPr/><dimension ref="A1:E'.$lastRow.'"/>'
+            .'<sheetViews><sheetView workbookViewId="0"/></sheetViews>'
+            .'<sheetFormatPr defaultRowHeight="15"/>'
+            .'<cols>'.$colXml.'</cols>'
+            .'<sheetData>'.$rowsXml.'</sheetData>'
+            .$mergeXml
+            .'<pageMargins left="0.5" right="0.5" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>'
+            .'</worksheet>';
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $rows
+     */
+    protected function purchaseWorksheetXml(Collection $rows): string
+    {
+        $colXml = '';
+        foreach ([8, 16, 12, 10, 14, 12] as $i => $width) {
+            $index = $i + 1;
+            $colXml .= '<col min="'.$index.'" max="'.$index.'" width="'.$width.'" customWidth="1"/>';
+        }
+
+        $rowsXml = '';
+        $rowsXml .= $this->rowXml(1, [
+            ['A', 'inline', 'ATHURASRAMAM HOMOEO MEDICALS, GSTIN :32AGKPJ1493Q1ZX', 1],
+        ], 20);
+        $rowsXml .= $this->rowXml(2, [
+            ['A', 'inline', 'Purchase BtoB HSN Report (All)', 1],
+        ], 18);
+        $rowsXml .= $this->rowXml(3, [
+            ['A', 'inline', 'SL No', 2],
+            ['B', 'inline', 'ItemDescri', 2],
+            ['C', 'inline', 'CountOfQty', 2],
+            ['D', 'inline', 'TaxPer', 2],
+            ['E', 'inline', 'TotalTaxAmt', 2],
+            ['F', 'inline', 'TOTAL', 2],
+        ]);
+
+        $r = 4;
+        foreach ($rows as $i => $row) {
+            $rowsXml .= $this->rowXml($r, [
+                ['A', 'n', (int) ($row['si_no'] ?? ($i + 1)), 3],
+                ['B', 'inline', (string) ($row['item_descri'] ?? $row['hsn'] ?? ''), 3],
+                ['C', 'n', round((float) ($row['qty'] ?? 0), 1), 4],
+                ['D', 'n', round((float) ($row['tax'] ?? 0), 1), 4],
+                ['E', 'n', round((float) ($row['tax_amt'] ?? 0), 2), 4],
+                ['F', 'n', round((float) ($row['total'] ?? 0), 1), 4],
+            ]);
+            $r++;
+        }
+
+        $totalRow = $r;
+        $rowsXml .= $this->rowXml($totalRow, [
+            ['A', 'inline', 'Total', 5],
+            ['B', 'inline', '', 5],
+            ['C', 'inline', '', 5],
+            ['D', 'inline', '', 5],
+            ['E', 'n', round((float) $rows->sum('tax_amt'), 2), 6],
+            ['F', 'n', round((float) $rows->sum('total'), 1), 6],
+        ]);
+
+        $mergeXml = '<mergeCells count="2"><mergeCell ref="A1:F1"/><mergeCell ref="A2:F2"/></mergeCells>';
+
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+            .' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            .'<sheetPr/><dimension ref="A1:F'.$totalRow.'"/>'
             .'<sheetViews><sheetView workbookViewId="0"/></sheetViews>'
             .'<sheetFormatPr defaultRowHeight="15"/>'
             .'<cols>'.$colXml.'</cols>'
@@ -172,13 +241,15 @@ class BtobHsnTaxReportXlsxWriter
             .'</Relationships>';
     }
 
-    protected function workbookXml(): string
+    protected function workbookXml(bool $isPurchase = false): string
     {
+        $sheetName = $isPurchase ? 'PURCHASE BTOB HSN' : 'B2B HSN';
+
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
             .' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
             .'<sheets>'
-            .'<sheet name="BTOB HSN" sheetId="1" r:id="rId1"/>'
+            .'<sheet name="'.$this->xml($sheetName).'" sheetId="1" r:id="rId1"/>'
             .'</sheets>'
             .'</workbook>';
     }

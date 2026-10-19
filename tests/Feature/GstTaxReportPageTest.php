@@ -77,6 +77,7 @@ class GstTaxReportPageTest extends TestCase
         $this->assertStringContainsString('BTOC TAX BY BILL', $workbook);
         $this->assertStringContainsString('BTOB TAX BY BILL', $workbook);
         $this->assertStringContainsString('HSN (B2B AND B2C)', $workbook);
+        $this->assertStringContainsString('B2B HSN', $workbook);
         $this->assertStringContainsString('BTOC HSN', $workbook);
         $this->assertStringContainsString('PURCHASE (Supplier)', $workbook);
         $this->assertStringContainsString('CREDIT NOTE REFUND', $workbook);
@@ -546,7 +547,7 @@ class GstTaxReportPageTest extends TestCase
         $this->assertStringContainsString('mergeCell ref="A2:E2"', $sheet);
         $this->assertStringContainsString('Total', $sheet);
         $this->assertStringContainsString('3005', $sheet);
-        $this->assertStringContainsString('BTOB HSN', $workbook);
+        $this->assertStringContainsString('B2B HSN', $workbook);
 
         $pdf = $this->get(route('reports.tax.pdf', [
             'date_from' => now()->toDateString(),
@@ -581,11 +582,12 @@ class GstTaxReportPageTest extends TestCase
             'name' => 'BTOC Purchase Supplier '.uniqid(),
             'gst_no' => '32CCCCC0000C1Z5',
         ]);
+        $billDate = now()->subDays(40)->toDateString();
         $invoice = SupplierInvoice::query()->create([
             'pharmacy_supplier_id' => $supplier->id,
             'supplier_invoice_no' => '0055/2026-27',
-            'invoice_date' => now()->toDateString(),
-            'delivery_date' => now()->toDateString(),
+            'invoice_date' => $billDate,
+            'delivery_date' => $billDate,
             'state' => 'posted',
             'tax' => 250,
             'total' => 5250,
@@ -603,8 +605,8 @@ class GstTaxReportPageTest extends TestCase
         ]);
 
         $pdf = $this->get(route('reports.tax.pdf', [
-            'date_from' => now()->toDateString(),
-            'date_to' => now()->toDateString(),
+            'date_from' => $billDate,
+            'date_to' => $billDate,
             'report_type' => 'purchase',
             'type' => 'all',
             'section' => 'b2c',
@@ -629,8 +631,8 @@ class GstTaxReportPageTest extends TestCase
         $pdf->assertSee('To');
 
         $excel = $this->get(route('reports.tax.excel', [
-            'date_from' => now()->toDateString(),
-            'date_to' => now()->toDateString(),
+            'date_from' => $billDate,
+            'date_to' => $billDate,
             'report_type' => 'purchase',
             'type' => 'all',
             'section' => 'b2c',
@@ -799,5 +801,92 @@ class GstTaxReportPageTest extends TestCase
         $this->assertStringNotContainsString('TRAVANCORE HOMEO MEDICALS', $sheetEmpty);
         $this->assertStringNotContainsString('GST TAX REPORT', $sheetEmpty);
         $this->assertStringContainsString($supplier->name, $sheetEmpty);
+    }
+
+    public function test_purchase_b2b_hsn_code_pdf_matches_odoo_layout(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create([
+            'name' => 'Purchase HSN Supplier '.uniqid(),
+            'gst_no' => '32DDDDD0000D1Z5',
+        ]);
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'supplier_invoice_no' => 'HSN-100/2026-27',
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'state' => 'posted',
+            'tax' => 5,
+            'total' => 105,
+        ]);
+        SupplierInvoiceLine::query()->create([
+            'supplier_invoice_id' => $invoice->id,
+            'received_qty' => 2,
+            'qty' => 2,
+            'mrp' => 100,
+            'u_price' => 100,
+            'tax_percent' => 5,
+            'tax_amt' => 10,
+            'grand_total' => 210,
+            'hsn' => '30049011',
+        ]);
+
+        $pdf = $this->get(route('reports.tax.pdf', [
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+            'report_type' => 'purchase',
+            'type' => 'all',
+            'section' => 'b2b_hsn_code',
+        ]));
+        $pdf->assertOk();
+        $pdf->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
+        $pdf->assertSee('GSTIN :32AGKPJ1493Q1ZX');
+        $pdf->assertSee('Purchase BtoB HSN Report (All)');
+        $pdf->assertSee('SL No');
+        $pdf->assertSee('ItemDescri');
+        $pdf->assertSee('CountOfQty');
+        $pdf->assertSee('TaxPer');
+        $pdf->assertSee('TotalTaxAmt');
+        $pdf->assertSee('TOTAL');
+        $pdf->assertSee('30049011');
+        $pdf->assertSee('Total');
+        $pdf->assertSee('to');
+
+        $excel = $this->get(route('reports.tax.excel', [
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+            'report_type' => 'purchase',
+            'type' => 'all',
+            'section' => 'b2b_hsn_code',
+        ]));
+        $excel->assertOk();
+        $this->assertStringContainsString(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            (string) $excel->headers->get('content-type')
+        );
+
+        $tmp = tempnam(sys_get_temp_dir(), 'purchase_btob_hsn_test_');
+        $this->assertNotFalse($tmp);
+        file_put_contents($tmp, $excel->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($tmp) === true);
+        $sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $workbook = $zip->getFromName('xl/workbook.xml');
+        $zip->close();
+        @unlink($tmp);
+
+        $this->assertIsString($sheet);
+        $this->assertIsString($workbook);
+        $this->assertStringContainsString('Purchase BtoB HSN Report (All)', $sheet);
+        $this->assertStringContainsString('ItemDescri', $sheet);
+        $this->assertStringContainsString('CountOfQty', $sheet);
+        $this->assertStringContainsString('TaxPer', $sheet);
+        $this->assertStringContainsString('TotalTaxAmt', $sheet);
+        $this->assertStringContainsString('30049011', $sheet);
+        $this->assertStringContainsString('PURCHASE BTOB HSN', $workbook);
     }
 }

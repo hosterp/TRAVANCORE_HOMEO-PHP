@@ -64,6 +64,10 @@ class GstTaxReportController extends Controller
             $title = 'ATHURASRAMAM BTOC PURCHASE TAX REPORT';
         } elseif ($mode === 'b2b_hsn_bill') {
             $title = 'Purchase BtoB HSN Report by Bill';
+        } elseif ($mode === 'b2b_hsn_code') {
+            $title = 'Purchase BtoB HSN Report ('.$this->typeLabel($filters, upper: false).')';
+        } elseif ($mode === 'b2c_hsn_code') {
+            $title = 'Purchase BtoC HSN Report ('.$this->typeLabel($filters, upper: false).')';
         }
 
         $dateRangeLabel = $this->dateRangeLabel($filters);
@@ -128,10 +132,12 @@ class GstTaxReportController extends Controller
             ]);
         }
 
-        // Purchase reports (B2B/B2C or nothing selected) → Athurasramam XLSX, not CSV.
-        if (! $isSales && ($mode === '' || in_array($mode, ['b2b', 'b2c'], true))) {
+        // Purchase reports (B2B/B2C/HSN or nothing selected) → Athurasramam XLSX, not CSV.
+        if (! $isSales && ($mode === '' || in_array($mode, ['b2b', 'b2c', 'b2b_hsn_code', 'b2c_hsn_code'], true))) {
             if ($mode === 'b2c') {
                 $binary = (new BtocTaxReportXlsxWriter)->build($rows, isPurchase: true);
+            } elseif (in_array($mode, ['b2b_hsn_code', 'b2c_hsn_code'], true)) {
+                $binary = (new BtobHsnTaxReportXlsxWriter)->build($rows, isPurchase: true);
             } else {
                 $purchaseRows = $mode === ''
                     ? $this->buildRows(array_merge($filters, ['section' => 'b2b']))
@@ -287,6 +293,7 @@ class GstTaxReportController extends Controller
         );
         $b2bRows = $this->buildRows(array_merge($filters, ['section' => 'b2b']));
         $b2cHsnRows = $this->buildRows(array_merge($filters, ['section' => 'b2c_hsn_code']));
+        $b2bHsnRows = $this->buildRows(array_merge($filters, ['section' => 'b2b_hsn_code']));
         $combinedHsnRows = $this->hsnCodeRows(
             $this->salesInvoices(array_merge($filters, ['section' => 'b2c']))
                 ->concat($this->salesInvoices(array_merge($filters, ['section' => 'b2b']))),
@@ -307,6 +314,7 @@ class GstTaxReportController extends Controller
         );
 
         $byBill = new BtobTaxReportXlsxWriter;
+        $hsnWriter = new BtobHsnTaxReportXlsxWriter;
 
         return (new CombinedGstTaxReportXlsxWriter)->build([
             [
@@ -325,7 +333,11 @@ class GstTaxReportController extends Controller
             ],
             [
                 'name' => 'HSN (B2B AND B2C)',
-                'xml' => (new BtobHsnTaxReportXlsxWriter)->toWorksheetXml($combinedHsnRows),
+                'xml' => $hsnWriter->toWorksheetXml($combinedHsnRows),
+            ],
+            [
+                'name' => 'B2B HSN',
+                'xml' => $hsnWriter->toWorksheetXml($b2bHsnRows),
             ],
             [
                 'name' => 'BTOC HSN',
@@ -363,7 +375,8 @@ class GstTaxReportController extends Controller
             : $this->salesInvoices($filters);
 
         if (in_array($mode, ['b2c_hsn_code', 'b2b_hsn_code'], true)) {
-            return $this->hsnCodeRows($invoices, $isPurchase, aggregate: $mode === 'b2c_hsn_code');
+            // Odoo BtoB/BtoC HSN CODE reports are aggregated by HSN + tax %.
+            return $this->hsnCodeRows($invoices, $isPurchase, aggregate: true);
         }
 
         if ($mode === 'b2b_hsn_bill') {
@@ -737,7 +750,11 @@ class GstTaxReportController extends Controller
         if ($aggregate) {
             ksort($map);
 
-            return collect(array_values($map));
+            return collect(array_values($map))->values()->map(function (array $row, int $index) {
+                $row['si_no'] = $index + 1;
+
+                return $row;
+            });
         }
 
         return collect($flat);
