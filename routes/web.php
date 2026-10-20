@@ -209,6 +209,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/customer-pending-invoices/view', [ReportController::class, 'customerPendingInvoicesView'])->name('reports.customer-pending-invoices.view');
     Route::get('/reports/customer-pending-invoices/print', [ReportController::class, 'customerPendingInvoicesPrint'])->name('reports.customer-pending-invoices.print');
     Route::get('/reports/purchase', [ReportController::class, 'purchase'])->name('reports.purchase');
+    Route::get('/reports/purchase/view', [ReportController::class, 'purchaseView'])->name('reports.purchase.view');
+    Route::get('/reports/purchase/print', [ReportController::class, 'purchasePrint'])->name('reports.purchase.print');
+    Route::get('/reports/purchase/excel', [ReportController::class, 'purchaseExcel'])->name('reports.purchase.excel');
     Route::get('/reports/cashbook', [ReportController::class, 'cashbook'])->name('reports.cashbook');
     Route::get('/reports/customer-payments', [ReportController::class, 'customerPayments'])->name('reports.customer-payments');
 

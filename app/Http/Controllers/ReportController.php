@@ -16,6 +16,8 @@ use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoiceLine;
 use App\Models\User;
 use App\Services\Pharmacy\WkhtmlToPdf;
+use App\Support\Exports\PurchaseReportXlsxWriter;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -183,9 +185,72 @@ class ReportController extends Controller
         ]);
     }
 
-    public function purchase(): View
+    public function purchase(Request $request): View
     {
-        return $this->placeholder('Purchase Report', 'Purchase order and supplier purchase summary.');
+        return view('pharmacy.reports.purchase-wizard', [
+            'filters' => $this->purchaseFilters($request),
+            ...$this->purchaseMasterOptions(),
+        ]);
+    }
+
+    public function purchaseView(Request $request): View
+    {
+        $filters = $this->purchaseFilters($request);
+
+        return view('pharmacy.reports.purchase-view', [
+            'filters' => $filters,
+            'rows' => $this->purchaseRows($filters),
+            ...$this->purchaseMasterOptions(),
+        ]);
+    }
+
+    public function purchasePrint(Request $request): View|Response
+    {
+        $filters = $this->purchaseFilters($request);
+        $rows = $this->purchaseRows($filters);
+
+        if ($request->boolean('html') || $request->boolean('noprint')) {
+            return view('pharmacy.reports.purchase-print', [
+                'filters' => $filters,
+                'rows' => $rows,
+                'pdfMode' => false,
+            ]);
+        }
+
+        $html = view('pharmacy.reports.purchase-print', [
+            'filters' => $filters,
+            'rows' => $rows,
+            'pdfMode' => true,
+        ])->render();
+
+        $pdf = $this->wkhtmlToPdf->fromHtml($html, [
+            'page_size' => 'A4',
+            'orientation' => 'Landscape',
+            'margin_top' => '10mm',
+            'margin_bottom' => '10mm',
+            'margin_left' => '8mm',
+            'margin_right' => '8mm',
+            'smart_shrinking' => true,
+            'viewport_size' => '1123x794',
+        ]);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="Purchase Report.pdf"',
+        ]);
+    }
+
+    public function purchaseExcel(Request $request): Response
+    {
+        $filters = $this->purchaseFilters($request);
+        $rows = $this->purchaseRows($filters);
+        $filename = 'Purchase_Report_'.now()->format('Y-m-d').'.xlsx';
+        $binary = (new PurchaseReportXlsxWriter)->build($rows);
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+        ]);
     }
 
     protected function placeholder(string $title, string $subtitle): View
@@ -194,6 +259,183 @@ class ReportController extends Controller
             'title' => $title,
             'subtitle' => $subtitle,
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function purchaseFilters(Request $request): array
+    {
+        $data = $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            'medicine_id' => ['nullable', 'exists:pharmacy_medicines,id'],
+            'packing_id' => ['nullable', 'exists:pharmacy_packings,id'],
+            'potency_id' => ['nullable', 'exists:pharmacy_potencies,id'],
+            'company_id' => ['nullable', 'exists:pharmacy_companies,id'],
+            'group_id' => ['nullable', 'exists:pharmacy_groups,id'],
+        ]);
+
+        if (! empty($data['date_from']) && ! empty($data['date_to']) && $data['date_from'] > $data['date_to']) {
+            [$data['date_from'], $data['date_to']] = [$data['date_to'], $data['date_from']];
+        }
+
+        return [
+            'date_from' => $data['date_from'] ?? null,
+            'date_to' => $data['date_to'] ?? null,
+            'medicine_id' => $data['medicine_id'] ?? null,
+            'packing_id' => $data['packing_id'] ?? null,
+            'potency_id' => $data['potency_id'] ?? null,
+            'company_id' => $data['company_id'] ?? null,
+            'group_id' => $data['group_id'] ?? null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function purchaseMasterOptions(): array
+    {
+        return [
+            'medicines' => PharmacyMedicine::query()->orderBy('name')->limit(500)->get(['id', 'name']),
+            'companies' => PharmacyCompany::query()->orderBy('name')->get(['id', 'name']),
+            'groups' => PharmacyGroup::query()->orderBy('name')->get(['id', 'name']),
+            'potencies' => PharmacyPotency::query()->orderBy('name')->get(['id', 'name']),
+            'packings' => PharmacyPacking::query()->orderBy('name')->get(['id', 'name']),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Collection<int, array<string, mixed>>
+     */
+    protected function purchaseRows(array $filters): Collection
+    {
+        $purchaseBills = SupplierInvoiceLine::query()
+            ->with(['invoice', 'medicine', 'rack'])
+            ->whereHas('invoice', function ($invoice) use ($filters): void {
+                $invoice->where('state', '!=', 'cancelled')
+                    ->when(filled($filters['date_from']), fn ($q) => $q->whereDate('invoice_date', '>=', $filters['date_from']))
+                    ->when(filled($filters['date_to']), fn ($q) => $q->whereDate('invoice_date', '<=', $filters['date_to']));
+            })
+            ->when(filled($filters['medicine_id']), fn ($q) => $q->where('medicine_id', $filters['medicine_id']))
+            ->when(filled($filters['packing_id']), fn ($q) => $q->where('packing_id', $filters['packing_id']))
+            ->when(filled($filters['potency_id']), fn ($q) => $q->where('potency_id', $filters['potency_id']))
+            ->when(filled($filters['company_id']), fn ($q) => $q->where('company_id', $filters['company_id']))
+            ->when(filled($filters['group_id']), fn ($q) => $q->where('group_id', $filters['group_id']))
+            ->limit(4000)
+            ->get()
+            ->map(function (SupplierInvoiceLine $line) {
+                return $this->mapPurchaseReportRow(
+                    date: optional($line->invoice?->invoice_date)->format('d/m/Y') ?: '',
+                    sortDate: optional($line->invoice?->invoice_date)?->toDateString() ?: '',
+                    billNo: $line->invoice?->displayNumber() ?: '',
+                    type: 'Purchase Bill',
+                    product: $line->medicine?->name ?: '',
+                    batch: (string) ($line->batch ?: ''),
+                    expiry: $this->formatPurchaseExpiry($line->exp),
+                    rack: $line->rack?->name ?: '',
+                    qty: (float) ($line->received_qty ?: $line->qty ?: $line->ordered_qty ?: 0),
+                    sortId: (int) $line->id,
+                );
+            });
+
+        $noteLines = CustomerInvoiceLine::query()
+            ->with(['invoice', 'medicine', 'rack'])
+            ->whereHas('invoice', function ($invoice) use ($filters): void {
+                $invoice->where('state', '!=', 'cancelled')
+                    ->where(function ($notes): void {
+                        $notes->where('is_debit_note', true)
+                            ->orWhere('is_credit_note', true);
+                    })
+                    ->when(filled($filters['date_from']), fn ($q) => $q->whereDate('invoice_date', '>=', $filters['date_from']))
+                    ->when(filled($filters['date_to']), fn ($q) => $q->whereDate('invoice_date', '<=', $filters['date_to']));
+            })
+            ->when(filled($filters['medicine_id']), fn ($q) => $q->where('medicine_id', $filters['medicine_id']))
+            ->when(filled($filters['packing_id']), fn ($q) => $q->where('packing_id', $filters['packing_id']))
+            ->when(filled($filters['potency_id']), fn ($q) => $q->where('potency_id', $filters['potency_id']))
+            ->when(filled($filters['company_id']), fn ($q) => $q->where('company_id', $filters['company_id']))
+            ->when(filled($filters['group_id']), fn ($q) => $q->where('group_id', $filters['group_id']))
+            ->limit(2000)
+            ->get()
+            ->map(function (CustomerInvoiceLine $line) {
+                $invoice = $line->invoice;
+                $type = $invoice?->is_debit_note ? 'Debit Note' : 'Credit Note';
+
+                return $this->mapPurchaseReportRow(
+                    date: optional($invoice?->invoice_date)->format('d/m/Y') ?: '',
+                    sortDate: optional($invoice?->invoice_date)?->toDateString() ?: '',
+                    billNo: $invoice?->displayNumber() ?: '',
+                    type: $type,
+                    product: $line->medicine?->name ?: '',
+                    batch: (string) ($line->batch ?: ''),
+                    expiry: $this->formatPurchaseExpiry($line->exp),
+                    rack: $line->rack?->name ?: '',
+                    qty: (float) ($line->qty ?? 0),
+                    sortId: (int) $line->id,
+                );
+            });
+
+        return $purchaseBills
+            ->concat($noteLines)
+            ->sortBy([
+                ['sort_date', 'asc'],
+                ['sort_id', 'asc'],
+            ])
+            ->values()
+            ->take(5000)
+            ->map(function (array $row) {
+                unset($row['sort_date'], $row['sort_id']);
+
+                return $row;
+            })
+            ->values();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function mapPurchaseReportRow(
+        string $date,
+        string $sortDate,
+        string $billNo,
+        string $type,
+        string $product,
+        string $batch,
+        string $expiry,
+        string $rack,
+        float $qty,
+        int $sortId,
+    ): array {
+        return [
+            'date' => $date,
+            'sort_date' => $sortDate,
+            'bill_no' => $billNo,
+            'type' => $type,
+            'product' => $product,
+            'batch' => $batch,
+            'expiry' => $expiry,
+            'rack' => $rack,
+            'purchased_qty' => $qty,
+            'sort_id' => $sortId,
+        ];
+    }
+
+    protected function formatPurchaseExpiry(mixed $exp): string
+    {
+        if (! $exp) {
+            return '';
+        }
+
+        if (method_exists($exp, 'format')) {
+            return $exp->format('m/Y');
+        }
+
+        try {
+            return Carbon::parse((string) $exp)->format('m/Y');
+        } catch (\Throwable) {
+            return (string) $exp;
+        }
     }
 
     /**

@@ -152,5 +152,47 @@ class ReportsMenuNavTest extends TestCase
         $supplierPdf->assertOk();
         $supplierPdf->assertHeader('content-type', 'application/pdf');
         $this->assertStringStartsWith('%PDF', $supplierPdf->getContent());
+
+        $this->get(route('reports.purchase'))
+            ->assertOk()
+            ->assertSee('Purchase Report')
+            ->assertSee('Date From')
+            ->assertSee('Date To')
+            ->assertSee('Product')
+            ->assertSee('Packing')
+            ->assertSee('Potency')
+            ->assertSee('Company')
+            ->assertSee('Group')
+            ->assertSee('Print')
+            ->assertSee('Excel')
+            ->assertSee('View')
+            ->assertSee('Cancel');
+
+        $this->get(route('reports.purchase.view'))
+            ->assertOk()
+            ->assertSee('Purchase Report')
+            ->assertSee('Purchase Lines')
+            ->assertSee('Bill No')
+            ->assertSee('Type')
+            ->assertSee('Batch')
+            ->assertSee('Expiry')
+            ->assertSee('Rack')
+            ->assertSee('Purchased Qty');
+
+        $purchaseHtml = $this->get(route('reports.purchase.print', ['html' => 1]));
+        $purchaseHtml->assertOk();
+        $purchaseHtml->assertSee('Purchase Report');
+        $purchaseHtml->assertSee('S# No');
+        $purchaseHtml->assertSee('Purchased Qty');
+
+        $purchasePdf = $this->get(route('reports.purchase.print'));
+        $purchasePdf->assertOk();
+        $purchasePdf->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $purchasePdf->getContent());
+
+        $excel = $this->get(route('reports.purchase.excel'));
+        $excel->assertOk();
+        $excel->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->assertStringStartsWith('PK', $excel->getContent());
     }
 }
