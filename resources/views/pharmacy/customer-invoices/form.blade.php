@@ -467,6 +467,10 @@
             'is_credit_customer' => (bool) $c->is_credit_customer,
         ];
     })->values();
+    $selectedCustomerName = '';
+    if ($selectedCustomerId) {
+        $selectedCustomerName = (string) ($customersCatalog->firstWhere('id', (int) $selectedCustomerId)['name'] ?? '');
+    }
 @endphp
 <div class="list-page invoice-page invoice-form-page">
     @if (session('status') || session('success'))
@@ -625,29 +629,56 @@
                     @else
                         <td class="invoice-header-label">Customer</td>
                         <td class="invoice-header-value">
-                            <select
-                                name="pharmacy_customer_id"
-                                id="invoice-customer"
-                                autofocus
-                                @if ($isDebitNoteForm) required @endif
-                                aria-required="{{ $isDebitNoteForm ? 'true' : 'false' }}"
-                            >
-                                <option value="">—</option>
-                                @foreach ($customersCatalog as $c)
-                                    <option
-                                        value="{{ $c['id'] }}"
-                                        data-phone="{{ $c['phone'] ?? '' }}"
-                                        data-credit-limit="{{ number_format((float) $c['credit_limit'], 2, '.', '') }}"
-                                        data-credit-used="{{ number_format((float) $c['credit_used'], 2, '.', '') }}"
-                                        data-credit-remaining="{{ number_format((float) $c['credit_remaining'], 2, '.', '') }}"
-                                        data-is-credit="{{ ! empty($c['is_credit_customer']) ? '1' : '0' }}"
-                                        @selected((string) $selectedCustomerId === (string) $c['id'])
-                                    >{{ $c['name'] }}</option>
-                                @endforeach
-                                @unless ($isDebitNoteForm)
-                                    <option value="__create__">+ Create new customer…</option>
-                                @endunless
-                            </select>
+                            @if ($isDebitNoteForm)
+                                <select
+                                    name="pharmacy_customer_id"
+                                    id="invoice-customer"
+                                    autofocus
+                                    required
+                                    aria-required="true"
+                                >
+                                    <option value="">— Select customer —</option>
+                                    @foreach ($customersCatalog as $c)
+                                        <option
+                                            value="{{ $c['id'] }}"
+                                            data-phone="{{ $c['phone'] ?? '' }}"
+                                            data-credit-limit="{{ number_format((float) $c['credit_limit'], 2, '.', '') }}"
+                                            data-credit-used="{{ number_format((float) $c['credit_used'], 2, '.', '') }}"
+                                            data-credit-remaining="{{ number_format((float) $c['credit_remaining'], 2, '.', '') }}"
+                                            data-is-credit="{{ ! empty($c['is_credit_customer']) ? '1' : '0' }}"
+                                            @selected((string) $selectedCustomerId === (string) $c['id'])
+                                        >{{ $c['name'] }}</option>
+                                    @endforeach
+                                </select>
+                            @else
+                                <div class="invoice-customer-combobox" id="invoice-customer-combobox">
+                                    <input
+                                        type="hidden"
+                                        name="pharmacy_customer_id"
+                                        id="invoice-customer"
+                                        value="{{ $selectedCustomerId ?: '' }}"
+                                    >
+                                    <input
+                                        type="text"
+                                        id="invoice-customer-search"
+                                        class="invoice-customer-search"
+                                        value="{{ $selectedCustomerName }}"
+                                        placeholder="Type to filter or create…"
+                                        autocomplete="off"
+                                        autofocus
+                                        aria-autocomplete="list"
+                                        aria-controls="invoice-customer-suggestions"
+                                        aria-expanded="false"
+                                    >
+                                    <ul
+                                        id="invoice-customer-suggestions"
+                                        class="invoice-customer-suggestions"
+                                        role="listbox"
+                                        hidden
+                                    ></ul>
+                                    <p class="invoice-customer-hint" id="invoice-customer-hint" hidden></p>
+                                </div>
+                            @endif
                         </td>
                     @endif
                     <td class="invoice-header-label">Phone No</td>
@@ -1154,31 +1185,6 @@
         </script>
     @endif
 
-    <div class="pay-modal" id="create-customer-wizard" hidden aria-hidden="true">
-        <div class="pay-modal-backdrop js-close-create-customer-wizard"></div>
-        <div class="pay-modal-dialog pay-modal-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="create-customer-wizard-title">
-            <div class="pay-modal-header">
-                <h2 id="create-customer-wizard-title">Create Customer</h2>
-                <button type="button" class="pay-modal-close js-close-create-customer-wizard" aria-label="Close">&times;</button>
-            </div>
-            <form id="create-customer-form" class="pay-modal-body">
-                <div class="pay-modal-field">
-                    <label for="create-customer-name">Name</label>
-                    <input type="text" id="create-customer-name" class="pay-modal-input" required maxlength="255" autocomplete="name" placeholder="Customer name">
-                </div>
-                <div class="pay-modal-field">
-                    <label for="create-customer-phone">Phone</label>
-                    <input type="text" id="create-customer-phone" class="pay-modal-input" maxlength="20" autocomplete="tel" placeholder="Optional">
-                </div>
-                <p class="pay-modal-error" id="create-customer-error" hidden></p>
-                <div class="pay-modal-footer pay-modal-footer-start">
-                    <button type="submit" class="btn-primary" id="create-customer-submit">Create</button>
-                    <button type="button" class="btn-ghost js-close-create-customer-wizard">Cancel</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
     <div class="stock-wizard" id="stock-wizard" hidden aria-hidden="true">
         <div class="stock-wizard-backdrop js-close-stock-wizard"></div>
         <div class="stock-wizard-dialog" role="dialog" aria-modal="true" aria-labelledby="stock-wizard-title">
@@ -1278,6 +1284,7 @@
     var createCustomerUrl = @json(route('masters.customers.quick-store'));
     var isCreditNoteForm = form.getAttribute('data-is-credit-note') === '1';
     var isDebitNoteForm = form.getAttribute('data-is-debit-note') === '1';
+    var customerCatalog = @json($isDebitNoteForm ? [] : $customersCatalog);
     var supplierInvoiceOptionsUrl = @json(route('credit-notes.supplier-invoice-options'));
     var supplierInvoiceLinesUrl = @json(route('credit-notes.supplier-invoice-lines'));
     var customerInvoiceOptionsUrl = @json(route('debit-notes.customer-invoice-options'));
@@ -1285,8 +1292,11 @@
     var sourceCustomerInvoiceField = document.getElementById('source-customer-invoice');
     var currentDebitNoteId = @json($invoice->id ?? null);
 
+    var customerSearchField = document.getElementById('invoice-customer-search');
     if (supplierField) {
         supplierField.focus();
+    } else if (customerSearchField) {
+        customerSearchField.focus();
     } else if (customerField) {
         customerField.focus();
     }
@@ -1495,7 +1505,7 @@
         }
         var keep = preserveValue != null ? String(preserveValue) : '';
         sourceCustomerInvoiceField.innerHTML = '<option value="">— Select bill to return —</option>';
-        if (!customerField.value || customerField.value === '__create__') {
+        if (!customerField.value) {
             return;
         }
         var url = customerInvoiceOptionsUrl
@@ -1613,11 +1623,125 @@
         });
     }
 
-    function selectedCustomerOption() {
-        if (!customerField || !customerField.value || customerField.value === '__create__') {
+    function normalizeCustomerRec(raw) {
+        if (!raw) {
             return null;
         }
-        return customerField.options[customerField.selectedIndex] || null;
+        return {
+            id: String(raw.id),
+            name: String(raw.name || ''),
+            phone: raw.phone ? String(raw.phone) : '',
+            credit_limit: Number(raw.credit_limit || 0),
+            credit_used: Number(raw.credit_used || 0),
+            credit_remaining: Number(raw.credit_remaining || 0),
+            is_credit_customer: !!raw.is_credit_customer
+        };
+    }
+
+    if (!Array.isArray(customerCatalog)) {
+        customerCatalog = [];
+    }
+    customerCatalog = customerCatalog.map(normalizeCustomerRec).filter(Boolean);
+
+    function findCustomerRec(id) {
+        if (id == null || id === '') {
+            return null;
+        }
+        var needle = String(id);
+        for (var i = 0; i < customerCatalog.length; i += 1) {
+            if (customerCatalog[i].id === needle) {
+                return customerCatalog[i];
+            }
+        }
+        return null;
+    }
+
+    function upsertCustomerRec(raw) {
+        var rec = normalizeCustomerRec(raw);
+        if (!rec) {
+            return null;
+        }
+        var existing = findCustomerRec(rec.id);
+        if (existing) {
+            existing.name = rec.name;
+            existing.phone = rec.phone;
+            existing.credit_limit = rec.credit_limit;
+            existing.credit_used = rec.credit_used;
+            existing.credit_remaining = rec.credit_remaining;
+            existing.is_credit_customer = rec.is_credit_customer;
+            return existing;
+        }
+        customerCatalog.push(rec);
+        return rec;
+    }
+
+    function customerRecAsOption(rec) {
+        if (!rec) {
+            return null;
+        }
+        return {
+            value: rec.id,
+            textContent: rec.name,
+            getAttribute: function (name) {
+                if (name === 'data-phone') {
+                    return rec.phone || '';
+                }
+                if (name === 'data-credit-limit') {
+                    return Number(rec.credit_limit || 0).toFixed(2);
+                }
+                if (name === 'data-credit-used') {
+                    return Number(rec.credit_used || 0).toFixed(2);
+                }
+                if (name === 'data-credit-remaining') {
+                    return Number(rec.credit_remaining || 0).toFixed(2);
+                }
+                if (name === 'data-is-credit') {
+                    return rec.is_credit_customer ? '1' : '0';
+                }
+                return null;
+            },
+            setAttribute: function (name, value) {
+                if (name === 'data-phone') {
+                    rec.phone = value || '';
+                } else if (name === 'data-credit-limit') {
+                    rec.credit_limit = Number(value || 0);
+                } else if (name === 'data-credit-used') {
+                    rec.credit_used = Number(value || 0);
+                } else if (name === 'data-credit-remaining') {
+                    rec.credit_remaining = Number(value || 0);
+                } else if (name === 'data-is-credit') {
+                    rec.is_credit_customer = value === '1' || value === 1 || value === true;
+                }
+            }
+        };
+    }
+
+    function selectedCustomerOption() {
+        if (!customerField || !customerField.value) {
+            return null;
+        }
+        if (isDebitNoteForm) {
+            return customerField.options[customerField.selectedIndex] || null;
+        }
+        return customerRecAsOption(findCustomerRec(customerField.value));
+    }
+
+    function customerNameMatchesQuery(name, query) {
+        name = String(name || '').trim().toLowerCase();
+        query = String(query || '').trim().toLowerCase();
+        if (!query) {
+            return false;
+        }
+        if (name.indexOf(query) === 0) {
+            return true;
+        }
+        var parts = name.split(/[\s\-\/\._,]+/);
+        for (var i = 0; i < parts.length; i += 1) {
+            if (parts[i] && parts[i].indexOf(query) === 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     function customerCreditRemaining() {
@@ -2340,152 +2464,422 @@
     }
     syncResponsibleRequired();
 
-    var createCustomerWizard = document.getElementById('create-customer-wizard');
-    var createCustomerForm = document.getElementById('create-customer-form');
-    var createCustomerName = document.getElementById('create-customer-name');
-    var createCustomerPhone = document.getElementById('create-customer-phone');
-    var createCustomerError = document.getElementById('create-customer-error');
-    var createCustomerSubmit = document.getElementById('create-customer-submit');
+    var customerSuggestions = document.getElementById('invoice-customer-suggestions');
+    var customerHint = document.getElementById('invoice-customer-hint');
+    var customerResolveBusy = false;
+    var customerIgnoreBlur = false;
+    var customerActiveIndex = -1;
+    var customerFiltered = [];
+
+    function customerOptionName(opt) {
+        return opt ? String(opt.textContent || '').trim() : '';
+    }
+
+    function setCustomerHint(message, isError) {
+        if (!customerHint) {
+            return;
+        }
+        if (!message) {
+            customerHint.hidden = true;
+            customerHint.textContent = '';
+            customerHint.classList.remove('is-error');
+            return;
+        }
+        customerHint.textContent = message;
+        customerHint.hidden = false;
+        customerHint.classList.toggle('is-error', !!isError);
+    }
 
     function applyCustomerRecord(rec) {
         if (!customerField) {
             return;
         }
-        if (!rec) {
+        if (!rec || !rec.id) {
             customerField.value = '';
+            if (customerSearchField) {
+                customerSearchField.value = '';
+            }
             refreshLiveCredit();
             return;
         }
 
-        var id = String(rec.id);
-        var opt = null;
-        for (var i = 0; i < customerField.options.length; i += 1) {
-            if (String(customerField.options[i].value) === id) {
-                opt = customerField.options[i];
-                break;
-            }
+        var stored = upsertCustomerRec(rec);
+        customerField.value = stored.id;
+        if (customerSearchField) {
+            customerSearchField.value = stored.name || '';
         }
-        if (!opt) {
-            opt = document.createElement('option');
-            opt.value = id;
-            var createOpt = null;
-            for (var j = 0; j < customerField.options.length; j += 1) {
-                if (customerField.options[j].value === '__create__') {
-                    createOpt = customerField.options[j];
-                    break;
-                }
-            }
-            if (createOpt) {
-                customerField.insertBefore(opt, createOpt);
-            } else {
-                customerField.appendChild(opt);
-            }
-        }
-        opt.textContent = rec.name || '';
-        opt.setAttribute('data-phone', rec.phone || '');
-        opt.setAttribute('data-credit-limit', Number(rec.credit_limit || 0).toFixed(2));
-        opt.setAttribute('data-credit-used', Number(rec.credit_used || 0).toFixed(2));
-        opt.setAttribute('data-credit-remaining', Number(rec.credit_remaining || 0).toFixed(2));
-        opt.setAttribute('data-is-credit', rec.is_credit_customer ? '1' : '0');
-        customerField.value = id;
 
         var phoneInput = form.querySelector('input[name="phone_no"]');
-        if (phoneInput && rec.phone && !String(phoneInput.value || '').trim()) {
-            phoneInput.value = rec.phone;
+        if (phoneInput && stored.phone && !String(phoneInput.value || '').trim()) {
+            phoneInput.value = stored.phone;
         }
         refreshLiveCredit();
+        if (typeof customerField.dispatchEvent === 'function') {
+            customerField.dispatchEvent(new Event('change', { bubbles: true }));
+        }
     }
 
-    function createCustomerByName(name, phone) {
+    function csrfToken() {
+        var tokenInput = form.querySelector('input[name="_token"]');
+        if (tokenInput && tokenInput.value) {
+            return tokenInput.value;
+        }
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? meta.getAttribute('content') : '';
+    }
+
+    function parseCustomerJsonResponse(res) {
+        return res.text().then(function (raw) {
+            var body = null;
+            try {
+                body = raw ? JSON.parse(raw) : null;
+            } catch (err) {
+                throw new Error(res.ok ? 'Unexpected response from server.' : ('Could not save customer (HTTP ' + res.status + ').'));
+            }
+            if (!res.ok) {
+                var msg = 'Could not save customer.';
+                if (body && body.errors) {
+                    var first = Object.values(body.errors)[0];
+                    if (first && first[0]) {
+                        msg = first[0];
+                    }
+                } else if (body && body.message) {
+                    msg = body.message;
+                }
+                throw new Error(msg);
+            }
+            if (!body || !body.id) {
+                throw new Error('Customer saved but response was incomplete.');
+            }
+            return {
+                id: body.id,
+                name: body.name,
+                phone: body.phone || '',
+                credit_limit: Number(body.credit_limit || 0),
+                credit_used: Number(body.credit_used || 0),
+                credit_remaining: Number(body.credit_remaining || 0),
+                is_credit_customer: !!body.is_credit_customer
+            };
+        });
+    }
+
+    function createCustomerRecord(name) {
         name = String(name || '').trim();
         if (!name) {
-            return Promise.resolve(null);
+            return Promise.reject(new Error('Name is required.'));
         }
-        var token = form.querySelector('input[name="_token"]');
         return fetch(createCustomerUrl, {
             method: 'POST',
+            credentials: 'same-origin',
             headers: {
                 'Accept': 'application/json',
                 'Content-Type': 'application/json',
                 'X-Requested-With': 'XMLHttpRequest',
-                'X-CSRF-TOKEN': token ? token.value : ''
+                'X-CSRF-TOKEN': csrfToken()
             },
-            body: JSON.stringify({
-                name: name,
-                phone: phone ? String(phone).trim() : ''
-            })
-        }).then(function (res) {
-            return res.json().then(function (body) {
-                if (!res.ok) {
-                    var msg = 'Could not create customer.';
-                    if (body && body.errors) {
-                        var first = Object.values(body.errors)[0];
-                        if (first && first[0]) {
-                            msg = first[0];
-                        }
-                    } else if (body && body.message) {
-                        msg = body.message;
-                    }
-                    throw new Error(msg);
-                }
-                return {
-                    id: body.id,
-                    name: body.name,
-                    phone: body.phone || '',
-                    credit_limit: Number(body.credit_limit || 0),
-                    credit_used: Number(body.credit_used || 0),
-                    credit_remaining: Number(body.credit_remaining || 0),
-                    is_credit_customer: !!body.is_credit_customer
-                };
+            body: JSON.stringify({ name: name, phone: '' })
+        }).then(parseCustomerJsonResponse);
+    }
+
+    function listCustomerOptions() {
+        return customerCatalog.map(customerRecAsOption).filter(Boolean);
+    }
+
+    function filterCustomerOptions(query) {
+        query = String(query || '').trim();
+        if (!query) {
+            return [];
+        }
+        var starts = [];
+        var wordStarts = [];
+        listCustomerOptions().forEach(function (opt) {
+            var name = customerOptionName(opt);
+            var lower = name.toLowerCase();
+            var q = query.toLowerCase();
+            if (!name) {
+                return;
+            }
+            if (lower.indexOf(q) === 0) {
+                starts.push(opt);
+            } else if (customerNameMatchesQuery(name, query)) {
+                wordStarts.push(opt);
+            }
+        });
+        return starts.concat(wordStarts).slice(0, 50);
+    }
+
+    function hideCustomerSuggestions() {
+        if (!customerSuggestions) {
+            return;
+        }
+        customerSuggestions.hidden = true;
+        customerSuggestions.innerHTML = '';
+        customerActiveIndex = -1;
+        customerFiltered = [];
+        if (customerSearchField) {
+            customerSearchField.setAttribute('aria-expanded', 'false');
+        }
+    }
+
+    function renderCustomerSuggestions(query) {
+        if (!customerSuggestions || !customerSearchField) {
+            return;
+        }
+        var typed = String(query || '').trim();
+        if (!typed) {
+            hideCustomerSuggestions();
+            return;
+        }
+        customerFiltered = filterCustomerOptions(typed);
+        customerSuggestions.innerHTML = '';
+        if (!customerFiltered.length) {
+            var empty = document.createElement('li');
+            empty.className = 'invoice-customer-suggestion is-create';
+            empty.setAttribute('role', 'option');
+            empty.textContent = 'Create "' + typed + '"';
+            empty.dataset.create = '1';
+            customerSuggestions.appendChild(empty);
+            customerFiltered = [{ __create: true, name: typed }];
+        } else {
+            customerFiltered.forEach(function (opt, index) {
+                var li = document.createElement('li');
+                li.className = 'invoice-customer-suggestion';
+                li.setAttribute('role', 'option');
+                li.dataset.index = String(index);
+                li.textContent = customerOptionName(opt);
+                customerSuggestions.appendChild(li);
             });
+            var hasExact = customerFiltered.some(function (opt) {
+                return customerOptionName(opt).toLowerCase() === typed.toLowerCase();
+            });
+            if (!hasExact) {
+                var createLi = document.createElement('li');
+                createLi.className = 'invoice-customer-suggestion is-create';
+                createLi.setAttribute('role', 'option');
+                createLi.textContent = 'Create "' + typed + '"';
+                createLi.dataset.create = '1';
+                customerSuggestions.appendChild(createLi);
+                customerFiltered.push({ __create: true, name: typed });
+            }
+        }
+        customerActiveIndex = customerFiltered.length ? 0 : -1;
+        updateCustomerActiveSuggestion();
+        customerSuggestions.hidden = false;
+        customerSearchField.setAttribute('aria-expanded', 'true');
+    }
+
+    function updateCustomerActiveSuggestion() {
+        if (!customerSuggestions) {
+            return;
+        }
+        var items = customerSuggestions.querySelectorAll('.invoice-customer-suggestion');
+        items.forEach(function (el, index) {
+            el.classList.toggle('is-active', index === customerActiveIndex);
         });
     }
 
-    function openCreateCustomerWizard(presetName) {
-        if (!createCustomerWizard) {
+    function selectCustomerOption(opt) {
+        if (!opt || !opt.value) {
+            applyCustomerRecord(null);
+            hideCustomerSuggestions();
+            setCustomerHint('');
             return;
         }
-        if (createCustomerError) {
-            createCustomerError.hidden = true;
-            createCustomerError.textContent = '';
-        }
-        if (createCustomerForm) {
-            createCustomerForm.reset();
-        }
-        if (createCustomerName && presetName) {
-            createCustomerName.value = presetName;
-        }
-        createCustomerWizard.hidden = false;
-        createCustomerWizard.setAttribute('aria-hidden', 'false');
-        document.body.classList.add('pay-modal-open');
-        if (createCustomerName) {
-            createCustomerName.focus();
-        }
+        applyCustomerRecord({
+            id: opt.value,
+            name: customerOptionName(opt),
+            phone: opt.getAttribute('data-phone') || '',
+            credit_limit: Number(opt.getAttribute('data-credit-limit') || 0),
+            credit_used: Number(opt.getAttribute('data-credit-used') || 0),
+            credit_remaining: Number(opt.getAttribute('data-credit-remaining') || 0),
+            is_credit_customer: opt.getAttribute('data-is-credit') === '1'
+        });
+        hideCustomerSuggestions();
+        setCustomerHint('');
     }
 
-    function closeCreateCustomerWizard() {
-        if (!createCustomerWizard) {
-            return;
+    function resolveCustomerInput(options) {
+        options = options || {};
+        if (!customerSearchField || !customerField || customerResolveBusy || isDebitNoteForm) {
+            return Promise.resolve();
         }
-        createCustomerWizard.hidden = true;
-        createCustomerWizard.setAttribute('aria-hidden', 'true');
-        document.body.classList.remove('pay-modal-open');
-        if (customerField) {
-            customerField.focus();
+        customerResolveBusy = true;
+
+        var finish = function () {
+            customerResolveBusy = false;
+            return Promise.resolve();
+        };
+
+        var typed = String(customerSearchField.value || '').trim();
+        if (!typed) {
+            applyCustomerRecord(null);
+            hideCustomerSuggestions();
+            setCustomerHint('');
+            return finish();
         }
+
+        var current = selectedCustomerOption();
+        if (current && customerOptionName(current).toLowerCase() === typed.toLowerCase()) {
+            hideCustomerSuggestions();
+            setCustomerHint('');
+            return finish();
+        }
+
+        if (options.fromSuggestionIndex != null && customerFiltered[options.fromSuggestionIndex]) {
+            var picked = customerFiltered[options.fromSuggestionIndex];
+            if (picked && picked.__create) {
+                typed = picked.name || typed;
+                options.forceCreate = true;
+            } else if (picked && picked.value) {
+                selectCustomerOption(picked);
+                return finish();
+            }
+        }
+
+        var lowered = typed.toLowerCase();
+        var exact = null;
+        var prefixMatches = [];
+        listCustomerOptions().forEach(function (opt) {
+            var name = customerOptionName(opt);
+            var nameLower = name.toLowerCase();
+            if (nameLower === lowered) {
+                exact = opt;
+            } else if (customerNameMatchesQuery(name, typed)) {
+                prefixMatches.push(opt);
+            }
+        });
+
+        if (!options.forceCreate) {
+            if (exact) {
+                selectCustomerOption(exact);
+                return finish();
+            }
+            // Blur while filtering: keep browsing — do not create "a" etc.
+            if (options.allowCreate === false) {
+                if (prefixMatches.length === 1) {
+                    selectCustomerOption(prefixMatches[0]);
+                } else if (current) {
+                    customerSearchField.value = customerOptionName(current);
+                }
+                hideCustomerSuggestions();
+                setCustomerHint('');
+                return finish();
+            }
+            if (options.preferMatch !== false && prefixMatches.length === 1) {
+                selectCustomerOption(prefixMatches[0]);
+                return finish();
+            }
+            // Enter with no unique match but some hits — keep list, don't create yet.
+            if (prefixMatches.length > 0) {
+                renderCustomerSuggestions(typed);
+                setCustomerHint('Pick a customer from the list, or choose Create.');
+                return finish();
+            }
+        }
+
+        setCustomerHint('Creating customer…');
+        return createCustomerRecord(typed)
+            .then(function (rec) {
+                applyCustomerRecord(rec);
+                hideCustomerSuggestions();
+                setCustomerHint('Created "' + (rec.name || typed) + '"');
+                window.setTimeout(function () { setCustomerHint(''); }, 1800);
+            })
+            .catch(function (err) {
+                setCustomerHint(err && err.message ? err.message : 'Could not create customer.', true);
+            })
+            .finally(function () {
+                customerResolveBusy = false;
+            });
     }
 
-    document.querySelectorAll('.js-close-create-customer-wizard').forEach(function (el) {
-        el.addEventListener('click', closeCreateCustomerWizard);
-    });
+    if (customerSearchField && customerField && !isDebitNoteForm) {
+        customerSearchField.addEventListener('input', function () {
+            setCustomerHint('');
+            renderCustomerSuggestions(customerSearchField.value);
+        });
 
-    if (customerField) {
-        customerField.addEventListener('change', function () {
-            if (customerField.value === '__create__') {
-                customerField.value = '';
-                openCreateCustomerWizard();
+        customerSearchField.addEventListener('focus', function () {
+            if (String(customerSearchField.value || '').trim()) {
+                renderCustomerSuggestions(customerSearchField.value);
+            } else {
+                hideCustomerSuggestions();
+            }
+        });
+
+        customerSearchField.addEventListener('keydown', function (e) {
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (customerSuggestions && customerSuggestions.hidden) {
+                    renderCustomerSuggestions(customerSearchField.value);
+                }
+                if (customerFiltered.length) {
+                    customerActiveIndex = (customerActiveIndex + 1) % customerFiltered.length;
+                    updateCustomerActiveSuggestion();
+                }
                 return;
             }
+            if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (customerFiltered.length) {
+                    customerActiveIndex = customerActiveIndex <= 0
+                        ? customerFiltered.length - 1
+                        : customerActiveIndex - 1;
+                    updateCustomerActiveSuggestion();
+                }
+                return;
+            }
+            if (e.key === 'Escape') {
+                hideCustomerSuggestions();
+                return;
+            }
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                var idx = customerActiveIndex;
+                var item = idx >= 0 ? customerFiltered[idx] : null;
+                if (item && item.__create) {
+                    resolveCustomerInput({ forceCreate: true, fromSuggestionIndex: idx });
+                } else if (item && item.value) {
+                    selectCustomerOption(item);
+                } else {
+                    resolveCustomerInput({ preferMatch: true });
+                }
+            }
+        });
+
+        customerSearchField.addEventListener('blur', function () {
+            window.setTimeout(function () {
+                if (customerIgnoreBlur) {
+                    customerIgnoreBlur = false;
+                    return;
+                }
+                // Typing filters the list; blur only selects an exact/unique match — never auto-creates.
+                resolveCustomerInput({ preferMatch: true, allowCreate: false });
+            }, 150);
+        });
+
+        if (customerSuggestions) {
+            customerSuggestions.addEventListener('mousedown', function (e) {
+                var li = e.target.closest('.invoice-customer-suggestion');
+                if (!li) {
+                    return;
+                }
+                e.preventDefault();
+                customerIgnoreBlur = true;
+                if (li.dataset.create === '1') {
+                    resolveCustomerInput({ forceCreate: true });
+                    return;
+                }
+                var index = Number(li.dataset.index);
+                if (!isNaN(index) && customerFiltered[index]) {
+                    selectCustomerOption(customerFiltered[index]);
+                }
+            });
+        }
+    }
+
+    if (customerField && isDebitNoteForm) {
+        customerField.addEventListener('change', function () {
             var opt = selectedCustomerOption();
             var phoneInput = form.querySelector('input[name="phone_no"]');
             if (opt && phoneInput && opt.getAttribute('data-phone') && !String(phoneInput.value || '').trim()) {
@@ -2494,48 +2888,6 @@
             refreshLiveCredit();
         });
     }
-
-    if (createCustomerForm) {
-        createCustomerForm.addEventListener('submit', function (e) {
-            e.preventDefault();
-            var name = createCustomerName ? String(createCustomerName.value || '').trim() : '';
-            if (!name) {
-                if (createCustomerName) {
-                    createCustomerName.focus();
-                    createCustomerName.reportValidity && createCustomerName.reportValidity();
-                }
-                return;
-            }
-            if (createCustomerSubmit) {
-                createCustomerSubmit.disabled = true;
-            }
-            if (createCustomerError) {
-                createCustomerError.hidden = true;
-            }
-            createCustomerByName(name, createCustomerPhone ? createCustomerPhone.value : '')
-                .then(function (rec) {
-                    applyCustomerRecord(rec);
-                    closeCreateCustomerWizard();
-                })
-                .catch(function (err) {
-                    if (createCustomerError) {
-                        createCustomerError.textContent = err && err.message ? err.message : 'Could not create customer.';
-                        createCustomerError.hidden = false;
-                    }
-                })
-                .finally(function () {
-                    if (createCustomerSubmit) {
-                        createCustomerSubmit.disabled = false;
-                    }
-                });
-        });
-    }
-
-    document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && createCustomerWizard && !createCustomerWizard.hidden) {
-            closeCreateCustomerWizard();
-        }
-    });
 
     // When returning from Master → Customer (limit increased), refresh credit figures.
     window.addEventListener('focus', function () {

@@ -355,40 +355,149 @@ body.pharmacy-app {
 
 .invoice-header-value {
     width: 16%;
+    overflow: visible;
+}
+
+.invoice-header-value:has(.invoice-customer-combobox) {
+    position: relative;
+    z-index: 5;
+    overflow: visible;
 }
 
 .invoice-header-table .cci-col-label { width: 9%; }
 .invoice-header-table .cci-col-value { width: 16%; }
+
+.invoice-customer-combobox {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+.invoice-customer-select-sr {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    border: 0 !important;
+    pointer-events: none !important;
+}
+
+.invoice-customer-search {
+    width: 100%;
+}
+
+.invoice-customer-suggestions {
+    position: absolute;
+    z-index: 80;
+    top: calc(100% + 2px);
+    left: 0;
+    right: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-height: min(320px, 50vh);
+    overflow: auto;
+    background: #fff;
+    border: 1px solid #94a3b8;
+    border-radius: 6px;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+}
+
+.invoice-customer-suggestion {
+    padding: 0.4rem 0.65rem;
+    cursor: pointer;
+    color: #0f172a;
+    font-size: 0.875rem;
+    line-height: 1.3;
+}
+
+.invoice-customer-suggestion:hover,
+.invoice-customer-suggestion.is-active {
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.invoice-customer-suggestion.is-create {
+    border-top: 1px solid #e2e8f0;
+    color: #15803d;
+    font-weight: 600;
+}
+
+.invoice-customer-suggestion.is-create:hover,
+.invoice-customer-suggestion.is-create.is-active {
+    background: #ecfdf5;
+    color: #166534;
+}
+
+.invoice-customer-hint {
+    margin: 0.2rem 0 0;
+    font-size: 0.72rem;
+    line-height: 1.2;
+    color: #64748b;
+}
+
+.invoice-customer-hint.is-error {
+    color: #b91c1c;
+}
 
 .invoice-field-with-add {
     display: flex;
     align-items: center;
     gap: 0.35rem;
     width: 100%;
+    min-width: 0;
 }
 
 .invoice-field-with-add select {
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 0;
+    width: auto !important;
 }
 
 .invoice-master-add {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.9rem;
+    gap: 0.2rem;
+    min-width: 1.9rem;
     height: 1.9rem;
+    padding: 0 0.45rem;
     border-radius: 6px;
     border: 1px solid #86efac;
     background: #ecfdf5;
     color: #15803d;
     text-decoration: none;
     flex-shrink: 0;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
 }
 
 .invoice-master-add:hover {
     background: #d1fae5;
     color: #166534;
+}
+
+.invoice-master-add.is-edit {
+    border-color: #93c5fd;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.invoice-master-add.is-edit:hover {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+.invoice-master-add:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
 }
 
 .invoice-header-value input,

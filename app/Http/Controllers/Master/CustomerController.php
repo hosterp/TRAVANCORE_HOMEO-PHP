@@ -89,7 +89,7 @@ class CustomerController extends Controller
 
         $customer = PharmacyCustomer::query()->create([
             'name' => trim($data['name']),
-            'phone' => $data['phone'] ?? null,
+            'phone' => filled($data['phone'] ?? null) ? trim((string) $data['phone']) : null,
             'credit_limit_amount' => 0,
             'credit_limit' => 0,
             'credit_used_amount' => 0,
@@ -97,7 +97,33 @@ class CustomerController extends Controller
             'is_credit_customer' => false,
         ]);
 
-        return response()->json([
+        return response()->json($this->quickCustomerPayload($customer), 201);
+    }
+
+    /**
+     * Quick-update from customer invoice Customer Edit button.
+     */
+    public function quickUpdate(Request $request, PharmacyCustomer $customer): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:20'],
+        ]);
+
+        $customer->forceFill([
+            'name' => trim($data['name']),
+            'phone' => filled($data['phone'] ?? null) ? trim((string) $data['phone']) : null,
+        ])->save();
+
+        return response()->json($this->quickCustomerPayload($customer->fresh()));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function quickCustomerPayload(PharmacyCustomer $customer): array
+    {
+        return [
             'id' => $customer->id,
             'name' => $customer->name,
             'phone' => $customer->phone,
@@ -105,7 +131,7 @@ class CustomerController extends Controller
             'credit_used' => $customer->effectiveCreditUsed(),
             'credit_remaining' => $customer->effectiveCreditRemaining(),
             'is_credit_customer' => (bool) $customer->is_credit_customer,
-        ], 201);
+        ];
     }
 
     /**

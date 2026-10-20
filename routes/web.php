@@ -74,6 +74,8 @@ Route::middleware('auth')->group(function () {
             ->name('customers.credit-snapshot');
         Route::post('customers/quick', [CustomerController::class, 'quickStore'])
             ->name('customers.quick-store');
+        Route::put('customers/{customer}/quick', [CustomerController::class, 'quickUpdate'])
+            ->name('customers.quick-update');
         Route::resource('customers', CustomerController::class)->except(['show']);
         Route::resource('suppliers', SupplierController::class)->except(['show']);
         Route::resource('responsibles', ResponsibleController::class)->except(['show']);

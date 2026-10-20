@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CustomerInvoice;
+use App\Models\PharmacyCustomer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
@@ -11,7 +12,7 @@ class CustomerQuickCreateTest extends TestCase
 {
     use DatabaseTransactions;
 
-    public function test_invoice_customer_dropdown_includes_create_option(): void
+    public function test_invoice_customer_field_is_typeahead_match_or_create(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -30,10 +31,19 @@ class CustomerQuickCreateTest extends TestCase
             ->assertOk()
             ->assertSee('name="pharmacy_customer_id"', false)
             ->assertSee('id="invoice-customer"', false)
-            ->assertSee('value="__create__"', false)
-            ->assertSee('+ Create new customer…', false)
-            ->assertSee('create-customer-wizard', false)
-            ->assertSee('createCustomerUrl', false);
+            ->assertSee('id="invoice-customer-search"', false)
+            ->assertSee('id="invoice-customer-suggestions"', false)
+            ->assertSee('invoice-customer-combobox', false)
+            ->assertSee('Type to filter or create', false)
+            ->assertSee('createCustomerUrl', false)
+            ->assertSee('customerCatalog', false)
+            ->assertSee('customerNameMatchesQuery', false)
+            ->assertSee('resolveCustomerInput', false)
+            ->assertSee("credentials: 'same-origin'", false)
+            ->assertDontSee('value="__create__"', false)
+            ->assertDontSee('value="__edit__"', false)
+            ->assertDontSee('create-customer-wizard', false)
+            ->assertDontSee('invoice-customer-select-sr', false);
     }
 
     public function test_quick_store_creates_customer_json(): void
@@ -57,6 +67,36 @@ class CustomerQuickCreateTest extends TestCase
         $this->assertDatabaseHas('pharmacy_customers', [
             'name' => $name,
             'phone' => '9876543210',
+        ]);
+    }
+
+    public function test_quick_update_renames_customer_json(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Old Customer '.uniqid(),
+            'phone' => '9000000000',
+        ]);
+
+        $newName = 'Edited Customer '.uniqid();
+
+        $this->putJson(route('masters.customers.quick-update', $customer), [
+            'name' => $newName,
+            'phone' => '9111111111',
+        ])
+            ->assertOk()
+            ->assertJsonPath('id', $customer->id)
+            ->assertJsonPath('name', $newName)
+            ->assertJsonPath('phone', '9111111111');
+
+        $this->assertDatabaseHas('pharmacy_customers', [
+            'id' => $customer->id,
+            'name' => $newName,
+            'phone' => '9111111111',
         ]);
     }
 
