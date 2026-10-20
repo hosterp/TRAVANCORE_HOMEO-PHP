@@ -101,5 +101,29 @@ class ReportsMenuNavTest extends TestCase
         $pdf->assertOk();
         $pdf->assertHeader('content-type', 'application/pdf');
         $this->assertStringStartsWith('%PDF', $pdf->getContent());
+
+        $this->get(route('reports.supplier-invoices'))
+            ->assertOk()
+            ->assertSee('Supplier Invoice Report')
+            ->assertSee('Supplier Name')
+            ->assertSee('Date From')
+            ->assertSee('Date To')
+            ->assertSee('Print')
+            ->assertSee('Cancel');
+
+        $supplierHtml = $this->get(route('reports.supplier-invoices.print', ['html' => 1]));
+        $supplierHtml->assertOk();
+        $supplierHtml->assertSee('Supplier Invoice Report');
+        $supplierHtml->assertSee('S# No');
+        $supplierHtml->assertSee('Medicine');
+        $supplierHtml->assertSee('Manf:Date');
+        $supplierHtml->assertSee('Expiry Date');
+        $supplierHtml->assertSee('Amount');
+        $supplierHtml->assertSee('Grand Total');
+
+        $supplierPdf = $this->get(route('reports.supplier-invoices.print'));
+        $supplierPdf->assertOk();
+        $supplierPdf->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $supplierPdf->getContent());
     }
 }

@@ -11,6 +11,8 @@ use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
+use App\Models\PharmacySupplier;
+use App\Models\SupplierInvoiceLine;
 use App\Models\User;
 use App\Services\Pharmacy\WkhtmlToPdf;
 use Illuminate\Http\RedirectResponse;
@@ -80,9 +82,49 @@ class ReportController extends Controller
         ]);
     }
 
-    public function supplierInvoices(): View
+    public function supplierInvoices(Request $request): View
     {
-        return $this->placeholder('Supplier Invoice Report', 'Detailed supplier bill listing and totals.');
+        return view('pharmacy.reports.supplier-invoice-wizard', [
+            'filters' => $this->supplierInvoiceFilters($request),
+            'suppliers' => PharmacySupplier::query()->orderBy('name')->limit(500)->get(['id', 'name']),
+        ]);
+    }
+
+    public function supplierInvoicesPrint(Request $request): View|Response
+    {
+        $filters = $this->supplierInvoiceFilters($request);
+        $rows = $this->supplierInvoiceRows($filters);
+
+        if ($request->boolean('html') || $request->boolean('noprint')) {
+            return view('pharmacy.reports.supplier-invoice-print', [
+                'filters' => $filters,
+                'rows' => $rows,
+                'pdfMode' => false,
+            ]);
+        }
+
+        $html = view('pharmacy.reports.supplier-invoice-print', [
+            'filters' => $filters,
+            'rows' => $rows,
+            'pdfMode' => true,
+        ])->render();
+
+        $pdf = $this->wkhtmlToPdf->fromHtml($html, [
+            'page_size' => 'A4',
+            'orientation' => 'Portrait',
+            'margin_top' => '12mm',
+            'margin_bottom' => '12mm',
+            'margin_left' => '10mm',
+            'margin_right' => '10mm',
+            'smart_shrinking' => true,
+            // A4 portrait at ~96dpi.
+            'viewport_size' => '794x1123',
+        ]);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="Supplier Invoice Detailed Report.pdf"',
+        ]);
     }
 
     public function customerPendingInvoices(): RedirectResponse
@@ -101,6 +143,67 @@ class ReportController extends Controller
             'title' => $title,
             'subtitle' => $subtitle,
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function supplierInvoiceFilters(Request $request): array
+    {
+        $data = $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            'pharmacy_supplier_id' => ['nullable', 'exists:pharmacy_suppliers,id'],
+        ]);
+
+        if (! empty($data['date_from']) && ! empty($data['date_to']) && $data['date_from'] > $data['date_to']) {
+            [$data['date_from'], $data['date_to']] = [$data['date_to'], $data['date_from']];
+        }
+
+        return [
+            'date_from' => $data['date_from'] ?? null,
+            'date_to' => $data['date_to'] ?? null,
+            'pharmacy_supplier_id' => $data['pharmacy_supplier_id'] ?? null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Collection<int, array<string, mixed>>
+     */
+    protected function supplierInvoiceRows(array $filters): Collection
+    {
+        $query = SupplierInvoiceLine::query()
+            ->with(['invoice', 'medicine'])
+            ->whereHas('invoice', function ($invoice) use ($filters): void {
+                $invoice->where('state', '!=', 'cancelled')
+                    ->when(filled($filters['date_from']), fn ($q) => $q->whereDate('invoice_date', '>=', $filters['date_from']))
+                    ->when(filled($filters['date_to']), fn ($q) => $q->whereDate('invoice_date', '<=', $filters['date_to']))
+                    ->when(filled($filters['pharmacy_supplier_id']), fn ($q) => $q->where('pharmacy_supplier_id', $filters['pharmacy_supplier_id']));
+            })
+            ->join('supplier_invoices', 'supplier_invoices.id', '=', 'supplier_invoice_lines.supplier_invoice_id')
+            ->orderBy('supplier_invoices.invoice_date')
+            ->orderBy('supplier_invoices.id')
+            ->orderBy('supplier_invoice_lines.id')
+            ->select('supplier_invoice_lines.*');
+
+        return $query->limit(5000)->get()->map(function (SupplierInvoiceLine $line) {
+            $exp = $line->exp;
+            $expLabel = '';
+            if ($exp) {
+                $expLabel = method_exists($exp, 'format')
+                    ? $exp->format('d/m/Y')
+                    : (string) $exp;
+            }
+
+            return [
+                'date' => optional($line->invoice?->invoice_date)->format('d/m/Y') ?: '',
+                'medicine' => $line->medicine?->name ?: '',
+                'mfg' => filled($line->mfd) ? (string) $line->mfd : '',
+                'exp' => $expLabel,
+                'amount' => (float) ($line->grand_total ?? 0),
+            ];
+        })->values();
     }
 
     /**
