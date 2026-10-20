@@ -11,6 +11,7 @@ use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
+use App\Models\PharmacyResponsible;
 use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoiceLine;
 use App\Models\User;
@@ -127,9 +128,59 @@ class ReportController extends Controller
         ]);
     }
 
-    public function customerPendingInvoices(): RedirectResponse
+    public function customerPendingInvoices(Request $request): View
     {
-        return redirect()->route('unpaid-dues.index');
+        return view('pharmacy.reports.customer-pending-invoice-wizard', [
+            'filters' => $this->customerPendingInvoiceFilters($request),
+            ...$this->customerPendingInvoiceMasterOptions(),
+        ]);
+    }
+
+    public function customerPendingInvoicesView(Request $request): View
+    {
+        $filters = $this->customerPendingInvoiceFilters($request);
+
+        return view('pharmacy.reports.customer-pending-invoice-print', [
+            'filters' => $filters,
+            'rows' => $this->customerPendingInvoiceRows($filters),
+            'pdfMode' => false,
+        ]);
+    }
+
+    public function customerPendingInvoicesPrint(Request $request): View|Response
+    {
+        $filters = $this->customerPendingInvoiceFilters($request);
+        $rows = $this->customerPendingInvoiceRows($filters);
+
+        if ($request->boolean('html') || $request->boolean('noprint')) {
+            return view('pharmacy.reports.customer-pending-invoice-print', [
+                'filters' => $filters,
+                'rows' => $rows,
+                'pdfMode' => false,
+            ]);
+        }
+
+        $html = view('pharmacy.reports.customer-pending-invoice-print', [
+            'filters' => $filters,
+            'rows' => $rows,
+            'pdfMode' => true,
+        ])->render();
+
+        $pdf = $this->wkhtmlToPdf->fromHtml($html, [
+            'page_size' => 'A4',
+            'orientation' => 'Portrait',
+            'margin_top' => '12mm',
+            'margin_bottom' => '12mm',
+            'margin_left' => '10mm',
+            'margin_right' => '10mm',
+            'smart_shrinking' => true,
+            'viewport_size' => '794x1123',
+        ]);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="Customer Pending Invoice Report.pdf"',
+        ]);
     }
 
     public function purchase(): View
@@ -143,6 +194,80 @@ class ReportController extends Controller
             'title' => $title,
             'subtitle' => $subtitle,
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function customerPendingInvoiceFilters(Request $request): array
+    {
+        $data = $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            'pharmacy_customer_id' => ['nullable', 'exists:pharmacy_customers,id'],
+            'responsible_person_id' => ['nullable', 'exists:pharmacy_responsibles,id'],
+        ]);
+
+        if (! empty($data['date_from']) && ! empty($data['date_to']) && $data['date_from'] > $data['date_to']) {
+            [$data['date_from'], $data['date_to']] = [$data['date_to'], $data['date_from']];
+        }
+
+        return [
+            'date_from' => $data['date_from'] ?? null,
+            'date_to' => $data['date_to'] ?? null,
+            'pharmacy_customer_id' => $data['pharmacy_customer_id'] ?? null,
+            'responsible_person_id' => $data['responsible_person_id'] ?? null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function customerPendingInvoiceMasterOptions(): array
+    {
+        return [
+            'customers' => PharmacyCustomer::query()->orderBy('name')->limit(500)->get(['id', 'name']),
+            'responsibles' => PharmacyResponsible::query()->orderBy('name')->get(['id', 'name']),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Collection<int, array<string, mixed>>
+     */
+    protected function customerPendingInvoiceRows(array $filters): Collection
+    {
+        $query = CustomerInvoice::query()
+            ->with(['customer', 'responsiblePerson'])
+            ->unpaidDues()
+            ->when(filled($filters['date_from']), fn ($q) => $q->whereDate('invoice_date', '>=', $filters['date_from']))
+            ->when(filled($filters['date_to']), fn ($q) => $q->whereDate('invoice_date', '<=', $filters['date_to']))
+            ->when(filled($filters['pharmacy_customer_id']), fn ($q) => $q->where('pharmacy_customer_id', $filters['pharmacy_customer_id']))
+            ->when(filled($filters['responsible_person_id']), fn ($q) => $q->where('responsible_person_id', $filters['responsible_person_id']))
+            ->orderBy('invoice_date')
+            ->orderBy('id');
+
+        return $query->limit(2000)->get()->map(function (CustomerInvoice $invoice) {
+            $customer = $invoice->customer;
+            $customerLabel = trim((string) ($customer?->name ?? ''));
+            if ($customer?->place) {
+                $customerLabel = trim($customerLabel.', '.$customer->place);
+            }
+
+            $billAmount = round((float) ($invoice->total ?? 0), 2);
+            $balance = round((float) ($invoice->balance ?? 0), 2);
+            $paidAmount = round(max(0, $billAmount - $balance), 2);
+            $responsible = trim((string) ($invoice->responsiblePerson?->name ?? ''));
+
+            return [
+                'date' => optional($invoice->invoice_date)->format('d/m/Y') ?: '',
+                'customer' => $customerLabel !== '' ? $customerLabel : '-',
+                'responsible' => $responsible !== '' ? $responsible : '-',
+                'bill_amount' => $billAmount,
+                'paid_amount' => $paidAmount,
+                'balance' => $balance,
+            ];
+        })->values();
     }
 
     /**

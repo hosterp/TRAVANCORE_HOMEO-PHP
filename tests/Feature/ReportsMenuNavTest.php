@@ -72,7 +72,34 @@ class ReportsMenuNavTest extends TestCase
             ->assertSee('Expense Book');
 
         $this->get(route('reports.customer-pending-invoices'))
-            ->assertRedirect(route('unpaid-dues.index'));
+            ->assertOk()
+            ->assertSee('Customer Pending Invoice Report')
+            ->assertSee('Customer')
+            ->assertSee('Responsible Person')
+            ->assertSee('Date From')
+            ->assertSee('Date To')
+            ->assertSee('View')
+            ->assertSee('Print PDF')
+            ->assertSee('Cancel');
+
+        $this->get(route('reports.customer-pending-invoices.view'))
+            ->assertOk()
+            ->assertSee('Customer Pending Payment Report')
+            ->assertSee('Bill Amount')
+            ->assertSee('Paid Amount')
+            ->assertSee('Balance')
+            ->assertSee('Total Amount');
+
+        $pendingHtml = $this->get(route('reports.customer-pending-invoices.print', ['html' => 1]));
+        $pendingHtml->assertOk();
+        $pendingHtml->assertSee('Customer Pending Payment Report');
+        $pendingHtml->assertSee('Responsible Person');
+        $pendingHtml->assertSee('Total Amount');
+
+        $pendingPdf = $this->get(route('reports.customer-pending-invoices.print'));
+        $pendingPdf->assertOk();
+        $pendingPdf->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $pendingPdf->getContent());
 
         $this->get(route('reports.customer-invoices'))
             ->assertOk()
