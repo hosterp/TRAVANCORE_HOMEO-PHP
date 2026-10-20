@@ -85,19 +85,83 @@ class CustomerInvoice extends Model
                 return;
             }
 
+            if ($invoice->isB2bBill()) {
+                if ($invoice->invoice_number && preg_match('/^A\d{3,}$/', $invoice->invoice_number)) {
+                    return;
+                }
+
+                $invoice->forceFill([
+                    'invoice_number' => static::nextB2bInvoiceNumber(),
+                ])->saveQuietly();
+
+                return;
+            }
+
             if ($invoice->invoice_number && preg_match('/^R\d{4,}$/', $invoice->invoice_number)) {
                 return;
             }
 
             $invoice->forceFill([
-                'invoice_number' => static::formatRegularNumber((int) $invoice->id),
+                'invoice_number' => static::nextRegularInvoiceNumber(),
             ])->saveQuietly();
         });
     }
 
-    public static function formatRegularNumber(int $id): string
+    public static function formatRegularNumber(int $sequence): string
     {
-        return 'R'.str_pad((string) $id, 4, '0', STR_PAD_LEFT);
+        return 'R'.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
+    }
+
+    public static function formatB2bNumber(int $sequence): string
+    {
+        return 'A'.str_pad((string) $sequence, 3, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Next cash/credit (non-B2B) invoice number — contiguous R0001, R0002, …
+     * Independent of DB id so packing/holding/B2B rows do not leave gaps.
+     */
+    public static function nextRegularInvoiceNumber(): string
+    {
+        return DB::transaction(function (): string {
+            $existing = static::query()
+                ->regularCustomerBills()
+                ->whereNotNull('invoice_number')
+                ->lockForUpdate()
+                ->get(['invoice_number']);
+
+            $max = 0;
+            foreach ($existing as $row) {
+                if (preg_match('/^R(\d+)$/', (string) $row->invoice_number, $matches)) {
+                    $max = max($max, (int) $matches[1]);
+                }
+            }
+
+            return static::formatRegularNumber($max + 1);
+        });
+    }
+
+    /**
+     * Next B2B invoice number — contiguous A001, A002, … (separate from R####).
+     */
+    public static function nextB2bInvoiceNumber(): string
+    {
+        return DB::transaction(function (): string {
+            $existing = static::query()
+                ->b2bBills()
+                ->whereNotNull('invoice_number')
+                ->lockForUpdate()
+                ->get(['invoice_number']);
+
+            $max = 0;
+            foreach ($existing as $row) {
+                if (preg_match('/^A(\d+)$/', (string) $row->invoice_number, $matches)) {
+                    $max = max($max, (int) $matches[1]);
+                }
+            }
+
+            return static::formatB2bNumber($max + 1);
+        });
     }
 
     public static function financialYearLabel(?string $date = null): string
@@ -263,7 +327,7 @@ class CustomerInvoice extends Model
             return $this->sequence_name ?: '#'.$this->id;
         }
 
-        return $this->id ? static::formatRegularNumber((int) $this->id) : 'NEW';
+        return 'NEW';
     }
 
     protected $fillable = [

@@ -3,20 +3,28 @@
 namespace Tests\Feature;
 
 use App\Models\CustomerInvoice;
+use App\Models\PharmacyCustomer;
 use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class CustomerInvoiceNumberTest extends TestCase
 {
+    use DatabaseTransactions;
+
     public function test_regular_invoice_number_uses_r0000_format(): void
     {
         $this->assertSame('R0034', CustomerInvoice::formatRegularNumber(34));
         $this->assertSame('R0001', CustomerInvoice::formatRegularNumber(1));
         $this->assertSame('R0125', CustomerInvoice::formatRegularNumber(125));
+        $this->assertSame('A007', CustomerInvoice::formatB2bNumber(7));
+        $this->assertSame('A001', CustomerInvoice::formatB2bNumber(1));
     }
 
-    public function test_creating_customer_invoice_assigns_r_number(): void
+    public function test_creating_customer_invoice_assigns_next_r_number_not_db_id(): void
     {
+        $before = CustomerInvoice::nextRegularInvoiceNumber();
+
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
             'payment_mode' => 'cash',
@@ -26,13 +34,60 @@ class CustomerInvoiceNumberTest extends TestCase
             'is_holding_invoice' => false,
             'is_packing_invoice' => false,
             'is_quotation_invoice' => false,
+            'is_b2b_invoice' => false,
         ]);
 
-        $expected = CustomerInvoice::formatRegularNumber((int) $invoice->id);
-
-        $this->assertSame($expected, $invoice->fresh()->invoice_number);
-        $this->assertSame($expected, $invoice->fresh()->displayNumber());
+        $this->assertSame($before, $invoice->fresh()->invoice_number);
+        $this->assertSame($before, $invoice->fresh()->displayNumber());
         $this->assertMatchesRegularExpression('/^R\d{4,}$/', $invoice->fresh()->invoice_number);
+    }
+
+    public function test_regular_numbers_stay_contiguous_when_other_document_types_exist(): void
+    {
+        $first = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_b2b_invoice' => false,
+        ]);
+
+        CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_holding_invoice' => true,
+            'sequence_name' => 'HOLD/TEST',
+        ]);
+
+        CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_b2b_invoice' => true,
+        ]);
+
+        $second = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_b2b_invoice' => false,
+        ]);
+
+        preg_match('/^R(\d+)$/', (string) $first->fresh()->invoice_number, $firstMatch);
+        preg_match('/^R(\d+)$/', (string) $second->fresh()->invoice_number, $secondMatch);
+
+        $this->assertNotEmpty($firstMatch);
+        $this->assertNotEmpty($secondMatch);
+        $this->assertSame(((int) $firstMatch[1]) + 1, (int) $secondMatch[1]);
+        $this->assertMatchesRegularExpression('/^A\d{3,}$/', CustomerInvoice::query()->where('is_b2b_invoice', true)->latest('id')->value('invoice_number'));
     }
 
     public function test_new_bill_create_generates_invoice_number_immediately(): void
@@ -42,10 +97,10 @@ class CustomerInvoiceNumberTest extends TestCase
 
         $this->actingAs($user);
 
+        $expected = CustomerInvoice::nextRegularInvoiceNumber();
+
         $response = $this->get(route('customer-invoices.create'));
         $invoice = $this->invoiceFromCreateRedirect($response);
-
-        $expected = CustomerInvoice::formatRegularNumber((int) $invoice->id);
 
         $response->assertRedirect(route('customer-invoices.edit', $invoice));
         $this->assertSame($expected, $invoice->invoice_number);
@@ -77,6 +132,7 @@ class CustomerInvoiceNumberTest extends TestCase
         ]);
 
         $beforeMaxId = (int) CustomerInvoice::query()->max('id');
+        $expected = CustomerInvoice::nextRegularInvoiceNumber();
 
         $response = $this->get(route('customer-invoices.create'));
         $invoice = $this->invoiceFromCreateRedirect($response);
@@ -84,10 +140,47 @@ class CustomerInvoiceNumberTest extends TestCase
         $response->assertRedirect(route('customer-invoices.edit', $invoice));
         $this->assertNotSame((int) $oldEmpty->id, (int) $invoice->id);
         $this->assertGreaterThan($beforeMaxId, (int) $invoice->id);
-        $this->assertSame(
-            CustomerInvoice::formatRegularNumber((int) $invoice->id),
-            $invoice->invoice_number
-        );
+        $this->assertSame($expected, $invoice->invoice_number);
+    }
+
+    public function test_customer_invoice_index_orders_by_number_desc(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Seq Customer '.uniqid(),
+            'is_b2b' => false,
+        ]);
+
+        $older = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'posted',
+            'status' => 'posted',
+            'is_b2b_invoice' => false,
+        ]);
+        $newer = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'posted',
+            'status' => 'posted',
+            'is_b2b_invoice' => false,
+        ]);
+
+        $html = $this->get(route('customer-invoices.index'))->assertOk()->getContent();
+        $posNewer = strpos($html, $newer->fresh()->invoice_number);
+        $posOlder = strpos($html, $older->fresh()->invoice_number);
+
+        $this->assertNotFalse($posNewer);
+        $this->assertNotFalse($posOlder);
+        $this->assertLessThan($posOlder, $posNewer);
     }
 
     protected function invoiceFromCreateRedirect($response): CustomerInvoice

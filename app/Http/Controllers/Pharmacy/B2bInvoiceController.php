@@ -15,6 +15,7 @@ class B2bInvoiceController extends CustomerInvoiceController
             'title' => 'B2B Invoices',
             'invoices' => CustomerInvoice::with('customer')
                 ->b2bBills()
+                ->orderByRaw("COALESCE(NULLIF(regexp_replace(invoice_number, '[^0-9]', '', 'g'), '')::bigint, id) DESC")
                 ->orderByDesc('id')
                 ->paginate(20),
             'createRoute' => 'b2b-invoices.create',

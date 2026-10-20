@@ -39,6 +39,7 @@ class CustomerInvoiceController extends Controller
             'title' => 'Customer Invoices',
             'invoices' => CustomerInvoice::with('customer')
                 ->regularCustomerBills()
+                ->orderByRaw("COALESCE(NULLIF(regexp_replace(invoice_number, '[^0-9]', '', 'g'), '')::bigint, id) DESC")
                 ->orderByDesc('id')
                 ->paginate(20),
             'createRoute' => 'customer-invoices.create',
