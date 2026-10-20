@@ -9,6 +9,7 @@ use App\Http\Controllers\Master\CompanyController;
 use App\Http\Controllers\Master\CustomerController;
 use App\Http\Controllers\Master\CustomerDiscountController;
 use App\Http\Controllers\Master\CustomerGroupDiscountController;
+use App\Http\Controllers\Master\ExpenseTypeController;
 use App\Http\Controllers\Master\FiscalYearController;
 use App\Http\Controllers\Master\GroupController;
 use App\Http\Controllers\Master\MedicineController;
@@ -29,6 +30,7 @@ use App\Http\Controllers\Pharmacy\CreditNoteController;
 use App\Http\Controllers\Pharmacy\CustomerInvoiceController;
 use App\Http\Controllers\Pharmacy\DebitNoteController;
 use App\Http\Controllers\Pharmacy\EnquiryController;
+use App\Http\Controllers\Pharmacy\ExpenseBookController;
 use App\Http\Controllers\Pharmacy\GstTaxReportController;
 use App\Http\Controllers\Pharmacy\HoldingInvoiceController;
 use App\Http\Controllers\Pharmacy\PackingSlipController;
@@ -83,7 +85,10 @@ Route::middleware('auth')->group(function () {
         Route::resource('supplier-additional-discounts', SupplierAdditionalDiscountController::class)->except(['show']);
         Route::resource('fiscal-years', FiscalYearController::class)->except(['show']);
         Route::resource('account-periods', AccountPeriodController::class)->except(['show']);
+        Route::resource('expense-types', ExpenseTypeController::class)->except(['show']);
     });
+
+    Route::resource('expense-books', ExpenseBookController::class)->except(['show', 'store']);
 
     Route::get('/stock/entries', [StockEntryController::class, 'index'])->name('stock.entries.index');
     Route::get('/stock/entries/{entry_stock}/edit', [StockEntryController::class, 'edit'])->name('stock.entries.edit');
@@ -197,6 +202,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/expense-book', [ReportController::class, 'expenseBook'])->name('reports.expense-book');
     Route::get('/reports/expense-types', [ReportController::class, 'expenseTypes'])->name('reports.expense-types');
     Route::get('/reports/customer-invoices', [ReportController::class, 'customerInvoices'])->name('reports.customer-invoices');
+    Route::get('/reports/customer-invoices/print', [ReportController::class, 'customerInvoicesPrint'])->name('reports.customer-invoices.print');
     Route::get('/reports/supplier-invoices', [ReportController::class, 'supplierInvoices'])->name('reports.supplier-invoices');
     Route::get('/reports/customer-pending-invoices', [ReportController::class, 'customerPendingInvoices'])->name('reports.customer-pending-invoices');
     Route::get('/reports/purchase', [ReportController::class, 'purchase'])->name('reports.purchase');

@@ -3,28 +3,81 @@
 namespace App\Http\Controllers;
 
 use App\Models\CustomerInvoice;
+use App\Models\CustomerInvoiceLine;
 use App\Models\PartnerPayment;
+use App\Models\PharmacyCompany;
 use App\Models\PharmacyCustomer;
+use App\Models\PharmacyGroup;
+use App\Models\PharmacyMedicine;
+use App\Models\PharmacyPacking;
+use App\Models\PharmacyPotency;
 use App\Models\User;
+use App\Services\Pharmacy\WkhtmlToPdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class ReportController extends Controller
 {
-    public function expenseBook(): View
+    public function __construct(
+        private readonly WkhtmlToPdf $wkhtmlToPdf,
+    ) {}
+
+    public function expenseBook(): RedirectResponse
     {
-        return $this->placeholder('Expense Book', 'Record and review pharmacy expenses.');
+        return redirect()->route('expense-books.index');
     }
 
-    public function expenseTypes(): View
+    public function expenseTypes(): RedirectResponse
     {
-        return $this->placeholder('Expense Types', 'Configure expense type masters.');
+        return redirect()->route('masters.expense-types.index');
     }
 
-    public function customerInvoices(): View
+    public function customerInvoices(Request $request): View
     {
-        return $this->placeholder('Customer Invoice Report', 'Detailed customer invoice listing and totals.');
+        return view('pharmacy.reports.customer-invoice-wizard', [
+            'filters' => $this->customerInvoiceFilters($request),
+            ...$this->customerInvoiceMasterOptions(),
+        ]);
+    }
+
+    public function customerInvoicesPrint(Request $request): View|Response
+    {
+        $filters = $this->customerInvoiceFilters($request);
+        $rows = $this->customerInvoiceRows($filters);
+
+        if ($request->boolean('html') || $request->boolean('noprint')) {
+            return view('pharmacy.reports.customer-invoice-print', [
+                'filters' => $filters,
+                'rows' => $rows,
+                'pdfMode' => false,
+            ]);
+        }
+
+        $html = view('pharmacy.reports.customer-invoice-print', [
+            'filters' => $filters,
+            'rows' => $rows,
+            'pdfMode' => true,
+        ])->render();
+
+        $pdf = $this->wkhtmlToPdf->fromHtml($html, [
+            'page_size' => 'A4',
+            'orientation' => 'Landscape',
+            'margin_top' => '8mm',
+            'margin_bottom' => '8mm',
+            'margin_left' => '8mm',
+            'margin_right' => '8mm',
+            'smart_shrinking' => true,
+            // A4 landscape at ~96dpi so the table scales onto one page width.
+            'viewport_size' => '1123x794',
+        ]);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="Customer Invoice Detailed Report.pdf"',
+        ]);
     }
 
     public function supplierInvoices(): View
@@ -48,6 +101,120 @@ class ReportController extends Controller
             'title' => $title,
             'subtitle' => $subtitle,
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function customerInvoiceFilters(Request $request): array
+    {
+        $data = $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            'pharmacy_customer_id' => ['nullable', 'exists:pharmacy_customers,id'],
+            'medicine_id' => ['nullable', 'exists:pharmacy_medicines,id'],
+            'potency_id' => ['nullable', 'exists:pharmacy_potencies,id'],
+            'group_id' => ['nullable', 'exists:pharmacy_groups,id'],
+            'company_id' => ['nullable', 'exists:pharmacy_companies,id'],
+            'packing_id' => ['nullable', 'exists:pharmacy_packings,id'],
+        ]);
+
+        if (! empty($data['date_from']) && ! empty($data['date_to']) && $data['date_from'] > $data['date_to']) {
+            [$data['date_from'], $data['date_to']] = [$data['date_to'], $data['date_from']];
+        }
+
+        return [
+            'date_from' => $data['date_from'] ?? null,
+            'date_to' => $data['date_to'] ?? null,
+            'pharmacy_customer_id' => $data['pharmacy_customer_id'] ?? null,
+            'medicine_id' => $data['medicine_id'] ?? null,
+            'potency_id' => $data['potency_id'] ?? null,
+            'group_id' => $data['group_id'] ?? null,
+            'company_id' => $data['company_id'] ?? null,
+            'packing_id' => $data['packing_id'] ?? null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function customerInvoiceMasterOptions(): array
+    {
+        return [
+            'customers' => PharmacyCustomer::query()->orderBy('name')->limit(500)->get(['id', 'name']),
+            'medicines' => PharmacyMedicine::query()->orderBy('name')->limit(500)->get(['id', 'name']),
+            'companies' => PharmacyCompany::query()->orderBy('name')->get(['id', 'name']),
+            'groups' => PharmacyGroup::query()->orderBy('name')->get(['id', 'name']),
+            'potencies' => PharmacyPotency::query()->orderBy('name')->get(['id', 'name']),
+            'packings' => PharmacyPacking::query()->orderBy('name')->get(['id', 'name']),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Collection<int, array<string, mixed>>
+     */
+    protected function customerInvoiceRows(array $filters): Collection
+    {
+        $query = CustomerInvoiceLine::query()
+            ->with([
+                'invoice.customer',
+                'medicine',
+                'potency',
+                'group',
+                'company',
+                'packing',
+            ])
+            ->whereHas('invoice', function ($invoice) use ($filters): void {
+                $invoice->where('is_holding_invoice', false)
+                    ->where('is_packing_invoice', false)
+                    ->where('is_quotation_invoice', false)
+                    ->where('is_credit_note', false)
+                    ->where('is_debit_note', false)
+                    ->where('state', '!=', 'cancelled')
+                    ->when(filled($filters['date_from']), fn ($q) => $q->whereDate('invoice_date', '>=', $filters['date_from']))
+                    ->when(filled($filters['date_to']), fn ($q) => $q->whereDate('invoice_date', '<=', $filters['date_to']))
+                    ->when(filled($filters['pharmacy_customer_id']), fn ($q) => $q->where('pharmacy_customer_id', $filters['pharmacy_customer_id']));
+            })
+            ->when(filled($filters['medicine_id']), fn ($q) => $q->where('medicine_id', $filters['medicine_id']))
+            ->when(filled($filters['company_id']), fn ($q) => $q->where('company_id', $filters['company_id']))
+            ->when(filled($filters['group_id']), fn ($q) => $q->where('group_id', $filters['group_id']))
+            ->when(filled($filters['potency_id']), fn ($q) => $q->where('potency_id', $filters['potency_id']))
+            ->when(filled($filters['packing_id']), fn ($q) => $q->where('packing_id', $filters['packing_id']))
+            ->join('customer_invoices', 'customer_invoices.id', '=', 'customer_invoice_lines.customer_invoice_id')
+            ->orderBy('customer_invoices.invoice_date')
+            ->orderBy('customer_invoices.id')
+            ->orderBy('customer_invoice_lines.id')
+            ->select('customer_invoice_lines.*');
+
+        return $query->limit(5000)->get()->map(function (CustomerInvoiceLine $line) {
+            $customer = $line->invoice?->customer;
+            $customerLabel = trim((string) ($customer?->name ?? ''));
+            if ($customer?->place) {
+                $customerLabel = trim($customerLabel.', '.$customer->place);
+            }
+
+            $exp = $line->exp;
+            $expLabel = '';
+            if ($exp) {
+                $expLabel = method_exists($exp, 'format')
+                    ? $exp->format('d/m/Y')
+                    : (string) $exp;
+            }
+
+            return [
+                'date' => optional($line->invoice?->invoice_date)->format('d/m/Y') ?: '',
+                'customer' => $customerLabel,
+                'medicine' => $line->medicine?->name ?: '',
+                'potency' => $line->potency?->name ?: '',
+                'group' => $line->group?->name ?: '',
+                'company' => $line->company?->name ?: '',
+                'packing' => $line->packing?->name ?: '',
+                'mfg' => filled($line->mfg) ? (string) $line->mfg : '',
+                'exp' => $expLabel,
+                'amount' => (float) ($line->total ?? 0),
+            ];
+        })->values();
     }
 
     public function cashbook(Request $request): View

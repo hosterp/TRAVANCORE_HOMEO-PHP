@@ -34,8 +34,8 @@ class ReportsMenuNavTest extends TestCase
         $home->assertSee(route('employee-performance.index'), false);
         $home->assertSee(route('reports.tax'), false);
         $home->assertSee(route('reports.purchase-tax'), false);
-        $home->assertSee(route('reports.expense-book'), false);
-        $home->assertSee(route('reports.expense-types'), false);
+        $home->assertSee(route('expense-books.index'), false);
+        $home->assertSee(route('masters.expense-types.index'), false);
         $home->assertSee(route('reports.customer-invoices'), false);
         $home->assertSee(route('reports.supplier-invoices'), false);
         $home->assertSee(route('reports.customer-pending-invoices'), false);
@@ -65,10 +65,41 @@ class ReportsMenuNavTest extends TestCase
             ->assertSee('B2B HSN BY BILL');
 
         $this->get(route('reports.expense-book'))
+            ->assertRedirect(route('expense-books.index'));
+
+        $this->get(route('expense-books.index'))
             ->assertOk()
             ->assertSee('Expense Book');
 
         $this->get(route('reports.customer-pending-invoices'))
             ->assertRedirect(route('unpaid-dues.index'));
+
+        $this->get(route('reports.customer-invoices'))
+            ->assertOk()
+            ->assertSee('Customer Invoice Report')
+            ->assertSee('Date From')
+            ->assertSee('Date To')
+            ->assertSee('Customer')
+            ->assertSee('Product')
+            ->assertSee('Potency')
+            ->assertSee('Group')
+            ->assertSee('Company')
+            ->assertSee('Packing')
+            ->assertSee('Print')
+            ->assertSee('Cancel');
+
+        $html = $this->get(route('reports.customer-invoices.print', ['html' => 1]));
+        $html->assertOk();
+        $html->assertSee('Customer Invoice Report');
+        $html->assertSee('Sl# No');
+        $html->assertSee('Medicine');
+        $html->assertSee('Manf:Date');
+        $html->assertSee('Expiry:Date');
+        $html->assertSee('Amount');
+
+        $pdf = $this->get(route('reports.customer-invoices.print'));
+        $pdf->assertOk();
+        $pdf->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
     }
 }

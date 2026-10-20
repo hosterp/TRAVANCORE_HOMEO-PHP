@@ -104,8 +104,8 @@
                 <a href="{{ route('reports.purchase-tax') }}">Purchase Tax Report</a>
 
                 <div class="master-menu-section">Expense Book</div>
-                <a href="{{ route('reports.expense-book') }}">Expense Book</a>
-                <a href="{{ route('reports.expense-types') }}">Expense Types</a>
+                <a href="{{ route('expense-books.index') }}">Expense Book</a>
+                <a href="{{ route('masters.expense-types.index') }}">Expense Types</a>
 
                 <div class="master-menu-section">Invoice Report</div>
                 <a href="{{ route('reports.customer-invoices') }}">Customer Invoice Report</a>
