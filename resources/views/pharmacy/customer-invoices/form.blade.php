@@ -489,6 +489,7 @@
         class="invoice-form"
         data-is-credit-note="{{ $isCreditNoteForm ? '1' : '0' }}"
         data-is-debit-note="{{ $isDebitNoteForm ? '1' : '0' }}"
+        data-payment-state="{{ $invoice->payment_state ?? '' }}"
     >
         @csrf
         @if ($invoice->exists) @method('PUT') @endif
@@ -2271,8 +2272,19 @@
 
         var expense = num(document.getElementById('invoice-expense'));
         var total = round2(subtotal + taxTotal + expense);
-        var isCreditNote = form.getAttribute('data-is-credit-note') === '1';
-        var balance = (isCreditNote || paymentMode() === 'credit') ? total : 0;
+        var paymentState = String(form.getAttribute('data-payment-state') || '');
+        var balance;
+        if (paymentState === 'paid') {
+            balance = 0;
+        } else if (paymentState === 'partially_paid' || paymentState === 'partial') {
+            // Keep server-rendered remaining balance while editing lines.
+            balance = Math.min(num(document.getElementById('summary-balance')) || total, total);
+            if (balance <= 0) {
+                balance = total;
+            }
+        } else {
+            balance = total;
+        }
 
         setVal(document.getElementById('summary-subtotal'), subtotal);
         setVal(document.getElementById('summary-discount-total'), discountTotal);

@@ -330,6 +330,26 @@ class CustomerInvoice extends Model
         return 'NEW';
     }
 
+    /**
+     * Amount still due for list/tree views: 0 after Pay, otherwise outstanding total.
+     */
+    public function outstandingBalance(): float
+    {
+        $paymentState = (string) ($this->payment_state ?? '');
+        if ($paymentState === 'paid') {
+            return 0.0;
+        }
+
+        if (in_array($paymentState, ['partially_paid', 'partial'], true)) {
+            return max(0.0, round((float) $this->balance, 2));
+        }
+
+        $balance = round((float) $this->balance, 2);
+        $total = round((float) $this->total, 2);
+
+        return $balance > 0.009 ? $balance : $total;
+    }
+
     protected $fillable = [
         'pharmacy_customer_id',
         'pharmacy_supplier_id',

@@ -79,7 +79,7 @@
                         <td>{{ optional($inv->invoice_date)->format('d M Y') }}</td>
                         <td class="num">₹ {{ number_format($inv->total, 2) }}</td>
                         <td class="num">₹ {{ number_format($inv->tax_total ?? 0, 2) }}</td>
-                        <td class="num">₹ {{ number_format($inv->balance, 2) }}</td>
+                        <td class="num">₹ {{ number_format($inv->outstandingBalance(), 2) }}</td>
                         <td>
                             <span class="badge badge-{{ str_replace(' ', '-', strtolower($inv->state ?? 'draft')) }}">
                                 {{ $inv->state }}

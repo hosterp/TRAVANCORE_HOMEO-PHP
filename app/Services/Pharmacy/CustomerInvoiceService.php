@@ -129,10 +129,15 @@ class CustomerInvoiceService
         $invoice->cgst = round($taxTotal / 2, 2);
         $invoice->sgst = round($taxTotal / 2, 2);
         $invoice->total = round($subtotal + $taxTotal + $expense, 2);
-        if ($invoice->is_credit_note || $invoice->is_debit_note || $invoice->payment_mode === 'credit') {
-            $invoice->balance = $invoice->total;
-        } else {
+        $paymentState = (string) ($invoice->payment_state ?? '');
+        if ($paymentState === 'paid') {
             $invoice->balance = 0;
+        } elseif (in_array($paymentState, ['partially_paid', 'partial'], true)) {
+            // Keep remaining balance from prior payments; clamp if total shrank.
+            $invoice->balance = max(0.0, min((float) $invoice->balance, (float) $invoice->total));
+        } else {
+            // Unpaid cash/credit/return notes show full bill amount until Pay.
+            $invoice->balance = $invoice->total;
         }
         $invoice->save();
 
@@ -326,7 +331,6 @@ class CustomerInvoiceService
 
         $invoice = $invoice->fresh(['lines', 'customer']) ?? $invoice;
 
-        // Cash / non-credit bills are already settled when posted.
         if ((string) $invoice->payment_state === 'paid' && (float) $invoice->balance <= 0) {
             return $invoice;
         }
@@ -353,10 +357,13 @@ class CustomerInvoiceService
 
             $newBalance = max(0.0, round($due - $amount, 2));
             $invoice->payment_mode = $mode;
-            $invoice->balance = $newBalance;
-            $invoice->payment_state = $newBalance <= 0.009 ? 'paid' : 'partially_paid';
             if ($newBalance <= 0.009) {
+                // Full settlement — tree/list Balance must read 0 after Pay.
                 $invoice->balance = 0;
+                $invoice->payment_state = 'paid';
+            } else {
+                $invoice->balance = $newBalance;
+                $invoice->payment_state = 'partially_paid';
             }
             $invoice->save();
 
@@ -421,7 +428,9 @@ class CustomerInvoiceService
             $invoice->holding_is_open = false;
             $invoice->state = 'posted';
             $invoice->status = 'posted';
-            $invoice->payment_state = $invoice->payment_mode === 'credit' ? 'not_paid' : 'paid';
+            // Cash and credit both stay unpaid until Pay is registered.
+            $invoice->payment_state = 'not_paid';
+            $invoice->balance = (float) $invoice->total;
             $invoice->staff_verified_at = now();
             if ($user) {
                 $invoice->verified_by = $user->id;

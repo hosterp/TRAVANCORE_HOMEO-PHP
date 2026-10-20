@@ -209,6 +209,11 @@ class CustomerInvoicePayModalTest extends TestCase
         $invoice->refresh();
         $this->assertSame('paid', $invoice->payment_state);
         $this->assertEquals(0.0, (float) $invoice->balance);
+        $this->assertEquals(0.0, $invoice->outstandingBalance());
+
+        $this->get(route('customer-invoices.index'))
+            ->assertOk()
+            ->assertSee($invoice->displayNumber(), false);
     }
 
     public function test_pay_posts_draft_cash_invoice_with_stock(): void
