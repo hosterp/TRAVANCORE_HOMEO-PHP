@@ -1077,7 +1077,16 @@
 
             @unless ($isQuotationForm)
                 <div class="cci-footer-actions">
-                    <button type="button" class="btn-ghost btn-sm" disabled>E WayReport</button>
+                    @if ($invoice->exists)
+                        <a
+                            class="btn-ghost btn-sm"
+                            href="{{ route('customer-invoices.e-way-report', $invoice) }}"
+                            target="_blank"
+                            rel="noopener"
+                        >E WayReport</a>
+                    @else
+                        <button type="button" class="btn-ghost btn-sm" disabled>E WayReport</button>
+                    @endif
                 </div>
             @endunless
         </div>

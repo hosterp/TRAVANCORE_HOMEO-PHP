@@ -121,6 +121,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/customer-invoices/{customer_invoice}/post', [CustomerInvoiceController::class, 'post'])->name('customer-invoices.post');
     Route::post('/customer-invoices/{customer_invoice}/pay', [CustomerInvoiceController::class, 'pay'])->name('customer-invoices.pay');
     Route::get('/customer-invoices/{customer_invoice}/print', [CustomerInvoiceController::class, 'print'])->name('customer-invoices.print');
+    Route::get('/customer-invoices/{customer_invoice}/e-way-report', [CustomerInvoiceController::class, 'eWayReport'])
+        ->name('customer-invoices.e-way-report');
 
     Route::resource('holding-invoices', HoldingInvoiceController::class)->except(['destroy']);
     Route::resource('b2b-invoices', B2bInvoiceController::class)->except(['destroy']);

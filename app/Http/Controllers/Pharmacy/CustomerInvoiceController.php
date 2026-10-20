@@ -309,6 +309,73 @@ class CustomerInvoiceController extends Controller
         ]);
     }
 
+    /**
+     * HSN tax / E-Way report for a single customer invoice bill.
+     */
+    public function eWayReport(CustomerInvoice $customerInvoice): View|Response
+    {
+        $customerInvoice->load(['customer', 'lines']);
+
+        $grouped = [];
+        foreach ($customerInvoice->lines as $line) {
+            $hsn = trim((string) ($line->hsn ?? ''));
+            if ($hsn === '') {
+                $hsn = '—';
+            }
+            $tax = round((float) ($line->tax_percent ?? 0), 2);
+            $key = $hsn.'|'.number_format($tax, 2, '.', '');
+
+            if (! isset($grouped[$key])) {
+                $grouped[$key] = [
+                    'hsn' => $hsn,
+                    'qty' => 0.0,
+                    'tax' => $tax,
+                    'tax_amt' => 0.0,
+                    'total' => 0.0,
+                ];
+            }
+
+            $grouped[$key]['qty'] += (float) ($line->qty ?? 0);
+            $grouped[$key]['tax_amt'] += (float) ($line->tax_amt ?? 0);
+            $grouped[$key]['total'] += (float) ($line->total ?? 0);
+        }
+
+        ksort($grouped);
+        $rows = collect(array_values($grouped));
+        $totalTaxAmt = round((float) $rows->sum('tax_amt'), 2);
+        $totalAmount = round((float) $rows->sum('total'), 2);
+
+        $payload = [
+            'invoice' => $customerInvoice,
+            'rows' => $rows,
+            'totalTaxAmt' => $totalTaxAmt,
+            'totalAmount' => $totalAmount,
+        ];
+
+        if (request()->boolean('html') || request()->boolean('noprint')) {
+            return view('pharmacy.customer-invoices.e-way-report', $payload + ['pdfMode' => false]);
+        }
+
+        $html = view('pharmacy.customer-invoices.e-way-report', $payload + ['pdfMode' => true])->render();
+
+        $pdf = $this->wkhtmlToPdf->fromHtml($html, [
+            'page_size' => 'A4',
+            'orientation' => 'Portrait',
+            'margin_top' => '12mm',
+            'margin_bottom' => '12mm',
+            'margin_left' => '12mm',
+            'margin_right' => '12mm',
+            'smart_shrinking' => true,
+        ]);
+
+        $filename = 'E-Way Report - '.$customerInvoice->displayNumber().'.pdf';
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
+        ]);
+    }
+
     protected function form(CustomerInvoice $invoice, string $view = 'pharmacy.customer-invoices.form'): View
     {
         $invoice->loadMissing(['billedByUser', 'verifiedByUser', 'customer']);
