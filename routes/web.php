@@ -243,6 +243,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/attendance-marking/{attendance}/approve', [AttendanceMarkingController::class, 'approveLine'])->name('attendance-marking.approve-line');
     Route::delete('/attendance-marking/{attendance}', [AttendanceMarkingController::class, 'destroyLine'])->name('attendance-marking.destroy-line');
     Route::get('/monthly-attendance-report', [MonthlyAttendanceReportController::class, 'index'])->name('monthly-attendance-report.index');
+    Route::get('/monthly-attendance-report/view', [MonthlyAttendanceReportController::class, 'view'])->name('monthly-attendance-report.view');
+    Route::get('/monthly-attendance-report/print', [MonthlyAttendanceReportController::class, 'print'])->name('monthly-attendance-report.print');
 
     Route::get('/enquiries', [EnquiryController::class, 'index'])->name('enquiries.index');
     Route::get('/enquiries/create', [EnquiryController::class, 'create'])->name('enquiries.create');

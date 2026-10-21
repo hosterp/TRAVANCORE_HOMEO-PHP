@@ -1,81 +1,119 @@
 @extends('layouts.pharmacy')
 
-@section('title', 'Monthly Attendance Report')
+@section('title', 'Monthly Attendance Report — '.$monthLabel)
+
+@push('styles')
+<style>
+    .mar-result { padding: 0.75rem 1rem 1.5rem; }
+    .mar-result-cp {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.85rem;
+    }
+    .mar-result-title { font-size: 1.15rem; font-weight: 700; color: #212529; }
+    .mar-result-meta { color: #64748b; font-size: 0.9rem; }
+    .mar-result-actions { margin-left: auto; display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .mar-result-panel {
+        background: #fff;
+        border: 1px solid #d0d5d9;
+        border-radius: 2px;
+        overflow: hidden;
+    }
+    .mar-result-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .mar-result-table th, .mar-result-table td {
+        border: 1px solid #ced4da;
+        padding: 0.35rem 0.3rem;
+        text-align: center;
+    }
+    .mar-result-table th {
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #495057;
+        background: #f8f9fa;
+        white-space: nowrap;
+    }
+    .mar-result-table .col-name,
+    .mar-result-table .col-desig { text-align: left; }
+    .mar-legend { padding: 0.65rem 1rem; color: #64748b; font-size: 0.85rem; border-top: 1px solid #e9ecef; }
+</style>
+@endpush
 
 @section('content')
-<div class="list-page" style="max-width:none;width:100%;">
-    <div class="list-page-header">
-        <div>
-            <h1 class="list-page-title">Monthly Attendance Report</h1>
-            <p class="list-page-subtitle">{{ $monthLabel }}</p>
+@php
+    $query = array_filter([
+        'month' => $month,
+        'year' => $year,
+        'employee_id' => $filters['employee_id'] ?? null,
+        'approved_only' => ($filters['approved_only'] ?? false) ? '1' : '0',
+    ], fn ($v) => $v !== null && $v !== '');
+    $hasMarkings = collect($report)->contains(fn ($row) => ($row['marked'] ?? 0) > 0);
+@endphp
+<div class="mar-result">
+    <div class="mar-result-cp">
+        <span class="mar-result-title">Monthly Attendance Report</span>
+        <span class="mar-result-meta">
+            {{ $monthLabel }}
+            @if ($selectedEmployee) · {{ $selectedEmployee->name }} @endif
+            @if ($approvedOnly) · Approved only @endif
+        </span>
+        <div class="mar-result-actions">
+            <a class="btn-ghost" href="{{ route('monthly-attendance-report.index', $query) }}">Back</a>
+            <a class="btn-primary" href="{{ route('monthly-attendance-report.print', $query) }}" target="_blank">Print</a>
         </div>
     </div>
 
-    <form method="get" class="list-panel form-panel" style="margin-bottom:0.85rem;display:flex;gap:0.75rem;align-items:end;flex-wrap:wrap;">
-        <div class="form-row" style="margin:0;min-width:140px;">
-            <label for="rep-month">Month</label>
-            <select id="rep-month" name="month">
-                @for ($m = 1; $m <= 12; $m++)
-                    <option value="{{ $m }}" @selected($month === $m)>{{ \Illuminate\Support\Carbon::create(null, $m, 1)->format('F') }}</option>
-                @endfor
-            </select>
-        </div>
-        <div class="form-row" style="margin:0;min-width:120px;">
-            <label for="rep-year">Year</label>
-            <input id="rep-year" type="number" name="year" value="{{ $year }}" min="2000" max="2100">
-        </div>
-        <button type="submit" class="btn-primary">Refresh</button>
-    </form>
-
-    <div class="list-panel">
+    <div class="mar-result-panel">
         <div class="table-scroll">
-            <table class="pro-table">
+            <table class="mar-result-table">
                 <thead>
                     <tr>
-                        <th>Employee</th>
-                        <th>Department</th>
-                        <th class="num">Present</th>
-                        <th class="num">Absent</th>
-                        <th class="num">Half Day</th>
-                        <th class="num">Leave</th>
-                        <th class="num">Marked / Days</th>
-                        @for ($d = 1; $d <= min(15, $daysInMonth); $d++)
-                            <th class="num">{{ $d }}</th>
+                        <th class="col-name">Employee</th>
+                        <th class="col-desig">Designation</th>
+                        @for ($d = 1; $d <= $daysInMonth; $d++)
+                            <th>{{ $d }}</th>
                         @endfor
+                        <th>FP</th>
+                        <th>HP</th>
+                        <th>AB</th>
+                        <th>Days</th>
                     </tr>
                 </thead>
                 <tbody>
-                @forelse ($report as $row)
+                @if (! $hasMarkings)
                     <tr>
-                        <td><strong>{{ $row['employee']->name }}</strong></td>
-                        <td>{{ $row['employee']->department ?: '—' }}</td>
-                        <td class="num">{{ $row['present'] }}</td>
-                        <td class="num">{{ $row['absent'] }}</td>
-                        <td class="num">{{ $row['half_day'] }}</td>
-                        <td class="num">{{ $row['leave'] }}</td>
-                        <td class="num">{{ $row['marked'] }} / {{ $row['days_in_month'] }}</td>
-                        @for ($d = 1; $d <= min(15, $daysInMonth); $d++)
-                            @php
-                                $code = match ($row['days'][$d] ?? null) {
-                                    'present' => 'P',
-                                    'absent' => 'A',
-                                    'half_day' => 'H',
-                                    'leave' => 'L',
-                                    default => '',
-                                };
-                            @endphp
-                            <td class="num">{{ $code }}</td>
-                        @endfor
+                        <td colspan="{{ 6 + $daysInMonth }}" style="text-align:center;color:#64748b;padding:1.25rem;">
+                            No attendance markings found for this month.
+                        </td>
                     </tr>
-                @empty
-                    <tr><td colspan="{{ 7 + min(15, $daysInMonth) }}" class="empty-row">No active employees.</td></tr>
-                @endforelse
+                @else
+                    @foreach ($report as $row)
+                        <tr>
+                            <td class="col-name"><strong>{{ $row['employee']->name }}</strong></td>
+                            <td class="col-desig">{{ $row['designation'] ?: '—' }}</td>
+                            @for ($d = 1; $d <= $daysInMonth; $d++)
+                                @php
+                                    $code = match ($row['days'][$d] ?? null) {
+                                        'present' => 'P',
+                                        'half_day' => 'H',
+                                        'absent' => 'A',
+                                        default => '',
+                                    };
+                                @endphp
+                                <td>{{ $code }}</td>
+                            @endfor
+                            <td>{{ $row['present'] }}</td>
+                            <td>{{ $row['half_day'] }}</td>
+                            <td>{{ $row['absent'] }}</td>
+                            <td>{{ $row['present'] + $row['half_day'] + $row['absent'] }}</td>
+                        </tr>
+                    @endforeach
+                @endif
                 </tbody>
             </table>
         </div>
-        <div style="padding:0.65rem 1rem;color:#64748b;font-size:0.85rem;border-top:1px solid #e9ecef;">
-            Legend: P = Present, A = Absent, H = Half Day, L = Leave (days 1–15 shown; totals cover full month)
-        </div>
+        <div class="mar-legend">P = Full Present | H = Half Present | A = Absent</div>
     </div>
 </div>
 @endsection
