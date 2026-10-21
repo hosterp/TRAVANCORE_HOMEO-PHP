@@ -183,8 +183,8 @@
                     <div class="emp-avatar" style="background: {{ $employee->cardColor() }}">{{ $employee->initial() }}</div>
                     <div>
                         <div class="emp-name">{{ $employee->name }}</div>
-                        <div class="emp-meta">{{ $employee->email ?: '—' }}</div>
-                        <div class="emp-meta">{{ $employee->phone ?: '' }}</div>
+                        <div class="emp-meta">{{ $employee->workEmailDisplay() ?: '—' }}</div>
+                        <div class="emp-meta">{{ $employee->workMobileDisplay() }}</div>
                     </div>
                 </a>
             @empty

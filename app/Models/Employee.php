@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Employee extends Model
@@ -11,8 +12,39 @@ class Employee extends Model
         'name',
         'email',
         'phone',
+        'work_mobile',
+        'work_phone',
+        'work_email',
         'department',
         'job_title',
+        'job_position',
+        'tags',
+        'manager_id',
+        'coach_id',
+        'work_address',
+        'work_location',
+        'company_name',
+        'timezone',
+        'private_street',
+        'private_city',
+        'private_state',
+        'private_zip',
+        'private_country',
+        'private_email',
+        'private_phone',
+        'emergency_contact',
+        'emergency_phone',
+        'gender',
+        'birthday',
+        'marital_status',
+        'children',
+        'nationality',
+        'identification_id',
+        'passport_id',
+        'employee_type',
+        'badge_id',
+        'pin_code',
+        'hr_notes',
         'active',
         'color',
     ];
@@ -21,12 +53,49 @@ class Employee extends Model
     {
         return [
             'active' => 'boolean',
+            'birthday' => 'date',
+            'children' => 'integer',
         ];
     }
 
     public function attendances(): HasMany
     {
         return $this->hasMany(EmployeeAttendance::class);
+    }
+
+    public function experiences(): HasMany
+    {
+        return $this->hasMany(EmployeeExperience::class)->orderBy('sort_order')->orderByDesc('date_start');
+    }
+
+    public function skills(): HasMany
+    {
+        return $this->hasMany(EmployeeSkill::class)->orderBy('sort_order')->orderBy('name');
+    }
+
+    public function manager(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'manager_id');
+    }
+
+    public function coach(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'coach_id');
+    }
+
+    public function workEmailDisplay(): string
+    {
+        return (string) ($this->work_email ?: $this->email ?: '');
+    }
+
+    public function workMobileDisplay(): string
+    {
+        return (string) ($this->work_mobile ?: $this->phone ?: '');
+    }
+
+    public function jobPositionDisplay(): string
+    {
+        return (string) ($this->job_position ?: $this->job_title ?: '');
     }
 
     public function initial(): string

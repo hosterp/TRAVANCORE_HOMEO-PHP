@@ -62,7 +62,8 @@ class EmployeeAttendanceMenuTest extends TestCase
 
         $this->get(route('attendance-marking.index'))
             ->assertOk()
-            ->assertSee('Attendance Marking');
+            ->assertSee('Attendance Marking')
+            ->assertSee('Load Employees');
 
         $this->get(route('monthly-attendance-report.index'))
             ->assertOk()
