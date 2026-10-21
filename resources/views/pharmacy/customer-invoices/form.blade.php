@@ -510,6 +510,11 @@
                         @if ($invoiceState === 'cancelled')
                             <span class="cci-status-pill is-active">Cancelled</span>
                         @endif
+                    @elseif ($isHoldingForm)
+                        <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                        <span class="cci-status-pill {{ in_array($invoiceState, ['holding', 'open'], true) || (($invoice->holding_is_open ?? false) && $invoiceState !== 'moved') ? 'is-active' : '' }}">Open</span>
+                        <span class="cci-status-pill {{ $invoiceState === 'moved' ? 'is-active' : '' }}">Moved to Customer Invoice</span>
+                        <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
                     @else
                         <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
                         <span class="cci-status-pill {{ $invoiceState === 'holding' ? 'is-active' : '' }}">Hold</span>
@@ -559,6 +564,23 @@
                     @endif
                     @if ($invoiceState !== 'cancelled')
                         <button class="btn-primary" type="submit" id="btn-save-invoice">Save</button>
+                    @endif
+                    @if (
+                        $isHoldingForm
+                        && $invoice->exists
+                        && $invoiceState !== 'cancelled'
+                        && $invoiceState !== 'moved'
+                        && (bool) ($invoice->holding_is_open ?? true)
+                    )
+                        <button
+                            type="submit"
+                            class="btn-primary"
+                            id="btn-holding-import-to-invoice"
+                            formaction="{{ route('holding-invoices.import-to-invoice', $invoice) }}"
+                            formmethod="post"
+                            title="Import this holding bill to a cash/credit customer invoice"
+                            onclick="var m=this.form.querySelector('input[name=_method]'); if(m){m.disabled=true;}"
+                        >Import to Invoice</button>
                     @endif
                     @if ($isQuotationForm && $invoice->exists && $invoiceState !== 'cancelled')
                         <button
@@ -1065,13 +1087,13 @@
                         </tr>
                         <tr>
                             <td class="cci-summary-label">Balance</td>
-                            <td class="num"><input type="number" step="0.01" id="summary-balance" value="{{ number_format((float) ($invoice->balance ?? 0), 2, '.', '') }}" readonly></td>
+                            <td class="num"><input type="number" step="0.01" id="summary-balance" value="{{ number_format($invoice->outstandingBalance(), 2, '.', '') }}" readonly></td>
                         </tr>
                     @else
                         <input type="hidden" name="expense_amt" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}">
                         <input type="hidden" id="summary-total" value="{{ number_format((float) ($invoice->total ?? 0), 2, '.', '') }}">
                         <input type="hidden" id="summary-tax-amount" value="{{ number_format((float) ($invoice->tax_total ?? 0), 2, '.', '') }}">
-                        <input type="hidden" id="summary-balance" value="{{ number_format((float) ($invoice->balance ?? 0), 2, '.', '') }}">
+                        <input type="hidden" id="summary-balance" value="{{ number_format($invoice->outstandingBalance(), 2, '.', '') }}">
                     @endunless
                 </table>
             </div>

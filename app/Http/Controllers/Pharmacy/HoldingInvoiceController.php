@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pharmacy;
 use App\Models\CustomerInvoice;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class HoldingInvoiceController extends CustomerInvoiceController
@@ -47,7 +48,6 @@ class HoldingInvoiceController extends CustomerInvoiceController
             'holding_is_open' => true,
             'is_packing_invoice' => false,
             'is_quotation_invoice' => false,
-            'sequence_name' => 'HOLD/',
         ]);
         $this->syncLines($invoice, $lines);
         $this->service->recalculate($invoice);
@@ -81,7 +81,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
 
         $customerInvoice->update($this->validatedHeader($request) + [
             'is_holding_invoice' => true,
-            'holding_is_open' => true,
+            'holding_is_open' => $customerInvoice->holding_is_open && $customerInvoice->state !== 'moved',
         ]);
         $customerInvoice->lines()->delete();
         $customerInvoice->unsetRelation('lines');
@@ -90,5 +90,48 @@ class HoldingInvoiceController extends CustomerInvoiceController
         $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
 
         return redirect()->route('holding-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
+    }
+
+    /**
+     * Import open holding bill into a new cash/credit customer invoice (Odoo "Import to Invoice").
+     */
+    public function importToInvoice(Request $request, CustomerInvoice $holdingInvoice): RedirectResponse
+    {
+        if (! $holdingInvoice->is_holding_invoice) {
+            return back()->withErrors(['import' => 'Not a holding invoice.']);
+        }
+
+        if ($holdingInvoice->state === 'cancelled' || $holdingInvoice->state === 'moved' || ! $holdingInvoice->holding_is_open) {
+            return back()->withErrors(['import' => 'This holding bill was already imported or is not open.']);
+        }
+
+        // Persist current form values first so import uses the latest lines.
+        if ($request->has('gst_type') || $request->has('lines')) {
+            $lines = $this->validatedLines($request);
+            $previousAllocations = $this->service->stockAllocationSnapshot($holdingInvoice->loadMissing('lines'));
+            $holdingInvoice->update($this->validatedHeader($request) + [
+                'is_holding_invoice' => true,
+                'holding_is_open' => true,
+                'is_packing_invoice' => false,
+                'is_quotation_invoice' => false,
+                'is_credit_note' => false,
+                'is_debit_note' => false,
+            ]);
+            $holdingInvoice->lines()->delete();
+            $holdingInvoice->unsetRelation('lines');
+            $this->syncLines($holdingInvoice, $lines);
+            $this->service->recalculate($holdingInvoice->fresh('lines'));
+            $this->service->resyncStockAllocations($holdingInvoice->fresh('lines'), $previousAllocations);
+        }
+
+        try {
+            $result = $this->service->importHoldingToCustomerInvoice($holdingInvoice->fresh('lines'));
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return redirect()
+            ->route('customer-invoices.edit', $result['invoice'])
+            ->with('status', 'Holding bill imported to invoice '.$result['invoice']->displayNumber().'.');
     }
 }

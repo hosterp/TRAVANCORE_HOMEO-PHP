@@ -81,8 +81,27 @@
                         <td class="num">₹ {{ number_format($inv->tax_total ?? 0, 2) }}</td>
                         <td class="num">₹ {{ number_format($inv->outstandingBalance(), 2) }}</td>
                         <td>
-                            <span class="badge badge-{{ str_replace(' ', '-', strtolower($inv->state ?? 'draft')) }}">
-                                {{ $inv->state }}
+                            @php
+                                if (! empty($inv->is_holding_invoice)) {
+                                    $listState = match (strtolower((string) ($inv->state ?? 'draft'))) {
+                                        'moved' => 'moved',
+                                        'cancelled' => 'cancelled',
+                                        'draft' => 'draft',
+                                        default => (! empty($inv->holding_is_open) ? 'open' : 'moved'),
+                                    };
+                                } else {
+                                    $listState = strtolower((string) ($inv->payment_state ?? '')) === 'paid'
+                                        ? 'paid'
+                                        : strtolower((string) ($inv->state ?? 'draft'));
+                                }
+                                $listStateLabel = match ($listState) {
+                                    'moved' => 'Moved to Customer Invoice',
+                                    'open' => 'Open',
+                                    default => $listState,
+                                };
+                            @endphp
+                            <span class="badge badge-{{ str_replace(' ', '-', $listState) }}">
+                                {{ $listStateLabel }}
                             </span>
                         </td>
                         <td class="actions-col">

@@ -190,13 +190,113 @@ class CustomerInvoiceService
             // Stock qty was already reduced when the draft was saved — only mark holding.
             $invoice->is_holding_invoice = true;
             $invoice->holding_is_open = true;
-            $invoice->sequence_name = 'HOLD/'.str_pad((string) $invoice->id, 4, '0', STR_PAD_LEFT).'/'.now()->format('Y');
-            $invoice->invoice_number = $invoice->sequence_name;
+            $number = CustomerInvoice::nextHoldingInvoiceNumber(
+                $invoice->invoice_date?->toDateString() ?? now()->toDateString()
+            );
+            $invoice->sequence_name = $number;
+            $invoice->invoice_number = $number;
             $invoice->state = 'holding';
             $invoice->status = 'holding';
             $invoice->save();
 
             return $invoice->fresh('lines');
+        });
+    }
+
+    /**
+     * Import an open holding bill into a new cash/credit customer invoice.
+     * Stock was already deducted on the holding — do not allocate again.
+     *
+     * @return array{holding: CustomerInvoice, invoice: CustomerInvoice}
+     */
+    public function importHoldingToCustomerInvoice(CustomerInvoice $holding): array
+    {
+        $holding = $holding->fresh('lines') ?? $holding;
+
+        if (! $holding->is_holding_invoice) {
+            throw ValidationException::withMessages([
+                'import' => 'Not a holding invoice.',
+            ]);
+        }
+
+        if (in_array($holding->state, ['cancelled', 'moved'], true) || ! $holding->holding_is_open) {
+            throw ValidationException::withMessages([
+                'import' => 'This holding bill was already imported or is not open.',
+            ]);
+        }
+
+        if ($holding->lines->isEmpty()) {
+            throw ValidationException::withMessages([
+                'import' => 'Add at least one product line before importing.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($holding) {
+            $invoice = CustomerInvoice::query()->create([
+                'pharmacy_customer_id' => $holding->pharmacy_customer_id,
+                'phone_no' => $holding->phone_no,
+                'address' => $holding->address,
+                'gst_type' => $holding->gst_type ?: 'minus',
+                'payment_mode' => $holding->payment_mode ?: 'cash',
+                'responsible_person_id' => $holding->responsible_person_id,
+                'pharmacy_doctor_id' => $holding->pharmacy_doctor_id,
+                'discount_category_id' => $holding->discount_category_id,
+                'discount_type' => $holding->discount_type ?: 'percentage',
+                'discount_rate' => $holding->discount_rate ?: 0,
+                'discount_total' => $holding->discount_total ?: 0,
+                'expense' => $holding->expense ?: 0,
+                'expense_amt' => $holding->expense_amt ?: 0,
+                'expiry_medicine' => (bool) $holding->expiry_medicine,
+                'invoice_date' => now()->toDateString(),
+                'state' => 'draft',
+                'status' => 'draft',
+                'is_quotation_invoice' => false,
+                'quotation_is_open' => false,
+                'is_holding_invoice' => false,
+                'holding_is_open' => false,
+                'is_packing_invoice' => false,
+                'is_credit_note' => false,
+                'is_debit_note' => false,
+                'is_b2b_invoice' => (bool) $holding->is_b2b_invoice,
+                'billed_by' => auth()->id(),
+            ]);
+
+            foreach ($holding->lines as $line) {
+                $invoice->lines()->create([
+                    'medicine_id' => $line->medicine_id,
+                    'potency_id' => $line->potency_id,
+                    'company_id' => $line->company_id,
+                    'packing_id' => $line->packing_id,
+                    'group_id' => $line->group_id,
+                    'rack_id' => $line->rack_id,
+                    'entry_stock_id' => $line->entry_stock_id,
+                    'stock_in_hand' => $line->stock_in_hand,
+                    'batch' => $line->batch,
+                    'mfg' => $line->mfg,
+                    'exp' => $line->exp,
+                    'qty' => $line->qty,
+                    'mrp' => $line->mrp,
+                    'discount_percent' => $line->discount_percent,
+                    'tax_percent' => $line->tax_percent,
+                    'unit_tp' => $line->unit_tp,
+                    'unit_p' => $line->unit_p,
+                    'tax_amt' => $line->tax_amt,
+                    'total' => $line->total,
+                    'hsn' => $line->hsn,
+                ]);
+            }
+
+            $this->recalculate($invoice->fresh('lines'));
+
+            $holding->holding_is_open = false;
+            $holding->state = 'moved';
+            $holding->status = 'moved';
+            $holding->save();
+
+            return [
+                'holding' => $holding->fresh('lines'),
+                'invoice' => $invoice->fresh('lines'),
+            ];
         });
     }
 
@@ -212,6 +312,12 @@ class CustomerInvoiceService
         if ($invoice->state === 'cancelled') {
             throw ValidationException::withMessages([
                 'cancel' => 'Invoice is already cancelled.',
+            ]);
+        }
+
+        if ($invoice->state === 'moved' && $invoice->is_holding_invoice) {
+            throw ValidationException::withMessages([
+                'cancel' => 'Holding bills already imported to a customer invoice cannot be cancelled here. Cancel the customer invoice instead.',
             ]);
         }
 

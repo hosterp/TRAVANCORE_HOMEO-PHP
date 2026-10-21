@@ -82,6 +82,19 @@ class CustomerInvoice extends Model
             }
 
             if ($invoice->is_holding_invoice) {
+                if ($invoice->invoice_number && preg_match('/^\d{4}\/\d{4}-\d{2}$/', $invoice->invoice_number)) {
+                    return;
+                }
+
+                $number = static::nextHoldingInvoiceNumber(
+                    $invoice->invoice_date?->toDateString() ?? now()->toDateString()
+                );
+
+                $invoice->forceFill([
+                    'invoice_number' => $number,
+                    'sequence_name' => $number,
+                ])->saveQuietly();
+
                 return;
             }
 
@@ -217,12 +230,30 @@ class CustomerInvoice extends Model
      */
     public static function nextPackingSlipNumber(?string $date = null): string
     {
+        return static::nextFySeriesNumber(true, false, $date);
+    }
+
+    /**
+     * Next holding invoice number for the financial year (e.g. 0072/2026-27).
+     * Matches Odoo holding series (separate from packing slips).
+     */
+    public static function nextHoldingInvoiceNumber(?string $date = null): string
+    {
+        return static::nextFySeriesNumber(false, true, $date);
+    }
+
+    /**
+     * Contiguous NNNN/YYYY-YY sequence within packing or holding bills for the FY.
+     */
+    protected static function nextFySeriesNumber(bool $packing, bool $holding, ?string $date = null): string
+    {
         $fy = static::financialYearLabel($date);
         $suffix = '/'.$fy;
 
-        return DB::transaction(function () use ($suffix): string {
+        return DB::transaction(function () use ($suffix, $packing, $holding): string {
             $existing = static::query()
-                ->where('is_packing_invoice', true)
+                ->when($packing, fn ($q) => $q->where('is_packing_invoice', true))
+                ->when($holding, fn ($q) => $q->where('is_holding_invoice', true))
                 ->where(function ($query) use ($suffix) {
                     $query->where('invoice_number', 'like', '%'.$suffix)
                         ->orWhere('sequence_name', 'like', '%'.$suffix);
@@ -233,10 +264,10 @@ class CustomerInvoice extends Model
             $max = 0;
             foreach ($existing as $row) {
                 foreach ([$row->invoice_number, $row->sequence_name] as $value) {
-                    if (! $value || ! str_ends_with((string) $value, $suffix)) {
+                    if (! $value || ! preg_match('/^(\d{4})'.preg_quote($suffix, '/').'$/', (string) $value, $matches)) {
                         continue;
                     }
-                    $sequence = (int) strtok((string) $value, '/');
+                    $sequence = (int) $matches[1];
                     if ($sequence > $max) {
                         $max = $sequence;
                     }

@@ -125,6 +125,8 @@ Route::middleware('auth')->group(function () {
         ->name('customer-invoices.e-way-report');
 
     Route::resource('holding-invoices', HoldingInvoiceController::class)->except(['destroy']);
+    Route::post('/holding-invoices/{holding_invoice}/import-to-invoice', [HoldingInvoiceController::class, 'importToInvoice'])
+        ->name('holding-invoices.import-to-invoice');
     Route::resource('b2b-invoices', B2bInvoiceController::class)->except(['destroy']);
     Route::resource('packing-slips', PackingSlipController::class)->except(['destroy']);
     Route::resource('quotations', QuotationController::class)->except(['destroy']);

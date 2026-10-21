@@ -291,11 +291,22 @@ class SupplierInvoiceController extends Controller
     public function downloadQr(SupplierInvoice $supplierInvoice, int $line): Response
     {
         $lineModel = $supplierInvoice->lines()->findOrFail($line);
-        $payload = $lineModel->qr_payload ?: '{}';
+
+        // Older / incomplete lines may lack UID; generate before download so scan works.
+        if (! filled($lineModel->line_uid)) {
+            $lineModel->line_uid = (string) Str::uuid();
+            $lineModel->qr_payload = 'SUPPLIER:'.$lineModel->line_uid;
+            $lineModel->save();
+        } elseif (! filled($lineModel->qr_payload) || $lineModel->qr_payload === '{}') {
+            $lineModel->qr_payload = 'SUPPLIER:'.$lineModel->line_uid;
+            $lineModel->save();
+        }
+
+        $payload = $lineModel->qr_payload ?: ('SUPPLIER:'.$lineModel->line_uid);
 
         return response($payload, 200, [
-            'Content-Type' => 'application/json',
-            'Content-Disposition' => 'attachment; filename="qr-line-'.$lineModel->id.'.json"',
+            'Content-Type' => 'text/plain; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="qr-line-'.$lineModel->id.'.txt"',
         ]);
     }
 
