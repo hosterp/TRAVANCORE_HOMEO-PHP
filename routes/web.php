@@ -24,16 +24,19 @@ use App\Http\Controllers\Master\SupplierDiscountController;
 use App\Http\Controllers\Master\UserController;
 use App\Http\Controllers\PartnerPaymentController;
 use App\Http\Controllers\PaymentBookController;
+use App\Http\Controllers\Pharmacy\AttendanceMarkingController;
 use App\Http\Controllers\Pharmacy\B2bInvoiceController;
 use App\Http\Controllers\Pharmacy\CashCreditTimerLogController;
 use App\Http\Controllers\Pharmacy\CreditNoteController;
 use App\Http\Controllers\Pharmacy\CustomerInvoiceController;
 use App\Http\Controllers\Pharmacy\DebitNoteController;
+use App\Http\Controllers\Pharmacy\EmployeeController;
 use App\Http\Controllers\Pharmacy\EnquiryController;
 use App\Http\Controllers\Pharmacy\ExpenseBookController;
 use App\Http\Controllers\Pharmacy\GstTaxReportController;
 use App\Http\Controllers\Pharmacy\HoldingInvoiceController;
 use App\Http\Controllers\Pharmacy\InvoiceHistoryController;
+use App\Http\Controllers\Pharmacy\MonthlyAttendanceReportController;
 use App\Http\Controllers\Pharmacy\PackingSlipController;
 use App\Http\Controllers\Pharmacy\ProductSearchController;
 use App\Http\Controllers\Pharmacy\PurchaseOrderController;
@@ -225,6 +228,17 @@ Route::middleware('auth')->group(function () {
     Route::get('/invoice-history', [InvoiceHistoryController::class, 'index'])->name('invoice-history.index');
     Route::get('/invoice-history/open', [InvoiceHistoryController::class, 'open'])->name('invoice-history.open');
     Route::get('/invoice-history/list', [InvoiceHistoryController::class, 'list'])->name('invoice-history.list');
+
+    Route::get('/employees', [EmployeeController::class, 'index'])->name('employees.index');
+    Route::get('/employees/create', [EmployeeController::class, 'create'])->name('employees.create');
+    Route::post('/employees', [EmployeeController::class, 'store'])->name('employees.store');
+    Route::get('/employees/{employee}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
+    Route::put('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
+    Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
+
+    Route::get('/attendance-marking', [AttendanceMarkingController::class, 'index'])->name('attendance-marking.index');
+    Route::post('/attendance-marking', [AttendanceMarkingController::class, 'store'])->name('attendance-marking.store');
+    Route::get('/monthly-attendance-report', [MonthlyAttendanceReportController::class, 'index'])->name('monthly-attendance-report.index');
 
     Route::get('/enquiries', [EnquiryController::class, 'index'])->name('enquiries.index');
     Route::get('/enquiries/create', [EnquiryController::class, 'create'])->name('enquiries.create');

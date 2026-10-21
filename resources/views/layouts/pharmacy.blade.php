@@ -147,6 +147,14 @@
         </div>
         <a href="{{ route('enquiries.index') }}">Enquiry</a>
         <a href="{{ route('invoice-history.index') }}">Invoice History</a>
+        <div class="nav-dropdown">
+            <button type="button" class="nav-dropdown-toggle">Employee Attendance ▾</button>
+            <div class="nav-dropdown-menu">
+                <a href="{{ route('employees.index') }}">Employees</a>
+                <a href="{{ route('attendance-marking.index') }}">Attendance Marking</a>
+                <a href="{{ route('monthly-attendance-report.index') }}">Monthly Attendance Report</a>
+            </div>
+        </div>
     </nav>
     <form method="post" action="{{ route('logout') }}" class="logout-form">
         @csrf
