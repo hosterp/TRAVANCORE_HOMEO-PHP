@@ -33,6 +33,7 @@ use App\Http\Controllers\Pharmacy\EnquiryController;
 use App\Http\Controllers\Pharmacy\ExpenseBookController;
 use App\Http\Controllers\Pharmacy\GstTaxReportController;
 use App\Http\Controllers\Pharmacy\HoldingInvoiceController;
+use App\Http\Controllers\Pharmacy\InvoiceHistoryController;
 use App\Http\Controllers\Pharmacy\PackingSlipController;
 use App\Http\Controllers\Pharmacy\ProductSearchController;
 use App\Http\Controllers\Pharmacy\PurchaseOrderController;
@@ -220,6 +221,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/purchase/excel', [ReportController::class, 'purchaseExcel'])->name('reports.purchase.excel');
     Route::get('/reports/cashbook', [ReportController::class, 'cashbook'])->name('reports.cashbook');
     Route::get('/reports/customer-payments', [ReportController::class, 'customerPayments'])->name('reports.customer-payments');
+
+    Route::get('/invoice-history', [InvoiceHistoryController::class, 'index'])->name('invoice-history.index');
+    Route::get('/invoice-history/open', [InvoiceHistoryController::class, 'open'])->name('invoice-history.open');
+    Route::get('/invoice-history/list', [InvoiceHistoryController::class, 'list'])->name('invoice-history.list');
 
     Route::get('/enquiries', [EnquiryController::class, 'index'])->name('enquiries.index');
     Route::get('/enquiries/create', [EnquiryController::class, 'create'])->name('enquiries.create');

@@ -146,6 +146,7 @@
             </div>
         </div>
         <a href="{{ route('enquiries.index') }}">Enquiry</a>
+        <a href="{{ route('invoice-history.index') }}">Invoice History</a>
     </nav>
     <form method="post" action="{{ route('logout') }}" class="logout-form">
         @csrf
