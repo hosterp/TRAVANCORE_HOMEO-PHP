@@ -145,8 +145,8 @@
                 <a href="{{ route('masters.account-periods.index') }}">Account Period</a>
             </div>
         </div>
-        <a href="{{ route('enquiries.index') }}">Enquiry</a>
-        <a href="{{ route('invoice-history.index') }}">Invoice History</a>
+        <a href="{{ route('enquiries.index') }}" class="nav-link">Enquiry</a>
+        <a href="{{ route('invoice-history.index') }}" class="nav-link">Invoice History</a>
         <div class="nav-dropdown">
             <button type="button" class="nav-dropdown-toggle">Employee Attendance ▾</button>
             <div class="nav-dropdown-menu">

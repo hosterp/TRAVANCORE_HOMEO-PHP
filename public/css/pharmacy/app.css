@@ -29,12 +29,12 @@
 .actions form { display: inline; margin: 0; }
 .link-danger { background: none; border: none; color: #b91c1c; cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
 
-/* Nav dropdowns */
-.pharmacy-nav nav { display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; }
+/* Nav dropdowns — separators live in dashboard.css */
+.pharmacy-nav nav { display: flex; align-items: center; gap: 0; flex-wrap: wrap; }
 .nav-dropdown { position: relative; display: inline-block; }
 .nav-dropdown-toggle {
     background: transparent; border: none; color: #fff; cursor: pointer;
-    font: inherit; padding: 0.25rem 0.5rem; margin-right: 0.5rem;
+    font: inherit; padding: 0.4rem 0.65rem; margin-right: 0;
 }
 .nav-dropdown-menu {
     display: none; position: absolute; top: 100%; left: 0; min-width: 220px;

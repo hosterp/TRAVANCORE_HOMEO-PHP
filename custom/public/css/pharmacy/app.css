@@ -30,7 +30,7 @@
 .link-danger { background: none; border: none; color: #b91c1c; cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
 
 /* Nav dropdowns */
-.pharmacy-nav nav { display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; }
+.pharmacy-nav nav { display: flex; align-items: center; gap: 0; flex-wrap: wrap; }
 .nav-dropdown { position: relative; display: inline-block; }
 .nav-dropdown-toggle {
     background: transparent; border: none; color: #fff; cursor: pointer;
