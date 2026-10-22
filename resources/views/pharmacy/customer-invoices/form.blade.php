@@ -1912,8 +1912,54 @@
         return Array.prototype.slice.call(form.querySelectorAll(
             'input:not([type="hidden"]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])'
         )).filter(function (el) {
+            if (el.classList.contains('line-select-caret') || el.tabIndex < 0) {
+                return false;
+            }
             return el.offsetParent !== null || el.type === 'checkbox';
         });
+    }
+
+    function nextLineField(fromEl) {
+        if (!fromEl) {
+            return null;
+        }
+        var row = fromEl.closest('.invoice-line-row');
+        if (!row) {
+            return null;
+        }
+        var order = [
+            '.js-line-medicine',
+            '.js-line-potency',
+            '.js-line-company',
+            '.js-line-batch',
+            '.js-line-mfg',
+            '.js-line-exp',
+            '.js-line-packing',
+            '.js-line-group',
+            '.js-line-qty',
+            '.js-line-mrp',
+            '.js-line-disc',
+            '.js-line-tax',
+            '.js-line-hsn',
+            '.js-line-rack'
+        ];
+        var idx = -1;
+        for (var i = 0; i < order.length; i++) {
+            if (fromEl.matches(order[i]) || fromEl.classList.contains(order[i].slice(1))) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx === -1) {
+            return null;
+        }
+        for (var j = idx + 1; j < order.length; j++) {
+            var next = row.querySelector(order[j]);
+            if (next && !next.disabled && !next.readOnly) {
+                return next;
+            }
+        }
+        return null;
     }
 
     function isLineRequiredEmpty(el) {
@@ -2124,35 +2170,6 @@
             }
             return;
         }
-        if (currentRow && lineRowHasAnyValue(currentRow)) {
-            var incomplete = firstIncompleteRequiredInRow(currentRow);
-            if (incomplete && incomplete !== target) {
-                // Stay on the row until Product/Potency/Company/Pack/Group/Qty/MRP are filled.
-                var lineOrder = [
-                    'js-line-medicine', 'js-line-potency', 'js-line-company',
-                    'js-line-packing', 'js-line-group', 'js-line-qty', 'js-line-mrp'
-                ];
-                var targetIdx = -1;
-                var incompleteIdx = -1;
-                lineOrder.forEach(function (cls, idx) {
-                    if (target.classList.contains(cls)) {
-                        targetIdx = idx;
-                    }
-                    if (incomplete.classList.contains(cls)) {
-                        incompleteIdx = idx;
-                    }
-                });
-                if (incompleteIdx !== -1 && (targetIdx === -1 || incompleteIdx < targetIdx || incompleteIdx > targetIdx)) {
-                    if (incompleteIdx < targetIdx || !target.classList.contains('js-line-required')) {
-                        focusField(incomplete);
-                        if (typeof incomplete.reportValidity === 'function') {
-                            incomplete.reportValidity();
-                        }
-                        return;
-                    }
-                }
-            }
-        }
 
         // From Doctor, Enter jumps straight to first invoice-line Product field
         if (target.id === 'invoice-doctor' || target.name === 'pharmacy_doctor_id') {
@@ -2161,10 +2178,10 @@
             return;
         }
 
-        // From Rack, Enter jumps to next row Product (adds a line if needed)
-        if (target.classList.contains('js-line-rack') || (target.name && target.name.indexOf('[rack_id]') !== -1)) {
-            if (currentRow && lineRowHasAnyValue(currentRow)) {
-                var rowMissing = firstIncompleteRequiredInRow(currentRow);
+        // Invoice line fields: Enter always moves to the next field in the row.
+        if (currentRow) {
+            if (target.classList.contains('js-line-rack') || (target.name && target.name.indexOf('[rack_id]') !== -1)) {
+                var rowMissing = lineRowHasAnyValue(currentRow) ? firstIncompleteRequiredInRow(currentRow) : null;
                 if (rowMissing) {
                     focusField(rowMissing);
                     if (typeof rowMissing.reportValidity === 'function') {
@@ -2172,9 +2189,15 @@
                     }
                     return;
                 }
+                focusNextRowProduct(target);
+                return;
             }
-            focusNextRowProduct(target);
-            return;
+
+            var nextInRow = nextLineField(target);
+            if (nextInRow) {
+                focusField(nextInRow);
+                return;
+            }
         }
 
         var fields = focusables();
@@ -2184,6 +2207,38 @@
         }
 
         focusField(fields[index + 1]);
+    });
+
+    // Selecting a value in a line dropdown moves focus to the next field (no extra Enter).
+    form.addEventListener('change', function (e) {
+        var target = e.target;
+        if (!target || target.tagName !== 'SELECT' || !target.closest('.invoice-line-row')) {
+            return;
+        }
+        if (isRequiredEmpty(target)) {
+            return;
+        }
+        // Product Search mode still uses Enter/product wizard on medicine.
+        if (target.classList.contains('js-line-medicine') && isProductSearchEnabled()) {
+            return;
+        }
+
+        window.setTimeout(function () {
+            if (target.classList.contains('js-line-rack')) {
+                var row = target.closest('.invoice-line-row');
+                var missing = row && lineRowHasAnyValue(row) ? firstIncompleteRequiredInRow(row) : null;
+                if (missing) {
+                    focusField(missing);
+                    return;
+                }
+                focusNextRowProduct(target);
+                return;
+            }
+            var nextInRow = nextLineField(target);
+            if (nextInRow) {
+                focusField(nextInRow);
+            }
+        }, 0);
     });
 
     function round2(n) {
@@ -2435,8 +2490,42 @@
         }
     }
 
+    function openLineSelectList(select) {
+        if (!select || select.tagName !== 'SELECT' || select.disabled) {
+            return;
+        }
+        select.focus();
+        if (typeof select.showPicker === 'function') {
+            try {
+                select.showPicker();
+                return;
+            } catch (err) {
+                // Fall through to click simulation / native focus.
+            }
+        }
+        // Fallback for browsers without showPicker: dispatch a click on the select.
+        select.click();
+    }
+
+    function bindLineSelectCarets(row) {
+        row.querySelectorAll('.line-select-caret').forEach(function (caret) {
+            caret.addEventListener('mousedown', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            });
+            caret.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var wrap = caret.closest('.line-select-wrap');
+                var select = wrap ? wrap.querySelector('select') : null;
+                openLineSelectList(select);
+            });
+        });
+    }
+
     function bindLineRow(row) {
         bindRemoveLine(row);
+        bindLineSelectCarets(row);
         row.querySelectorAll('.js-line-qty, .js-line-mrp, .js-line-disc, .js-line-tax').forEach(function (el) {
             el.addEventListener('input', recalcInvoice);
             el.addEventListener('change', recalcInvoice);
@@ -2454,6 +2543,21 @@
     }
 
     form.querySelectorAll('.invoice-line-row').forEach(bindLineRow);
+
+    // ArrowDown on a focused line select opens the dropdown list.
+    form.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowDown') {
+            return;
+        }
+        var target = e.target;
+        if (!target || target.tagName !== 'SELECT' || !target.closest('.invoice-line-row')) {
+            return;
+        }
+        if (typeof target.showPicker === 'function') {
+            e.preventDefault();
+            openLineSelectList(target);
+        }
+    });
 
     var gstSelect = form.querySelector('select[name="gst_type"]');
     if (gstSelect) {

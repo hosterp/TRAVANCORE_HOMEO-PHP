@@ -308,7 +308,8 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $response->assertSee('Authorised Signatory');
         $response->assertSee('Invoice Amount');
         $response->assertSee('Computer Generated Invoice');
-        $response->assertSee('height: 15px', false);
+        $response->assertSee('height: 287mm', false);
+        $response->assertSee('sheet-foot', false);
         $response->assertSee('class="cell"', false);
         $response->assertSee('Open PDF');
         $response->assertSee($invoice->displayNumber());

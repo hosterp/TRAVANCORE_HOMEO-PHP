@@ -301,7 +301,16 @@ class CustomerInvoiceController extends Controller
             'pdfMode' => true,
         ])->render();
 
-        $pdf = $this->wkhtmlToPdf->fromHtml($html);
+        $pdf = $this->wkhtmlToPdf->fromHtml($html, [
+            'page_size' => 'A4',
+            'orientation' => 'Portrait',
+            'margin_top' => '5mm',
+            'margin_bottom' => '5mm',
+            'margin_left' => '5mm',
+            'margin_right' => '5mm',
+            // A4 portrait at ~96dpi so the sheet fills one page at 100% zoom.
+            'viewport_size' => '794x1123',
+        ]);
         $filename = 'Tax Invoice '.$customerInvoice->displayNumber().'.pdf';
 
         return response($pdf, 200, [

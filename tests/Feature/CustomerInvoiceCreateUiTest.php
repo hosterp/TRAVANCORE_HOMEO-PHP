@@ -33,6 +33,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('Doctor');
         $response->assertSee('invoice-doctor', false);
         $response->assertSee('js-line-medicine', false);
+        $response->assertSee('line-select-wrap', false);
+        $response->assertSee('line-select-caret', false);
         $response->assertSee('Expiry Medicine');
         $response->assertSee('invoice-header-table', false);
         $response->assertSee('keydown', false);

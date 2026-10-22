@@ -52,7 +52,8 @@
 
     $qrPayload = $invoice->displayNumber().'|'.optional($invoice->invoice_date)->format('Y-m-d').'|'.number_format($invoiceAmount, 2, '.', '');
     $lines = $invoice->lines->values();
-    $totalBodyRows = 12;
+    // Enough blank lines so the items grid + footer fill a portrait A4 sheet.
+    $totalBodyRows = max(22, $lines->count() + 4);
 
     $customerName = strtoupper((string) ($invoice->customer?->name ?: 'Walk-in'));
     $customerAddress = strtoupper((string) ($invoice->address ?: ($invoice->customer?->address ?: ($invoice->customer?->place ?: ''))));
@@ -99,16 +100,26 @@
         .toolbar button.secondary { background: #64748b; }
 
         /*
-         * No flex/grid on the page shell — Firefox print stretches flex children
-         * and makes empty table rows look huge ("Fit to page width" makes it worse).
+         * Fixed A4 content box (210×297mm page − 5mm margins ≈ 200×287mm).
+         * Footer is pinned to the bottom so blank line rows fill the middle.
          */
-        /* Screen preview uses A4 content width so print scale stays near 100%. */
         .page {
+            position: relative;
             width: 200mm;
+            height: 287mm;
+            min-height: 287mm;
             max-width: 100%;
             margin: 8px auto;
             border: 1px solid #000;
-            padding: 2mm 2.5mm 2mm;
+            padding: 2mm 2.5mm 78mm;
+            overflow: hidden;
+            background: #fff;
+        }
+        .sheet-foot {
+            position: absolute;
+            left: 2.5mm;
+            right: 2.5mm;
+            bottom: 2mm;
         }
 
         .top-dl {
@@ -216,23 +227,23 @@
             border-bottom: 1px solid #000;
             font-size: 9px;
             padding: 0;
-            height: 15px;
-            max-height: 15px;
+            height: 7.2mm;
+            max-height: 7.2mm;
             vertical-align: middle;
             overflow: hidden;
         }
         /* Inner cell lock — Firefox print often ignores td/tr height alone. */
         table.items td .cell {
             display: block;
-            height: 14px;
-            max-height: 14px;
-            line-height: 14px;
+            height: 6.8mm;
+            max-height: 6.8mm;
+            line-height: 6.8mm;
             overflow: hidden;
             padding: 0 2px;
             white-space: nowrap;
             text-overflow: ellipsis;
         }
-        table.items tbody tr { height: 15px; }
+        table.items tbody tr { height: 7.2mm; }
         table.items .c .cell { text-align: center; }
         table.items .n .cell { text-align: right; font-variant-numeric: tabular-nums; }
         table.items .l .cell { text-align: left; }
@@ -328,7 +339,7 @@
         table.totals tr.grand td.val { border-bottom: 2px solid #000; }
 
         .sign {
-            margin-top: 36px;
+            margin-top: 18px;
             text-align: right;
             font-size: 11px;
             font-weight: 700;
@@ -359,13 +370,22 @@
                 background: #fff !important;
             }
             .page {
-                width: auto !important;
+                width: 200mm !important;
+                height: 287mm !important;
+                min-height: 287mm !important;
                 max-width: none !important;
-                margin: 0 !important;
+                margin: 0 auto !important;
                 border: 1px solid #000 !important;
-                padding: 1.5mm 2mm !important;
+                padding: 2mm 2.5mm 78mm !important;
                 box-shadow: none !important;
                 transform: none !important;
+                overflow: hidden !important;
+            }
+            .sheet-foot {
+                position: absolute !important;
+                left: 2.5mm !important;
+                right: 2.5mm !important;
+                bottom: 2mm !important;
             }
             table.items th {
                 background-color: #e8e8e8 !important;
@@ -374,13 +394,13 @@
             }
             table.items td,
             table.items tbody tr {
-                height: 15px !important;
-                max-height: 15px !important;
+                height: 7.2mm !important;
+                max-height: 7.2mm !important;
             }
             table.items td .cell {
-                height: 14px !important;
-                max-height: 14px !important;
-                line-height: 14px !important;
+                height: 6.8mm !important;
+                max-height: 6.8mm !important;
+                line-height: 6.8mm !important;
             }
             .header, .title, table.party, table.items, table.foot, table.bottom {
                 page-break-inside: avoid;
@@ -482,7 +502,7 @@
                         : \Carbon\Carbon::parse($line->exp)->format('m/y');
                 }
             @endphp
-            <tr style="height:15px">
+            <tr>
                 <td class="c"><div class="cell">{{ $line ? ($i + 1) : '' }}</div></td>
                 <td class="l"><div class="cell">{{ $product !== '' ? strtoupper($product) : '' }}</div></td>
                 <td class="c"><div class="cell">{{ $line?->hsn }}</div></td>
@@ -500,92 +520,94 @@
         </tbody>
     </table>
 
-    <table class="foot">
-        <tr>
-            <td class="f-left">
-                <div class="bank-h">BANK DETAILS</div>
-                <div class="bank-b">
-                    <p>Federal Bank 19520200000244 IFSC FDRL0001952</p>
-                    <p>HDFC 14988620000025 IFSC HDFC0001498</p>
-                    <p>FEDERAL BANK 19520100030820 IFSC FDRL0001952</p>
-                    <p>Google Pay No: 8086304533</p>
-                </div>
-                <div class="words">{{ $amountWords }}</div>
-                <table class="tax">
-                    <thead>
-                    <tr>
-                        <th>Tax Details</th>
-                        <th>GST 5</th>
-                        <th>GST 12</th>
-                        <th>GST 18</th>
-                        <th>GST 28</th>
-                        <th>Total</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    <tr>
-                        <td>CGST</td>
-                        <td>{{ number_format($taxBuckets['5']['cgst'], 2) }}</td>
-                        <td>{{ number_format($taxBuckets['12']['cgst'], 2) }}</td>
-                        <td>{{ number_format($taxBuckets['18']['cgst'], 2) }}</td>
-                        <td>{{ number_format($taxBuckets['28']['cgst'], 2) }}</td>
-                        <td>{{ number_format($cgst, 2) }}</td>
-                    </tr>
-                    <tr>
-                        <td>SGST</td>
-                        <td>{{ number_format($taxBuckets['5']['sgst'], 2) }}</td>
-                        <td>{{ number_format($taxBuckets['12']['sgst'], 2) }}</td>
-                        <td>{{ number_format($taxBuckets['18']['sgst'], 2) }}</td>
-                        <td>{{ number_format($taxBuckets['28']['sgst'], 2) }}</td>
-                        <td>{{ number_format($sgst, 2) }}</td>
-                    </tr>
-                    </tbody>
-                </table>
-            </td>
-            <td class="f-mid">
-                <img
-                    class="qr"
-                    src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&amp;data={{ urlencode($qrPayload) }}"
-                    alt="QR"
-                    onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
-                >
-                <div class="qr-fallback">{{ $invoice->displayNumber() }}</div>
-            </td>
-            <td class="f-right">
-                <table class="totals">
-                    <tr>
-                        <td class="lbl">Gross Amount :</td>
-                        <td class="val">{{ number_format($grossAmount, 2) }}</td>
-                    </tr>
-                    <tr>
-                        <td class="lbl">CGST :</td>
-                        <td class="val">{{ number_format($cgst, 2) }}</td>
-                    </tr>
-                    <tr>
-                        <td class="lbl">SGST :</td>
-                        <td class="val">{{ number_format($sgst, 2) }}</td>
-                    </tr>
-                    <tr>
-                        <td class="lbl">Round Off :</td>
-                        <td class="val">{{ number_format($roundOff, 2) }}</td>
-                    </tr>
-                    <tr class="grand">
-                        <td class="lbl">Invoice Amount :</td>
-                        <td class="val">{{ number_format($invoiceAmount, 2) }}</td>
-                    </tr>
-                </table>
-                <div class="sign">Authorised Signatory</div>
-            </td>
-        </tr>
-    </table>
+    <div class="sheet-foot">
+        <table class="foot">
+            <tr>
+                <td class="f-left">
+                    <div class="bank-h">BANK DETAILS</div>
+                    <div class="bank-b">
+                        <p>Federal Bank 19520200000244 IFSC FDRL0001952</p>
+                        <p>HDFC 14988620000025 IFSC HDFC0001498</p>
+                        <p>FEDERAL BANK 19520100030820 IFSC FDRL0001952</p>
+                        <p>Google Pay No: 8086304533</p>
+                    </div>
+                    <div class="words">{{ $amountWords }}</div>
+                    <table class="tax">
+                        <thead>
+                        <tr>
+                            <th>Tax Details</th>
+                            <th>GST 5</th>
+                            <th>GST 12</th>
+                            <th>GST 18</th>
+                            <th>GST 28</th>
+                            <th>Total</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr>
+                            <td>CGST</td>
+                            <td>{{ number_format($taxBuckets['5']['cgst'], 2) }}</td>
+                            <td>{{ number_format($taxBuckets['12']['cgst'], 2) }}</td>
+                            <td>{{ number_format($taxBuckets['18']['cgst'], 2) }}</td>
+                            <td>{{ number_format($taxBuckets['28']['cgst'], 2) }}</td>
+                            <td>{{ number_format($cgst, 2) }}</td>
+                        </tr>
+                        <tr>
+                            <td>SGST</td>
+                            <td>{{ number_format($taxBuckets['5']['sgst'], 2) }}</td>
+                            <td>{{ number_format($taxBuckets['12']['sgst'], 2) }}</td>
+                            <td>{{ number_format($taxBuckets['18']['sgst'], 2) }}</td>
+                            <td>{{ number_format($taxBuckets['28']['sgst'], 2) }}</td>
+                            <td>{{ number_format($sgst, 2) }}</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </td>
+                <td class="f-mid">
+                    <img
+                        class="qr"
+                        src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&amp;data={{ urlencode($qrPayload) }}"
+                        alt="QR"
+                        onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                    >
+                    <div class="qr-fallback">{{ $invoice->displayNumber() }}</div>
+                </td>
+                <td class="f-right">
+                    <table class="totals">
+                        <tr>
+                            <td class="lbl">Gross Amount :</td>
+                            <td class="val">{{ number_format($grossAmount, 2) }}</td>
+                        </tr>
+                        <tr>
+                            <td class="lbl">CGST :</td>
+                            <td class="val">{{ number_format($cgst, 2) }}</td>
+                        </tr>
+                        <tr>
+                            <td class="lbl">SGST :</td>
+                            <td class="val">{{ number_format($sgst, 2) }}</td>
+                        </tr>
+                        <tr>
+                            <td class="lbl">Round Off :</td>
+                            <td class="val">{{ number_format($roundOff, 2) }}</td>
+                        </tr>
+                        <tr class="grand">
+                            <td class="lbl">Invoice Amount :</td>
+                            <td class="val">{{ number_format($invoiceAmount, 2) }}</td>
+                        </tr>
+                    </table>
+                    <div class="sign">Authorised Signatory</div>
+                </td>
+            </tr>
+        </table>
 
-    <table class="bottom">
-        <tr>
-            <td>Declaration:Certified that the particulars given above are true and correct</td>
-            <td class="mid">This is a Computer Generated Invoice</td>
-            <td class="right"></td>
-        </tr>
-    </table>
+        <table class="bottom">
+            <tr>
+                <td>Declaration:Certified that the particulars given above are true and correct</td>
+                <td class="mid">This is a Computer Generated Invoice</td>
+                <td class="right"></td>
+            </tr>
+        </table>
+    </div>
 </div>
 
 @unless ($pdfMode)
