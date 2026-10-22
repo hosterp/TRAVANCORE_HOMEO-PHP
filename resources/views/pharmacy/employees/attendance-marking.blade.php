@@ -245,11 +245,7 @@
             <input type="hidden" name="date" value="{{ $date }}">
             <button type="submit" class="att-btn-secondary">Load Employees</button>
         </form>
-        <form method="post" action="{{ route('attendance-marking.approve-all') }}" style="display:inline">
-            @csrf
-            <input type="hidden" name="date" value="{{ $date }}">
-            <button type="submit" class="att-btn-approve">Approve All</button>
-        </form>
+        <button type="submit" class="att-btn-approve" form="attendance-form" name="_action" value="approve_all">Approve All</button>
 
         <div class="att-statusbar" aria-label="Status">
             <span class="{{ $sheetState === 'pending' ? 'is-active' : '' }}">Pending</span>
@@ -259,6 +255,8 @@
 
     <form method="post" action="{{ route('attendance-marking.store') }}" id="attendance-form">
         @csrf
+        <input type="hidden" name="_action" id="att-action" value="save">
+        <input type="hidden" name="_approve_id" id="att-approve-id" value="">
         <div class="att-sheet">
             <div class="att-header-fields">
                 <div class="att-field">
@@ -335,7 +333,7 @@
                             </td>
                             <td class="col-actions">
                                 @if ($line->isPending())
-                                    <button type="submit" class="att-btn-approve-sm" form="approve-line-{{ $line->id }}">Approve</button>
+                                    <button type="submit" class="att-btn-approve-sm js-approve-line" name="_action" value="approve_line" data-approve-id="{{ $line->id }}">Approve</button>
                                 @endif
                                 <button type="button" class="att-trash js-remove-line" title="Delete"><i class="fa fa-trash"></i></button>
                             </td>
@@ -354,19 +352,11 @@
             <button type="button" class="att-add-line" id="add-att-line">Add a line</button>
 
             <div class="att-footer">
-                <button type="submit" class="btn-primary">Save</button>
+                <button type="submit" class="btn-primary" name="_action" value="save">Save</button>
                 <a class="btn-ghost" href="{{ route('attendance-marking.index', ['date' => $date]) }}">Discard</a>
             </div>
         </div>
     </form>
-
-    @foreach ($lines as $line)
-        @if ($line->isPending())
-            <form id="approve-line-{{ $line->id }}" method="post" action="{{ route('attendance-marking.approve-line', $line) }}">
-                @csrf
-            </form>
-        @endif
-    @endforeach
 </div>
 
 <template id="att-line-template">
@@ -401,7 +391,28 @@
 (function () {
     var tbody = document.getElementById('att-lines');
     var tpl = document.getElementById('att-line-template');
+    var form = document.getElementById('attendance-form');
+    var actionInput = document.getElementById('att-action');
+    var approveIdInput = document.getElementById('att-approve-id');
     var nextIndex = {{ $lines->count() }};
+
+    form?.addEventListener('click', function (e) {
+        var approveBtn = e.target.closest('.js-approve-line');
+        if (approveBtn) {
+            actionInput.value = 'approve_line';
+            approveIdInput.value = approveBtn.getAttribute('data-approve-id') || '';
+            return;
+        }
+        if (e.target.closest('[name="_action"][value="approve_all"]')) {
+            actionInput.value = 'approve_all';
+            approveIdInput.value = '';
+            return;
+        }
+        if (e.target.closest('[name="_action"][value="save"]')) {
+            actionInput.value = 'save';
+            approveIdInput.value = '';
+        }
+    });
 
     function refreshCounts() {
         var present = 0, half = 0, absent = 0;
