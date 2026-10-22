@@ -15,49 +15,64 @@
 >
     <td>
         <input type="hidden" name="lines[{{ $i }}][line_uid]" class="js-line-uid" value="{{ $line->line_uid ?? '' }}">
-        <select name="lines[{{ $i }}][medicine_id]" class="js-line-medicine js-line-required" data-required-label="Product">
-            <option value="">—</option>
-            @foreach ($medicines as $m)
-                <option
-                    value="{{ $m->id }}"
-                    data-group-id="{{ $m->pharmacy_group_id }}"
-                    @selected(($line->medicine_id ?? null) == $m->id)
-                >{{ $m->name }}</option>
-            @endforeach
-        </select>
+        <div class="line-select-wrap">
+            <select name="lines[{{ $i }}][medicine_id]" class="js-line-medicine js-line-required" data-required-label="Product">
+                <option value="">—</option>
+                @foreach ($medicines as $m)
+                    <option
+                        value="{{ $m->id }}"
+                        data-group-id="{{ $m->pharmacy_group_id }}"
+                        @selected(($line->medicine_id ?? null) == $m->id)
+                    >{{ $m->name }}</option>
+                @endforeach
+            </select>
+            <button type="button" class="line-select-caret" tabindex="-1" aria-label="Open product list"></button>
+        </div>
     </td>
     <td>
-        <select name="lines[{{ $i }}][potency_id]" class="js-line-potency js-line-required" data-required-label="Potency">
-            <option value="">—</option>
-            @foreach ($potencies as $p)
-                <option value="{{ $p->id }}" @selected(($line->potency_id ?? null) == $p->id)>{{ $p->name }}</option>
-            @endforeach
-        </select>
+        <div class="line-select-wrap">
+            <select name="lines[{{ $i }}][potency_id]" class="js-line-potency js-line-required" data-required-label="Potency">
+                <option value="">—</option>
+                @foreach ($potencies as $p)
+                    <option value="{{ $p->id }}" @selected(($line->potency_id ?? null) == $p->id)>{{ $p->name }}</option>
+                @endforeach
+            </select>
+            <button type="button" class="line-select-caret" tabindex="-1" aria-label="Open potency list"></button>
+        </div>
     </td>
     <td>
-        <select name="lines[{{ $i }}][company_id]" class="js-line-company js-line-required" data-required-label="Company">
-            <option value="">—</option>
-            @foreach ($companies as $c)
-                <option value="{{ $c->id }}" @selected(($line->company_id ?? null) == $c->id)>{{ $c->name }}</option>
-            @endforeach
-        </select>
+        <div class="line-select-wrap">
+            <select name="lines[{{ $i }}][company_id]" class="js-line-company js-line-required" data-required-label="Company">
+                <option value="">—</option>
+                @foreach ($companies as $c)
+                    <option value="{{ $c->id }}" @selected(($line->company_id ?? null) == $c->id)>{{ $c->name }}</option>
+                @endforeach
+            </select>
+            <button type="button" class="line-select-caret" tabindex="-1" aria-label="Open company list"></button>
+        </div>
     </td>
     <td><input name="lines[{{ $i }}][batch]" class="js-line-batch" value="{{ $line->batch ?? '' }}"></td>
     <td>
-        <select name="lines[{{ $i }}][packing_id]" class="js-line-packing js-line-required" data-required-label="Pack">
-            <option value="">—</option>
-            @foreach ($packings as $p)
-                <option value="{{ $p->id }}" @selected(($line->packing_id ?? null) == $p->id)>{{ $p->name }}</option>
-            @endforeach
-        </select>
+        <div class="line-select-wrap">
+            <select name="lines[{{ $i }}][packing_id]" class="js-line-packing js-line-required" data-required-label="Pack">
+                <option value="">—</option>
+                @foreach ($packings as $p)
+                    <option value="{{ $p->id }}" @selected(($line->packing_id ?? null) == $p->id)>{{ $p->name }}</option>
+                @endforeach
+            </select>
+            <button type="button" class="line-select-caret" tabindex="-1" aria-label="Open pack list"></button>
+        </div>
     </td>
     <td>
-        <select name="lines[{{ $i }}][group_id]" class="js-line-group js-line-required" data-required-label="Group">
-            <option value="">—</option>
-            @foreach ($groups as $g)
-                <option value="{{ $g->id }}" @selected(($line->group_id ?? null) == $g->id)>{{ $g->name }}</option>
-            @endforeach
-        </select>
+        <div class="line-select-wrap">
+            <select name="lines[{{ $i }}][group_id]" class="js-line-group js-line-required" data-required-label="Group">
+                <option value="">—</option>
+                @foreach ($groups as $g)
+                    <option value="{{ $g->id }}" @selected(($line->group_id ?? null) == $g->id)>{{ $g->name }}</option>
+                @endforeach
+            </select>
+            <button type="button" class="line-select-caret" tabindex="-1" aria-label="Open group list"></button>
+        </div>
     </td>
     <td><input name="lines[{{ $i }}][mfd]" class="js-line-mfd" placeholder="MM/YYYY" value="{{ $line->mfd ?? '' }}"></td>
     <td><input type="date" name="lines[{{ $i }}][exp]" class="js-line-exp" value="{{ is_object($line->exp ?? null) && method_exists($line->exp, 'toDateString') ? $line->exp->toDateString() : ($line->exp ?? '') }}"></td>
@@ -70,12 +85,15 @@
     <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][tax_percent]" class="js-line-tax" value="{{ $line->tax_percent ?? '5' }}"></td>
     <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][grand_total]" class="js-line-total" value="{{ $line->grand_total ?? '' }}" readonly></td>
     <td>
-        <select name="lines[{{ $i }}][rack_id]" class="js-line-rack">
-            <option value="">—</option>
-            @foreach ($racks as $rack)
-                <option value="{{ $rack->id }}" @selected(($line->rack_id ?? null) == $rack->id)>{{ $rack->name }}</option>
-            @endforeach
-        </select>
+        <div class="line-select-wrap">
+            <select name="lines[{{ $i }}][rack_id]" class="js-line-rack">
+                <option value="">—</option>
+                @foreach ($racks as $rack)
+                    <option value="{{ $rack->id }}" @selected(($line->rack_id ?? null) == $rack->id)>{{ $rack->name }}</option>
+                @endforeach
+            </select>
+            <button type="button" class="line-select-caret" tabindex="-1" aria-label="Open rack list"></button>
+        </div>
     </td>
     <td class="qr-col">
         @if (! empty($line?->id) && $invoice?->exists)

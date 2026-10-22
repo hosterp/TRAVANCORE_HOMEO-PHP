@@ -1018,6 +1018,9 @@
         return Array.prototype.slice.call(form.querySelectorAll(
             'input:not([type="hidden"]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])'
         )).filter(function (el) {
+            if (el.classList.contains('line-select-caret') || el.tabIndex < 0) {
+                return false;
+            }
             return el.offsetParent !== null || el.type === 'checkbox';
         });
     }
@@ -1367,21 +1370,6 @@
             }
             return;
         }
-        // Leaving a line field: also block if earlier required fields on this row are empty.
-        if (target.closest('.invoice-line-row')) {
-            var incomplete = firstIncompleteRequiredInRow(target.closest('.invoice-line-row'));
-            if (incomplete && incomplete !== target) {
-                // Only enforce when this row has been started, or current field is past product.
-                if (lineRowHasAnyValue(target.closest('.invoice-line-row')) || !target.classList.contains('js-line-medicine')) {
-                    incomplete.setAttribute('required', 'required');
-                    focusField(incomplete);
-                    if (typeof incomplete.reportValidity === 'function') {
-                        incomplete.reportValidity();
-                    }
-                    return;
-                }
-            }
-        }
         if (target.id === 'delivery-date') {
             var firstProduct = form.querySelector('#invoice-lines-body .js-line-medicine');
             if (firstProduct) {
@@ -1389,6 +1377,7 @@
                 return;
             }
         }
+        // Same as customer invoice: Enter on a filled line field advances to the next field.
         if (target.closest('.invoice-line-row') && moveFromLineField(target)) {
             return;
         }
@@ -1398,6 +1387,20 @@
             return;
         }
         focusField(fields[index + 1]);
+    });
+
+    // Selecting a value in a line dropdown moves focus to the next field (no extra Enter).
+    form.addEventListener('change', function (e) {
+        var target = e.target;
+        if (!target || target.tagName !== 'SELECT' || !target.closest('.invoice-line-row')) {
+            return;
+        }
+        if (isRequiredEmpty(target)) {
+            return;
+        }
+        window.setTimeout(function () {
+            moveFromLineField(target);
+        }, 0);
     });
 
     function requireSupplierSelected() {
@@ -1534,6 +1537,45 @@
         });
     }
 
+    function openLineSelectList(select) {
+        if (!select || select.tagName !== 'SELECT' || select.disabled) {
+            return;
+        }
+        select.focus();
+        if (typeof select.showPicker === 'function') {
+            try {
+                select.showPicker();
+                return;
+            } catch (err) {
+                // Fall through to click simulation / native focus.
+            }
+        }
+        select.click();
+    }
+
+    function bindLineSelectCarets(row) {
+        if (!row) {
+            return;
+        }
+        row.querySelectorAll('.line-select-caret').forEach(function (caret) {
+            if (caret.dataset.caretBound === '1') {
+                return;
+            }
+            caret.dataset.caretBound = '1';
+            caret.addEventListener('mousedown', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            });
+            caret.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var wrap = caret.closest('.line-select-wrap');
+                var select = wrap ? wrap.querySelector('select') : null;
+                openLineSelectList(select);
+            });
+        });
+    }
+
     function initFreeQtyTracking(row) {
         if (!row) {
             return;
@@ -1573,11 +1615,29 @@
         });
     }
 
-    form.querySelectorAll('.invoice-line-row').forEach(function (row) {
+    function bindLineRow(row) {
         bindRemoveLine(row);
+        bindLineSelectCarets(row);
         syncLineRequiredFlags(row);
         initFreeQtyTracking(row);
         bindMedicineMasterLink(row);
+    }
+
+    form.querySelectorAll('.invoice-line-row').forEach(bindLineRow);
+
+    // ArrowDown on a focused line select opens the dropdown list (same as customer invoice).
+    form.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowDown') {
+            return;
+        }
+        var target = e.target;
+        if (!target || target.tagName !== 'SELECT' || !target.closest('.invoice-line-row')) {
+            return;
+        }
+        if (typeof target.showPicker === 'function') {
+            e.preventDefault();
+            openLineSelectList(target);
+        }
     });
 
     function addLine() {
@@ -1590,10 +1650,7 @@
         var html = tpl.innerHTML.replace(/__I__/g, String(idx));
         tbody.insertAdjacentHTML('beforeend', html);
         var row = tbody.lastElementChild;
-        bindRemoveLine(row);
-        syncLineRequiredFlags(row);
-        initFreeQtyTracking(row);
-        bindMedicineMasterLink(row);
+        bindLineRow(row);
         recalcInvoice();
         return row;
     }

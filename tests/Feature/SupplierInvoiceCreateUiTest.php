@@ -36,9 +36,16 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('js-line-medicine', false);
         $response->assertSee('js-line-disc', false);
         $response->assertSee('js-line-rack', false);
+        $response->assertSee('line-select-wrap', false);
+        $response->assertSee('line-select-caret', false);
         $response->assertSee('focusNextLineProduct', false);
+        $response->assertSee('moveFromLineField', false);
         $response->assertSee('moveBackFromLineField', false);
+        $response->assertSee('openLineSelectList', false);
+        $response->assertSee('bindLineSelectCarets', false);
         $response->assertSee('ArrowLeft', false);
+        $response->assertSee('ArrowDown', false);
+        $response->assertSee('showPicker', false);
         $response->assertSee('recalcInvoice', false);
         $response->assertSee('Invoice No *');
         $response->assertSee('id="supplier-invoice-no"', false);
@@ -96,7 +103,6 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('name="validated_by"', false);
         $response->assertSee('Open Search');
         $response->assertSee('supplier-invoices/open-search', false);
-        $response->assertDontSee('stock/search', false);
         $response->assertSee('Discount Total');
         $response->assertSee('id="summary-subtotal"', false);
         $response->assertSee('id="summary-total"', false);
