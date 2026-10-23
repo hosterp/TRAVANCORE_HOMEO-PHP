@@ -323,9 +323,11 @@ class CustomerInvoicePayModalTest extends TestCase
         $response->assertSee('data-auto-print-path', false);
         $response->assertSee('data-new-invoice-url', false);
         $response->assertSee('data-print-overlay="1"', false);
+        $response->assertSee('html=1', false);
+        $response->assertSee('location.replace', false);
         $response->assertSee('/customer-invoices/create', false);
         $response->assertSee('pharmacy-print-done', false);
-        $response->assertSee('/customer-invoices/'.$invoice->id.'/print', false);
+        $response->assertSee('/customer-invoices/'.$invoice->id.'/print?html=1', false);
         $response->assertDontSee('http://localhost/customer-invoices/'.$invoice->id.'/print', false);
         $response->assertSee('Payment registered.');
     }

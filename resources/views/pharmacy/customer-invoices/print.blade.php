@@ -637,6 +637,7 @@
         }
         leaving = true;
 
+        // Inside pay/print overlay: parent closes overlay and opens a new invoice.
         if (notifyParentOverlayClosed()) {
             return;
         }

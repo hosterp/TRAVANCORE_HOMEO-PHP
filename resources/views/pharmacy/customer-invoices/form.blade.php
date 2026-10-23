@@ -1150,20 +1150,26 @@
 
     @if ($invoice->exists && ! $isQuotationForm)
         @php
+            // html=1 so Cancel / afterprint can close overlay and open a new invoice
+            // (PDF iframe print dialog cannot run our Cancel handlers).
             $printAfterPayPath = session('print_after_pay_id')
-                ? parse_url(
+                ? rtrim((string) parse_url(
                     route('customer-invoices.print', (int) session('print_after_pay_id')),
                     PHP_URL_PATH
-                )
+                ), '/').'?html=1'
                 : null;
-            $currentPrintPath = parse_url(route('customer-invoices.print', $invoice), PHP_URL_PATH);
+            $currentPrintPath = rtrim((string) parse_url(
+                route('customer-invoices.print', $invoice),
+                PHP_URL_PATH
+            ), '/').'?html=1';
+            $newInvoicePath = parse_url(route('customer-invoices.create'), PHP_URL_PATH) ?: '/customer-invoices/create';
         @endphp
         <div
             id="pay-print-overlay"
             @if (! $printAfterPayPath) hidden aria-hidden="true" @else aria-hidden="false" @endif
             data-current-print-path="{{ $currentPrintPath }}"
             data-auto-print-path="{{ $printAfterPayPath ?? '' }}"
-            data-new-invoice-url="{{ parse_url(route('customer-invoices.create'), PHP_URL_PATH) }}"
+            data-new-invoice-url="{{ $newInvoicePath }}"
             style="position:fixed;inset:0;z-index:100000;background:#fff;flex-direction:column;{{ $printAfterPayPath ? 'display:flex;' : 'display:none;' }}"
             aria-label="Print invoice"
         >
@@ -1188,15 +1194,42 @@
             var frame = document.getElementById('pay-print-frame');
             var printPending = false;
             var printTimer = null;
+            var closingToNew = false;
+            var frameAfterPrintBound = false;
+
+            function withHtmlPrintParam(path) {
+                if (!path || path === 'about:blank') {
+                    return path;
+                }
+                if (String(path).indexOf('html=1') !== -1) {
+                    return path;
+                }
+                return String(path) + (String(path).indexOf('?') === -1 ? '?' : '&') + 'html=1';
+            }
 
             function printPathFromHref(href) {
                 if (!href) {
                     return '';
                 }
                 try {
-                    return new URL(href, window.location.origin).pathname;
+                    var url = new URL(href, window.location.origin);
+                    return withHtmlPrintParam(url.pathname + (url.search || ''));
                 } catch (err) {
-                    return String(href).split('?')[0];
+                    return withHtmlPrintParam(String(href).split('#')[0]);
+                }
+            }
+
+            function bindFrameAfterPrint() {
+                if (!frame || !frame.contentWindow || frameAfterPrintBound) {
+                    return;
+                }
+                try {
+                    frame.contentWindow.addEventListener('afterprint', function () {
+                        closePrintOverlayAndOpenNewInvoice();
+                    });
+                    frameAfterPrintBound = true;
+                } catch (err) {
+                    // Ignore cross-origin / PDF viewer restrictions.
                 }
             }
 
@@ -1204,6 +1237,7 @@
                 if (!frame) {
                     return;
                 }
+                bindFrameAfterPrint();
                 try {
                     if (frame.contentWindow) {
                         frame.contentWindow.focus();
@@ -1221,14 +1255,13 @@
                 if (printTimer) {
                     window.clearTimeout(printTimer);
                 }
-                // PDF viewer needs a short beat after iframe load before print() works.
                 printTimer = window.setTimeout(function () {
                     if (!printPending) {
                         return;
                     }
                     printPending = false;
                     triggerFramePrint();
-                }, 450);
+                }, 350);
             }
 
             function closePayPrintOverlay() {
@@ -1246,14 +1279,19 @@
                 if (frame) {
                     frame.src = 'about:blank';
                 }
+                frameAfterPrintBound = false;
             }
 
             function closePrintOverlayAndOpenNewInvoice() {
+                if (closingToNew) {
+                    return;
+                }
+                closingToNew = true;
                 var newUrl = overlay
                     ? String(overlay.getAttribute('data-new-invoice-url') || '/customer-invoices/create')
                     : '/customer-invoices/create';
                 closePayPrintOverlay();
-                window.location.assign(newUrl);
+                window.location.replace(newUrl);
             }
 
             function openPharmacyPrintOverlay(path, options) {
@@ -1261,27 +1299,34 @@
                 if (!overlay || !frame || !path) {
                     return false;
                 }
+                path = withHtmlPrintParam(path);
                 var autoPrint = options.autoPrint !== false;
+                closingToNew = false;
                 overlay.hidden = false;
                 overlay.setAttribute('aria-hidden', 'false');
                 overlay.style.display = 'flex';
                 printPending = autoPrint;
+                frameAfterPrintBound = false;
+
+                frame.onload = function () {
+                    bindFrameAfterPrint();
+                    if (autoPrint) {
+                        scheduleFramePrint();
+                    }
+                };
+
                 if (frame.getAttribute('src') === path) {
+                    bindFrameAfterPrint();
                     if (autoPrint) {
                         scheduleFramePrint();
                     }
                     return true;
                 }
-                frame.onload = function () {
-                    if (autoPrint) {
-                        scheduleFramePrint();
-                    }
-                };
                 frame.src = path;
                 return true;
             }
 
-            // Same-origin iframe calls this directly (postMessage breaks when APP_URL host/port differs).
+            // Same-origin iframe Cancel / afterprint call this (or postMessage).
             window.closePharmacyPrintOverlay = closePrintOverlayAndOpenNewInvoice;
             window.openPharmacyPrintOverlay = openPharmacyPrintOverlay;
 
@@ -1289,6 +1334,7 @@
             if (closeBtn) {
                 closeBtn.addEventListener('click', function (e) {
                     e.preventDefault();
+                    e.stopPropagation();
                     closePrintOverlayAndOpenNewInvoice();
                 });
             }
@@ -1327,7 +1373,7 @@
                 }
             });
 
-            // After Pay: open overlay (already visible) and browser print dialog automatically.
+            // After Pay: open overlay and browser print dialog automatically.
             var autoPath = overlay ? String(overlay.getAttribute('data-auto-print-path') || '') : '';
             if (autoPath) {
                 openPharmacyPrintOverlay(autoPath, { autoPrint: true });

@@ -576,13 +576,16 @@
 
     @if (session('print_after_pay_id'))
         @php
-            $printAfterPayPath = parse_url(
+            $printAfterPayPath = rtrim((string) parse_url(
                 route('supplier-invoices.print', (int) session('print_after_pay_id')),
                 PHP_URL_PATH
-            );
+            ), '/').'?html=1';
+            $newSupplierInvoicePath = parse_url(route('supplier-invoices.create'), PHP_URL_PATH)
+                ?: '/supplier-invoices/create';
         @endphp
         <div
             id="pay-print-overlay"
+            data-new-invoice-url="{{ $newSupplierInvoicePath }}"
             style="position:fixed;inset:0;z-index:100000;background:#fff;display:flex;flex-direction:column;"
             aria-label="Print invoice"
         >
@@ -603,19 +606,31 @@
         </div>
         <script>
         (function () {
-            function closePayPrintOverlay() {
-                var overlay = document.getElementById('pay-print-overlay');
+            var overlay = document.getElementById('pay-print-overlay');
+            var frame = document.getElementById('pay-print-frame');
+            var closingToNew = false;
+
+            function closePrintOverlayAndOpenNewInvoice() {
+                if (closingToNew) {
+                    return;
+                }
+                closingToNew = true;
+                var newUrl = overlay
+                    ? String(overlay.getAttribute('data-new-invoice-url') || '/supplier-invoices/create')
+                    : '/supplier-invoices/create';
                 if (overlay) {
                     overlay.remove();
                 }
+                window.location.replace(newUrl);
             }
-            window.closePharmacyPrintOverlay = closePayPrintOverlay;
+
+            window.closePharmacyPrintOverlay = closePrintOverlayAndOpenNewInvoice;
 
             var closeBtn = document.getElementById('pay-print-overlay-close');
             if (closeBtn) {
                 closeBtn.addEventListener('click', function (e) {
                     e.preventDefault();
-                    closePayPrintOverlay();
+                    closePrintOverlayAndOpenNewInvoice();
                 });
             }
 
@@ -623,7 +638,6 @@
             if (printBtn) {
                 printBtn.addEventListener('click', function (e) {
                     e.preventDefault();
-                    var frame = document.getElementById('pay-print-frame');
                     try {
                         if (frame && frame.contentWindow) {
                             frame.contentWindow.focus();
@@ -637,16 +651,24 @@
                 });
             }
 
+            if (frame) {
+                frame.addEventListener('load', function () {
+                    try {
+                        frame.contentWindow.addEventListener('afterprint', closePrintOverlayAndOpenNewInvoice);
+                    } catch (err) {}
+                });
+            }
+
             window.addEventListener('message', function (event) {
                 var data = event.data || {};
                 if (data.type === 'pharmacy-print-done') {
-                    closePayPrintOverlay();
+                    closePrintOverlayAndOpenNewInvoice();
                 }
             });
 
             document.addEventListener('keydown', function (e) {
                 if (e.key === 'Escape' && document.getElementById('pay-print-overlay')) {
-                    closePayPrintOverlay();
+                    closePrintOverlayAndOpenNewInvoice();
                 }
             });
         })();
