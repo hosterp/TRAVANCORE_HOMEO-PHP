@@ -315,7 +315,15 @@ class CustomerInvoicePayModalTest extends TestCase
         $response->assertOk();
         $response->assertSee('pay-print-overlay', false);
         $response->assertSee('pay-print-overlay-close', false);
+        $response->assertSee('Close / New Invoice');
         $response->assertSee('closePharmacyPrintOverlay', false);
+        $response->assertSee('closePrintOverlayAndOpenNewInvoice', false);
+        $response->assertSee('openPharmacyPrintOverlay', false);
+        $response->assertSee('scheduleFramePrint', false);
+        $response->assertSee('data-auto-print-path', false);
+        $response->assertSee('data-new-invoice-url', false);
+        $response->assertSee('data-print-overlay="1"', false);
+        $response->assertSee('/customer-invoices/create', false);
         $response->assertSee('pharmacy-print-done', false);
         $response->assertSee('/customer-invoices/'.$invoice->id.'/print', false);
         $response->assertDontSee('http://localhost/customer-invoices/'.$invoice->id.'/print', false);

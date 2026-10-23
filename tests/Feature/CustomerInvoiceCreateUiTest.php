@@ -99,6 +99,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('Save');
         $response->assertSee('Save As Holding Invoice');
         $response->assertSee('Print Invoice(F10)');
+        $response->assertSee('data-print-overlay="1"', false);
+        $response->assertSee('openPharmacyPrintOverlay', false);
         $response->assertDontSee('Customer *');
         $response->assertSee('js-line-required', false);
         $response->assertSee('data-required-label="Group"', false);
