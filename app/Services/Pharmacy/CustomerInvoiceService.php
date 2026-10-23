@@ -530,8 +530,17 @@ class CustomerInvoiceService
                 $customer->save();
             }
 
+            $wasHolding = (bool) $invoice->is_holding_invoice;
             $invoice->is_holding_invoice = false;
             $invoice->holding_is_open = false;
+            // Holding uses NNNN/YYYY-YY; cash/credit tax invoices use R#### (or A### for B2B).
+            if ($wasHolding && preg_match('/^\d{4}\/\d{4}-\d{2}$/', (string) $invoice->invoice_number)) {
+                $number = $invoice->isB2bBill()
+                    ? CustomerInvoice::nextB2bInvoiceNumber()
+                    : CustomerInvoice::nextRegularInvoiceNumber();
+                $invoice->invoice_number = $number;
+                $invoice->sequence_name = $number;
+            }
             $invoice->state = 'posted';
             $invoice->status = 'posted';
             // Cash and credit both stay unpaid until Pay is registered.

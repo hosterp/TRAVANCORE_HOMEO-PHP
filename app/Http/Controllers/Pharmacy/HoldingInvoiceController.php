@@ -89,7 +89,14 @@ class HoldingInvoiceController extends CustomerInvoiceController
         $this->service->recalculate($customerInvoice->fresh('lines'));
         $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
 
-        return redirect()->route('holding-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
+        $redirect = redirect()->route('holding-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
+
+        // Same as cash/credit invoice: Pay (F12) saves then opens the password wizard.
+        if ($request->boolean('open_pay')) {
+            return $redirect->with('open_pay', true);
+        }
+
+        return $redirect;
     }
 
     /**
