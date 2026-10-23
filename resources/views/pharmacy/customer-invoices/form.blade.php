@@ -498,7 +498,7 @@
             <div class="cci-topbar">
                 <div class="cci-status">
                     @if (! $isQuotationForm)
-                        <a class="btn-ghost cci-back-btn" href="{{ route($prefix.'.index') }}">Back</a>
+                        <button type="button" class="btn-ghost cci-back-btn" id="cci-focus-back" title="Move cursor to previous field">Back</button>
                     @endif
                     @if ($isReturnNoteForm)
                         <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
@@ -1912,22 +1912,19 @@
         return Array.prototype.slice.call(form.querySelectorAll(
             'input:not([type="hidden"]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])'
         )).filter(function (el) {
-            if (el.classList.contains('line-select-caret') || el.tabIndex < 0) {
+            if (
+                el.classList.contains('line-select-caret')
+                || el.classList.contains('cci-back-btn')
+                || el.tabIndex < 0
+            ) {
                 return false;
             }
             return el.offsetParent !== null || el.type === 'checkbox';
         });
     }
 
-    function nextLineField(fromEl) {
-        if (!fromEl) {
-            return null;
-        }
-        var row = fromEl.closest('.invoice-line-row');
-        if (!row) {
-            return null;
-        }
-        var order = [
+    function lineFieldOrder() {
+        return [
             '.js-line-medicine',
             '.js-line-potency',
             '.js-line-company',
@@ -1943,6 +1940,17 @@
             '.js-line-hsn',
             '.js-line-rack'
         ];
+    }
+
+    function nextLineField(fromEl) {
+        if (!fromEl) {
+            return null;
+        }
+        var row = fromEl.closest('.invoice-line-row');
+        if (!row) {
+            return null;
+        }
+        var order = lineFieldOrder();
         var idx = -1;
         for (var i = 0; i < order.length; i++) {
             if (fromEl.matches(order[i]) || fromEl.classList.contains(order[i].slice(1))) {
@@ -1960,6 +1968,116 @@
             }
         }
         return null;
+    }
+
+    function prevLineField(fromEl) {
+        if (!fromEl) {
+            return null;
+        }
+        var row = fromEl.closest('.invoice-line-row');
+        if (!row) {
+            return null;
+        }
+        var order = lineFieldOrder();
+        var idx = -1;
+        for (var i = 0; i < order.length; i++) {
+            if (fromEl.matches(order[i]) || fromEl.classList.contains(order[i].slice(1))) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx <= 0) {
+            return null;
+        }
+        for (var j = idx - 1; j >= 0; j--) {
+            var prev = row.querySelector(order[j]);
+            if (prev && !prev.disabled && !prev.readOnly) {
+                return prev;
+            }
+        }
+        return null;
+    }
+
+    function lastFieldInLineRow(row) {
+        if (!row) {
+            return null;
+        }
+        var order = lineFieldOrder();
+        for (var i = order.length - 1; i >= 0; i--) {
+            var el = row.querySelector(order[i]);
+            if (el && !el.disabled && !el.readOnly) {
+                return el;
+            }
+        }
+        return null;
+    }
+
+    var lastFormField = null;
+
+    function rememberFormField(el) {
+        if (
+            !el
+            || !form.contains(el)
+            || el.classList.contains('cci-back-btn')
+            || el.classList.contains('line-select-caret')
+            || el.tabIndex < 0
+        ) {
+            return;
+        }
+        if (el.matches('input, select, textarea')) {
+            lastFormField = el;
+        }
+    }
+
+    function moveFocusBackward(fromEl) {
+        var target = fromEl;
+        if (!target || !form.contains(target) || target.classList.contains('cci-back-btn')) {
+            target = lastFormField;
+        }
+        if (!target || !form.contains(target)) {
+            var fallback = document.getElementById('invoice-customer-search')
+                || document.getElementById('invoice-customer')
+                || form.querySelector('.js-line-medicine');
+            focusField(fallback);
+            return true;
+        }
+
+        var currentRow = target.closest('.invoice-line-row');
+        if (currentRow) {
+            if (target.classList.contains('js-line-medicine')) {
+                var prevRow = currentRow.previousElementSibling;
+                if (prevRow && prevRow.classList.contains('invoice-line-row')) {
+                    var prevLast = lastFieldInLineRow(prevRow);
+                    if (prevLast) {
+                        focusField(prevLast);
+                        return true;
+                    }
+                }
+            } else {
+                var prevInRow = prevLineField(target);
+                if (prevInRow) {
+                    focusField(prevInRow);
+                    return true;
+                }
+            }
+        }
+
+        var fields = focusables();
+        var index = fields.indexOf(target);
+        if (index === -1) {
+            for (var i = fields.length - 1; i >= 0; i--) {
+                if (target.compareDocumentPosition(fields[i]) & Node.DOCUMENT_POSITION_PRECEDING) {
+                    focusField(fields[i]);
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (index > 0) {
+            focusField(fields[index - 1]);
+            return true;
+        }
+        return false;
     }
 
     function isLineRequiredEmpty(el) {
@@ -2082,7 +2200,62 @@
         if (typeof el.select === 'function' && el.type !== 'checkbox' && el.type !== 'date') {
             el.select();
         }
+        rememberFormField(el);
     }
+
+    form.addEventListener('focusin', function (e) {
+        rememberFormField(e.target);
+    });
+
+    // Back button = move cursor to previous field (opposite of Enter).
+    // Snapshot the active field on pointerdown; move focus after click so the
+    // button does not steal caret from the destination field.
+    var focusBackBtn = document.getElementById('cci-focus-back') || form.querySelector('.cci-back-btn');
+    var backFromField = null;
+    if (focusBackBtn) {
+        focusBackBtn.addEventListener('pointerdown', function () {
+            var active = document.activeElement;
+            if (active && active !== focusBackBtn && form.contains(active)) {
+                backFromField = active;
+                rememberFormField(active);
+            } else {
+                backFromField = lastFormField;
+            }
+        }, true);
+        focusBackBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var from = backFromField || lastFormField;
+            backFromField = null;
+            window.setTimeout(function () {
+                moveFocusBackward(from);
+            }, 0);
+        });
+    }
+
+    // ArrowLeft at caret-start also steps backward (same path as Back button).
+    form.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowLeft') {
+            return;
+        }
+        var wizard = document.getElementById('product-search-wizard');
+        if (wizard && !wizard.hidden) {
+            return;
+        }
+        var target = e.target;
+        if (!target || target.tagName === 'BUTTON' || (target.tagName === 'INPUT' && target.type === 'submit')) {
+            return;
+        }
+        if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
+            if (typeof target.selectionStart === 'number') {
+                if (!(target.selectionStart === 0 && target.selectionEnd === 0)) {
+                    return;
+                }
+            }
+        }
+        e.preventDefault();
+        moveFocusBackward(target);
+    });
 
     function openHoldBillFromSelect() {
         var holdSelect = document.getElementById('select-hold-bill');
