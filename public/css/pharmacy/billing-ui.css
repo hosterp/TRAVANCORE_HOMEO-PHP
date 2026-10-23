@@ -261,6 +261,9 @@ body.pharmacy-app {
     border-radius: 10px;
     padding: 0.4rem 0.85rem;
     font-weight: 700;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: pointer;
 }
 
 .cci-status .cci-back-btn:hover {

@@ -498,7 +498,12 @@
             <div class="cci-topbar">
                 <div class="cci-status">
                     @if (! $isQuotationForm)
-                        <button type="button" class="btn-ghost cci-back-btn" id="cci-focus-back" title="Move cursor to previous field">Back</button>
+                        <a
+                            class="btn-ghost cci-back-btn"
+                            id="cci-focus-back"
+                            href="{{ route($prefix.'.index') }}"
+                            title="Back to invoice list"
+                        >Back</a>
                     @endif
                     @if ($isReturnNoteForm)
                         <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
@@ -2143,6 +2148,13 @@
         }
     }
 
+    // Inputs/selects only — never step onto Pay/Save/Delete toolbar buttons.
+    function fieldFocusables() {
+        return focusables().filter(function (el) {
+            return el.matches('input:not([type="button"]):not([type="submit"]), select, textarea');
+        });
+    }
+
     function moveFocusBackward(fromEl) {
         var target = fromEl;
         if (!target || !form.contains(target) || target.classList.contains('cci-back-btn')) {
@@ -2176,12 +2188,19 @@
             }
         }
 
-        var fields = focusables();
+        var fields = fieldFocusables();
         var index = fields.indexOf(target);
         if (index === -1) {
             for (var i = fields.length - 1; i >= 0; i--) {
                 if (target.compareDocumentPosition(fields[i]) & Node.DOCUMENT_POSITION_PRECEDING) {
                     focusField(fields[i]);
+                    return true;
+                }
+            }
+            // Not in the list (e.g. readonly) — still jump to nearest prior input.
+            for (var j = fields.length - 1; j >= 0; j--) {
+                if (target.compareDocumentPosition(fields[j]) & Node.DOCUMENT_POSITION_PRECEDING) {
+                    focusField(fields[j]);
                     return true;
                 }
             }
@@ -2321,33 +2340,7 @@
         rememberFormField(e.target);
     });
 
-    // Back button = move cursor to previous field (opposite of Enter).
-    // Snapshot the active field on pointerdown; move focus after click so the
-    // button does not steal caret from the destination field.
-    var focusBackBtn = document.getElementById('cci-focus-back') || form.querySelector('.cci-back-btn');
-    var backFromField = null;
-    if (focusBackBtn) {
-        focusBackBtn.addEventListener('pointerdown', function () {
-            var active = document.activeElement;
-            if (active && active !== focusBackBtn && form.contains(active)) {
-                backFromField = active;
-                rememberFormField(active);
-            } else {
-                backFromField = lastFormField;
-            }
-        }, true);
-        focusBackBtn.addEventListener('click', function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            var from = backFromField || lastFormField;
-            backFromField = null;
-            window.setTimeout(function () {
-                moveFocusBackward(from);
-            }, 0);
-        });
-    }
-
-    // ArrowLeft at caret-start also steps backward (same path as Back button).
+    // ArrowLeft at caret-start steps to the previous form field (reverse of Enter).
     form.addEventListener('keydown', function (e) {
         if (e.key !== 'ArrowLeft') {
             return;

@@ -89,12 +89,12 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('>New</a>', false);
         $response->assertSee('cci-back-btn', false);
         $response->assertSee('id="cci-focus-back"', false);
+        $response->assertSee('Back to invoice list', false);
+        $response->assertSee('>Back</a>', false);
+        $response->assertSee(route('customer-invoices.index'), false);
         $response->assertSee('moveFocusBackward', false);
         $response->assertSee('prevLineField', false);
-        $response->assertSee('backFromField', false);
-        $response->assertSee('pointerdown', false);
         $response->assertSee("e.key !== 'ArrowLeft'", false);
-        $response->assertSee('>Back</button>', false);
         $response->assertSee(route('customer-invoices.create'), false);
         $response->assertSee('Save');
         $response->assertSee('Save As Holding Invoice');
