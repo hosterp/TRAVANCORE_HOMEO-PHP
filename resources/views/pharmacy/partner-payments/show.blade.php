@@ -313,7 +313,7 @@
         <div><span>Validated By</span><strong>{{ $validatedBy }}</strong></div>
     </aside>
 
-    <div class="invoice-payment-history-wrap" id="invoice-payment-history-wrap">
+    <div class="invoice-payment-history-wrap" id="invoice-payment-history-wrap" hidden>
         @include('pharmacy.partner-payments._history_tables', [
             'customer' => $paymentHistoryCustomer ?? $payment->customer,
             'receipts' => $paymentReceipts ?? collect(),
@@ -323,4 +323,33 @@
         ])
     </div>
 </div>
+@push('scripts')
+<script>
+(function () {
+    var btn = document.getElementById('btn-payment-history');
+    var wrap = document.getElementById('invoice-payment-history-wrap');
+    if (!btn || !wrap) {
+        return;
+    }
+
+    function openHistoryTrees() {
+        wrap.hidden = false;
+        var section = document.getElementById('invoice-payment-history') || wrap;
+        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    btn.addEventListener('click', function (event) {
+        event.preventDefault();
+        openHistoryTrees();
+        if (window.history && window.history.replaceState) {
+            window.history.replaceState(null, '', '#invoice-payment-history');
+        }
+    });
+
+    if (window.location.hash === '#invoice-payment-history') {
+        openHistoryTrees();
+    }
+})();
+</script>
+@endpush
 @endsection

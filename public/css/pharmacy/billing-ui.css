@@ -1162,6 +1162,10 @@ body.pharmacy-app {
 
 .invoice-payment-history-wrap {
     margin-top: 1.25rem;
+    scroll-margin-top: 5.5rem;
+}
+.invoice-payment-history {
+    scroll-margin-top: 5.5rem;
 }
 .invoice-payment-history .cpay-tab {
     display: inline-block;

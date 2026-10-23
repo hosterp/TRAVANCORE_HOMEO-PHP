@@ -88,6 +88,7 @@ class CustomerPaymentPageTest extends TestCase
         $response->assertSee('>New</a>', false);
         $response->assertSee(route('partner-payments.create'), false);
         $response->assertSee('id="invoice-payment-history"', false);
+        $response->assertSee('id="invoice-payment-history-wrap"', false);
         $response->assertSee('Previous Receipt History');
         $response->assertSee('Invoice Line Payment History');
         $response->assertSee('href="#invoice-payment-history"', false);
