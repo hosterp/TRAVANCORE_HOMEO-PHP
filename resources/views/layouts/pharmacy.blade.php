@@ -47,6 +47,14 @@
             </div>
         </div>
         <div class="nav-dropdown">
+            <button type="button" class="nav-dropdown-toggle">Supplier Invoices ▾</button>
+            <div class="nav-dropdown-menu">
+                <a href="{{ route('supplier-invoices.index') }}">Supplier Invoices</a>
+                <a href="{{ route('supplier-invoices.bill-details') }}">Supplier Bill Details</a>
+                <a href="{{ route('purchase-orders.index') }}">Purchase Order</a>
+            </div>
+        </div>
+        <div class="nav-dropdown">
             <button type="button" class="nav-dropdown-toggle">Invoices ▾</button>
             <div class="nav-dropdown-menu">
                 <a href="{{ route('invoices.customer.index') }}">Customer Invoices</a>
@@ -73,14 +81,6 @@
                 <a href="{{ route('stock.purchase-sales') }}">Purchase &amp; Sales Details</a>
                 <a href="{{ route('stock.create-order') }}">Create Order</a>
                 <a href="{{ route('stock.search') }}">Stock Search</a>
-            </div>
-        </div>
-        <div class="nav-dropdown">
-            <button type="button" class="nav-dropdown-toggle">Supplier Invoices ▾</button>
-            <div class="nav-dropdown-menu">
-                <a href="{{ route('supplier-invoices.index') }}">Supplier Invoices</a>
-                <a href="{{ route('supplier-invoices.bill-details') }}">Supplier Bill Details</a>
-                <a href="{{ route('purchase-orders.index') }}">Purchase Order</a>
             </div>
         </div>
         <div class="nav-dropdown">

@@ -21,6 +21,13 @@ class SupplierMenuNavTest extends TestCase
         $home->assertSee('Purchase Order');
         $home->assertSee('supplier-invoices/bill-details', false);
         $home->assertSee('purchase-orders', false);
+
+        $html = $home->getContent();
+        $supplierPos = strpos($html, 'Supplier Invoices ▾');
+        $invoicesPos = strpos($html, 'Invoices ▾');
+        $this->assertNotFalse($supplierPos);
+        $this->assertNotFalse($invoicesPos);
+        $this->assertLessThan($invoicesPos, $supplierPos, 'Supplier Invoices menu should appear before Invoices.');
     }
 
     public function test_supplier_bill_details_page_loads(): void
