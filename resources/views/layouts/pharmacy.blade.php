@@ -164,6 +164,21 @@
 <main class="pharmacy-main">
     @yield('content')
 </main>
+<script>
+(function () {
+    var customerInvoiceCreateUrl = @json(route('customer-invoices.create'), JSON_UNESCAPED_SLASHES);
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'F2' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
+            return;
+        }
+
+        // F2 opens a new Customer Invoice (Odoo-style pharmacy shortcut).
+        e.preventDefault();
+        window.location.href = customerInvoiceCreateUrl;
+    });
+})();
+</script>
 @stack('scripts')
 </body>
 </html>

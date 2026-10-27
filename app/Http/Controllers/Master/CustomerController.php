@@ -185,7 +185,8 @@ class CustomerController extends Controller
         $data['advance_amount'] = round((float) ($data['advance_amount'] ?? 0), 2);
 
         $limit = (float) ($data['credit_limit_amount'] ?? $data['credit_limit'] ?? $existing?->credit_limit_amount ?? 0);
-        $used = (float) ($existing?->credit_used_amount ?? 0);
+        // Used comes from unpaid posted credit invoices + open drafts (not the stale column).
+        $used = $existing ? $existing->effectiveCreditUsed() : 0.0;
 
         // Add Credit raises the facility. Remaining is always Limit − Used
         // (e.g. limit 50, used 50, add 100 → limit 150, remaining 100).
@@ -198,14 +199,12 @@ class CustomerController extends Controller
 
         $data['credit_limit_amount'] = $limit;
         $data['credit_limit'] = $limit;
+        $data['credit_used_amount'] = $existing ? $existing->postedCreditOutstanding() : 0.0;
         $data['credit_remaining_amount'] = max(0.0, round($limit - $used, 2));
 
         if ($data['credit_limit_amount'] > 0 || $data['credit_remaining_amount'] > 0) {
             $data['is_credit_customer'] = true;
         }
-
-        // Credit used is system-managed from posted credit bills.
-        unset($data['credit_used_amount']);
 
         return $data;
     }

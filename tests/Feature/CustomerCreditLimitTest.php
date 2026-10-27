@@ -3,13 +3,16 @@
 namespace Tests\Feature;
 
 use App\Models\CustomerInvoice;
+use App\Models\PartnerPayment;
 use App\Models\PharmacyCompany;
 use App\Models\PharmacyCustomer;
 use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
+use App\Models\PharmacyResponsible;
 use App\Models\User;
+use App\Services\Pharmacy\PaymentAllocationService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
@@ -119,7 +122,20 @@ class CustomerCreditLimitTest extends TestCase
             'credit_limit' => 50,
             'credit_limit_amount' => 50,
             'credit_remaining_amount' => 0,
-            'credit_used_amount' => 50,
+            'credit_used_amount' => 0,
+        ]);
+
+        CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'USED-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+            'total' => 50,
+            'balance' => 50,
+            'is_credit_customer' => true,
         ]);
 
         $response = $this->put(route('masters.customers.update', $customer), [
@@ -170,6 +186,9 @@ class CustomerCreditLimitTest extends TestCase
             'pharmacy_group_id' => $group->id,
             'can_be_sold' => true,
         ]);
+        $responsible = PharmacyResponsible::query()->create([
+            'name' => 'Credit Resp '.uniqid(),
+        ]);
 
         $invoice = CustomerInvoice::query()->create([
             'pharmacy_customer_id' => $customer->id,
@@ -183,6 +202,7 @@ class CustomerCreditLimitTest extends TestCase
         $response = $this->from(route('customer-invoices.edit', $invoice))
             ->put(route('customer-invoices.update', $invoice), [
                 'pharmacy_customer_id' => $customer->id,
+                'responsible_person_id' => $responsible->id,
                 'payment_mode' => 'credit',
                 'gst_type' => 'minus',
                 'invoice_date' => now()->toDateString(),
@@ -252,8 +272,21 @@ class CustomerCreditLimitTest extends TestCase
             'is_credit_customer' => true,
             'credit_limit' => 150,
             'credit_limit_amount' => 150,
-            'credit_remaining_amount' => 100,
-            'credit_used_amount' => 50,
+            'credit_remaining_amount' => 150,
+            'credit_used_amount' => 0,
+        ]);
+
+        CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'SNAP-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+            'total' => 50,
+            'balance' => 50,
+            'is_credit_customer' => true,
         ]);
 
         $response = $this->getJson(route('masters.customers.credit-snapshot', $customer));
@@ -303,5 +336,108 @@ class CustomerCreditLimitTest extends TestCase
         $snapshot->assertOk();
         $snapshot->assertJsonPath('credit_used', 1000);
         $snapshot->assertJsonPath('credit_remaining', 100);
+    }
+
+    public function test_payment_confirm_updates_customer_remaining_exactly(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Pay Remaining Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit' => 2000,
+            'credit_limit_amount' => 2000,
+            'credit_remaining_amount' => 2000,
+            'credit_used_amount' => 0,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'PAYREM-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+            'total' => 1320,
+            'balance' => 1320,
+            'is_credit_customer' => true,
+        ]);
+
+        $customer->syncCreditCountersFromInvoices();
+        $this->assertSame(1320.0, (float) $customer->fresh()->credit_used_amount);
+        $this->assertSame(680.0, (float) $customer->fresh()->credit_remaining_amount);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/REM-FULL',
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 1320,
+            'state' => 'draft',
+        ]);
+
+        $allocation = app(PaymentAllocationService::class);
+        $allocation->markPaid($payment);
+        $allocation->confirm($payment->fresh());
+
+        $customer->refresh();
+        $invoice->refresh();
+        $this->assertSame(0.0, (float) $invoice->balance);
+        $this->assertSame('paid', $invoice->payment_state);
+        $this->assertSame(0.0, (float) $customer->credit_used_amount);
+        $this->assertSame(2000.0, (float) $customer->credit_remaining_amount);
+        $this->assertSame(2000.0, $customer->effectiveCreditRemaining());
+
+        $edit = $this->get(route('masters.customers.edit', $customer));
+        $edit->assertOk();
+        $edit->assertSee('value="0.00"', false);
+        $edit->assertSee('value="2000.00"', false);
+    }
+
+    public function test_customer_edit_used_and_remaining_reflect_posted_credit_invoice(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Posted Exposure Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit' => 2000,
+            'credit_limit_amount' => 2000,
+            'credit_remaining_amount' => 2000,
+            'credit_used_amount' => 0,
+        ]);
+
+        CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'A-POST-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+            'total' => 1320,
+            'balance' => 1320,
+            'is_credit_customer' => true,
+        ]);
+
+        $this->assertSame(1320.0, $customer->fresh()->effectiveCreditUsed());
+        $this->assertSame(680.0, $customer->fresh()->effectiveCreditRemaining());
+
+        $response = $this->get(route('masters.customers.edit', $customer));
+        $response->assertOk();
+        $response->assertSee('value="1320.00"', false);
+        $response->assertSee('value="680.00"', false);
+
+        $snapshot = $this->getJson(route('masters.customers.credit-snapshot', $customer));
+        $snapshot->assertOk();
+        $snapshot->assertJsonPath('credit_used', 1320);
+        $snapshot->assertJsonPath('credit_remaining', 680);
     }
 }

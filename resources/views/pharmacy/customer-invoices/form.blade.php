@@ -447,14 +447,11 @@
     $packingIsOpen = (bool) ($invoice->packing_is_open ?? ($invoiceState !== 'draft'));
     $quotationIsOpen = (bool) ($invoice->quotation_is_open ?? ($invoiceState !== 'draft'));
     $customersCatalog = ($customers ?? collect())->map(function ($c) use ($invoice) {
-        $optionUsed = $c->effectiveCreditUsed();
-        if (
-            (int) $c->id === (int) $invoice->pharmacy_customer_id
-            && $invoice->payment_mode === 'credit'
-            && in_array($invoice->state, ['draft', 'holding'], true)
-        ) {
-            $optionUsed = max(0, round($optionUsed - (float) ($invoice->total ?? 0), 2));
-        }
+        // Exclude the invoice being edited so the banner can project its total once.
+        $exceptId = ((int) $c->id === (int) $invoice->pharmacy_customer_id && $invoice->exists)
+            ? (int) $invoice->id
+            : null;
+        $optionUsed = $c->effectiveCreditUsed($exceptId);
         $optionRemaining = max(0, round($c->creditLimitValue() - $optionUsed, 2));
 
         return [

@@ -102,6 +102,7 @@ class PharmacyCustomer extends Model
 
     /**
      * Customers with open unpaid credit bills (allocatable for partner payments).
+     * Bills already fully covered by draft/paid payment lines are excluded.
      */
     public function scopeWithOutstandingCreditBills(Builder $query): Builder
     {
@@ -118,19 +119,29 @@ class PharmacyCustomer extends Model
                 ->where(function ($inner): void {
                     $inner->whereNull('payment_state')
                         ->orWhereNotIn('payment_state', ['paid', 'reversed']);
-                });
+                })
+                ->whereRaw(
+                    'customer_invoices.balance > COALESCE((
+                        SELECT SUM(ppl.amount_to_pay)
+                        FROM partner_payment_lines AS ppl
+                        INNER JOIN partner_payments AS pp ON pp.id = ppl.partner_payment_id
+                        WHERE ppl.customer_invoice_id = customer_invoices.id
+                          AND pp.state IN (?, ?, ?)
+                    ), 0) + 0.009',
+                    ['draft', 'paid', 'confirmed']
+                );
         });
     }
 
     /**
-     * Customers who can receive a partner payment (credit bills and/or old balance).
+     * Customers who can receive a partner payment (unpaid credit bills and/or old balance).
+     * Fully paid customers are not listed once nothing remains to collect.
      */
     public function scopePayableForPartnerPayment(Builder $query): Builder
     {
         return $query->where(function (Builder $outer): void {
             $outer->withOutstandingCreditBills()
-                ->orWhere('old_balance', '>', 0)
-                ->orWhere('advance_amount', '>', 0);
+                ->orWhere('old_balance', '>', 0);
         });
     }
 
@@ -177,15 +188,53 @@ class PharmacyCustomer extends Model
     }
 
     /**
-     * Posted used + open credit drafts/holding (optionally excluding one invoice).
+     * Outstanding balance on posted/partial credit invoices (source of truth for Used).
+     */
+    public function postedCreditOutstanding(?int $exceptInvoiceId = null): float
+    {
+        $query = $this->invoices()
+            ->where('payment_mode', 'credit')
+            ->where('is_holding_invoice', false)
+            ->whereIn('state', ['posted', 'partial'])
+            ->where('balance', '>', 0)
+            ->where(function ($inner): void {
+                $inner->whereNull('payment_state')
+                    ->orWhereNotIn('payment_state', ['paid', 'reversed']);
+            });
+
+        if ($exceptInvoiceId !== null) {
+            $query->whereKeyNot($exceptInvoiceId);
+        }
+
+        return round((float) $query->sum('balance'), 2);
+    }
+
+    /**
+     * Posted unpaid credit balances + open draft/holding commitments.
      */
     public function effectiveCreditUsed(?int $exceptInvoiceId = null): float
     {
-        return round((float) ($this->credit_used_amount ?? 0) + $this->openCreditCommitment($exceptInvoiceId), 2);
+        return round(
+            $this->postedCreditOutstanding($exceptInvoiceId) + $this->openCreditCommitment($exceptInvoiceId),
+            2
+        );
     }
 
     public function effectiveCreditRemaining(?int $exceptInvoiceId = null): float
     {
         return max(0.0, round($this->creditLimitValue() - $this->effectiveCreditUsed($exceptInvoiceId), 2));
+    }
+
+    /**
+     * Keep denormalized credit_used / credit_remaining columns aligned with invoices.
+     */
+    public function syncCreditCountersFromInvoices(): self
+    {
+        $used = $this->postedCreditOutstanding();
+        $this->credit_used_amount = $used;
+        $this->credit_remaining_amount = max(0.0, round($this->creditLimitValue() - $used - $this->openCreditCommitment(), 2));
+        $this->save();
+
+        return $this->fresh() ?? $this;
     }
 }

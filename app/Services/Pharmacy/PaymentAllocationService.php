@@ -139,27 +139,28 @@ class PaymentAllocationService
 
     /**
      * Confirm payment: apply FIFO amounts to invoices and adjust customer credit.
+     * Re-running confirm on an already-confirmed payment only settles any invoices
+     * that were left unpaid (does not adjust customer credit again).
      */
     public function confirm(PartnerPayment $payment): PartnerPayment
     {
         return DB::transaction(function () use ($payment) {
-            if ($payment->state === 'confirmed') {
-                return $payment;
-            }
+            $alreadyConfirmed = $payment->state === 'confirmed';
 
-            if (! in_array($payment->state, ['draft', 'paid'], true)) {
+            if (! $alreadyConfirmed && ! in_array($payment->state, ['draft', 'paid'], true)) {
                 throw new InvalidArgumentException('Only draft or paid payments can be confirmed.');
             }
 
             if ($payment->state === 'draft') {
                 $this->allocateFifo($payment);
-                $payment->refresh();
-            } elseif ($payment->lines()->count() === 0) {
+            } elseif (! $alreadyConfirmed && $payment->lines()->count() === 0) {
                 throw new InvalidArgumentException('Paid payments must already have allocation lines.');
             }
 
-            $applied = 0.0;
-            foreach ($payment->lines as $line) {
+            $payment->unsetRelation('lines');
+            $lines = $payment->lines()->get();
+
+            foreach ($lines as $line) {
                 if (! $line->customer_invoice_id || (float) $line->amount_to_pay <= 0.004) {
                     continue;
                 }
@@ -168,6 +169,9 @@ class PaymentAllocationService
                     continue;
                 }
                 $pay = min((float) $line->amount_to_pay, (float) $invoice->balance);
+                if ($pay <= 0.004) {
+                    continue;
+                }
                 $invoice->balance = round(max(0, (float) $invoice->balance - $pay), 2);
                 if ($invoice->balance <= 0.009) {
                     $invoice->balance = 0;
@@ -178,41 +182,36 @@ class PaymentAllocationService
                     $invoice->status = 'partial';
                 }
                 $invoice->save();
-                $applied += $pay;
             }
 
             $customer = PharmacyCustomer::query()->lockForUpdate()->find($payment->pharmacy_customer_id);
             if ($customer) {
-                if ($payment->paid_old_balance) {
-                    $oldPay = min(
-                        round((float) $payment->received_amount, 2),
-                        round((float) ($payment->old_balance ?: $customer->old_balance ?: 0), 2)
-                    );
-                    if ($oldPay > 0) {
-                        $customer->old_balance = round(max(0, (float) $customer->old_balance - $oldPay), 2);
+                if (! $alreadyConfirmed) {
+                    if ($payment->paid_old_balance) {
+                        $oldPay = min(
+                            round((float) $payment->received_amount, 2),
+                            round((float) ($payment->old_balance ?: $customer->old_balance ?: 0), 2)
+                        );
+                        if ($oldPay > 0) {
+                            $customer->old_balance = round(max(0, (float) $customer->old_balance - $oldPay), 2);
+                        }
                     }
+
+                    $advanceUsed = round((float) ($payment->advance_used ?? 0), 2);
+                    $advanceCreated = round((float) ($payment->advance_amt ?? 0), 2);
+                    $customer->advance_amount = round(max(0, (float) ($customer->advance_amount ?? 0) - $advanceUsed + $advanceCreated), 2);
+                    $customer->save();
                 }
 
-                if ($applied > 0) {
-                    $customer->credit_used_amount = round(max(0, (float) $customer->credit_used_amount - $applied), 2);
-                    $remaining = (float) $customer->credit_remaining_amount + $applied;
-                    $limit = (float) ($customer->credit_limit_amount ?: $customer->credit_limit ?: 0);
-                    if ($limit > 0) {
-                        $remaining = min($remaining, $limit);
-                    }
-                    $customer->credit_remaining_amount = round($remaining, 2);
-                }
-
-                $advanceUsed = round((float) ($payment->advance_used ?? 0), 2);
-                $advanceCreated = round((float) ($payment->advance_amt ?? 0), 2);
-                $customer->advance_amount = round(max(0, (float) ($customer->advance_amount ?? 0) - $advanceUsed + $advanceCreated), 2);
-
-                $customer->save();
+                // Remaining/Used must match unpaid credit invoices after this payment.
+                $customer->syncCreditCountersFromInvoices();
             }
 
-            $payment->state = 'confirmed';
-            $payment->validated_by = $payment->validated_by ?: (auth()->user()?->name ?? 'Administrator');
-            $payment->save();
+            if (! $alreadyConfirmed) {
+                $payment->state = 'confirmed';
+                $payment->validated_by = $payment->validated_by ?: (auth()->user()?->name ?? 'Administrator');
+                $payment->save();
+            }
 
             return $payment->fresh(['lines', 'customer']);
         });
@@ -229,7 +228,6 @@ class PaymentAllocationService
             }
 
             if ($payment->state === 'confirmed') {
-                $restored = 0.0;
                 foreach ($payment->lines as $line) {
                     if (! $line->customer_invoice_id || (float) $line->amount_to_pay <= 0.004) {
                         continue;
@@ -249,7 +247,6 @@ class PaymentAllocationService
                         $invoice->status = 'partial';
                     }
                     $invoice->save();
-                    $restored += $restore;
                 }
 
                 $customer = PharmacyCustomer::query()->lockForUpdate()->find($payment->pharmacy_customer_id);
@@ -264,16 +261,12 @@ class PaymentAllocationService
                         }
                     }
 
-                    if ($restored > 0) {
-                        $customer->credit_used_amount = round((float) $customer->credit_used_amount + $restored, 2);
-                        $customer->credit_remaining_amount = round(max(0, (float) $customer->credit_remaining_amount - $restored), 2);
-                    }
-
                     $advanceUsed = round((float) ($payment->advance_used ?? 0), 2);
                     $advanceCreated = round((float) ($payment->advance_amt ?? 0), 2);
                     $customer->advance_amount = round(max(0, (float) ($customer->advance_amount ?? 0) + $advanceUsed - $advanceCreated), 2);
-
                     $customer->save();
+
+                    $customer->syncCreditCountersFromInvoices();
                 }
             }
 

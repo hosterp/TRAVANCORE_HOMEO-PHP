@@ -8,6 +8,7 @@ use App\Models\PartnerPaymentLine;
 use App\Models\PharmacyCustomer;
 use App\Models\PharmacyResponsible;
 use App\Models\User;
+use App\Services\Pharmacy\PaymentAllocationService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
@@ -460,7 +461,7 @@ class CustomerPaymentPageTest extends TestCase
         $json->assertJsonFragment(['id' => $invoice->id, 'balance' => 378.5]);
     }
 
-    public function test_customer_with_only_advance_amount_appears_in_payment_dropdown(): void
+    public function test_customer_with_only_advance_amount_is_not_listed_in_payment_dropdown(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -476,7 +477,132 @@ class CustomerPaymentPageTest extends TestCase
 
         $response = $this->get(route('partner-payments.create'));
         $response->assertOk();
-        $response->assertSee($customer->name);
-        $response->assertSee('data-advance-amount="500.00"', false);
+        $response->assertDontSee($customer->name);
+    }
+
+    public function test_fully_paid_customer_is_removed_from_payment_dropdown(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Fully Paid Dropdown Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'old_balance' => 0,
+            'advance_amount' => 0,
+            'credit_limit' => 5000,
+            'credit_limit_amount' => 5000,
+            'credit_remaining_amount' => 4000,
+            'credit_used_amount' => 1000,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'FP-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'total' => 250,
+            'balance' => 250,
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'payment_state' => 'not_paid',
+            'status' => 'posted',
+            'is_credit_customer' => true,
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+        ]);
+
+        $before = $this->get(route('partner-payments.create'));
+        $before->assertOk();
+        $before->assertSee($customer->name);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/FULL-DROP',
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 250,
+            'state' => 'draft',
+        ]);
+
+        app(PaymentAllocationService::class)->markPaid($payment);
+
+        $afterPayBill = $this->get(route('partner-payments.create'));
+        $afterPayBill->assertOk();
+        $afterPayBill->assertDontSee($customer->name);
+
+        app(PaymentAllocationService::class)->confirm($payment->fresh());
+        $invoice->refresh();
+        $this->assertSame(0.0, (float) $invoice->balance);
+        $this->assertSame('paid', $invoice->payment_state);
+
+        $afterConfirm = $this->get(route('partner-payments.create'));
+        $afterConfirm->assertOk();
+        $afterConfirm->assertDontSee($customer->name);
+    }
+
+    public function test_confirmed_payment_without_cleared_invoice_hides_customer_and_can_reconcile(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Stuck Confirm Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'old_balance' => 0,
+            'credit_limit' => 5000,
+            'credit_limit_amount' => 5000,
+            'credit_remaining_amount' => 4000,
+            'credit_used_amount' => 1000,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'STK-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'total' => 105,
+            'balance' => 105,
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'payment_state' => 'not_paid',
+            'status' => 'posted',
+            'is_credit_customer' => true,
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+        ]);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/STUCK-CONF',
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 105,
+            'state' => 'confirmed',
+        ]);
+
+        PartnerPaymentLine::query()->create([
+            'partner_payment_id' => $payment->id,
+            'customer_invoice_id' => $invoice->id,
+            'invoice_number' => $invoice->invoice_number,
+            'total' => 105,
+            'balance_due' => 105,
+            'amount_to_pay' => 105,
+            'balance_after' => 0,
+            'selected' => true,
+        ]);
+
+        $create = $this->get(route('partner-payments.create'));
+        $create->assertOk();
+        $create->assertDontSee($customer->name);
+
+        app(PaymentAllocationService::class)->confirm($payment->fresh());
+        $invoice->refresh();
+        $this->assertSame(0.0, (float) $invoice->balance);
+        $this->assertSame('paid', $invoice->payment_state);
     }
 }

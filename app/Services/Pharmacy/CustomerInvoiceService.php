@@ -331,26 +331,11 @@ class CustomerInvoiceService
         }
 
         return DB::transaction(function () use ($invoice) {
-            $wasPostedOrPaid = in_array($invoice->state, ['posted', 'paid'], true)
-                || ($invoice->payment_state ?? '') === 'paid';
+            $customerId = $invoice->pharmacy_customer_id;
+            $wasCredit = $invoice->payment_mode === 'credit';
 
             // Draft/holding/posted lines already deducted stock on save — restore it.
             $this->releaseStockAllocations($this->stockAllocationSnapshot($invoice));
-
-            if ($wasPostedOrPaid && $invoice->payment_mode === 'credit' && $invoice->pharmacy_customer_id) {
-                $customer = PharmacyCustomer::query()->lockForUpdate()->find($invoice->pharmacy_customer_id);
-                if ($customer) {
-                    $customer->credit_used_amount = max(
-                        0.0,
-                        round((float) $customer->credit_used_amount - (float) $invoice->total, 2)
-                    );
-                    $customer->credit_remaining_amount = max(
-                        0.0,
-                        round($customer->creditLimitValue() - (float) $customer->credit_used_amount, 2)
-                    );
-                    $customer->save();
-                }
-            }
 
             $invoice->is_holding_invoice = false;
             $invoice->holding_is_open = false;
@@ -359,6 +344,11 @@ class CustomerInvoiceService
             $invoice->payment_state = 'cancelled';
             $invoice->balance = 0;
             $invoice->save();
+
+            if ($wasCredit && $customerId) {
+                $customer = PharmacyCustomer::query()->lockForUpdate()->find($customerId);
+                $customer?->syncCreditCountersFromInvoices();
+            }
 
             return $invoice->fresh('lines');
         });
@@ -475,17 +465,7 @@ class CustomerInvoiceService
 
             if ($wasCreditOutstanding && $invoice->pharmacy_customer_id) {
                 $customer = PharmacyCustomer::query()->lockForUpdate()->find($invoice->pharmacy_customer_id);
-                if ($customer) {
-                    $customer->credit_used_amount = max(
-                        0.0,
-                        round((float) $customer->credit_used_amount - $amount, 2)
-                    );
-                    $customer->credit_remaining_amount = max(
-                        0.0,
-                        round($customer->creditLimitValue() - (float) $customer->credit_used_amount, 2)
-                    );
-                    $customer->save();
-                }
+                $customer?->syncCreditCountersFromInvoices();
             }
 
             return $invoice->fresh(['lines', 'customer']) ?? $invoice;
@@ -523,13 +503,6 @@ class CustomerInvoiceService
                 }
             }
 
-            if ($invoice->payment_mode === 'credit' && $invoice->pharmacy_customer_id) {
-                $customer = PharmacyCustomer::query()->lockForUpdate()->find($invoice->pharmacy_customer_id);
-                $customer->credit_used_amount = round((float) $customer->credit_used_amount + (float) $invoice->total, 2);
-                $customer->credit_remaining_amount = max(0.0, round($customer->creditLimitValue() - (float) $customer->credit_used_amount, 2));
-                $customer->save();
-            }
-
             $wasHolding = (bool) $invoice->is_holding_invoice;
             $invoice->is_holding_invoice = false;
             $invoice->holding_is_open = false;
@@ -551,6 +524,11 @@ class CustomerInvoiceService
                 $invoice->verified_by = $user->id;
             }
             $invoice->save();
+
+            if ($invoice->payment_mode === 'credit' && $invoice->pharmacy_customer_id) {
+                $customer = PharmacyCustomer::query()->lockForUpdate()->find($invoice->pharmacy_customer_id);
+                $customer?->syncCreditCountersFromInvoices();
+            }
 
             $posted = $invoice->fresh(['lines', 'customer']);
             if (

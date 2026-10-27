@@ -138,8 +138,11 @@ class PaymentAllocationFifoTest extends TestCase
         $this->assertSame('paid', $invoice->payment_state);
 
         $customer->refresh();
-        $this->assertEquals(1500.0, (float) $customer->credit_used_amount);
-        $this->assertEquals(3500.0, (float) $customer->credit_remaining_amount);
+        // Used/Remaining are rebuilt from unpaid credit invoices after payment.
+        $this->assertEquals(0.0, (float) $customer->credit_used_amount);
+        $this->assertEquals(5000.0, (float) $customer->credit_remaining_amount);
+        $this->assertEquals(0.0, $customer->effectiveCreditUsed());
+        $this->assertEquals(5000.0, $customer->effectiveCreditRemaining());
 
         $cancelled = $service->cancel($confirmed->fresh());
         $this->assertSame('cancelled', $cancelled->state);
@@ -149,8 +152,10 @@ class PaymentAllocationFifoTest extends TestCase
         $this->assertSame('not_paid', $invoice->payment_state);
 
         $customer->refresh();
-        $this->assertEquals(4000.0, (float) $customer->credit_used_amount);
-        $this->assertEquals(1000.0, (float) $customer->credit_remaining_amount);
+        $this->assertEquals(2500.0, (float) $customer->credit_used_amount);
+        $this->assertEquals(2500.0, (float) $customer->credit_remaining_amount);
+        $this->assertEquals(2500.0, $customer->effectiveCreditUsed());
+        $this->assertEquals(2500.0, $customer->effectiveCreditRemaining());
     }
 
     public function test_partial_payment_marks_invoice_partial(): void
@@ -192,6 +197,12 @@ class PaymentAllocationFifoTest extends TestCase
         $invoice->refresh();
         $this->assertEquals(600.0, (float) $invoice->balance);
         $this->assertSame('partial', $invoice->payment_state);
+
+        $customer->refresh();
+        $this->assertEquals(600.0, (float) $customer->credit_used_amount);
+        $this->assertEquals(2400.0, (float) $customer->credit_remaining_amount);
+        $this->assertEquals(600.0, $customer->effectiveCreditUsed());
+        $this->assertEquals(2400.0, $customer->effectiveCreditRemaining());
     }
 
     public function test_fifo_allocates_draft_credit_invoices_with_null_payment_state(): void
