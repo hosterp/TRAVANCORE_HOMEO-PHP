@@ -167,15 +167,25 @@
 <script>
 (function () {
     var customerInvoiceCreateUrl = @json(route('customer-invoices.create'), JSON_UNESCAPED_SLASHES);
+    var packingSlipCreateUrl = @json(route('packing-slips.create'), JSON_UNESCAPED_SLASHES);
 
     document.addEventListener('keydown', function (e) {
-        if (e.key !== 'F2' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
+        if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
             return;
         }
 
-        // F2 opens a new Customer Invoice (Odoo-style pharmacy shortcut).
-        e.preventDefault();
-        window.location.href = customerInvoiceCreateUrl;
+        if (e.key === 'F2') {
+            // F2 opens a new Customer Invoice (Odoo-style pharmacy shortcut).
+            e.preventDefault();
+            window.location.href = customerInvoiceCreateUrl;
+            return;
+        }
+
+        if (e.key === 'F5') {
+            // F5 opens a new Packing Slip (overrides browser refresh).
+            e.preventDefault();
+            window.location.href = packingSlipCreateUrl;
+        }
     });
 })();
 </script>
