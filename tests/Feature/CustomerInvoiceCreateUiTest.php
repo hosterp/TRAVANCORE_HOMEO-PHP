@@ -109,6 +109,7 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee("e.key === 'F12'", false);
         $response->assertSee("e.key === 'F2'", false);
         $response->assertSee("e.key === 'F5'", false);
+        $response->assertSee("e.key === 'F6'", false);
         $response->assertSee('Pay (F12)');
         $response->assertSee('Search Stock (F3)');
         $response->assertSee('cci-work-hold-restart', false);

@@ -168,6 +168,7 @@
 (function () {
     var customerInvoiceCreateUrl = @json(route('customer-invoices.create'), JSON_UNESCAPED_SLASHES);
     var packingSlipCreateUrl = @json(route('packing-slips.create'), JSON_UNESCAPED_SLASHES);
+    var holdingInvoiceCreateUrl = @json(route('holding-invoices.create'), JSON_UNESCAPED_SLASHES);
 
     document.addEventListener('keydown', function (e) {
         if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
@@ -185,6 +186,13 @@
             // F5 opens a new Packing Slip (overrides browser refresh).
             e.preventDefault();
             window.location.href = packingSlipCreateUrl;
+            return;
+        }
+
+        if (e.key === 'F6') {
+            // F6 opens a new Holding Invoice.
+            e.preventDefault();
+            window.location.href = holdingInvoiceCreateUrl;
         }
     });
 })();

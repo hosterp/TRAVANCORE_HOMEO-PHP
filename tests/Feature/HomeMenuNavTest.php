@@ -50,5 +50,7 @@ class HomeMenuNavTest extends TestCase
         $home->assertSee(route('customer-invoices.create'), false);
         $home->assertSee("e.key === 'F5'", false);
         $home->assertSee(route('packing-slips.create'), false);
+        $home->assertSee("e.key === 'F6'", false);
+        $home->assertSee(route('holding-invoices.create'), false);
     }
 }
