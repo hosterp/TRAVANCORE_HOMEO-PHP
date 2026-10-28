@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
-use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,15 +17,7 @@ class MedicineController extends Controller
         $q = trim((string) $request->input('q', ''));
 
         $items = PharmacyMedicine::query()
-            ->with('group')
-            ->when($q !== '', function ($query) use ($q): void {
-                $like = '%'.$q.'%';
-                $query->where(function ($inner) use ($like): void {
-                    $inner->where('name', 'like', $like)
-                        ->orWhere('classification', 'like', $like)
-                        ->orWhereHas('group', fn ($g) => $g->where('name', 'like', $like));
-                });
-            })
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', '%'.$q.'%'))
             ->orderBy('name')
             ->paginate(20)
             ->withQueryString();
@@ -41,7 +32,6 @@ class MedicineController extends Controller
     {
         return view('pharmacy.masters.medicines.form', [
             'item' => new PharmacyMedicine(['is_available' => true, 'can_be_sold' => true, 'can_be_purchased' => true]),
-            'groups' => PharmacyGroup::orderBy('name')->get(),
             'position' => null,
             'total' => PharmacyMedicine::count(),
             'prevId' => null,
@@ -63,7 +53,6 @@ class MedicineController extends Controller
     {
         return view('pharmacy.masters.medicines.form', array_merge([
             'item' => $medicine,
-            'groups' => PharmacyGroup::orderBy('name')->get(),
         ], $this->pagerFor($medicine)));
     }
 
@@ -113,8 +102,6 @@ class MedicineController extends Controller
             'is_available' => ['sometimes', 'boolean'],
             'can_be_sold' => ['sometimes', 'boolean'],
             'can_be_purchased' => ['sometimes', 'boolean'],
-            'pharmacy_group_id' => ['nullable', 'exists:pharmacy_groups,id'],
-            'classification' => ['nullable', 'string', 'max:255'],
         ]);
 
         $exists = PharmacyMedicine::query()

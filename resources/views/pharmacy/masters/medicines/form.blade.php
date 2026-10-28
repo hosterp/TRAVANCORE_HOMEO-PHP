@@ -4,7 +4,6 @@
 
 @section('content')
 @php
-    $groups = $pharmacyGroupOptions ?? $groups ?? collect();
     $displayName = old('name', $item->name) ?: 'New';
 @endphp
 <div class="odoo-form-page">
@@ -97,22 +96,6 @@
                             <input type="checkbox" name="is_available" value="1" @checked(old('is_available', $item->is_available ?? true))>
                             <span>{{ old('is_available', $item->is_available ?? true) ? 'True' : 'False' }}</span>
                         </label>
-                    </div>
-
-                    <div class="odoo-form-group-grid">
-                        <div class="odoo-form-group">
-                            <label class="odoo-field-label" for="pharmacy_group_id">Pharmacy Group</label>
-                            <select id="pharmacy_group_id" name="pharmacy_group_id" class="odoo-input">
-                                <option value="">—</option>
-                                @foreach($groups as $opt)
-                                    <option value="{{ $opt->id }}" @selected(old('pharmacy_group_id', $item->pharmacy_group_id) == $opt->id)>{{ $opt->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="odoo-form-group">
-                            <label class="odoo-field-label" for="classification">Classification</label>
-                            <input id="classification" class="odoo-input" type="text" name="classification" value="{{ old('classification', $item->classification) }}">
-                        </div>
                     </div>
                 </div>
             </div>
