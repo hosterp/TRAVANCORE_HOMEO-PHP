@@ -164,11 +164,33 @@
 <main class="pharmacy-main">
     @yield('content')
 </main>
+<script src="{{ asset('js/pharmacy/force-uppercase.js') }}" defer></script>
 <script>
 (function () {
     var customerInvoiceCreateUrl = @json(route('customer-invoices.create'), JSON_UNESCAPED_SLASHES);
     var packingSlipCreateUrl = @json(route('packing-slips.create'), JSON_UNESCAPED_SLASHES);
     var holdingInvoiceCreateUrl = @json(route('holding-invoices.create'), JSON_UNESCAPED_SLASHES);
+
+    // Each top-nav menu link opens in a new browser tab.
+    document.querySelectorAll('.pharmacy-nav nav a[href]').forEach(function (link) {
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noopener noreferrer');
+    });
+
+    // Warn before closing / refreshing a pharmacy tab (accidental close protection).
+    var allowUnload = false;
+    window.addEventListener('beforeunload', function (e) {
+        if (allowUnload) {
+            return;
+        }
+        e.preventDefault();
+        e.returnValue = '';
+    });
+    document.querySelectorAll('.logout-form').forEach(function (form) {
+        form.addEventListener('submit', function () {
+            allowUnload = true;
+        });
+    });
 
     document.addEventListener('keydown', function (e) {
         if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
@@ -178,21 +200,21 @@
         if (e.key === 'F2') {
             // F2 opens a new Customer Invoice (Odoo-style pharmacy shortcut).
             e.preventDefault();
-            window.location.href = customerInvoiceCreateUrl;
+            window.open(customerInvoiceCreateUrl, '_blank', 'noopener,noreferrer');
             return;
         }
 
         if (e.key === 'F5') {
             // F5 opens a new Packing Slip (overrides browser refresh).
             e.preventDefault();
-            window.location.href = packingSlipCreateUrl;
+            window.open(packingSlipCreateUrl, '_blank', 'noopener,noreferrer');
             return;
         }
 
         if (e.key === 'F6') {
             // F6 opens a new Holding Invoice.
             e.preventDefault();
-            window.location.href = holdingInvoiceCreateUrl;
+            window.open(holdingInvoiceCreateUrl, '_blank', 'noopener,noreferrer');
         }
     });
 })();

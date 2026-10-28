@@ -11,10 +11,21 @@ use Illuminate\View\View;
 
 class CompanyController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $q = trim((string) $request->input('q', ''));
+
+        $items = PharmacyCompany::query()
+            ->when($q !== '', function ($query) use ($q): void {
+                $query->where('name', 'like', '%'.$q.'%');
+            })
+            ->orderBy('name')
+            ->paginate(20)
+            ->withQueryString();
+
         return view('pharmacy.masters.companies.index', [
-            'items' => PharmacyCompany::query()->orderBy('name')->paginate(20),
+            'items' => $items,
+            'q' => $q,
         ]);
     }
 

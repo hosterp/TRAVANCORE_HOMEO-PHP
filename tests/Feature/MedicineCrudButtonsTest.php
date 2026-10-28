@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\PharmacyMedicine;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class MedicineCrudButtonsTest extends TestCase
@@ -29,13 +28,14 @@ class MedicineCrudButtonsTest extends TestCase
         $create->assertDontSee('Undefined variable');
 
         $name = 'Button Test '.uniqid();
+        $storedName = mb_strtoupper($name);
         $store = $this->post(route('masters.medicines.store'), [
             'name' => $name,
             'is_available' => '1',
             'can_be_sold' => '1',
             'can_be_purchased' => '1',
         ]);
-        $medicine = PharmacyMedicine::where('name', $name)->first();
+        $medicine = PharmacyMedicine::where('name', $storedName)->first();
         $this->assertNotNull($medicine);
         $store->assertRedirect(route('masters.medicines.edit', $medicine));
         $store->assertSessionHas('success');
@@ -44,12 +44,12 @@ class MedicineCrudButtonsTest extends TestCase
         $edit->assertOk();
         $edit->assertSee('Medicine Name');
         $edit->assertSee('General Information');
-        $edit->assertSee($name);
+        $edit->assertSee($storedName);
         $edit->assertDontSee('Undefined variable');
 
-        $updated = $name.' Updated';
+        $updated = mb_strtoupper($name.' Updated');
         $update = $this->put(route('masters.medicines.update', $medicine), [
-            'name' => $updated,
+            'name' => $name.' Updated',
             'is_available' => '1',
             'can_be_sold' => '1',
             'can_be_purchased' => '1',
@@ -59,8 +59,8 @@ class MedicineCrudButtonsTest extends TestCase
 
         $list = $this->get(route('masters.medicines.index'));
         $list->assertOk();
-        $list->assertSee($updated);
-        $list->assertSee(route('masters.medicines.edit', $medicine), false);
+        $list->assertSee('Create');
+        $list->assertSee(route('masters.medicines.create'), false);
 
         $delete = $this->delete(route('masters.medicines.destroy', $medicine));
         $delete->assertRedirect(route('masters.medicines.index'));

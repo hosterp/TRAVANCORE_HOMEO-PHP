@@ -386,3 +386,18 @@
     .list-page-title { font-size: 1.3rem; }
 }
 
+/* Show text entry as capitals; JS also stores uppercase values. */
+.pharmacy-app input:not([type]),
+.pharmacy-app input[type="text"],
+.pharmacy-app input[type="search"],
+.pharmacy-app input[type="tel"],
+.pharmacy-app textarea {
+    text-transform: uppercase;
+}
+.pharmacy-app input[type="password"],
+.pharmacy-app input[type="email"],
+.pharmacy-app input[data-no-uppercase],
+.pharmacy-app textarea[data-no-uppercase] {
+    text-transform: none;
+}
+

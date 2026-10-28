@@ -52,5 +52,10 @@ class HomeMenuNavTest extends TestCase
         $home->assertSee(route('packing-slips.create'), false);
         $home->assertSee("e.key === 'F6'", false);
         $home->assertSee(route('holding-invoices.create'), false);
+        $home->assertSee("querySelectorAll('.pharmacy-nav nav a[href]')", false);
+        $home->assertSee("setAttribute('target', '_blank')", false);
+        $home->assertSee('beforeunload', false);
+        $home->assertSee('e.returnValue = \'\'', false);
+        $home->assertSee('js/pharmacy/force-uppercase.js', false);
     }
 }

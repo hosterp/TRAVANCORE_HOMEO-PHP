@@ -30,6 +30,7 @@
 <main class="pharmacy-wizard-main">
     @yield('content')
 </main>
+<script src="{{ asset('js/pharmacy/force-uppercase.js') }}" defer></script>
 @stack('scripts')
 </body>
 </html>
