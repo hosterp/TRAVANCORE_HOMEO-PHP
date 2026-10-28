@@ -17,10 +17,22 @@ use Illuminate\View\View;
 
 class SupplierDiscountController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $q = trim((string) $request->input('q', ''));
+
+        $items = SupplierDiscount::query()
+            ->with(['supplier', 'lines'])
+            ->when($q !== '', function ($query) use ($q): void {
+                $like = '%'.$q.'%';
+                $query->whereHas('supplier', fn ($s) => $s->where('name', 'like', $like));
+            })
+            ->paginate(20)
+            ->withQueryString();
+
         return view('pharmacy.masters.supplier-discounts.index', [
-            'items' => SupplierDiscount::query()->with(['supplier', 'lines'])->paginate(20),
+            'items' => $items,
+            'q' => $q,
         ]);
     }
 

@@ -11,10 +11,19 @@ use Illuminate\View\View;
 
 class PotencyController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $q = trim((string) $request->input('q', ''));
+
+        $items = PharmacyPotency::query()
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', '%'.$q.'%'))
+            ->orderBy('name')
+            ->paginate(20)
+            ->withQueryString();
+
         return view('pharmacy.masters.potencies.index', [
-            'items' => PharmacyPotency::query()->orderBy('name')->paginate(20),
+            'items' => $items,
+            'q' => $q,
         ]);
     }
 

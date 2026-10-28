@@ -13,10 +13,27 @@ use Illuminate\View\View;
 
 class MedicineController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $q = trim((string) $request->input('q', ''));
+
+        $items = PharmacyMedicine::query()
+            ->with('group')
+            ->when($q !== '', function ($query) use ($q): void {
+                $like = '%'.$q.'%';
+                $query->where(function ($inner) use ($like): void {
+                    $inner->where('name', 'like', $like)
+                        ->orWhere('classification', 'like', $like)
+                        ->orWhereHas('group', fn ($g) => $g->where('name', 'like', $like));
+                });
+            })
+            ->orderBy('name')
+            ->paginate(20)
+            ->withQueryString();
+
         return view('pharmacy.masters.medicines.index', [
-            'items' => PharmacyMedicine::query()->with('group')->orderBy('name')->paginate(20),
+            'items' => $items,
+            'q' => $q,
         ]);
     }
 

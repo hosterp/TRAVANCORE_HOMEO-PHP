@@ -14,10 +14,25 @@ use Illuminate\View\View;
 
 class SupplierAdditionalDiscountController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $q = trim((string) $request->input('q', ''));
+
+        $items = SupplierAdditionalDiscount::query()
+            ->with(['supplier', 'group', 'potency', 'packing'])
+            ->when($q !== '', function ($query) use ($q): void {
+                $like = '%'.$q.'%';
+                $query->where(function ($inner) use ($like): void {
+                    $inner->whereHas('supplier', fn ($s) => $s->where('name', 'like', $like))
+                        ->orWhereHas('group', fn ($g) => $g->where('name', 'like', $like));
+                });
+            })
+            ->paginate(20)
+            ->withQueryString();
+
         return view('pharmacy.masters.supplier-additional-discounts.index', [
-            'items' => SupplierAdditionalDiscount::query()->with(['supplier', 'group', 'potency', 'packing'])->paginate(20),
+            'items' => $items,
+            'q' => $q,
         ]);
     }
 

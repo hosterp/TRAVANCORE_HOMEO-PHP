@@ -12,10 +12,28 @@ use Illuminate\View\View;
 
 class AccountPeriodController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $q = trim((string) $request->input('q', ''));
+
+        $items = AccountPeriod::query()
+            ->with('fiscalYear')
+            ->when($q !== '', function ($query) use ($q): void {
+                $like = '%'.$q.'%';
+                $query->where(function ($inner) use ($like): void {
+                    $inner->where('name', 'like', $like)
+                        ->orWhere('code', 'like', $like)
+                        ->orWhere('state', 'like', $like)
+                        ->orWhereHas('fiscalYear', fn ($fy) => $fy->where('name', 'like', $like));
+                });
+            })
+            ->orderByDesc('date_start')
+            ->paginate(20)
+            ->withQueryString();
+
         return view('pharmacy.masters.account-periods.index', [
-            'items' => AccountPeriod::query()->with('fiscalYear')->orderByDesc('date_start')->paginate(20),
+            'items' => $items,
+            'q' => $q,
         ]);
     }
 

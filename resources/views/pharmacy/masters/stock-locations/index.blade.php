@@ -19,6 +19,13 @@
         <a class="btn-new" href="{{ route('masters.stock-locations.create') }}"><i class="fa fa-plus"></i> Create</a>
     </div>
 
+    @include('pharmacy.masters._list_search', [
+        'items' => $items,
+        'q' => $q ?? '',
+        'placeholder' => 'Search stock location…',
+        'clearRoute' => route('masters.stock-locations.index'),
+    ])
+
     <div class="list-panel">
         <div class="table-scroll">
             <table class="pro-table">

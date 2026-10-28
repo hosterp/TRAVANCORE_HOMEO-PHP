@@ -24,4 +24,19 @@ class SupplierAdditionalDiscount extends Model
     {
         return $this->belongsTo(PharmacySupplier::class, 'pharmacy_supplier_id');
     }
+
+    public function group(): BelongsTo
+    {
+        return $this->belongsTo(PharmacyGroup::class, 'group_id');
+    }
+
+    public function potency(): BelongsTo
+    {
+        return $this->belongsTo(PharmacyPotency::class, 'potency_id');
+    }
+
+    public function packing(): BelongsTo
+    {
+        return $this->belongsTo(PharmacyPacking::class, 'packing_id');
+    }
 }

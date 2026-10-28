@@ -177,7 +177,7 @@
         link.setAttribute('rel', 'noopener noreferrer');
     });
 
-    // Warn before closing / refreshing a pharmacy tab (accidental close protection).
+    // Warn only when the browser tab/window is closed — not for in-app clicks or form saves.
     var allowUnload = false;
     window.addEventListener('beforeunload', function (e) {
         if (allowUnload) {
@@ -186,11 +186,27 @@
         e.preventDefault();
         e.returnValue = '';
     });
-    document.querySelectorAll('.logout-form').forEach(function (form) {
-        form.addEventListener('submit', function () {
-            allowUnload = true;
-        });
-    });
+    document.addEventListener('submit', function () {
+        allowUnload = true;
+    }, true);
+    document.addEventListener('click', function (e) {
+        var link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+        if (!link) {
+            return;
+        }
+        var href = link.getAttribute('href') || '';
+        if (!href || href.charAt(0) === '#' || href.indexOf('javascript:') === 0) {
+            return;
+        }
+        // Leaving this tab via a normal same-window link — no close warning.
+        if (link.target === '_blank' || link.hasAttribute('download')) {
+            return;
+        }
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+            return;
+        }
+        allowUnload = true;
+    }, true);
 
     document.addEventListener('keydown', function (e) {
         if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {

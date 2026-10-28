@@ -11,10 +11,19 @@ use Illuminate\View\View;
 
 class ExpenseTypeController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $q = trim((string) $request->input('q', ''));
+
+        $items = PharmacyExpenseType::query()
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', '%'.$q.'%'))
+            ->orderBy('name')
+            ->paginate(20)
+            ->withQueryString();
+
         return view('pharmacy.masters.expense-types.index', [
-            'items' => PharmacyExpenseType::query()->orderBy('name')->paginate(20),
+            'items' => $items,
+            'q' => $q,
         ]);
     }
 

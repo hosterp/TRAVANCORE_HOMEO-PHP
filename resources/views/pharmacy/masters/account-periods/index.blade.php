@@ -14,6 +14,13 @@
         <a class="btn-new" href="{{ route('masters.account-periods.create') }}"><i class="fa fa-plus"></i> Create</a>
     </div>
 
+    @include('pharmacy.masters._list_search', [
+        'items' => $items,
+        'q' => $q ?? '',
+        'placeholder' => 'Search account period…',
+        'clearRoute' => route('masters.account-periods.index'),
+    ])
+
     <div class="list-panel">
         <div class="table-scroll">
             <table class="pro-table">

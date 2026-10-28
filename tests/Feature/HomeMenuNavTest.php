@@ -56,6 +56,7 @@ class HomeMenuNavTest extends TestCase
         $home->assertSee("setAttribute('target', '_blank')", false);
         $home->assertSee('beforeunload', false);
         $home->assertSee('e.returnValue = \'\'', false);
+        $home->assertSee('allowUnload = true', false);
         $home->assertSee('js/pharmacy/force-uppercase.js', false);
     }
 }

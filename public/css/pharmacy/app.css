@@ -401,3 +401,36 @@
     text-transform: none;
 }
 
+/* Shared master list/tree search toolbar */
+.master-list-toolbar,
+.company-list-toolbar,
+.customer-list-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin: 0 0 0.85rem;
+    flex-wrap: wrap;
+}
+.master-list-search,
+.company-list-search,
+.customer-list-search {
+    flex: 1 1 280px;
+    max-width: 520px;
+}
+.master-list-search button,
+.master-list-search a,
+.company-list-search button,
+.company-list-search a,
+.customer-list-search button,
+.customer-list-search a {
+    margin-left: 0.35rem;
+}
+.master-list-count,
+.company-list-count,
+.customer-list-count {
+    color: #64748b;
+    font-size: 0.9rem;
+    white-space: nowrap;
+}
+

@@ -16,6 +16,13 @@
         <div class="flash flash-success">{{ session('status') ?? session('success') }}</div>
     @endif
 
+    @include('pharmacy.masters._list_search', [
+        'items' => $items,
+        'q' => $q ?? '',
+        'placeholder' => 'Search expense type…',
+        'clearRoute' => route('masters.expense-types.index'),
+    ])
+
     <div class="list-panel">
         <div class="table-scroll">
             <table class="pro-table">

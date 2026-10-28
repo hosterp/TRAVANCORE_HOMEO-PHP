@@ -11,10 +11,26 @@ use Illuminate\View\View;
 
 class FiscalYearController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $q = trim((string) $request->input('q', ''));
+
+        $items = FiscalYear::query()
+            ->when($q !== '', function ($query) use ($q): void {
+                $like = '%'.$q.'%';
+                $query->where(function ($inner) use ($like): void {
+                    $inner->where('name', 'like', $like)
+                        ->orWhere('code', 'like', $like)
+                        ->orWhere('state', 'like', $like);
+                });
+            })
+            ->orderByDesc('date_start')
+            ->paginate(20)
+            ->withQueryString();
+
         return view('pharmacy.masters.fiscal-years.index', [
-            'items' => FiscalYear::query()->orderByDesc('date_start')->paginate(20),
+            'items' => $items,
+            'q' => $q,
         ]);
     }
 

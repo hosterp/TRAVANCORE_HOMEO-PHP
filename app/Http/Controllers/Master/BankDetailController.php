@@ -10,10 +10,28 @@ use Illuminate\View\View;
 
 class BankDetailController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $q = trim((string) $request->input('q', ''));
+
+        $items = BankDetail::query()
+            ->when($q !== '', function ($query) use ($q): void {
+                $like = '%'.$q.'%';
+                $query->where(function ($inner) use ($like): void {
+                    $inner->where('bank_name', 'like', $like)
+                        ->orWhere('account_no', 'like', $like)
+                        ->orWhere('ifsc_no', 'like', $like)
+                        ->orWhere('branch', 'like', $like);
+                });
+            })
+            ->orderByDesc('is_default')
+            ->orderBy('bank_name')
+            ->paginate(20)
+            ->withQueryString();
+
         return view('pharmacy.masters.bank-details.index', [
-            'items' => BankDetail::query()->orderByDesc('is_default')->orderBy('bank_name')->paginate(20),
+            'items' => $items,
+            'q' => $q,
         ]);
     }
 
