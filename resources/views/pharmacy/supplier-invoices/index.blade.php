@@ -50,17 +50,6 @@
         width: 2.2rem;
         text-align: center;
     }
-    .si-tree-page .si-paid-col {
-        text-align: center;
-        width: 6.5rem;
-    }
-    .si-tree-page .si-paid-col input[type="checkbox"] {
-        width: 1rem;
-        height: 1rem;
-        margin: 0;
-        accent-color: #7c3aed;
-        pointer-events: none;
-    }
     .si-tree-page .si-status {
         display: inline-flex;
         align-items: center;
@@ -154,7 +143,6 @@
                 <tr>
                     <th class="si-check-col"><input type="checkbox" disabled aria-label="Select all"></th>
                     <th>Supplier</th>
-                    <th class="si-paid-col">Invoice Paid?</th>
                     <th>Invoice Date</th>
                     <th>Number</th>
                     <th class="num">Balance</th>
@@ -166,7 +154,6 @@
                 <tbody>
                 @forelse ($invoices as $inv)
                     @php
-                        $isPaid = strtolower((string) $inv->state) === 'paid';
                         $openRoute = strtolower((string) $inv->state) === 'draft'
                             ? route('supplier-invoices.edit', $inv)
                             : route('supplier-invoices.show', $inv);
@@ -180,9 +167,6 @@
                     >
                         <td class="si-check-col"><input type="checkbox" class="si-row-check" aria-label="Select invoice {{ $inv->displayNumber() }}"></td>
                         <td>{{ $inv->supplier?->name ?: '—' }}</td>
-                        <td class="si-paid-col">
-                            <input type="checkbox" class="si-row-check" @checked($isPaid) tabindex="-1" aria-label="Invoice paid">
-                        </td>
                         <td>{{ optional($inv->invoice_date)->format('d/m/Y') }}</td>
                         <td class="cell-strong">
                             <a class="si-row-link" href="{{ $openRoute }}">{{ $inv->displayNumber() }}</a>
@@ -195,7 +179,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="9" class="empty-row">No supplier invoices yet.</td></tr>
+                    <tr><td colspan="8" class="empty-row">No supplier invoices yet.</td></tr>
                 @endforelse
                 </tbody>
             </table>

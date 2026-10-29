@@ -21,6 +21,11 @@ class CustomerAdvanceAmountTest extends TestCase
         $response = $this->get(route('masters.customers.create'));
 
         $response->assertOk();
+        $response->assertSee('Contact');
+        $response->assertSee('Registration');
+        $response->assertSee('Credit Limit');
+        $response->assertSee('customer-flags-bar', false);
+        $response->assertSee('customer-field-pair', false);
         $response->assertSee('Advance Amount');
         $response->assertSee('name="advance_amount"', false);
         $response->assertSee('Old Balance');

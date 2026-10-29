@@ -2,45 +2,195 @@
 
 @section('title', 'Supplier Invoices')
 
+@push('styles')
+<style>
+    .si-tree-page .si-status-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.85rem 1.25rem;
+        align-items: center;
+        margin: 0 0 0.85rem;
+        padding: 0.55rem 0.75rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #f8fafc;
+        font-size: 0.8rem;
+        color: #334155;
+    }
+    .si-tree-page .si-status-legend strong {
+        margin-right: 0.25rem;
+        color: #0f172a;
+    }
+    .si-tree-page .si-legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-weight: 600;
+    }
+    .si-tree-page .si-dot {
+        width: 0.65rem;
+        height: 0.65rem;
+        border-radius: 999px;
+        display: inline-block;
+    }
+    .si-tree-page .si-dot-open { background: #16a34a; }
+    .si-tree-page .si-dot-paid { background: #7c3aed; }
+    .si-tree-page .si-dot-draft { background: #94a3b8; }
+    .si-tree-page .si-dot-cancelled { background: #0d9488; }
+
+    .si-tree-page .pro-table thead th {
+        background: #2563eb;
+        color: #fff;
+        border-bottom-color: #1d4ed8;
+        font-size: 0.72rem;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+    }
+    .si-tree-page .si-check-col {
+        width: 2.2rem;
+        text-align: center;
+    }
+    .si-tree-page .si-paid-col {
+        text-align: center;
+        width: 6.5rem;
+    }
+    .si-tree-page .si-paid-col input[type="checkbox"] {
+        width: 1rem;
+        height: 1rem;
+        margin: 0;
+        accent-color: #7c3aed;
+        pointer-events: none;
+    }
+    .si-tree-page .si-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-weight: 700;
+        font-size: 0.8rem;
+        text-transform: capitalize;
+    }
+    .si-tree-page .si-status::before {
+        content: '';
+        width: 0.55rem;
+        height: 0.55rem;
+        border-radius: 999px;
+        background: #94a3b8;
+    }
+    .si-tree-page .si-status-draft { color: #0f172a; }
+    .si-tree-page .si-status-draft::before { background: #94a3b8; }
+    .si-tree-page .si-status-open,
+    .si-tree-page .si-status-posted { color: #166534; }
+    .si-tree-page .si-status-open::before,
+    .si-tree-page .si-status-posted::before { background: #16a34a; }
+    .si-tree-page .si-status-paid { color: #6d28d9; }
+    .si-tree-page .si-status-paid::before { background: #7c3aed; }
+    .si-tree-page .si-status-cancelled { color: #0f766e; }
+    .si-tree-page .si-status-cancelled::before { background: #0d9488; }
+    .si-tree-page .si-row-link {
+        color: inherit;
+        text-decoration: none;
+    }
+    .si-tree-page .si-row-link:hover {
+        color: #1d4ed8;
+        text-decoration: underline;
+    }
+    .si-tree-page tr.si-clickable-row {
+        cursor: pointer;
+    }
+    .si-tree-page tr.si-clickable-row:hover td {
+        background: #eff6ff;
+    }
+</style>
+@endpush
+
 @section('content')
-<div class="list-page invoice-page">
+@php
+    $statusLabel = static function (?string $state): string {
+        $state = strtolower((string) $state);
+
+        return match ($state) {
+            'paid' => 'Paid',
+            'cancelled' => 'Cancelled',
+            'posted' => 'Open',
+            default => 'Draft',
+        };
+    };
+    $statusClass = static function (?string $state): string {
+        $state = strtolower((string) $state);
+
+        return match ($state) {
+            'paid' => 'si-status-paid',
+            'cancelled' => 'si-status-cancelled',
+            'posted' => 'si-status-open',
+            default => 'si-status-draft',
+        };
+    };
+@endphp
+<div class="list-page invoice-page si-tree-page">
     <div class="list-page-header">
         <div>
             <h1 class="list-page-title">Supplier Invoices</h1>
-            <p class="list-page-subtitle">Purchases · stock-in on pay</p>
+            <p class="list-page-subtitle">{{ $invoices->total() }} record{{ $invoices->total() === 1 ? '' : 's' }}</p>
         </div>
-        <a class="btn-new" href="{{ route('supplier-invoices.create') }}"><i class="fa fa-plus"></i> New Invoice</a>
+        <a class="btn-new" href="{{ route('supplier-invoices.create') }}"><i class="fa fa-plus"></i> New</a>
     </div>
 
     @if (session('status') || session('success'))
         <div class="flash flash-success">{{ session('status') ?? session('success') }}</div>
     @endif
 
+    <div class="si-status-legend" aria-label="Color and status reference">
+        <strong>Color &amp; Status Reference:</strong>
+        <span class="si-legend-item"><span class="si-dot si-dot-open"></span> Open</span>
+        <span class="si-legend-item"><span class="si-dot si-dot-paid"></span> Paid</span>
+        <span class="si-legend-item"><span class="si-dot si-dot-draft"></span> Draft</span>
+        <span class="si-legend-item"><span class="si-dot si-dot-cancelled"></span> Cancelled</span>
+    </div>
+
     <div class="list-panel">
         <div class="table-scroll">
             <table class="pro-table">
                 <thead>
                 <tr>
-                    <th>Invoice No</th>
+                    <th class="si-check-col"><input type="checkbox" disabled aria-label="Select all"></th>
                     <th>Supplier</th>
-                    <th>Date</th>
+                    <th>Invoice Date</th>
+                    <th>Number</th>
+                    <th class="num">Balance</th>
+                    <th class="num">Subtotal</th>
                     <th class="num">Total</th>
-                    <th>State</th>
-                    <th class="actions-col"></th>
+                    <th>Status</th>
                 </tr>
                 </thead>
                 <tbody>
                 @forelse ($invoices as $inv)
-                    <tr>
-                        <td class="cell-strong">{{ $inv->supplier_invoice_no ?? '#'.$inv->id }}</td>
-                        <td>{{ $inv->supplier?->name }}</td>
-                        <td>{{ optional($inv->invoice_date)->format('d M Y') }}</td>
-                        <td class="num">₹ {{ number_format($inv->total, 2) }}</td>
-                        <td><span class="badge badge-{{ strtolower($inv->state ?? 'draft') }}">{{ $inv->state }}</span></td>
-                        <td class="actions-col"><a class="btn-ghost" href="{{ route('supplier-invoices.show', $inv) }}">Open</a></td>
+                    @php
+                        $openRoute = strtolower((string) $inv->state) === 'draft'
+                            ? route('supplier-invoices.edit', $inv)
+                            : route('supplier-invoices.show', $inv);
+                    @endphp
+                    <tr
+                        class="si-clickable-row"
+                        data-href="{{ $openRoute }}"
+                        tabindex="0"
+                        role="link"
+                        aria-label="Open invoice {{ $inv->displayNumber() }}"
+                    >
+                        <td class="si-check-col"><input type="checkbox" class="si-row-check" aria-label="Select invoice {{ $inv->displayNumber() }}"></td>
+                        <td>{{ $inv->supplier?->name ?: '—' }}</td>
+                        <td>{{ optional($inv->invoice_date)->format('d/m/Y') }}</td>
+                        <td class="cell-strong">
+                            <a class="si-row-link" href="{{ $openRoute }}">{{ $inv->displayNumber() }}</a>
+                        </td>
+                        <td class="num">{{ number_format((float) ($inv->balance ?? $inv->total ?? 0), 2) }}</td>
+                        <td class="num">{{ number_format((float) ($inv->subtotal ?? 0), 2) }}</td>
+                        <td class="num">{{ number_format((float) ($inv->total ?? 0), 2) }}</td>
+                        <td>
+                            <span class="si-status {{ $statusClass($inv->state) }}">{{ $statusLabel($inv->state) }}</span>
+                        </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="empty-row">No supplier invoices yet.</td></tr>
+                    <tr><td colspan="8" class="empty-row">No supplier invoices yet.</td></tr>
                 @endforelse
                 </tbody>
             </table>
@@ -51,3 +201,34 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    document.querySelectorAll('tr.si-clickable-row[data-href]').forEach(function (row) {
+        row.addEventListener('click', function (e) {
+            if (e.target.closest('a, button, input, label, select, textarea')) {
+                return;
+            }
+            var href = row.getAttribute('data-href');
+            if (href) {
+                window.location.href = href;
+            }
+        });
+        row.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' && e.key !== ' ') {
+                return;
+            }
+            if (e.target !== row) {
+                return;
+            }
+            e.preventDefault();
+            var href = row.getAttribute('data-href');
+            if (href) {
+                window.location.href = href;
+            }
+        });
+    });
+})();
+</script>
+@endpush

@@ -23,7 +23,8 @@ class SupplierInvoiceIndexUiTest extends TestCase
         $response->assertSee('Draft');
         $response->assertSee('Cancelled');
         $response->assertSee('>Supplier</th>', false);
-        $response->assertSee('Invoice Paid?');
+        $response->assertDontSee('Invoice Paid?');
+        $response->assertDontSee('si-paid-col', false);
         $response->assertSee('Invoice Date');
         $response->assertSee('>Number</th>', false);
         $response->assertSee('>Balance</th>', false);
