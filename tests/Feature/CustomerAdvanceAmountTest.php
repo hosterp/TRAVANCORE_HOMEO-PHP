@@ -24,6 +24,8 @@ class CustomerAdvanceAmountTest extends TestCase
         $response->assertSee('Advance Amount');
         $response->assertSee('name="advance_amount"', false);
         $response->assertSee('Old Balance');
+        $response->assertSee('Interstate Customer');
+        $response->assertSee('name="is_interstate"', false);
     }
 
     public function test_customer_store_saves_advance_amount(): void
@@ -39,15 +41,20 @@ class CustomerAdvanceAmountTest extends TestCase
             'name' => $name,
             'old_balance' => 100,
             'advance_amount' => 250.50,
+            'is_interstate' => '1',
             'credit_limit_amount' => 0,
             'credit_limit_days' => 0,
         ]);
 
         $response->assertRedirect(route('masters.customers.index'));
 
-        $customer = PharmacyCustomer::query()->where('name', $name)->first();
+        $customer = PharmacyCustomer::query()
+            ->where('name', 'ilike', mb_strtoupper($name))
+            ->latest('id')
+            ->first();
         $this->assertNotNull($customer);
         $this->assertSame(250.5, (float) $customer->advance_amount);
         $this->assertSame(100.0, (float) $customer->old_balance);
+        $this->assertTrue((bool) $customer->is_interstate);
     }
 }

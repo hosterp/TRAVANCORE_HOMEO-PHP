@@ -31,6 +31,7 @@
                 <div class="form-row checkboxes">
                     <label><input type="checkbox" name="is_b2b" value="1" @checked(old('is_b2b', $item->is_b2b))> B2B</label>
                     <label><input type="checkbox" name="is_b2c" value="1" @checked(old('is_b2c', $item->is_b2c))> B2C</label>
+                    <label><input type="checkbox" name="is_interstate" value="1" @checked(old('is_interstate', $item->is_interstate))> Interstate Customer</label>
                     <label><input type="checkbox" name="is_credit_customer" value="1" @checked(old('is_credit_customer', $item->is_credit_customer))> Credit Customer</label>
                 </div>
                 <div class="form-row"><label for="gst_no">GST No</label><input id="gst_no" name="gst_no" value="{{ old('gst_no', $item->gst_no) }}"></div>

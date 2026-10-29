@@ -458,6 +458,7 @@
             'id' => $c->id,
             'name' => $c->name,
             'phone' => $c->phone,
+            'old_balance' => round((float) ($c->old_balance ?? 0), 2),
             'credit_limit' => round($c->creditLimitValue(), 2),
             'credit_used' => round($optionUsed, 2),
             'credit_remaining' => round($optionRemaining, 2),
@@ -465,8 +466,11 @@
         ];
     })->values();
     $selectedCustomerName = '';
+    $selectedCustomerOldBalance = 0.0;
     if ($selectedCustomerId) {
-        $selectedCustomerName = (string) ($customersCatalog->firstWhere('id', (int) $selectedCustomerId)['name'] ?? '');
+        $selectedCustomer = $customersCatalog->firstWhere('id', (int) $selectedCustomerId);
+        $selectedCustomerName = (string) ($selectedCustomer['name'] ?? '');
+        $selectedCustomerOldBalance = (float) ($selectedCustomer['old_balance'] ?? 0);
     }
 @endphp
 <div class="list-page invoice-page invoice-form-page">
@@ -673,6 +677,7 @@
                                         <option
                                             value="{{ $c['id'] }}"
                                             data-phone="{{ $c['phone'] ?? '' }}"
+                                            data-old-balance="{{ number_format((float) $c['old_balance'], 2, '.', '') }}"
                                             data-credit-limit="{{ number_format((float) $c['credit_limit'], 2, '.', '') }}"
                                             data-credit-used="{{ number_format((float) $c['credit_used'], 2, '.', '') }}"
                                             data-credit-remaining="{{ number_format((float) $c['credit_remaining'], 2, '.', '') }}"
@@ -1097,11 +1102,16 @@
                             <td class="cci-summary-label">Balance</td>
                             <td class="num"><input type="number" step="0.01" id="summary-balance" value="{{ number_format($invoice->outstandingBalance(), 2, '.', '') }}" readonly></td>
                         </tr>
+                        <tr>
+                            <td class="cci-summary-label">Old Balance</td>
+                            <td class="num"><input type="number" step="0.01" id="summary-old-balance" value="{{ number_format($selectedCustomerOldBalance, 2, '.', '') }}" readonly></td>
+                        </tr>
                     @else
                         <input type="hidden" name="expense_amt" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}">
                         <input type="hidden" id="summary-total" value="{{ number_format((float) ($invoice->total ?? 0), 2, '.', '') }}">
                         <input type="hidden" id="summary-tax-amount" value="{{ number_format((float) ($invoice->tax_total ?? 0), 2, '.', '') }}">
                         <input type="hidden" id="summary-balance" value="{{ number_format($invoice->outstandingBalance(), 2, '.', '') }}">
+                        <input type="hidden" id="summary-old-balance" value="{{ number_format($selectedCustomerOldBalance, 2, '.', '') }}">
                     @endunless
                 </table>
             </div>
@@ -1791,6 +1801,8 @@
 
     if (isDebitNoteForm && customerField) {
         customerField.addEventListener('change', function () {
+            var option = customerField.options[customerField.selectedIndex];
+            setOldBalanceDisplay(option ? option.getAttribute('data-old-balance') : 0);
             refreshCustomerInvoices('');
             updateDebitNoteSourceLabel('');
         });
@@ -1825,11 +1837,24 @@
             id: String(raw.id),
             name: String(raw.name || ''),
             phone: raw.phone ? String(raw.phone) : '',
+            old_balance: Number(raw.old_balance || 0),
             credit_limit: Number(raw.credit_limit || 0),
             credit_used: Number(raw.credit_used || 0),
             credit_remaining: Number(raw.credit_remaining || 0),
             is_credit_customer: !!raw.is_credit_customer
         };
+    }
+
+    function setOldBalanceDisplay(amount) {
+        var el = document.getElementById('summary-old-balance');
+        if (!el) {
+            return;
+        }
+        var value = Number(amount || 0);
+        if (!Number.isFinite(value)) {
+            value = 0;
+        }
+        el.value = value.toFixed(2);
     }
 
     if (!Array.isArray(customerCatalog)) {
@@ -1859,6 +1884,7 @@
         if (existing) {
             existing.name = rec.name;
             existing.phone = rec.phone;
+            existing.old_balance = rec.old_balance;
             existing.credit_limit = rec.credit_limit;
             existing.credit_used = rec.credit_used;
             existing.credit_remaining = rec.credit_remaining;
@@ -1880,6 +1906,9 @@
                 if (name === 'data-phone') {
                     return rec.phone || '';
                 }
+                if (name === 'data-old-balance') {
+                    return Number(rec.old_balance || 0).toFixed(2);
+                }
                 if (name === 'data-credit-limit') {
                     return Number(rec.credit_limit || 0).toFixed(2);
                 }
@@ -1897,6 +1926,8 @@
             setAttribute: function (name, value) {
                 if (name === 'data-phone') {
                     rec.phone = value || '';
+                } else if (name === 'data-old-balance') {
+                    rec.old_balance = Number(value || 0);
                 } else if (name === 'data-credit-limit') {
                     rec.credit_limit = Number(value || 0);
                 } else if (name === 'data-credit-used') {
@@ -2969,6 +3000,7 @@
             if (customerSearchField) {
                 customerSearchField.value = '';
             }
+            setOldBalanceDisplay(0);
             refreshLiveCredit();
             return;
         }
@@ -2983,6 +3015,7 @@
         if (phoneInput && stored.phone && !String(phoneInput.value || '').trim()) {
             phoneInput.value = stored.phone;
         }
+        setOldBalanceDisplay(stored.old_balance);
         refreshLiveCredit();
         if (typeof customerField.dispatchEvent === 'function') {
             customerField.dispatchEvent(new Event('change', { bubbles: true }));
@@ -3025,6 +3058,7 @@
                 id: body.id,
                 name: body.name,
                 phone: body.phone || '',
+                old_balance: Number(body.old_balance || 0),
                 credit_limit: Number(body.credit_limit || 0),
                 credit_used: Number(body.credit_used || 0),
                 credit_remaining: Number(body.credit_remaining || 0),
@@ -3159,6 +3193,7 @@
             id: opt.value,
             name: customerOptionName(opt),
             phone: opt.getAttribute('data-phone') || '',
+            old_balance: Number(opt.getAttribute('data-old-balance') || 0),
             credit_limit: Number(opt.getAttribute('data-credit-limit') || 0),
             credit_used: Number(opt.getAttribute('data-credit-used') || 0),
             credit_remaining: Number(opt.getAttribute('data-credit-remaining') || 0),
@@ -3355,6 +3390,7 @@
             if (opt && phoneInput && opt.getAttribute('data-phone') && !String(phoneInput.value || '').trim()) {
                 phoneInput.value = opt.getAttribute('data-phone');
             }
+            setOldBalanceDisplay(opt ? opt.getAttribute('data-old-balance') : 0);
             refreshLiveCredit();
         });
     }

@@ -86,6 +86,10 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('Billed By');
         $response->assertSee('Verified By');
         $response->assertSee('Expense Amt');
+        $response->assertSee('Old Balance');
+        $response->assertSee('id="summary-old-balance"', false);
+        $response->assertSee('setOldBalanceDisplay', false);
+        $response->assertSee('old_balance', false);
         $response->assertSee('>New</a>', false);
         $response->assertSee('cci-back-btn', false);
         $response->assertSee('id="cci-focus-back"', false);

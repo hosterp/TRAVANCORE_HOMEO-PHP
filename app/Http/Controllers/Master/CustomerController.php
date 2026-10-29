@@ -127,6 +127,7 @@ class CustomerController extends Controller
             'id' => $customer->id,
             'name' => $customer->name,
             'phone' => $customer->phone,
+            'old_balance' => round((float) ($customer->old_balance ?? 0), 2),
             'credit_limit' => $customer->creditLimitValue(),
             'credit_used' => $customer->effectiveCreditUsed(),
             'credit_remaining' => $customer->effectiveCreditRemaining(),
@@ -165,6 +166,7 @@ class CustomerController extends Controller
             'place' => ['nullable', 'string', 'max:255'],
             'is_b2b' => ['sometimes', 'boolean'],
             'is_b2c' => ['sometimes', 'boolean'],
+            'is_interstate' => ['sometimes', 'boolean'],
             'gst_no' => ['nullable', 'string', 'max:20'],
             'is_credit_customer' => ['sometimes', 'boolean'],
             'credit_limit' => ['nullable', 'numeric', 'min:0'],
@@ -180,6 +182,7 @@ class CustomerController extends Controller
 
         $data['is_b2b'] = $request->boolean('is_b2b');
         $data['is_b2c'] = $request->boolean('is_b2c');
+        $data['is_interstate'] = $request->boolean('is_interstate');
         $data['is_credit_customer'] = $request->boolean('is_credit_customer');
         $data['old_balance'] = round((float) ($data['old_balance'] ?? 0), 2);
         $data['advance_amount'] = round((float) ($data['advance_amount'] ?? 0), 2);
