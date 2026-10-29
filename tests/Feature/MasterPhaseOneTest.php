@@ -77,7 +77,7 @@ class MasterPhaseOneTest extends TestCase
         $ok->assertRedirect(route('masters.suppliers.index'));
         $this->assertDatabaseHas('pharmacy_suppliers', [
             'gst_no' => '32AAEPM1234C1Z5',
-            'name' => 'Alpha Pharma Distributors, Kochi',
+            'name' => 'ALPHA PHARMA DISTRIBUTORS, KOCHI',
         ]);
     }
 

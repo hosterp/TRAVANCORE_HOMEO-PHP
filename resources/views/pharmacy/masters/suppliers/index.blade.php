@@ -17,7 +17,7 @@
     @include('pharmacy.masters._list_search', [
         'items' => $items,
         'q' => $q ?? '',
-        'placeholder' => 'Search name, place, GST…',
+        'placeholder' => 'Search name, reg no, DL no, mobile, email, GST…',
         'clearRoute' => route('masters.suppliers.index'),
     ])
 
@@ -27,29 +27,33 @@
                 <thead>
                 <tr>
                     <th>Name</th>
-                    <th>Place</th>
-                    <th>B2B</th>
-                    <th>GST</th>
+                    <th>Reg No</th>
+                    <th>B2C</th>
+                    <th>DL No</th>
+                    <th>Mobile</th>
+                    <th>Email</th>
                     <th class="actions-col"></th>
                 </tr>
                 </thead>
                 <tbody>
                 @forelse ($items as $item)
                     <tr class="odoo-clickable-row" data-href="{{ route('masters.suppliers.edit', $item) }}" role="link" tabindex="0">
-                <td class="cell-strong">{{ $item->name }}</td>
-                <td>{{ $item->place }}</td>
-                <td>{{ $item->is_b2b ? 'Yes' : 'No' }}</td>
-                <td>{{ $item->gst_no }}</td>
-                <td class="actions-col">
-                    <a class="btn-ghost" href="{{ route('masters.suppliers.edit', $item) }}">Edit</a>
-                    <form style="display:inline" method="post" action="{{ route('masters.suppliers.destroy', $item) }}" onsubmit="return confirm('Delete?')">
-                        @csrf @method('DELETE')
-                        <button class="btn-danger btn-sm" type="submit">Delete</button>
-                    </form>
-                </td>
-            </tr>
+                        <td class="cell-strong">{{ $item->name }}</td>
+                        <td>{{ $item->reg_no }}</td>
+                        <td>{{ $item->is_b2c ? 'Yes' : 'No' }}</td>
+                        <td>{{ $item->dl_no }}</td>
+                        <td>{{ $item->mobile }}</td>
+                        <td>{{ $item->email }}</td>
+                        <td class="actions-col">
+                            <a class="btn-ghost" href="{{ route('masters.suppliers.edit', $item) }}">Edit</a>
+                            <form style="display:inline" method="post" action="{{ route('masters.suppliers.destroy', $item) }}" onsubmit="return confirm('Delete?')">
+                                @csrf @method('DELETE')
+                                <button class="btn-danger btn-sm" type="submit">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
                 @empty
-                    <tr><td colspan="5" class="empty-row">No records yet.</td></tr>
+                    <tr><td colspan="7" class="empty-row">No records yet.</td></tr>
                 @endforelse
                 </tbody>
             </table>

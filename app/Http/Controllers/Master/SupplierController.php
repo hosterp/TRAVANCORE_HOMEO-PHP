@@ -23,8 +23,12 @@ class SupplierController extends Controller
                 $like = '%'.$q.'%';
                 $query->where(function ($inner) use ($like): void {
                     $inner->where('name', 'like', $like)
-                        ->orWhere('place', 'like', $like)
-                        ->orWhere('gst_no', 'like', $like);
+                        ->orWhere('reg_no', 'like', $like)
+                        ->orWhere('dl_no', 'like', $like)
+                        ->orWhere('mobile', 'like', $like)
+                        ->orWhere('email', 'like', $like)
+                        ->orWhere('gst_no', 'like', $like)
+                        ->orWhere('place', 'like', $like);
                 });
             })
             ->orderBy('name')
@@ -79,9 +83,11 @@ class SupplierController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'place' => ['nullable', 'string', 'max:255'],
+            'reg_no' => ['nullable', 'string', 'max:255'],
             'is_b2b' => ['sometimes', 'boolean'],
             'is_b2c' => ['sometimes', 'boolean'],
             'gst_no' => ['nullable', 'string', 'max:20'],
+            'dl_no' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string'],
             'mobile' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],

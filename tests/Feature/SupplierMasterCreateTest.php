@@ -30,12 +30,56 @@ class SupplierMasterCreateTest extends TestCase
         $response->assertRedirect(route('masters.suppliers.index'));
 
         $supplier = PharmacySupplier::query()
-            ->where('name', 'like', $name.'%')
+            ->where('name', 'ilike', mb_strtoupper($name).'%')
             ->latest('id')
             ->first();
 
         $this->assertNotNull($supplier);
         $this->assertEqualsWithDelta(0.0, (float) $supplier->credit_limit_amount, 0.01);
         $this->assertSame(0, (int) $supplier->credit_limit_days);
+    }
+
+    public function test_supplier_create_page_and_tree_show_reg_dl_contact_columns(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $create = $this->get(route('masters.suppliers.create'));
+        $create->assertOk();
+        $create->assertSee('Create Supplier');
+        $create->assertSee('Reg No');
+        $create->assertSee('DL No');
+        $create->assertSee('name="reg_no"', false);
+        $create->assertSee('name="dl_no"', false);
+        $create->assertSee('name="is_b2c"', false);
+        $create->assertSee('name="mobile"', false);
+        $create->assertSee('name="email"', false);
+
+        $name = 'Tree Supplier '.uniqid();
+        $this->post(route('masters.suppliers.store'), [
+            'name' => $name,
+            'place' => 'Kochi',
+            'reg_no' => 'REG-1001',
+            'dl_no' => 'DL-9001',
+            'is_b2c' => '1',
+            'mobile' => '9876543210',
+            'email' => 'supplier@example.com',
+        ])->assertRedirect(route('masters.suppliers.index'));
+
+        $list = $this->get(route('masters.suppliers.index'));
+        $list->assertOk();
+        $list->assertSee('>Reg No</th>', false);
+        $list->assertSee('>B2C</th>', false);
+        $list->assertSee('>DL No</th>', false);
+        $list->assertSee('>Mobile</th>', false);
+        $list->assertSee('>Email</th>', false);
+        $list->assertDontSee('>Place</th>', false);
+        $list->assertSee('REG-1001');
+        $list->assertSee('DL-9001');
+        $list->assertSee('9876543210');
+        $list->assertSee('supplier@example.com');
+        $list->assertSee('Yes');
     }
 }

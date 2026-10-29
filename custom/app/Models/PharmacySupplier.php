@@ -14,9 +14,11 @@ class PharmacySupplier extends Model
     protected $fillable = [
         'name',
         'place',
+        'reg_no',
         'is_b2b',
         'is_b2c',
         'gst_no',
+        'dl_no',
         'address',
         'mobile',
         'email',
