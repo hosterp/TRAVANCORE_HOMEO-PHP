@@ -14,9 +14,11 @@ class PharmacySupplier extends Model
     protected $fillable = [
         'name',
         'place',
+        'state',
         'reg_no',
         'is_b2b',
         'is_b2c',
+        'is_interstate',
         'gst_no',
         'dl_no',
         'address',
@@ -30,6 +32,7 @@ class PharmacySupplier extends Model
     protected $casts = [
         'is_b2b' => 'boolean',
         'is_b2c' => 'boolean',
+        'is_interstate' => 'boolean',
         'credit_limit_amount' => 'float',
     ];
 

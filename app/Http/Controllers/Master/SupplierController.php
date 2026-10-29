@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Master;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerDiscount;
 use App\Models\PharmacySupplier;
+use App\Support\IndianStates;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -28,7 +31,8 @@ class SupplierController extends Controller
                         ->orWhere('mobile', 'like', $like)
                         ->orWhere('email', 'like', $like)
                         ->orWhere('gst_no', 'like', $like)
-                        ->orWhere('place', 'like', $like);
+                        ->orWhere('place', 'like', $like)
+                        ->orWhere('state', 'like', $like);
                 });
             })
             ->orderBy('name')
@@ -43,10 +47,7 @@ class SupplierController extends Controller
 
     public function create(): View
     {
-        return view('pharmacy.masters.suppliers.form', [
-            'item' => new PharmacySupplier,
-            'discounts' => CustomerDiscount::orderBy('name')->get(),
-        ]);
+        return view('pharmacy.masters.suppliers.form', $this->formData(new PharmacySupplier));
     }
 
     public function store(Request $request): RedirectResponse
@@ -58,10 +59,7 @@ class SupplierController extends Controller
 
     public function edit(PharmacySupplier $supplier): View
     {
-        return view('pharmacy.masters.suppliers.form', [
-            'item' => $supplier,
-            'discounts' => CustomerDiscount::orderBy('name')->get(),
-        ]);
+        return view('pharmacy.masters.suppliers.form', $this->formData($supplier));
     }
 
     public function update(Request $request, PharmacySupplier $supplier): RedirectResponse
@@ -78,14 +76,28 @@ class SupplierController extends Controller
         return redirect()->route('masters.suppliers.index')->with('success', 'Supplier deleted.');
     }
 
+    /**
+     * @return array{item: PharmacySupplier, discounts: Collection<int, CustomerDiscount>, states: list<string>}
+     */
+    private function formData(PharmacySupplier $item): array
+    {
+        return [
+            'item' => $item,
+            'discounts' => CustomerDiscount::orderBy('name')->get(),
+            'states' => IndianStates::names(),
+        ];
+    }
+
     private function validated(Request $request): array
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'place' => ['nullable', 'string', 'max:255'],
+            'state' => ['nullable', 'string', 'max:255', Rule::in(IndianStates::names())],
             'reg_no' => ['nullable', 'string', 'max:255'],
             'is_b2b' => ['sometimes', 'boolean'],
             'is_b2c' => ['sometimes', 'boolean'],
+            'is_interstate' => ['sometimes', 'boolean'],
             'gst_no' => ['nullable', 'string', 'max:20'],
             'dl_no' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string'],
@@ -98,8 +110,10 @@ class SupplierController extends Controller
 
         $data['is_b2b'] = $request->boolean('is_b2b');
         $data['is_b2c'] = $request->boolean('is_b2c');
+        $data['is_interstate'] = $request->boolean('is_interstate');
         $data['credit_limit_amount'] = (float) ($data['credit_limit_amount'] ?? 0);
         $data['credit_limit_days'] = (int) ($data['credit_limit_days'] ?? 0);
+        $data['state'] = filled($data['state'] ?? null) ? (string) $data['state'] : null;
 
         if ($data['is_b2b']) {
             $gst = strtoupper((string) ($data['gst_no'] ?? ''));

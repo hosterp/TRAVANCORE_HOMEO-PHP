@@ -51,9 +51,17 @@ class SupplierMasterCreateTest extends TestCase
         $create->assertSee('Create Supplier');
         $create->assertSee('Reg No');
         $create->assertSee('DL No');
+        $create->assertSee('State');
         $create->assertSee('name="reg_no"', false);
         $create->assertSee('name="dl_no"', false);
+        $create->assertSee('name="state"', false);
         $create->assertSee('name="is_b2c"', false);
+        $create->assertSee('name="is_interstate"', false);
+        $create->assertSee('Interstate');
+        $create->assertDontSee('Interstate Customer');
+        $create->assertSee('Kerala');
+        $create->assertSee('Tamil Nadu');
+        $create->assertSee('Ladakh');
         $create->assertSee('name="mobile"', false);
         $create->assertSee('name="email"', false);
 
@@ -61,12 +69,22 @@ class SupplierMasterCreateTest extends TestCase
         $this->post(route('masters.suppliers.store'), [
             'name' => $name,
             'place' => 'Kochi',
+            'state' => 'Kerala',
             'reg_no' => 'REG-1001',
             'dl_no' => 'DL-9001',
             'is_b2c' => '1',
+            'is_interstate' => '1',
             'mobile' => '9876543210',
             'email' => 'supplier@example.com',
         ])->assertRedirect(route('masters.suppliers.index'));
+
+        $this->assertTrue(
+            (bool) PharmacySupplier::query()
+                ->where('reg_no', 'REG-1001')
+                ->where('is_interstate', true)
+                ->where('state', 'Kerala')
+                ->exists()
+        );
 
         $list = $this->get(route('masters.suppliers.index'));
         $list->assertOk();

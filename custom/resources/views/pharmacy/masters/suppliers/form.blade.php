@@ -46,6 +46,15 @@
                         <input id="place" name="place" value="{{ old('place', $item->place) }}">
                     </div>
                     <div class="form-row">
+                        <label for="state">State</label>
+                        <select id="state" name="state">
+                            <option value="">— Select state —</option>
+                            @foreach ($states as $stateName)
+                                <option value="{{ $stateName }}" @selected(old('state', $item->state) === $stateName)>{{ $stateName }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="form-row">
                         <label for="address">Address</label>
                         <textarea id="address" name="address">{{ old('address', $item->address) }}</textarea>
                     </div>
@@ -76,6 +85,7 @@
                     <div class="form-row checkboxes">
                         <label><input type="checkbox" name="is_b2b" value="1" @checked(old('is_b2b', $item->is_b2b))> B2B</label>
                         <label><input type="checkbox" name="is_b2c" value="1" @checked(old('is_b2c', $item->is_b2c))> B2C</label>
+                        <label><input type="checkbox" name="is_interstate" value="1" @checked(old('is_interstate', $item->is_interstate))> Interstate</label>
                     </div>
                 </div>
 
