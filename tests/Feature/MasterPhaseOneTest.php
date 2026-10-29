@@ -94,7 +94,10 @@ class MasterPhaseOneTest extends TestCase
 
         $response->assertRedirect(route('masters.customers.index'));
 
-        $customer = PharmacyCustomer::query()->where('name', 'Dr. Ramesh Kumar')->first();
+        $customer = PharmacyCustomer::query()
+            ->where('name', 'ilike', 'DR. RAMESH KUMAR')
+            ->latest('id')
+            ->first();
         $this->assertNotNull($customer);
         $this->assertEquals(10000, (float) $customer->credit_remaining_amount);
         $this->assertEquals(10000, (float) $customer->credit_limit_amount);

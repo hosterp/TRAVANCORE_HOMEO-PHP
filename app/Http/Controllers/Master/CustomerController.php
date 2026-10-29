@@ -5,9 +5,14 @@ namespace App\Http\Controllers\Master;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerDiscount;
 use App\Models\PharmacyCustomer;
+use App\Support\IndianGst;
+use App\Support\IndianStates;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class CustomerController extends Controller
@@ -26,6 +31,9 @@ class CustomerController extends Controller
                         ->orWhere('phone', 'like', $like)
                         ->orWhere('email', 'like', $like)
                         ->orWhere('place', 'like', $like)
+                        ->orWhere('state', 'like', $like)
+                        ->orWhere('reg_no', 'like', $like)
+                        ->orWhere('dl_no', 'like', $like)
                         ->orWhere('gst_no', 'like', $like);
                 });
             })
@@ -41,10 +49,7 @@ class CustomerController extends Controller
 
     public function create(): View
     {
-        return view('pharmacy.masters.customers.form', [
-            'item' => new PharmacyCustomer,
-            'discounts' => CustomerDiscount::orderBy('name')->get(),
-        ]);
+        return view('pharmacy.masters.customers.form', $this->formData(new PharmacyCustomer));
     }
 
     public function store(Request $request): RedirectResponse
@@ -57,10 +62,7 @@ class CustomerController extends Controller
 
     public function edit(PharmacyCustomer $customer): View
     {
-        return view('pharmacy.masters.customers.form', [
-            'item' => $customer,
-            'discounts' => CustomerDiscount::orderBy('name')->get(),
-        ]);
+        return view('pharmacy.masters.customers.form', $this->formData($customer));
     }
 
     public function update(Request $request, PharmacyCustomer $customer): RedirectResponse
@@ -155,6 +157,18 @@ class CustomerController extends Controller
         ]);
     }
 
+    /**
+     * @return array{item: PharmacyCustomer, discounts: Collection<int, CustomerDiscount>, states: list<string>}
+     */
+    private function formData(PharmacyCustomer $item): array
+    {
+        return [
+            'item' => $item,
+            'discounts' => CustomerDiscount::orderBy('name')->get(),
+            'states' => IndianStates::names(),
+        ];
+    }
+
     private function validated(Request $request, ?PharmacyCustomer $existing = null): array
     {
         $data = $request->validate([
@@ -164,10 +178,13 @@ class CustomerController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string'],
             'place' => ['nullable', 'string', 'max:255'],
+            'state' => ['nullable', 'string', 'max:255', Rule::in(IndianStates::names())],
+            'reg_no' => ['nullable', 'string', 'max:255'],
             'is_b2b' => ['sometimes', 'boolean'],
             'is_b2c' => ['sometimes', 'boolean'],
             'is_interstate' => ['sometimes', 'boolean'],
-            'gst_no' => ['nullable', 'string', 'max:20'],
+            'gst_no' => ['nullable', 'string', 'max:15'],
+            'dl_no' => ['nullable', 'string', 'max:255'],
             'is_credit_customer' => ['sometimes', 'boolean'],
             'credit_limit' => ['nullable', 'numeric', 'min:0'],
             'credit_limit_amount' => ['nullable', 'numeric', 'min:0'],
@@ -184,8 +201,26 @@ class CustomerController extends Controller
         $data['is_b2c'] = $request->boolean('is_b2c');
         $data['is_interstate'] = $request->boolean('is_interstate');
         $data['is_credit_customer'] = $request->boolean('is_credit_customer');
+        $data['state'] = filled($data['state'] ?? null) ? (string) $data['state'] : null;
         $data['old_balance'] = round((float) ($data['old_balance'] ?? 0), 2);
         $data['advance_amount'] = round((float) ($data['advance_amount'] ?? 0), 2);
+
+        $gst = IndianGst::normalize($data['gst_no'] ?? null);
+        if ($gst === '') {
+            $data['gst_no'] = null;
+        } elseif (! IndianGst::isValid($gst)) {
+            throw ValidationException::withMessages([
+                'gst_no' => 'Enter a valid 15-character Indian GSTIN (e.g. 32AAAAA0000A1Z5).',
+            ]);
+        } else {
+            $data['gst_no'] = $gst;
+        }
+
+        if ($data['is_b2b'] && ! IndianGst::isValid($data['gst_no'] ?? null)) {
+            throw ValidationException::withMessages([
+                'gst_no' => 'A valid Indian GST number is required for B2B customers.',
+            ]);
+        }
 
         $limit = (float) ($data['credit_limit_amount'] ?? $data['credit_limit'] ?? $existing?->credit_limit_amount ?? 0);
         // Used comes from unpaid posted credit invoices + open drafts (not the stale column).
@@ -204,6 +239,15 @@ class CustomerController extends Controller
         $data['credit_limit'] = $limit;
         $data['credit_used_amount'] = $existing ? $existing->postedCreditOutstanding() : 0.0;
         $data['credit_remaining_amount'] = max(0.0, round($limit - $used, 2));
+
+        $days = (int) ($data['credit_limit_days'] ?? 0);
+        $data['credit_limit_days'] = max(0, $days);
+        if ($data['credit_limit_days'] > 0 && blank($data['credit_end_date'] ?? null)) {
+            $data['credit_end_date'] = now()->addDays($data['credit_limit_days'])->toDateString();
+        }
+        if ($data['credit_limit_days'] === 0) {
+            $data['credit_end_date'] = null;
+        }
 
         if ($data['credit_limit_amount'] > 0 || $data['credit_remaining_amount'] > 0) {
             $data['is_credit_customer'] = true;

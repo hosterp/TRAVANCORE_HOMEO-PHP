@@ -80,7 +80,18 @@
                     </div>
                     <div class="form-row">
                         <label for="gst_no">GST No</label>
-                        <input id="gst_no" name="gst_no" value="{{ old('gst_no', $item->gst_no) }}">
+                        <input
+                            id="gst_no"
+                            class="js-gst-input"
+                            name="gst_no"
+                            value="{{ old('gst_no', $item->gst_no) }}"
+                            maxlength="15"
+                            placeholder="32AAAAA0000A1Z5"
+                            title="Indian GSTIN: 15 characters (e.g. 32AAAAA0000A1Z5)"
+                            autocomplete="off"
+                            spellcheck="false"
+                        >
+                        <small class="form-hint" style="display:block;margin-top:0.25rem;color:#64748b;font-size:0.78rem">Format: 2 digit state + PAN + entity + Z + check digit (15 chars).</small>
                     </div>
                     <div class="form-row checkboxes">
                         <label><input type="checkbox" name="is_b2b" value="1" @checked(old('is_b2b', $item->is_b2b))> B2B</label>
@@ -97,3 +108,7 @@
     </form>
 </div>
 @endsection
+
+@push('scripts')
+<script src="{{ asset('js/pharmacy/gst-input.js') }}"></script>
+@endpush

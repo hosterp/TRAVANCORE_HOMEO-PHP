@@ -24,6 +24,15 @@
                 <div class="form-row"><label for="email">Email</label><input id="email" type="email" name="email" value="{{ old('email', $item->email) }}"></div>
                 <div class="form-row"><label for="address">Address</label><textarea id="address" name="address">{{ old('address', $item->address) }}</textarea></div>
                 <div class="form-row"><label for="place">Place</label><input id="place" name="place" value="{{ old('place', $item->place) }}"></div>
+                <div class="form-row">
+                    <label for="state">State</label>
+                    <select id="state" name="state">
+                        <option value="">— Select state —</option>
+                        @foreach ($states as $stateName)
+                            <option value="{{ $stateName }}" @selected(old('state', $item->state) === $stateName)>{{ $stateName }}</option>
+                        @endforeach
+                    </select>
+                </div>
             </div>
 
             <div class="customer-form-col">
@@ -34,7 +43,23 @@
                     <label><input type="checkbox" name="is_interstate" value="1" @checked(old('is_interstate', $item->is_interstate))> Interstate Customer</label>
                     <label><input type="checkbox" name="is_credit_customer" value="1" @checked(old('is_credit_customer', $item->is_credit_customer))> Credit Customer</label>
                 </div>
-                <div class="form-row"><label for="gst_no">GST No</label><input id="gst_no" name="gst_no" value="{{ old('gst_no', $item->gst_no) }}"></div>
+                <div class="form-row"><label for="reg_no">Reg No</label><input id="reg_no" name="reg_no" value="{{ old('reg_no', $item->reg_no) }}"></div>
+                <div class="form-row"><label for="dl_no">DL No</label><input id="dl_no" name="dl_no" value="{{ old('dl_no', $item->dl_no) }}"></div>
+                <div class="form-row">
+                    <label for="gst_no">GST No</label>
+                    <input
+                        id="gst_no"
+                        class="js-gst-input"
+                        name="gst_no"
+                        value="{{ old('gst_no', $item->gst_no) }}"
+                        maxlength="15"
+                        placeholder="32AAAAA0000A1Z5"
+                        title="Indian GSTIN: 15 characters (e.g. 32AAAAA0000A1Z5)"
+                        autocomplete="off"
+                        spellcheck="false"
+                    >
+                    <small class="form-hint">Format: 2 digit state + PAN + entity + Z + check digit (15 chars).</small>
+                </div>
                 <div class="form-row">
                     <label for="discount_category_id">Discount Category</label>
                     <select id="discount_category_id" name="discount_category_id">
@@ -75,7 +100,8 @@
                 </div>
                 <div class="form-row">
                     <label for="credit_limit_days">Credit Limit Days</label>
-                    <input id="credit_limit_days" type="number" min="0" name="credit_limit_days" value="{{ old('credit_limit_days', $item->credit_limit_days ?? 0) }}">
+                    <input id="credit_limit_days" type="number" min="0" step="1" name="credit_limit_days" value="{{ old('credit_limit_days', $item->credit_limit_days ?? 0) }}">
+                    <small class="form-hint">Entering days auto-fills Credit End Date from today.</small>
                 </div>
                 <div class="form-row">
                     <label for="credit_end_date">Credit End Date</label>
@@ -96,17 +122,20 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/pharmacy/gst-input.js') }}"></script>
 <script>
 (function () {
     var limitEl = document.getElementById('credit_limit_amount');
     var usedEl = document.getElementById('credit_used_amount');
     var remainingEl = document.getElementById('credit_remaining_amount');
     var addEl = document.getElementById('credit_add_amount');
-    if (!limitEl || !usedEl || !remainingEl) {
-        return;
-    }
+    var daysEl = document.getElementById('credit_limit_days');
+    var endDateEl = document.getElementById('credit_end_date');
 
     function syncRemaining() {
+        if (!limitEl || !usedEl || !remainingEl) {
+            return;
+        }
         var limit = Number(limitEl.value || 0);
         var add = addEl ? Number(addEl.value || 0) : 0;
         var used = Number(usedEl.getAttribute('data-credit-used') || usedEl.value || 0);
@@ -114,13 +143,50 @@
         remainingEl.value = remaining.toFixed(2);
     }
 
-    limitEl.addEventListener('input', syncRemaining);
-    limitEl.addEventListener('change', syncRemaining);
-    if (addEl) {
-        addEl.addEventListener('input', syncRemaining);
-        addEl.addEventListener('change', syncRemaining);
+    function pad2(value) {
+        return value < 10 ? '0' + value : String(value);
     }
-    syncRemaining();
+
+    function formatDateLocal(date) {
+        return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate());
+    }
+
+    function syncEndDateFromDays() {
+        if (!daysEl || !endDateEl) {
+            return;
+        }
+        var raw = String(daysEl.value || '').trim();
+        if (raw === '') {
+            return;
+        }
+        var days = parseInt(raw, 10);
+        if (!Number.isFinite(days) || days < 0) {
+            return;
+        }
+        if (days === 0) {
+            endDateEl.value = '';
+            return;
+        }
+        var end = new Date();
+        end.setHours(0, 0, 0, 0);
+        end.setDate(end.getDate() + days);
+        endDateEl.value = formatDateLocal(end);
+    }
+
+    if (limitEl && usedEl && remainingEl) {
+        limitEl.addEventListener('input', syncRemaining);
+        limitEl.addEventListener('change', syncRemaining);
+        if (addEl) {
+            addEl.addEventListener('input', syncRemaining);
+            addEl.addEventListener('change', syncRemaining);
+        }
+        syncRemaining();
+    }
+
+    if (daysEl && endDateEl) {
+        daysEl.addEventListener('input', syncEndDateFromDays);
+        daysEl.addEventListener('change', syncEndDateFromDays);
+    }
 })();
 </script>
 @endpush
