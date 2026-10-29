@@ -450,6 +450,7 @@
                         <th style="width:5.5%">Batch</th>
                         <th style="width:6.5%">Pack *</th>
                         <th style="width:6.5%">Group *</th>
+                        <th style="width:5.5%">HSN</th>
                         <th style="width:5.5%">Mfd</th>
                         <th style="width:7%">Exp</th>
                         <th class="num" style="width:5%">Mrp *</th>
@@ -696,6 +697,8 @@
 <script>
 (function () {
     var form = document.getElementById('invoice-form');
+    var groupProductLinks = @json($groupProductLinks ?? []);
+    var groupHsns = @json($groupHsns ?? []);
     if (!form) {
         return;
     }
@@ -900,6 +903,7 @@
         setFieldValue(row.querySelector('.js-line-company'), line.company_id || '');
         setFieldValue(row.querySelector('.js-line-packing'), line.packing_id || '');
         setFieldValue(row.querySelector('.js-line-group'), line.group_id || '');
+        setFieldValue(row.querySelector('.js-line-hsn'), line.hsn || '');
         setFieldValue(row.querySelector('.js-line-rack'), line.rack_id || '');
         setFieldValue(row.querySelector('.js-line-batch'), line.batch || '');
         setFieldValue(row.querySelector('.js-line-mfd'), line.mfd || '');
@@ -1178,6 +1182,7 @@
         'js-line-batch',
         'js-line-packing',
         'js-line-group',
+        'js-line-hsn',
         'js-line-mfd',
         'js-line-exp',
         'js-line-mrp',
@@ -1606,6 +1611,217 @@
         row.setAttribute('data-prev-free', String(Math.max(0, num(freeEl))));
     }
 
+    function groupLinksFor(groupId) {
+        return groupProductLinks[String(groupId)] || groupProductLinks[groupId] || [];
+    }
+
+    function sameId(left, right) {
+        return String(left || '') === String(right || '');
+    }
+
+    function linkFieldMatches(linkValue, selectedValue) {
+        // Empty link field = wildcard; otherwise both sides must match.
+        if (linkValue == null || linkValue === '') {
+            return true;
+        }
+        return sameId(linkValue, selectedValue);
+    }
+
+    function scoreGroupProductLink(link, medicineId, potencyId, packingId, companyId) {
+        if (!sameId(link.medicine_id, medicineId)) {
+            return -1;
+        }
+        if (!linkFieldMatches(link.potency_id, potencyId)) {
+            return -1;
+        }
+        if (!linkFieldMatches(link.packing_id, packingId)) {
+            return -1;
+        }
+        if (!linkFieldMatches(link.company_id, companyId)) {
+            return -1;
+        }
+
+        var score = 1;
+        if (link.potency_id) {
+            score += 1;
+        }
+        if (link.packing_id) {
+            score += 1;
+        }
+        if (link.company_id) {
+            score += 1;
+        }
+        return score;
+    }
+
+    function findBestGroupProductMatch(medicineId, potencyId, packingId, companyId, preferredGroupId) {
+        if (!medicineId) {
+            return null;
+        }
+
+        var best = null;
+        var bestScore = -1;
+        var groupIds = Object.keys(groupProductLinks || {});
+        for (var g = 0; g < groupIds.length; g += 1) {
+            var groupId = groupIds[g];
+            var links = groupLinksFor(groupId);
+            for (var i = 0; i < links.length; i += 1) {
+                var score = scoreGroupProductLink(links[i], medicineId, potencyId, packingId, companyId);
+                if (score < 0) {
+                    continue;
+                }
+                // Prefer preferred group on equal score (e.g. medicine's master group).
+                if (
+                    score > bestScore
+                    || (score === bestScore && preferredGroupId && sameId(groupId, preferredGroupId))
+                ) {
+                    best = {
+                        link: links[i],
+                        groupId: String(links[i].pharmacy_group_id || groupId),
+                        score: score,
+                    };
+                    bestScore = score;
+                }
+            }
+        }
+
+        return best;
+    }
+
+    function findMedicineSeedLink(medicineId, preferredGroupId) {
+        if (!medicineId) {
+            return null;
+        }
+        if (preferredGroupId) {
+            var preferredLinks = groupLinksFor(preferredGroupId);
+            for (var i = 0; i < preferredLinks.length; i += 1) {
+                if (sameId(preferredLinks[i].medicine_id, medicineId)) {
+                    return {
+                        link: preferredLinks[i],
+                        groupId: String(preferredLinks[i].pharmacy_group_id || preferredGroupId),
+                    };
+                }
+            }
+        }
+
+        var groupIds = Object.keys(groupProductLinks || {});
+        for (var g = 0; g < groupIds.length; g += 1) {
+            var links = groupLinksFor(groupIds[g]);
+            for (var j = 0; j < links.length; j += 1) {
+                if (sameId(links[j].medicine_id, medicineId)) {
+                    return {
+                        link: links[j],
+                        groupId: String(links[j].pharmacy_group_id || groupIds[g]),
+                    };
+                }
+            }
+        }
+
+        return null;
+    }
+
+    function setSelectValue(select, value) {
+        if (!select) {
+            return;
+        }
+        select.value = value ? String(value) : '';
+    }
+
+    function lookupGroupValue(map, groupId) {
+        if (groupId == null || groupId === '') {
+            return null;
+        }
+        if (Object.prototype.hasOwnProperty.call(map, String(groupId))) {
+            return map[String(groupId)];
+        }
+        if (Object.prototype.hasOwnProperty.call(map, groupId)) {
+            return map[groupId];
+        }
+        return null;
+    }
+
+    function resolveLineGroupTaxAndHsn(row) {
+        if (!row) {
+            return;
+        }
+        var taxInput = row.querySelector('.js-line-tax');
+        var hsnInput = row.querySelector('.js-line-hsn');
+        var medicineSelect = row.querySelector('.js-line-medicine');
+        var groupSelect = row.querySelector('.js-line-group');
+        var potencySelect = row.querySelector('.js-line-potency');
+        var packingSelect = row.querySelector('.js-line-packing');
+        var companySelect = row.querySelector('.js-line-company');
+        if (!medicineSelect || !groupSelect) {
+            return;
+        }
+
+        var match = findBestGroupProductMatch(
+            medicineSelect.value,
+            potencySelect ? potencySelect.value : '',
+            packingSelect ? packingSelect.value : '',
+            companySelect ? companySelect.value : '',
+            groupSelect.value || ''
+        );
+
+        if (match && match.link) {
+            // Matching Group Link combination → Group + Tax + HSN from that row
+            // (same role as stock.gst_percent / stock.hsn on customer invoice).
+            setSelectValue(groupSelect, match.groupId);
+            if (taxInput && match.link.tax != null && match.link.tax !== '') {
+                taxInput.value = match.link.tax;
+            }
+            if (hsnInput) {
+                hsnInput.value = match.link.hsn || '';
+            }
+            return;
+        }
+
+        // No combination match → leave Tax alone (default 5, same as customer invoice).
+        // HSN can still come from the selected group header when present.
+        var groupId = groupSelect.value;
+        if (!groupId) {
+            return;
+        }
+        var groupHsn = lookupGroupValue(groupHsns, groupId);
+        if (hsnInput && groupHsn != null) {
+            hsnInput.value = groupHsn || '';
+        }
+    }
+
+    function applyGroupProductLink(row, options) {
+        options = options || {};
+        if (!row) {
+            return;
+        }
+        var medicineSelect = row.querySelector('.js-line-medicine');
+        var groupSelect = row.querySelector('.js-line-group');
+        if (!medicineSelect || !groupSelect || !medicineSelect.value) {
+            resolveLineGroupTaxAndHsn(row);
+            return;
+        }
+
+        // On product/group pick, seed potency/pack/company from the medicine's Group Link row.
+        if (options.seedFromMedicine) {
+            var preferredGroupId = groupSelect.value || '';
+            if (!preferredGroupId) {
+                var medicineOption = medicineSelect.options[medicineSelect.selectedIndex];
+                preferredGroupId = medicineOption ? (medicineOption.getAttribute('data-group-id') || '') : '';
+            }
+            var seed = findMedicineSeedLink(medicineSelect.value, preferredGroupId);
+            if (seed && seed.link) {
+                setSelectValue(groupSelect, seed.groupId);
+                setSelectValue(row.querySelector('.js-line-potency'), seed.link.potency_id);
+                setSelectValue(row.querySelector('.js-line-packing'), seed.link.packing_id);
+                setSelectValue(row.querySelector('.js-line-company'), seed.link.company_id);
+            } else if (preferredGroupId) {
+                setSelectValue(groupSelect, preferredGroupId);
+            }
+        }
+
+        // Combination match → Group + Tax + HSN from link; else keep Tax (CI-style default).
+        resolveLineGroupTaxAndHsn(row);
+    }
+
     function applyMedicineMasterDefaults(row) {
         if (!row) {
             return;
@@ -1620,6 +1836,7 @@
         if (groupId) {
             groupSelect.value = groupId;
         }
+        applyGroupProductLink(row, { seedFromMedicine: true });
     }
 
     function bindMedicineMasterLink(row) {
@@ -1634,6 +1851,46 @@
         medicineSelect.addEventListener('change', function () {
             applyMedicineMasterDefaults(row);
             syncLineRequiredFlags(row);
+            if (typeof recalcInvoice === 'function') {
+                recalcInvoice();
+            }
+        });
+    }
+
+    function bindGroupMasterLink(row) {
+        if (!row) {
+            return;
+        }
+        var groupSelect = row.querySelector('.js-line-group');
+        if (!groupSelect || groupSelect.dataset.groupLinkBound === '1') {
+            return;
+        }
+        groupSelect.dataset.groupLinkBound = '1';
+        groupSelect.addEventListener('change', function () {
+            applyGroupProductLink(row, { seedFromMedicine: true });
+            syncLineRequiredFlags(row);
+            if (typeof recalcInvoice === 'function') {
+                recalcInvoice();
+            }
+        });
+    }
+
+    function bindGroupTaxResolvers(row) {
+        if (!row) {
+            return;
+        }
+        ['.js-line-potency', '.js-line-packing', '.js-line-company'].forEach(function (selector) {
+            var el = row.querySelector(selector);
+            if (!el || el.dataset.taxResolveBound === '1') {
+                return;
+            }
+            el.dataset.taxResolveBound = '1';
+            el.addEventListener('change', function () {
+                resolveLineGroupTaxAndHsn(row);
+                if (typeof recalcInvoice === 'function') {
+                    recalcInvoice();
+                }
+            });
         });
     }
 
@@ -1643,6 +1900,8 @@
         syncLineRequiredFlags(row);
         initFreeQtyTracking(row);
         bindMedicineMasterLink(row);
+        bindGroupMasterLink(row);
+        bindGroupTaxResolvers(row);
     }
 
     form.querySelectorAll('.invoice-line-row').forEach(bindLineRow);

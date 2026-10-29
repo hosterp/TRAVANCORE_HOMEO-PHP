@@ -57,7 +57,7 @@
                 </thead>
                 <tbody>
                 @forelse($items as $item)
-                    <tr>
+                    <tr class="odoo-clickable-row" data-href="{{ route('masters.groups.edit', $item) }}" role="link" tabindex="0">
                         <td class="col-check"><input type="checkbox" class="group-row-check" value="{{ $item->id }}"></td>
                         <td><a class="odoo-row-link" href="{{ route('masters.groups.edit', $item) }}">{{ $item->name }}</a></td>
                         <td>{{ $item->hsn ?: '—' }}</td>

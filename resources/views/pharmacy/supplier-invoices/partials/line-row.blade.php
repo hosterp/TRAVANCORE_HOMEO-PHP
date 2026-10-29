@@ -74,6 +74,7 @@
             <button type="button" class="line-select-caret" tabindex="-1" aria-label="Open group list"></button>
         </div>
     </td>
+    <td><input name="lines[{{ $i }}][hsn]" class="js-line-hsn" value="{{ $line->hsn ?? '' }}" placeholder="HSN"></td>
     <td><input name="lines[{{ $i }}][mfd]" class="js-line-mfd" placeholder="MM/YYYY" value="{{ $line->mfd ?? '' }}"></td>
     <td><input type="date" name="lines[{{ $i }}][exp]" class="js-line-exp" value="{{ is_object($line->exp ?? null) && method_exists($line->exp, 'toDateString') ? $line->exp->toDateString() : ($line->exp ?? '') }}"></td>
     <td class="num"><input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][mrp]" class="js-line-mrp js-line-required" data-required-label="MRP" value="{{ $line->mrp ?? '' }}"></td>

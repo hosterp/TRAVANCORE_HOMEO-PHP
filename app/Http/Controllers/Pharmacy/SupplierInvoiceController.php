@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pharmacy;
 use App\Http\Controllers\Controller;
 use App\Models\PharmacyCompany;
 use App\Models\PharmacyGroup;
+use App\Models\PharmacyGroupProductLink;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
@@ -483,7 +484,31 @@ class SupplierInvoiceController extends Controller
             'packings' => PharmacyPacking::orderBy('name')->get(),
             'companies' => PharmacyCompany::orderBy('name')->get(),
             'groups' => PharmacyGroup::orderBy('name')->get(),
+            'groupHsns' => PharmacyGroup::query()->pluck('hsn', 'id')->all(),
             'racks' => PharmacyRack::orderBy('name')->get(),
+            // Group master → Group Link rows used to auto-fill supplier invoice lines.
+            'groupProductLinks' => PharmacyGroupProductLink::query()
+                ->whereNotNull('medicine_id')
+                ->get([
+                    'pharmacy_group_id',
+                    'medicine_id',
+                    'potency_id',
+                    'packing_id',
+                    'company_id',
+                    'tax',
+                    'hsn',
+                ])
+                ->groupBy('pharmacy_group_id')
+                ->map(fn (Collection $links) => $links->map(fn (PharmacyGroupProductLink $link) => [
+                    'pharmacy_group_id' => $link->pharmacy_group_id,
+                    'medicine_id' => $link->medicine_id,
+                    'potency_id' => $link->potency_id,
+                    'packing_id' => $link->packing_id,
+                    'company_id' => $link->company_id,
+                    'tax' => $link->tax,
+                    'hsn' => $link->hsn,
+                ])->values())
+                ->all(),
             'previousInvoices' => $supplierId > 0
                 ? $this->previousInvoicesForSupplier($supplierId, $invoice->id)
                 : collect(),

@@ -51,7 +51,7 @@
                 </thead>
                 <tbody>
                 @forelse ($items as $item)
-                    <tr>
+                    <tr class="odoo-clickable-row" data-href="{{ route('masters.customers.edit', $item) }}" role="link" tabindex="0">
                         <td class="cell-strong">{{ $item->name }}</td>
                         <td>{{ $item->mobile }}</td>
                         <td>{{ number_format($item->creditLimitValue(), 2, '.', '') }}</td>

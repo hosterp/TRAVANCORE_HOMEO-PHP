@@ -16,7 +16,10 @@
             <h1 class="list-page-title">Product / Medicine</h1>
             <p class="list-page-subtitle">Master data</p>
         </div>
-        <a class="btn-new" href="{{ route('masters.medicines.create') }}"><i class="fa fa-plus"></i> Create</a>
+        <div class="actions">
+            <a class="btn-ghost" href="{{ route('pharmacy.home') }}">Back</a>
+            <a class="btn-new" href="{{ route('masters.medicines.create') }}"><i class="fa fa-plus"></i> Create</a>
+        </div>
     </div>
 
     @include('pharmacy.masters._list_search', [
@@ -40,7 +43,7 @@
                 </thead>
                 <tbody>
                 @forelse($items as $item)
-                    <tr>
+                    <tr class="odoo-clickable-row" data-href="{{ route('masters.medicines.edit', $item) }}" role="link" tabindex="0">
                         <td class="cell-strong">{{ $item->name }}</td>
                         <td>{{ $item->is_available }}</td>
                         <td>{{ $item->can_be_sold }}</td>

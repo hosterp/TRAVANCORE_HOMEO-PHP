@@ -77,5 +77,12 @@ class MasterInvoiceLineLinkTest extends TestCase
         $supplierForm->assertSee($rack->name);
         $supplierForm->assertSee('data-group-id="'.$group->id.'"', false);
         $supplierForm->assertSee('applyMedicineMasterDefaults', false);
+        $supplierForm->assertSee('applyGroupProductLink', false);
+        $supplierForm->assertSee('resolveLineGroupTaxAndHsn', false);
+        $supplierForm->assertSee('groupProductLinks', false);
+        $supplierForm->assertSee('groupHsns', false);
+        $supplierForm->assertDontSee('var groupTaxes', false);
+        $supplierForm->assertSee('js-line-hsn', false);
+        $supplierForm->assertSee('>HSN</th>', false);
     }
 }

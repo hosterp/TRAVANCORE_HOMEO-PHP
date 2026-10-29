@@ -54,7 +54,7 @@
                 </thead>
                 <tbody>
                 @forelse($items as $item)
-                    <tr>
+                    <tr class="odoo-clickable-row" data-href="{{ route('masters.users.edit', $item) }}" role="link" tabindex="0">
                         <td>
                             <a class="odoo-row-link" href="{{ route('masters.users.edit', $item) }}">{{ $item->name }}</a>
                         </td>

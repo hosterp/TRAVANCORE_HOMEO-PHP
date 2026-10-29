@@ -35,7 +35,7 @@
                 </thead>
                 <tbody>
                 @forelse ($items as $item)
-                    <tr>
+                    <tr class="odoo-clickable-row" data-href="{{ route('masters.suppliers.edit', $item) }}" role="link" tabindex="0">
                 <td class="cell-strong">{{ $item->name }}</td>
                 <td>{{ $item->place }}</td>
                 <td>{{ $item->is_b2b ? 'Yes' : 'No' }}</td>

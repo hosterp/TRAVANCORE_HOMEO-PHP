@@ -2097,6 +2097,52 @@ button.odoo-add-line {
 .odoo-list-table tbody tr:nth-child(even) td { background: #f8f9fa; }
 .odoo-list-table tbody tr:hover td { background: #e7f5ff; }
 .odoo-list-table tbody tr.odoo-clickable-row { cursor: pointer; }
+
+/* Type-to-search panel for long invoice/master <select> fields */
+.pharmacy-select-search {
+    position: absolute;
+    z-index: 4000;
+    background: #fff;
+    border: 1px solid #94a3b8;
+    border-radius: 8px;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+    padding: 0.4rem;
+    max-width: min(420px, calc(100vw - 16px));
+}
+.pharmacy-select-search-input {
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 0.4rem 0.55rem;
+    font: inherit;
+    margin-bottom: 0.35rem;
+}
+.pharmacy-select-search-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 240px;
+    overflow: auto;
+}
+.pharmacy-select-search-list li {
+    padding: 0.35rem 0.5rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.92rem;
+}
+.pharmacy-select-search-list li.is-active,
+.pharmacy-select-search-list li:hover {
+    background: #e0f2fe;
+}
+.pharmacy-select-search-list li.is-current {
+    font-weight: 700;
+}
+.pharmacy-select-search-empty {
+    color: #64748b;
+    cursor: default;
+    padding: 0.45rem 0.5rem;
+}
 .odoo-list-table .col-check { width: 42px; text-align: center; }
 .odoo-list-table .col-actions { width: 48px; text-align: center; }
 .odoo-row-link {

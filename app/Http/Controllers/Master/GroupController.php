@@ -182,7 +182,15 @@ class GroupController extends Controller
 
     private function syncLinks(PharmacyGroup $group, Request $request): void
     {
+        $previousMedicineIds = $group->productLinks()
+            ->whereNotNull('medicine_id')
+            ->pluck('medicine_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
         $group->productLinks()->delete();
+        $linkedMedicineIds = [];
+
         foreach ($request->input('product_links', []) as $line) {
             $hasAny = filled($line['medicine_id'] ?? null)
                 || filled($line['potency_id'] ?? null)
@@ -192,14 +200,35 @@ class GroupController extends Controller
             if (! $hasAny) {
                 continue;
             }
+
+            $medicineId = filled($line['medicine_id'] ?? null) ? (int) $line['medicine_id'] : null;
+            if ($medicineId) {
+                $linkedMedicineIds[] = $medicineId;
+            }
+
             $group->productLinks()->create([
-                'medicine_id' => $line['medicine_id'] ?: null,
+                'medicine_id' => $medicineId,
                 'potency_id' => $line['potency_id'] ?: null,
                 'packing_id' => $line['packing_id'] ?: null,
                 'company_id' => $line['company_id'] ?: null,
                 'tax' => (float) ($line['tax'] ?? 0),
                 'hsn' => $line['hsn'] ?? null,
             ]);
+        }
+
+        // Keep Product master group in sync so supplier invoice lines pick Group automatically.
+        if ($linkedMedicineIds !== []) {
+            PharmacyMedicine::query()
+                ->whereIn('id', $linkedMedicineIds)
+                ->update(['pharmacy_group_id' => $group->id]);
+        }
+
+        $detachIds = array_values(array_diff($previousMedicineIds, $linkedMedicineIds));
+        if ($detachIds !== []) {
+            PharmacyMedicine::query()
+                ->whereIn('id', $detachIds)
+                ->where('pharmacy_group_id', $group->id)
+                ->update(['pharmacy_group_id' => null]);
         }
 
         $group->potencyLinks()->delete();

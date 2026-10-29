@@ -17,6 +17,8 @@ class ForceUppercaseInputTest extends TestCase
             'email' => 'Admin@Homeo.Local',
             'password' => 'Secret123',
             'staff_password' => 'StaffSecret',
+            'type' => 'rate',
+            'state' => 'draft',
             '_token' => 'abc123token',
         ]);
 
@@ -29,6 +31,8 @@ class ForceUppercaseInputTest extends TestCase
             $this->assertSame('Admin@Homeo.Local', $req->input('email'));
             $this->assertSame('Secret123', $req->input('password'));
             $this->assertSame('StaffSecret', $req->input('staff_password'));
+            $this->assertSame('rate', $req->input('type'));
+            $this->assertSame('draft', $req->input('state'));
             $this->assertSame('abc123token', $req->input('_token'));
 
             return response('ok');

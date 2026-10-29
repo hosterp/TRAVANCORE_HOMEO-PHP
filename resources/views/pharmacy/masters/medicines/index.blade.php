@@ -43,7 +43,7 @@
                 </thead>
                 <tbody>
                 @forelse($items as $item)
-                    <tr>
+                    <tr class="odoo-clickable-row" data-href="{{ route('masters.medicines.edit', $item) }}" role="link" tabindex="0">
                         <td class="cell-strong">{{ $item->name }}</td>
                         <td>{{ $item->is_available }}</td>
                         <td>{{ $item->can_be_sold }}</td>

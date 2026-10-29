@@ -2,13 +2,19 @@
 
 namespace Tests\Feature;
 
+use App\Models\PharmacyCompany;
 use App\Models\PharmacyGroup;
+use App\Models\PharmacyMedicine;
+use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
 use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class GroupPageUiTest extends TestCase
 {
+    use DatabaseTransactions;
+
     public function test_group_list_and_form_match_odoo_layout(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
@@ -21,6 +27,7 @@ class GroupPageUiTest extends TestCase
         $list->assertSee('New');
         $list->assertSee('Group Name');
         $list->assertDontSee('Color & Status Reference');
+        $list->assertSee('odoo-clickable-row', false);
 
         $create = $this->get(route('masters.groups.create'));
         $create->assertOk();
@@ -32,8 +39,9 @@ class GroupPageUiTest extends TestCase
         $potency = PharmacyPotency::query()->first()
             ?? PharmacyPotency::create(['name' => '0/14']);
 
+        $name = 'JAMES UI '.uniqid();
         $store = $this->post(route('masters.groups.store'), [
-            'name' => 'JAMES UI '.uniqid(),
+            'name' => $name,
             'hsn' => '3005',
             'type' => 'rate',
             'tax' => 12,
@@ -45,7 +53,7 @@ class GroupPageUiTest extends TestCase
             ],
         ]);
 
-        $group = PharmacyGroup::where('name', 'like', 'JAMES UI %')->latest('id')->first();
+        $group = PharmacyGroup::where('name', mb_strtoupper($name))->latest('id')->first();
         $this->assertNotNull($group);
         $store->assertRedirect(route('masters.groups.edit', $group));
         $this->assertSame(1, $group->potencyLinks()->count());
@@ -54,5 +62,48 @@ class GroupPageUiTest extends TestCase
         $edit->assertOk();
         $edit->assertSee('3005');
         $edit->assertSee('Rate Tax');
+        $edit->assertSee('>Back</a>', false);
+        $edit->assertSee('Supplier Invoice', false);
+        $edit->assertSee(route('supplier-invoices.create'), false);
+    }
+
+    public function test_group_product_link_syncs_medicine_group_for_supplier_invoice(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'GROUP LINK MED '.uniqid(),
+            'can_be_sold' => true,
+            'can_be_purchased' => true,
+            'is_available' => true,
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'GL POT '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'GL PACK '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'GL CO '.uniqid()]);
+
+        $name = 'GROUP LINK '.uniqid();
+        $store = $this->post(route('masters.groups.store'), [
+            'name' => $name,
+            'type' => 'rate',
+            'tax' => 5,
+            'product_links' => [[
+                'medicine_id' => $medicine->id,
+                'potency_id' => $potency->id,
+                'packing_id' => $packing->id,
+                'company_id' => $company->id,
+                'tax' => 10,
+                'hsn' => '3004',
+            ]],
+            'potency_links' => [],
+        ]);
+
+        $group = PharmacyGroup::where('name', mb_strtoupper($name))->latest('id')->first();
+        $this->assertNotNull($group);
+        $store->assertRedirect(route('masters.groups.edit', $group));
+        $this->assertSame($group->id, (int) $medicine->fresh()->pharmacy_group_id);
+        $this->assertSame(1, $group->productLinks()->count());
     }
 }

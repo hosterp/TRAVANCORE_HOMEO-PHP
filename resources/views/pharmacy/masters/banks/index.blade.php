@@ -33,7 +33,7 @@
                 </thead>
                 <tbody>
                 @forelse($items as $item)
-                    <tr>
+                    <tr class="odoo-clickable-row" data-href="{{ route('masters.banks.edit', $item) }}" role="link" tabindex="0">
                         <td class="cell-strong">{{ $item->bank_name }}</td>
                         <td>{{ $item->account_no }}</td>
                         <td>{{ $item->ifsc_no }}</td>

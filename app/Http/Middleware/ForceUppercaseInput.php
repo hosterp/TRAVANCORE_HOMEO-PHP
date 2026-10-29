@@ -21,6 +21,13 @@ class ForceUppercaseInput
         'password_confirmation',
         'current_password',
         'staff_password',
+        // Enum / machine values must keep their original casing for validation.
+        'type',
+        'discount_type',
+        'state',
+        'status',
+        'mode',
+        'method',
     ];
 
     /**

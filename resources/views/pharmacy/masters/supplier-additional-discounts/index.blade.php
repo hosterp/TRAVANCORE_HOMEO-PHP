@@ -35,7 +35,7 @@
                 </thead>
                 <tbody>
                 @forelse ($items as $item)
-                    <tr>
+                    <tr class="odoo-clickable-row" data-href="{{ route('masters.supplier-additional-discounts.edit', $item) }}" role="link" tabindex="0">
                 <td class="cell-strong">{{ $item->supplier?->name }}</td>
                 <td>{{ $item->group?->name }}</td>
                 <td>{{ $item->discount_percent }}</td>

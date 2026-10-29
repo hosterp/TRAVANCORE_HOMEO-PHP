@@ -84,33 +84,12 @@
 <script>
 (function () {
     var all = document.getElementById('rack-check-all');
-    if (all) {
-        all.addEventListener('change', function () {
-            document.querySelectorAll('.rack-row-check').forEach(function (el) {
-                el.checked = all.checked;
-            });
-        });
+    if (!all) {
+        return;
     }
-
-    function openRow(row) {
-        var href = row && row.getAttribute('data-href');
-        if (href) {
-            window.location.href = href;
-        }
-    }
-
-    document.querySelectorAll('tr.odoo-clickable-row[data-href]').forEach(function (row) {
-        row.addEventListener('click', function (e) {
-            if (e.target.closest('a, button, input, label, form')) {
-                return;
-            }
-            openRow(row);
-        });
-        row.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                openRow(row);
-            }
+    all.addEventListener('change', function () {
+        document.querySelectorAll('.rack-row-check').forEach(function (el) {
+            el.checked = all.checked;
         });
     });
 })();

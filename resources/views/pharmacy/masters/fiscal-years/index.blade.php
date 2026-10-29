@@ -36,7 +36,7 @@
                 </thead>
                 <tbody>
                 @forelse ($items as $item)
-                    <tr>
+                    <tr class="odoo-clickable-row" data-href="{{ route('masters.fiscal-years.edit', $item) }}" role="link" tabindex="0">
                 <td class="cell-strong">{{ $item->name }}</td>
                 <td>{{ $item->code }}</td>
                 <td>{{ $item->date_start?->format('Y-m-d') }}</td>

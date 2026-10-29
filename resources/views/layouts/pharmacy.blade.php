@@ -165,6 +165,7 @@
     @yield('content')
 </main>
 <script src="{{ asset('js/pharmacy/force-uppercase.js') }}" defer></script>
+<script src="{{ asset('js/pharmacy/searchable-select.js') }}" defer></script>
 <script>
 (function () {
     var customerInvoiceCreateUrl = @json(route('customer-invoices.create'), JSON_UNESCAPED_SLASHES);
@@ -216,6 +217,37 @@
             allowUnload = true;
         }
     }, true);
+
+    // Click / keyboard open for any list row marked .odoo-clickable-row[data-href].
+    function openClickableRow(row) {
+        var href = row && row.getAttribute('data-href');
+        if (!href) {
+            return;
+        }
+        allowUnload = true;
+        window.location.href = href;
+    }
+    document.addEventListener('click', function (e) {
+        var row = e.target && e.target.closest ? e.target.closest('tr.odoo-clickable-row[data-href]') : null;
+        if (!row) {
+            return;
+        }
+        if (e.target.closest('a, button, input, label, form, select, textarea')) {
+            return;
+        }
+        openClickableRow(row);
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ') {
+            return;
+        }
+        var row = e.target && e.target.closest ? e.target.closest('tr.odoo-clickable-row[data-href]') : null;
+        if (!row || e.target !== row) {
+            return;
+        }
+        e.preventDefault();
+        openClickableRow(row);
+    });
 
     document.addEventListener('keydown', function (e) {
         if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {

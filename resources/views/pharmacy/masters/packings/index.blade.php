@@ -37,7 +37,7 @@
                 </thead>
                 <tbody>
                 @forelse($items as $item)
-                    <tr>
+                    <tr class="odoo-clickable-row" data-href="{{ route('masters.packings.edit', $item) }}" role="link" tabindex="0">
                         <td class="cell-strong">{{ $item->name }}</td>
                         <td class="actions-col">
                             <a class="btn-ghost" href="{{ route('masters.packings.edit', $item) }}">Edit</a>
