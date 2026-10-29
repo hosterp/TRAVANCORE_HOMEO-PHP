@@ -2096,6 +2096,7 @@ button.odoo-add-line {
 }
 .odoo-list-table tbody tr:nth-child(even) td { background: #f8f9fa; }
 .odoo-list-table tbody tr:hover td { background: #e7f5ff; }
+.odoo-list-table tbody tr.odoo-clickable-row { cursor: pointer; }
 .odoo-list-table .col-check { width: 42px; text-align: center; }
 .odoo-list-table .col-actions { width: 48px; text-align: center; }
 .odoo-row-link {

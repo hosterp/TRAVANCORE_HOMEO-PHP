@@ -55,7 +55,7 @@
                 </thead>
                 <tbody>
                 @forelse($items as $item)
-                    <tr>
+                    <tr class="odoo-clickable-row" data-href="{{ route('masters.racks.edit', $item) }}" role="link" tabindex="0">
                         <td class="col-check"><input type="checkbox" name="ids[]" value="{{ $item->id }}" class="rack-row-check"></td>
                         <td>
                             <a class="odoo-row-link" href="{{ route('masters.racks.edit', $item) }}">{{ $item->name }}</a>
@@ -84,10 +84,33 @@
 <script>
 (function () {
     var all = document.getElementById('rack-check-all');
-    if (!all) return;
-    all.addEventListener('change', function () {
-        document.querySelectorAll('.rack-row-check').forEach(function (el) {
-            el.checked = all.checked;
+    if (all) {
+        all.addEventListener('change', function () {
+            document.querySelectorAll('.rack-row-check').forEach(function (el) {
+                el.checked = all.checked;
+            });
+        });
+    }
+
+    function openRow(row) {
+        var href = row && row.getAttribute('data-href');
+        if (href) {
+            window.location.href = href;
+        }
+    }
+
+    document.querySelectorAll('tr.odoo-clickable-row[data-href]').forEach(function (row) {
+        row.addEventListener('click', function (e) {
+            if (e.target.closest('a, button, input, label, form')) {
+                return;
+            }
+            openRow(row);
+        });
+        row.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                openRow(row);
+            }
         });
     });
 })();

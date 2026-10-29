@@ -177,8 +177,11 @@
         link.setAttribute('rel', 'noopener noreferrer');
     });
 
-    // Warn only when the browser tab/window is closed — not for in-app clicks or form saves.
+    // Warn only when the browser tab/window is closed — never for in-app navigation.
     var allowUnload = false;
+    window.pharmacyAllowUnload = function () {
+        allowUnload = true;
+    };
     window.addEventListener('beforeunload', function (e) {
         if (allowUnload) {
             return;
@@ -190,22 +193,28 @@
         allowUnload = true;
     }, true);
     document.addEventListener('click', function (e) {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+            return;
+        }
+
         var link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
-        if (!link) {
+        if (link) {
+            var href = link.getAttribute('href') || '';
+            if (!href || href.charAt(0) === '#' || href.indexOf('javascript:') === 0) {
+                return;
+            }
+            if (link.target === '_blank' || link.hasAttribute('download') || e.defaultPrevented) {
+                return;
+            }
+            allowUnload = true;
             return;
         }
-        var href = link.getAttribute('href') || '';
-        if (!href || href.charAt(0) === '#' || href.indexOf('javascript:') === 0) {
-            return;
+
+        // Row / card navigations that use data-href + window.location.
+        var nav = e.target && e.target.closest ? e.target.closest('[data-href]') : null;
+        if (nav && !e.target.closest('button, input, label, form, select, textarea')) {
+            allowUnload = true;
         }
-        // Leaving this tab via a normal same-window link — no close warning.
-        if (link.target === '_blank' || link.hasAttribute('download')) {
-            return;
-        }
-        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
-            return;
-        }
-        allowUnload = true;
     }, true);
 
     document.addEventListener('keydown', function (e) {

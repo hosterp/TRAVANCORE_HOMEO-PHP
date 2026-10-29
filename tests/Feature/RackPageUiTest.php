@@ -24,16 +24,21 @@ class RackPageUiTest extends TestCase
         $list->assertSee('Rack Name');
         $list->assertDontSee('Color & Status Reference');
         $list->assertSee(route('masters.racks.create'), false);
+        $list->assertSee('odoo-clickable-row', false);
+        $list->assertSee('data-href="'.route('masters.racks.edit', $rack).'"', false);
 
         $create = $this->get(route('masters.racks.create'));
         $create->assertOk();
         $create->assertSee('General Information');
         $create->assertSee('Rack Name');
         $create->assertSee('Add a line');
+        $create->assertSee('>Back</a>', false);
+        $create->assertSee(route('masters.racks.index'), false);
 
         $edit = $this->get(route('masters.racks.edit', $rack));
         $edit->assertOk();
         $edit->assertSee($rack->name);
         $edit->assertSee('Discard');
+        $edit->assertSee('>Back</a>', false);
     }
 }
