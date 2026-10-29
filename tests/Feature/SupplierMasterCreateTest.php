@@ -11,20 +11,27 @@ class SupplierMasterCreateTest extends TestCase
 {
     use DatabaseTransactions;
 
-    public function test_supplier_can_be_created_without_credit_limit_fields(): void
+    public function test_supplier_can_be_created_without_credit_or_discount_fields(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
 
         $this->actingAs($user);
 
+        $create = $this->get(route('masters.suppliers.create'));
+        $create->assertOk();
+        $create->assertDontSee('Credit Limit Amount', false);
+        $create->assertDontSee('Credit Limit Days', false);
+        $create->assertDontSee('name="credit_limit_amount"', false);
+        $create->assertDontSee('name="credit_limit_days"', false);
+        $create->assertDontSee('name="discount_category_id"', false);
+        $create->assertDontSee('id="discount_category_id"', false);
+
         $name = 'Walk-in Supplier '.uniqid();
 
         $response = $this->post(route('masters.suppliers.store'), [
             'name' => $name,
             'place' => 'Kochi',
-            'credit_limit_amount' => null,
-            'credit_limit_days' => null,
         ]);
 
         $response->assertRedirect(route('masters.suppliers.index'));
@@ -37,6 +44,7 @@ class SupplierMasterCreateTest extends TestCase
         $this->assertNotNull($supplier);
         $this->assertEqualsWithDelta(0.0, (float) $supplier->credit_limit_amount, 0.01);
         $this->assertSame(0, (int) $supplier->credit_limit_days);
+        $this->assertNull($supplier->discount_category_id);
     }
 
     public function test_supplier_create_page_and_tree_show_reg_dl_contact_columns(): void

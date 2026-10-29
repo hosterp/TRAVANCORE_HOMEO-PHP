@@ -88,27 +88,6 @@
                         <label><input type="checkbox" name="is_interstate" value="1" @checked(old('is_interstate', $item->is_interstate))> Interstate</label>
                     </div>
                 </div>
-
-                <div class="customer-form-col">
-                    <h3 class="customer-form-section-title">Credit &amp; Discount</h3>
-                    <div class="form-row">
-                        <label for="credit_limit_amount">Credit Limit Amount</label>
-                        <input id="credit_limit_amount" type="number" step="0.01" min="0" name="credit_limit_amount" value="{{ old('credit_limit_amount', $item->credit_limit_amount ?? 0) }}">
-                    </div>
-                    <div class="form-row">
-                        <label for="credit_limit_days">Credit Limit Days</label>
-                        <input id="credit_limit_days" type="number" min="0" name="credit_limit_days" value="{{ old('credit_limit_days', $item->credit_limit_days ?? 0) }}">
-                    </div>
-                    <div class="form-row">
-                        <label for="discount_category_id">Discount Category</label>
-                        <select id="discount_category_id" name="discount_category_id">
-                            <option value="">—</option>
-                            @foreach ($discounts as $discount)
-                                <option value="{{ $discount->id }}" @selected(old('discount_category_id', $item->discount_category_id) == $discount->id)>{{ $discount->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                </div>
             </div>
 
             <div class="odoo-form-actions" style="margin-top:1rem">

@@ -3,12 +3,10 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
-use App\Models\CustomerDiscount;
 use App\Models\PharmacySupplier;
 use App\Support\IndianStates;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -77,13 +75,12 @@ class SupplierController extends Controller
     }
 
     /**
-     * @return array{item: PharmacySupplier, discounts: Collection<int, CustomerDiscount>, states: list<string>}
+     * @return array{item: PharmacySupplier, states: list<string>}
      */
     private function formData(PharmacySupplier $item): array
     {
         return [
             'item' => $item,
-            'discounts' => CustomerDiscount::orderBy('name')->get(),
             'states' => IndianStates::names(),
         ];
     }
@@ -103,16 +100,11 @@ class SupplierController extends Controller
             'address' => ['nullable', 'string'],
             'mobile' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],
-            'credit_limit_amount' => ['nullable', 'numeric', 'min:0'],
-            'credit_limit_days' => ['nullable', 'integer', 'min:0'],
-            'discount_category_id' => ['nullable', 'exists:customer_discounts,id'],
         ]);
 
         $data['is_b2b'] = $request->boolean('is_b2b');
         $data['is_b2c'] = $request->boolean('is_b2c');
         $data['is_interstate'] = $request->boolean('is_interstate');
-        $data['credit_limit_amount'] = (float) ($data['credit_limit_amount'] ?? 0);
-        $data['credit_limit_days'] = (int) ($data['credit_limit_days'] ?? 0);
         $data['state'] = filled($data['state'] ?? null) ? (string) $data['state'] : null;
 
         if ($data['is_b2b']) {
