@@ -18,6 +18,8 @@ class MedicineCrudButtonsTest extends TestCase
         $index = $this->get(route('masters.medicines.index'));
         $index->assertOk();
         $index->assertSee('Create');
+        $index->assertSee('>Back</a>', false);
+        $index->assertSee(route('pharmacy.home'), false);
         $index->assertSee(route('masters.medicines.create'), false);
 
         $create = $this->get(route('masters.medicines.create'));
@@ -25,6 +27,8 @@ class MedicineCrudButtonsTest extends TestCase
         $create->assertSee('Medicine Name');
         $create->assertSee('General Information');
         $create->assertSee('Can be Sold');
+        $create->assertSee('>Back</a>', false);
+        $create->assertSee(route('masters.medicines.index'), false);
         $create->assertDontSee('Undefined variable');
 
         $name = 'Button Test '.uniqid();

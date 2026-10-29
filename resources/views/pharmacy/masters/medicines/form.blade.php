@@ -16,6 +16,7 @@
 
     <div class="odoo-control-panel">
         <div class="odoo-cp-left">
+            <a class="btn-ghost" href="{{ route('masters.medicines.index') }}">Back</a>
             <a class="odoo-btn-new" href="{{ route('masters.medicines.create') }}">New</a>
             <nav class="odoo-breadcrumb" aria-label="Breadcrumb">
                 <a href="{{ route('masters.medicines.index') }}">Product/Medicine</a>
