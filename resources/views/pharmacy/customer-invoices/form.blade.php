@@ -886,7 +886,7 @@
                     @elseif ($isDebitNoteForm)
                         <button type="button" class="cci-action-btn cci-action-primary" id="load-return-lines" title="Load products from the selected customer invoice">Load Return Lines</button>
                     @endif
-                    <button type="button" class="cci-action-btn cci-action-danger" id="delete-selected-line">Delete Line</button>
+                    <button type="button" class="cci-action-btn cci-action-danger" id="delete-selected-line" title="Delete one invoice line per click">Delete Line</button>
                     <button type="button" class="cci-action-btn cci-action-primary" disabled title="Coming soon">Scan QR</button>
                     @unless ($isReturnNoteForm)
                         <button type="button" class="cci-action-btn cci-action-primary js-open-stock-wizard">
@@ -2933,10 +2933,33 @@
 
     function bindRemoveLine(root) {
         root.querySelectorAll('.js-remove-line').forEach(function (btn) {
-            btn.onclick = function () {
+            btn.onclick = function (e) {
+                e.preventDefault();
+                e.stopPropagation();
                 removeLineRow(btn.closest('.invoice-line-row'));
             };
         });
+    }
+
+    function findLineRowToDelete() {
+        var active = document.activeElement;
+        var focusedRow = active && active.closest
+            ? active.closest('#invoice-lines-body .invoice-line-row')
+            : null;
+        if (focusedRow) {
+            return focusedRow;
+        }
+
+        var rows = Array.prototype.slice.call(
+            form.querySelectorAll('#invoice-lines-body .invoice-line-row')
+        );
+        for (var i = rows.length - 1; i >= 0; i--) {
+            if (lineRowHasAnyValue(rows[i])) {
+                return rows[i];
+            }
+        }
+
+        return rows.length ? rows[rows.length - 1] : null;
     }
 
     function applyMedicineMasterDefaults(row) {
@@ -3641,41 +3664,34 @@
                 return;
             }
 
-            var checkedRows = Array.prototype.slice.call(
-                form.querySelectorAll('.invoice-line-row .js-line-check:checked')
-            ).map(function (check) {
-                return check.closest('.invoice-line-row');
-            }).filter(Boolean);
-
-            // Prefer checked lines; otherwise delete the active/focused line only
-            if (checkedRows.length === 0) {
-                var active = document.activeElement;
-                var focusedRow = active && active.closest ? active.closest('.invoice-line-row') : null;
-                if (focusedRow) {
-                    checkedRows = [focusedRow];
-                }
-            }
-
-            if (checkedRows.length === 0) {
+            // One line per click — no checkbox selection required.
+            var row = findLineRowToDelete();
+            if (!row) {
                 return;
             }
 
-            var needsStockRestore = checkedRows.some(function (row) {
-                return lineHasStockAllocation(row);
-            });
-
-            // Delete one-by-one in reverse so DOM indexes stay stable
-            for (var i = checkedRows.length - 1; i >= 0; i--) {
-                removeLineRow(checkedRows[i], { persist: false });
-            }
-
+            var needsStockRestore = lineHasStockAllocation(row);
+            removeLineRow(row, { persist: false });
             ensureOneEmptyLine(tbody);
             syncSelectAllCheckbox();
 
-            // Saving without the deleted lines returns their qty to stock.
+            // Saving without the deleted line returns its qty to stock.
             if (needsStockRestore) {
                 persistInvoiceAfterLineChange();
             }
+        });
+    }
+
+    var invoiceLinesBody = document.getElementById('invoice-lines-body');
+    if (invoiceLinesBody) {
+        invoiceLinesBody.addEventListener('click', function (e) {
+            var btn = e.target && e.target.closest ? e.target.closest('.js-remove-line') : null;
+            if (!btn || !invoiceLinesBody.contains(btn)) {
+                return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            removeLineRow(btn.closest('.invoice-line-row'));
         });
     }
 

@@ -73,6 +73,9 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('js-line-check', false);
         $response->assertSee('select-all-lines', false);
         $response->assertSee('delete-selected-line', false);
+        $response->assertSee('findLineRowToDelete', false);
+        $response->assertSee('One line per click', false);
+        $response->assertSee('js-remove-line', false);
         $response->assertSee('name="lines[0][hsn]"', false);
         $response->assertDontSee('>Stock</th>', false);
         $response->assertDontSee('Stock in Hand');
