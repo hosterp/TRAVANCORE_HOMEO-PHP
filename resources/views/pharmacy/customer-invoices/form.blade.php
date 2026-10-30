@@ -703,6 +703,7 @@
                                             <button type="button" class="invoice-customer-type-btn{{ $isB2bForm ? '' : ' is-active' }}" data-customer-type="all">All</button>
                                             <button type="button" class="invoice-customer-type-btn{{ $isB2bForm ? ' is-active' : '' }}" data-customer-type="b2b">B2B</button>
                                             <button type="button" class="invoice-customer-type-btn" data-customer-type="b2c">B2C</button>
+                                            <button type="button" class="invoice-customer-type-btn" data-customer-type="credit" title="Show credit customers only">Credit</button>
                                         </div>
                                     @endif
                                     <input
@@ -3294,6 +3295,9 @@
         }
         if (type === 'b2c') {
             return !!(rec && rec.is_b2c);
+        }
+        if (type === 'credit') {
+            return !!(rec && rec.is_credit_customer);
         }
         return true;
     }

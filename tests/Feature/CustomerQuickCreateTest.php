@@ -43,6 +43,8 @@ class CustomerQuickCreateTest extends TestCase
             ->assertSee('customerMatchesTypeFilter', false)
             ->assertSee('data-customer-type="b2b"', false)
             ->assertSee('data-customer-type="b2c"', false)
+            ->assertSee('data-customer-type="credit"', false)
+            ->assertSee('is_credit_customer', false)
             ->assertSee("credentials: 'same-origin'", false)
             ->assertDontSee('value="__create__"', false)
             ->assertDontSee('value="__edit__"', false)

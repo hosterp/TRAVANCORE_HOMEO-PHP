@@ -31,6 +31,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('data-customer-type="all"', false);
         $response->assertSee('data-customer-type="b2b"', false);
         $response->assertSee('data-customer-type="b2c"', false);
+        $response->assertSee('data-customer-type="credit"', false);
+        $response->assertSee('Show credit customers only', false);
         $response->assertSee('customerMatchesTypeFilter', false);
         $response->assertSee('autofocus', false);
         $response->assertSee('name="pharmacy_doctor_id"', false);
