@@ -7,7 +7,7 @@
     $fyShort = isset($fyParts[1]) ? substr($fyParts[0], -2).'-'.$fyParts[1] : $fy;
 
     $lines = $purchaseOrder->lines->values();
-    $totalBodyRows = max(18, $lines->count() + 4);
+    $totalBodyRows = max(12, $lines->count() + 3);
     $supplierName = (string) ($purchaseOrder->supplier?->name ?: '—');
     $orderNo = (string) ($purchaseOrder->name ?: '—');
     $orderDateLabel = \Illuminate\Support\Carbon::parse($orderDate)->format('d/m/y');
@@ -17,12 +17,14 @@
     if (is_file($logoPath)) {
         $logoSrc = 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($logoPath));
     }
+
+    $pdfMode = $pdfMode ?? false;
 @endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Purchase Order {{ $orderNo }}</title>
+    <title>Purchase Order Report - {{ str_replace('/', '_', $orderNo) }}</title>
     <style>
         @page { size: A4 portrait; margin: 5mm; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -36,7 +38,6 @@
             color-adjust: exact !important;
         }
         .toolbar { display: flex; gap: 8px; margin: 8px; }
-        .toolbar button,
         .toolbar a {
             border: 1px solid #1e3a5f;
             background: #1d4ed8;
@@ -53,12 +54,19 @@
         .page {
             position: relative;
             width: 200mm;
+            height: 287mm;
             min-height: 287mm;
             max-width: 100%;
             margin: 8px auto;
-            border: 1px solid #000;
-            padding: 2mm 2.5mm 2mm;
+            padding: 2mm 3mm 55mm;
             background: #fff;
+            overflow: hidden;
+        }
+        .sheet-foot {
+            position: absolute;
+            left: 3mm;
+            right: 3mm;
+            bottom: 4mm;
         }
 
         .top-dl {
@@ -109,7 +117,7 @@
 
         .title {
             text-align: center;
-            margin: 4px 0 8px;
+            margin: 4px 0 10px;
         }
         .title strong {
             display: block;
@@ -123,42 +131,39 @@
             margin-top: 1px;
         }
 
-        table.party {
+        .meta-wrap {
             width: 100%;
-            border-collapse: collapse;
-            table-layout: fixed;
-            margin-bottom: 8px;
+            margin-bottom: 10px;
+            overflow: hidden;
         }
-        table.party td {
-            vertical-align: top;
-            font-size: 12px;
-            padding: 1px 2px;
-        }
-        table.party td.l { width: 62%; }
-        table.party td.r { width: 38%; }
-        table.party .lab { font-weight: 700; }
-        table.party .meta-box {
-            border: 1px solid #000;
-            width: 100%;
+        .meta-box {
+            float: right;
+            width: 42%;
             border-collapse: collapse;
             font-size: 11px;
         }
-        table.party .meta-box td {
+        .meta-box td {
             border: 1px solid #000;
-            padding: 4px 6px;
+            padding: 4px 8px;
             vertical-align: middle;
         }
-        table.party .meta-box td.k {
-            width: 38%;
+        .meta-box td.k {
+            width: 36%;
             font-weight: 700;
             white-space: nowrap;
         }
+
+        .supplier {
+            clear: both;
+            font-size: 12px;
+            margin: 4px 0 10px;
+        }
+        .supplier .lab { font-weight: 700; }
 
         table.items {
             width: 100%;
             border-collapse: collapse;
             table-layout: fixed;
-            border-top: 1px solid #000;
         }
         table.items th {
             border: 1px solid #000;
@@ -172,8 +177,8 @@
         table.items td {
             border: 1px solid #000;
             font-size: 11px;
-            padding: 4px 6px;
-            height: 22px;
+            padding: 3px 6px;
+            height: 20px;
             vertical-align: middle;
         }
         table.items td.c { text-align: center; }
@@ -181,7 +186,6 @@
         table.items td.n { text-align: right; font-variant-numeric: tabular-nums; }
 
         .bank {
-            margin-top: 18px;
             font-size: 11px;
         }
         .bank-h {
@@ -195,32 +199,40 @@
             .toolbar { display: none !important; }
             .page {
                 width: 100%;
-                margin: 0;
+                height: auto;
                 min-height: 0;
-                border-width: 1px;
+                margin: 0;
+                padding: 0 0 45mm;
+            }
+            .sheet-foot {
+                left: 0;
+                right: 0;
+                bottom: 0;
             }
         }
     </style>
 </head>
 <body>
+@unless ($pdfMode)
 <div class="toolbar no-print">
-    <button type="button" onclick="window.print()">Print / Save PDF</button>
+    <a href="{{ route('purchase-orders.print-pdf', $purchaseOrder) }}">Open PDF</a>
     <a class="secondary" href="{{ route('purchase-orders.show', $purchaseOrder) }}">Back</a>
 </div>
+@endunless
 
 <div class="page">
     <div class="top-dl">
-        <span>DLNO: 4-01/20 C/2007/ADC-SZ</span>
+        <span>DLNO:4-01/20 C/2007/ADC-SZ</span>
         <span>4-02/20 D/2007/ADC-SZ</span>
     </div>
 
     <div class="header">
         <img src="{{ $logoSrc }}" alt="Logo">
         <h1>ATHURASRAMAM HOMOEO MEDICALS</h1>
-        <div class="line">SACHIVOTHAMAPURAM PO, KERALA-32</div>
-        <div class="line">KOTTAYAM - 686532, EMAIL: athurasramammedicals@gmail.com</div>
-        <div class="line">MOB: 9446201433, 9446570243, 8086304533</div>
-        <div class="gst">GSTNO: 32AGKPJ1493Q1ZX, DLNO: 4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ</div>
+        <div class="line">SACHIVOTHAMAPURAM PO ,KERALA-32</div>
+        <div class="line">KOTTAYAM - 686532 , EMAIL : athurasramammedicals@gmail.com</div>
+        <div class="line">MOB : 9446201433,9446570243,8086304533</div>
+        <div class="gst">GSTNO :32AGKPJ1493Q1ZX , DLNO:4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ</div>
     </div>
 
     <div class="title">
@@ -228,37 +240,34 @@
         <span>(Goods and services tax invoice rule)</span>
     </div>
 
-    <table class="party">
-        <tr>
-            <td class="l">
-                <span class="lab">Supplier:</span> {{ $supplierName }}
-            </td>
-            <td class="r">
-                <table class="meta-box">
-                    <tr>
-                        <td class="k">Order No:</td>
-                        <td>{{ $orderNo }}</td>
-                    </tr>
-                    <tr>
-                        <td class="k">Date:</td>
-                        <td>{{ $orderDateLabel }}</td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-    </table>
+    <div class="meta-wrap">
+        <table class="meta-box">
+            <tr>
+                <td class="k">Order No :</td>
+                <td>{{ $orderNo }}</td>
+            </tr>
+            <tr>
+                <td class="k">Date :</td>
+                <td>{{ $orderDateLabel }}</td>
+            </tr>
+        </table>
+    </div>
+
+    <div class="supplier">
+        <span class="lab">Supplier:</span> {{ $supplierName }}
+    </div>
 
     <table class="items">
         <colgroup>
-            <col style="width:10%">
-            <col style="width:38%">
+            <col style="width:8%">
+            <col style="width:40%">
             <col style="width:18%">
             <col style="width:16%">
             <col style="width:18%">
         </colgroup>
         <thead>
         <tr>
-            <th>SL No</th>
+            <th>SL<br>No</th>
             <th>Medicine</th>
             <th>Packing</th>
             <th>Potency</th>
@@ -279,12 +288,14 @@
         </tbody>
     </table>
 
-    <div class="bank">
-        <div class="bank-h">BANK DETAILS</div>
-        <p>Federal Bank 19520200000244 IFSC FDRL0001952</p>
-        <p>HDFC 14988620000025 IFSC HDFC0001498</p>
-        <p>FEDERAL BANK 19520100030820 IFSC FDRL0001952</p>
-        <p>Google Pay No: 8086304533</p>
+    <div class="sheet-foot">
+        <div class="bank">
+            <div class="bank-h">BANK DETAILS</div>
+            <p>Federal Bank 19520200000244 IFSC FDRL0001952</p>
+            <p>HDFC 14988620000025 IFSC HDFC0001498</p>
+            <p>FEDERAL BANK 19520100030820 IFSC FDRL0001952</p>
+            <p>Google Pay No: 8086304533</p>
+        </div>
     </div>
 </div>
 </body>

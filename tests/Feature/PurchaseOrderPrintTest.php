@@ -13,7 +13,7 @@ use Tests\TestCase;
 
 class PurchaseOrderPrintTest extends TestCase
 {
-    public function test_print_pdf_matches_athurasramam_purchase_order_layout(): void
+    public function test_print_html_matches_athurasramam_purchase_order_layout(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -21,12 +21,13 @@ class PurchaseOrderPrintTest extends TestCase
         $this->actingAs($user);
 
         $supplier = PharmacySupplier::query()->create(['name' => 'PO Print Supplier '.uniqid()]);
+        $suffix = uniqid('po-print-', true);
         $medicine = PharmacyMedicine::query()->create([
-            'name' => 'TAMUS COMMUNIS',
+            'name' => 'PO Print Med '.$suffix,
             'can_be_purchased' => true,
         ]);
-        $packing = PharmacyPacking::query()->create(['name' => '100GM']);
-        $potency = PharmacyPotency::query()->create(['name' => '0/10']);
+        $packing = PharmacyPacking::query()->create(['name' => 'PO Print Pack '.$suffix]);
+        $potency = PharmacyPotency::query()->create(['name' => 'PO Print Pot '.$suffix]);
         $order = PurchaseOrder::query()->create([
             'name' => PurchaseOrder::nextName(),
             'pharmacy_supplier_id' => $supplier->id,
@@ -42,25 +43,24 @@ class PurchaseOrderPrintTest extends TestCase
             'qty' => 1000,
         ]);
 
-        $response = $this->get(route('purchase-orders.print-pdf', $order));
+        $response = $this->get(route('purchase-orders.print-pdf', ['purchase_order' => $order, 'html' => 1]));
         $response->assertOk();
         $response->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
         $response->assertSee('PURCHASE ORDER', false);
         $response->assertSee('(Goods and services tax invoice rule)', false);
         $response->assertSee('Supplier:');
         $response->assertSee($supplier->name);
-        $response->assertSee('Order No:');
+        $response->assertSee('Order No :');
         $response->assertSee($order->name);
-        $response->assertSee('Date:');
+        $response->assertSee('Date :');
         $response->assertSee('30/10/26', false);
-        $response->assertSee('>SL No</th>', false);
-        $response->assertSee('>Medicine</th>', false);
-        $response->assertSee('>Packing</th>', false);
-        $response->assertSee('>Potency</th>', false);
-        $response->assertSee('>New Order</th>', false);
-        $response->assertSee('TAMUS COMMUNIS');
-        $response->assertSee('100GM');
-        $response->assertSee('0/10');
+        $response->assertSee('Medicine');
+        $response->assertSee('Packing');
+        $response->assertSee('Potency');
+        $response->assertSee('New Order');
+        $response->assertSee(strtoupper($medicine->name));
+        $response->assertSee(strtoupper($packing->name));
+        $response->assertSee(strtoupper($potency->name));
         $response->assertSee('1,000.00');
         $response->assertSee('BANK DETAILS');
         $response->assertSee('Federal Bank 19520200000244');
@@ -69,5 +69,31 @@ class PurchaseOrderPrintTest extends TestCase
         $response->assertDontSee('>Company</th>', false);
         $response->assertDontSee('>Group</th>', false);
         $response->assertDontSee('>Rack</th>', false);
+    }
+
+    public function test_print_pdf_returns_application_pdf(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'PO Pdf Supplier '.uniqid()]);
+        $order = PurchaseOrder::query()->create([
+            'name' => PurchaseOrder::nextName(),
+            'pharmacy_supplier_id' => $supplier->id,
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+            'state' => 'order',
+        ]);
+
+        $pdf = $this->get(route('purchase-orders.print-pdf', $order));
+        $pdf->assertOk();
+        $pdf->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+        $pdf->assertHeader(
+            'content-disposition',
+            'inline; filename="Purchase Order Report - '.str_replace('/', '_', $order->name).'.pdf"'
+        );
     }
 }

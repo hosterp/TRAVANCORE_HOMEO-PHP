@@ -14,9 +14,11 @@ use App\Models\PharmacySupplier;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
 use App\Models\SupplierInvoiceLine;
+use App\Services\Pharmacy\WkhtmlToPdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -25,6 +27,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PurchaseOrderController extends Controller
 {
+    public function __construct(
+        private readonly WkhtmlToPdf $wkhtmlToPdf,
+    ) {}
+
     public function options(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -504,7 +510,7 @@ class PurchaseOrderController extends Controller
         return redirect()->route('purchase-orders.show', $purchaseOrder);
     }
 
-    public function printPdf(PurchaseOrder $purchaseOrder): View
+    public function printPdf(PurchaseOrder $purchaseOrder): View|Response
     {
         $purchaseOrder->load([
             'supplier',
@@ -516,8 +522,33 @@ class PurchaseOrderController extends Controller
             'lines.rack',
         ]);
 
-        return view('pharmacy.purchase-orders.print', [
+        if (request()->boolean('html') || request()->boolean('noprint')) {
+            return view('pharmacy.purchase-orders.print', [
+                'purchaseOrder' => $purchaseOrder,
+                'pdfMode' => false,
+            ]);
+        }
+
+        $html = view('pharmacy.purchase-orders.print', [
             'purchaseOrder' => $purchaseOrder,
+            'pdfMode' => true,
+        ])->render();
+
+        $pdf = $this->wkhtmlToPdf->fromHtml($html, [
+            'page_size' => 'A4',
+            'orientation' => 'Portrait',
+            'margin_top' => '5mm',
+            'margin_bottom' => '5mm',
+            'margin_left' => '5mm',
+            'margin_right' => '5mm',
+            'viewport_size' => '794x1123',
+        ]);
+
+        $filename = 'Purchase Order Report - '.str_replace('/', '_', (string) $purchaseOrder->name).'.pdf';
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
         ]);
     }
 
