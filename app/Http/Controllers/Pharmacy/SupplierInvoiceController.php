@@ -21,6 +21,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -296,9 +297,11 @@ class SupplierInvoiceController extends Controller
         return back()->with('status', 'Group discount applied.');
     }
 
-    public function downloadQr(SupplierInvoice $supplierInvoice, int $line): Response
+    public function downloadQr(SupplierInvoice $supplierInvoice, int $line): View
     {
-        $lineModel = $supplierInvoice->lines()->findOrFail($line);
+        $lineModel = $supplierInvoice->lines()
+            ->with(['medicine', 'potency', 'packing', 'company'])
+            ->findOrFail($line);
 
         // Older / incomplete lines may lack UID; generate before download so scan works.
         if (! filled($lineModel->line_uid)) {
@@ -312,9 +315,10 @@ class SupplierInvoiceController extends Controller
 
         $payload = $lineModel->qr_payload ?: ('SUPPLIER:'.$lineModel->line_uid);
 
-        return response($payload, 200, [
-            'Content-Type' => 'text/plain; charset=utf-8',
-            'Content-Disposition' => 'attachment; filename="qr-line-'.$lineModel->id.'.txt"',
+        return view('pharmacy.supplier-invoices.qr-label', [
+            'invoice' => $supplierInvoice,
+            'line' => $lineModel,
+            'payload' => $payload,
         ]);
     }
 
@@ -665,6 +669,10 @@ class SupplierInvoiceController extends Controller
             return [];
         }
 
+        // Drop stale master ids (deleted after the form was opened) so users get
+        // "Group is required" instead of a cryptic "selected ... is invalid".
+        $lines = $this->clearMissingLineMasterIds($lines);
+
         return validator(
             ['lines' => $lines],
             [
@@ -694,12 +702,43 @@ class SupplierInvoiceController extends Controller
                 'lines.*.company_id.required' => 'Company is required.',
                 'lines.*.packing_id.required' => 'Pack is required.',
                 'lines.*.group_id.required' => 'Group is required.',
+                'lines.*.group_id.exists' => 'Group is required.',
                 'lines.*.mrp.required' => 'MRP is required.',
                 'lines.*.mrp.gt' => 'MRP must be greater than zero.',
                 'lines.*.received_qty.required' => 'Received qty is required.',
                 'lines.*.received_qty.gt' => 'Received qty must be greater than zero.',
             ]
         )->validate()['lines'];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $lines
+     * @return array<int, array<string, mixed>>
+     */
+    private function clearMissingLineMasterIds(array $lines): array
+    {
+        $masterTables = [
+            'medicine_id' => 'pharmacy_medicines',
+            'potency_id' => 'pharmacy_potencies',
+            'company_id' => 'pharmacy_companies',
+            'packing_id' => 'pharmacy_packings',
+            'group_id' => 'pharmacy_groups',
+            'rack_id' => 'pharmacy_racks',
+        ];
+
+        foreach ($lines as $index => $line) {
+            foreach ($masterTables as $field => $table) {
+                $value = $line[$field] ?? null;
+                if (! filled($value)) {
+                    continue;
+                }
+                if (! DB::table($table)->where('id', $value)->exists()) {
+                    $lines[$index][$field] = null;
+                }
+            }
+        }
+
+        return $lines;
     }
 
     /**

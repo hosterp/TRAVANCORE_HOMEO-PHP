@@ -206,17 +206,50 @@
     .invoice-form-page .invoice-lines-table input[readonly] {
         background: #f8fafc;
     }
-    .invoice-form-page .invoice-lines-table .actions-col,
-    .invoice-form-page .invoice-lines-table .qr-col {
+    .invoice-form-page .invoice-lines-table .actions-col {
         width: 2.2rem !important;
         text-align: center;
     }
-    .invoice-form-page .invoice-lines-table .actions-col .btn-sm,
-    .invoice-form-page .invoice-lines-table .qr-col .btn-sm {
+    .invoice-form-page .invoice-lines-table .qr-col {
+        width: 3.4rem !important;
+        min-width: 3.4rem !important;
+        text-align: center;
+        vertical-align: middle;
+        overflow: visible !important;
+        position: relative;
+        z-index: 3;
+    }
+    .invoice-form-page .invoice-lines-table .actions-col .btn-sm {
         min-width: 0;
         width: 1.75rem;
         height: 1.75rem;
         padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .invoice-form-page .invoice-lines-table .si-qr-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 2.4rem;
+        height: 1.75rem;
+        padding: 0 0.35rem;
+        border-radius: 6px;
+        background: #1d4ed8;
+        color: #fff !important;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-decoration: none !important;
+        line-height: 1;
+    }
+    .invoice-form-page .invoice-lines-table .si-qr-link:hover {
+        background: #1e40af;
+        color: #fff !important;
+    }
+    .invoice-form-page .invoice-lines-table td:has(.invoice-master-combobox) {
+        overflow: hidden;
     }
 
     .si-footer-row {
@@ -976,6 +1009,28 @@
         var next = value == null || value === undefined ? '' : String(value);
         if (el.classList && el.classList.contains('js-month-year')) {
             next = formatMonthYearValue(next);
+        }
+        if (el.tagName === 'SELECT') {
+            if (next !== '') {
+                var hasOption = false;
+                for (var i = 0; i < el.options.length; i += 1) {
+                    if (el.options[i].value === next) {
+                        hasOption = true;
+                        break;
+                    }
+                }
+                if (!hasOption) {
+                    // Stale id (deleted master) — clear so save asks for a real Group/etc.
+                    next = '';
+                }
+            }
+            el.value = next;
+            if (window.PharmacyInvoiceMasterCombobox) {
+                window.PharmacyInvoiceMasterCombobox.syncSearchFromSelect(
+                    el.closest('.invoice-master-combobox')
+                );
+            }
+            return;
         }
         el.value = next;
     }

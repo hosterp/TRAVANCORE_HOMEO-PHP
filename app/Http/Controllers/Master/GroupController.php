@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Master\Concerns\QuickStoresByName;
 use App\Models\PharmacyCompany;
 use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +19,22 @@ use Illuminate\View\View;
 
 class GroupController extends Controller
 {
+    use QuickStoresByName;
+
+    public function quickStore(Request $request): JsonResponse
+    {
+        return $this->quickStoreNamed(
+            $request,
+            PharmacyGroup::class,
+            'pharmacy_groups',
+            'group',
+            [
+                'type' => 'rate',
+                'tax' => 5,
+            ],
+        );
+    }
+
     public function index(Request $request): View
     {
         $q = trim((string) $request->input('q', ''));

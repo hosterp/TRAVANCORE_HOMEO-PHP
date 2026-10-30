@@ -124,7 +124,9 @@
                         <td class="num">{{ number_format($line->tax_amt, 2) }}</td>
                         <td class="num cell-strong">{{ number_format($line->grand_total, 2) }}</td>
                         <td>{{ $line->rack?->name }}</td>
-                        <td class="actions-col"><a class="btn-ghost" href="{{ route('supplier-invoices.qr', [$invoice, $line->id]) }}">Download</a></td>
+                        <td class="actions-col">
+                            <a class="btn-primary btn-sm" href="{{ route('supplier-invoices.qr', [$invoice, $line->id]) }}" target="_blank" rel="noopener" title="Generate QR for this product">QR</a>
+                        </td>
                     </tr>
                 @empty
                     <tr><td colspan="15" class="empty-row">No line items.</td></tr>

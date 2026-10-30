@@ -77,6 +77,7 @@ Route::middleware('auth')->group(function () {
         Route::resource('companies', CompanyController::class)->except(['show']);
         Route::post('racks/quick', [RackController::class, 'quickStore'])->name('racks.quick-store');
         Route::resource('racks', RackController::class)->except(['show']);
+        Route::post('groups/quick', [GroupController::class, 'quickStore'])->name('groups.quick-store');
         Route::resource('groups', GroupController::class)->except(['show']);
         Route::resource('stock-locations', StockLocationController::class)->except(['show']);
         Route::get('customers/{customer}/credit-snapshot', [CustomerController::class, 'creditSnapshot'])

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\CustomerInvoice;
 use App\Models\PharmacyCompany;
+use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
@@ -29,6 +30,7 @@ class InvoiceMasterQuickCreateTest extends TestCase
         $supplierInvoice->assertSee('Type to filter or create…');
         $supplierInvoice->assertSee(route('masters.suppliers.quick-store'), false);
         $supplierInvoice->assertSee(route('masters.medicines.quick-store'), false);
+        $supplierInvoice->assertSee(route('masters.groups.quick-store'), false);
 
         $customerInvoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
@@ -74,12 +76,18 @@ class InvoiceMasterQuickCreateTest extends TestCase
             ['masters.packings.quick-store', PharmacyPacking::class, 'Quick Pack '.$suffix],
             ['masters.companies.quick-store', PharmacyCompany::class, 'Quick Co '.$suffix],
             ['masters.racks.quick-store', PharmacyRack::class, 'Quick Rack '.$suffix],
+            ['masters.groups.quick-store', PharmacyGroup::class, 'Quick Group '.$suffix],
         ] as [$routeName, $modelClass, $name]) {
             $this->postJson(route($routeName), ['name' => $name])->assertCreated();
             $this->assertTrue(
                 $modelClass::query()->where('name', strtoupper($name))->exists()
             );
         }
+
+        $group = PharmacyGroup::query()->where('name', 'QUICK GROUP '.$suffix)->first();
+        $this->assertNotNull($group);
+        $this->assertSame('rate', $group->type);
+        $this->assertEquals(5.0, (float) $group->tax);
     }
 
     public function test_combobox_enter_passes_through_when_value_already_matched(): void

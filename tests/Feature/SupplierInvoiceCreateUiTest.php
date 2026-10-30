@@ -44,6 +44,7 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee(route('masters.companies.quick-store'), false);
         $response->assertSee(route('masters.packings.quick-store'), false);
         $response->assertSee(route('masters.racks.quick-store'), false);
+        $response->assertSee(route('masters.groups.quick-store'), false);
         $response->assertSee('id="invoice-supplier-search"', false);
         $response->assertSee('isRequiredEmpty', false);
         $response->assertSee('invoice-address', false);

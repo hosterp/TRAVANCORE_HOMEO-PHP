@@ -10,6 +10,7 @@
     $potencyLabel = optional($potencies->firstWhere('id', $line->potency_id ?? null))->name ?? '';
     $companyLabel = optional($companies->firstWhere('id', $line->company_id ?? null))->name ?? '';
     $packingLabel = optional($packings->firstWhere('id', $line->packing_id ?? null))->name ?? '';
+    $groupLabel = optional($groups->firstWhere('id', $line->group_id ?? null))->name ?? '';
     $rackLabel = optional($racks->firstWhere('id', $line->rack_id ?? null))->name ?? '';
 @endphp
 <tr
@@ -73,14 +74,15 @@
         </div>
     </td>
     <td>
-        <div class="line-select-wrap">
-            <select name="lines[{{ $i }}][group_id]" class="js-line-group js-line-required" data-required-label="Group">
+        <div class="invoice-master-combobox" data-create-url="{{ route('masters.groups.quick-store') }}">
+            <select name="lines[{{ $i }}][group_id]" class="js-line-group js-line-required invoice-master-select-sr" data-required-label="Group" tabindex="-1" aria-hidden="true">
                 <option value="">—</option>
                 @foreach ($groups as $g)
                     <option value="{{ $g->id }}" @selected(($line->group_id ?? null) == $g->id)>{{ $g->name }}</option>
                 @endforeach
             </select>
-            <button type="button" class="line-select-caret" tabindex="-1" aria-label="Open group list"></button>
+            <input type="text" class="js-master-combobox-search" value="{{ $groupLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
     <td><input name="lines[{{ $i }}][hsn]" class="js-line-hsn" value="{{ $line->hsn ?? '' }}" placeholder="HSN"></td>
@@ -119,9 +121,15 @@
     </td>
     <td class="qr-col">
         @if (! empty($line?->id) && $invoice?->exists)
-            <a class="btn-ghost btn-sm" href="{{ route('supplier-invoices.qr', [$invoice, $line->id]) }}" title="Download QR">QR</a>
+            <a
+                class="si-qr-link"
+                href="{{ route('supplier-invoices.qr', [$invoice, $line->id]) }}"
+                target="_blank"
+                rel="noopener"
+                title="Generate QR for this product"
+            >QR</a>
         @else
-            <span class="text-muted">—</span>
+            <span class="text-muted" title="Save the invoice first, then click QR">—</span>
         @endif
     </td>
     <td class="actions-col">
