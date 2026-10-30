@@ -1,53 +1,291 @@
+@php
+    $orderDate = optional($purchaseOrder->date_from)->toDateString()
+        ?: optional($purchaseOrder->created_at)->toDateString()
+        ?: now()->toDateString();
+    $fy = \App\Models\SupplierInvoice::financialYearLabel($orderDate);
+    $fyParts = explode('-', $fy);
+    $fyShort = isset($fyParts[1]) ? substr($fyParts[0], -2).'-'.$fyParts[1] : $fy;
+
+    $lines = $purchaseOrder->lines->values();
+    $totalBodyRows = max(18, $lines->count() + 4);
+    $supplierName = (string) ($purchaseOrder->supplier?->name ?: '—');
+    $orderNo = (string) ($purchaseOrder->name ?: '—');
+    $orderDateLabel = \Illuminate\Support\Carbon::parse($orderDate)->format('d/m/y');
+
+    $logoPath = public_path('images/login/athurasramam-logo.jpg');
+    $logoSrc = asset('images/login/athurasramam-logo.jpg');
+    if (is_file($logoPath)) {
+        $logoSrc = 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($logoPath));
+    }
+@endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>{{ $purchaseOrder->name }}</title>
+    <title>Purchase Order {{ $orderNo }}</title>
     <style>
-        body { font-family: DejaVu Sans, sans-serif; font-size: 12px; color: #0f172a; margin: 24px; }
-        h1 { color: #dc2626; font-size: 20px; margin: 0 0 12px; }
-        .meta { margin-bottom: 16px; }
-        table { width: 100%; border-collapse: collapse; }
-        th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
-        th { background: #93c5fd; }
-        .num { text-align: right; }
-        @media print { .no-print { display: none; } }
+        @page { size: A4 portrait; margin: 5mm; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
+            background: #fff;
+            color: #000;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 11px;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+            color-adjust: exact !important;
+        }
+        .toolbar { display: flex; gap: 8px; margin: 8px; }
+        .toolbar button,
+        .toolbar a {
+            border: 1px solid #1e3a5f;
+            background: #1d4ed8;
+            color: #fff;
+            padding: 6px 12px;
+            border-radius: 4px;
+            text-decoration: none;
+            font-size: 12px;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        .toolbar a.secondary { background: #64748b; }
+
+        .page {
+            position: relative;
+            width: 200mm;
+            min-height: 287mm;
+            max-width: 100%;
+            margin: 8px auto;
+            border: 1px solid #000;
+            padding: 2mm 2.5mm 2mm;
+            background: #fff;
+        }
+
+        .top-dl {
+            display: table;
+            width: 100%;
+            table-layout: fixed;
+            font-size: 9px;
+            font-weight: 700;
+            margin-bottom: 2px;
+        }
+        .top-dl span { display: table-cell; }
+        .top-dl span:last-child { text-align: right; }
+
+        .header {
+            position: relative;
+            text-align: center;
+            padding-bottom: 4px;
+            min-height: 78px;
+        }
+        .header img {
+            position: absolute;
+            left: 2px;
+            top: 0;
+            width: 58px;
+            height: 58px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+        .header h1 {
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+            padding: 0 64px;
+            line-height: 1.15;
+        }
+        .header .line {
+            font-size: 10px;
+            line-height: 1.3;
+            padding: 0 64px;
+            text-transform: uppercase;
+        }
+        .header .gst {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 0 50px;
+            text-transform: uppercase;
+        }
+
+        .title {
+            text-align: center;
+            margin: 4px 0 8px;
+        }
+        .title strong {
+            display: block;
+            font-size: 13px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        .title span {
+            display: block;
+            font-size: 10px;
+            margin-top: 1px;
+        }
+
+        table.party {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            margin-bottom: 8px;
+        }
+        table.party td {
+            vertical-align: top;
+            font-size: 12px;
+            padding: 1px 2px;
+        }
+        table.party td.l { width: 62%; }
+        table.party td.r { width: 38%; }
+        table.party .lab { font-weight: 700; }
+        table.party .meta-box {
+            border: 1px solid #000;
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+        }
+        table.party .meta-box td {
+            border: 1px solid #000;
+            padding: 4px 6px;
+            vertical-align: middle;
+        }
+        table.party .meta-box td.k {
+            width: 38%;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        table.items {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            border-top: 1px solid #000;
+        }
+        table.items th {
+            border: 1px solid #000;
+            font-size: 11px;
+            font-weight: 700;
+            text-align: center;
+            padding: 5px 4px;
+            vertical-align: middle;
+            background-color: #fff !important;
+        }
+        table.items td {
+            border: 1px solid #000;
+            font-size: 11px;
+            padding: 4px 6px;
+            height: 22px;
+            vertical-align: middle;
+        }
+        table.items td.c { text-align: center; }
+        table.items td.l { text-align: left; }
+        table.items td.n { text-align: right; font-variant-numeric: tabular-nums; }
+
+        .bank {
+            margin-top: 18px;
+            font-size: 11px;
+        }
+        .bank-h {
+            font-weight: 700;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+        .bank p { line-height: 1.45; }
+
+        @media print {
+            .toolbar { display: none !important; }
+            .page {
+                width: 100%;
+                margin: 0;
+                min-height: 0;
+                border-width: 1px;
+            }
+        }
     </style>
 </head>
 <body>
-    <p class="no-print"><button type="button" onclick="window.print()">Print</button></p>
-    <h1>Purchase Order / {{ $purchaseOrder->name }}</h1>
-    <div class="meta">
-        <div>Supplier: {{ $purchaseOrder->supplier?->name ?: '—' }}</div>
-        <div>Status: {{ ucfirst($purchaseOrder->state) }}</div>
+<div class="toolbar no-print">
+    <button type="button" onclick="window.print()">Print / Save PDF</button>
+    <a class="secondary" href="{{ route('purchase-orders.show', $purchaseOrder) }}">Back</a>
+</div>
+
+<div class="page">
+    <div class="top-dl">
+        <span>DLNO: 4-01/20 C/2007/ADC-SZ</span>
+        <span>4-02/20 D/2007/ADC-SZ</span>
     </div>
-    <table>
+
+    <div class="header">
+        <img src="{{ $logoSrc }}" alt="Logo">
+        <h1>ATHURASRAMAM HOMOEO MEDICALS</h1>
+        <div class="line">SACHIVOTHAMAPURAM PO, KERALA-32</div>
+        <div class="line">KOTTAYAM - 686532, EMAIL: athurasramammedicals@gmail.com</div>
+        <div class="line">MOB: 9446201433, 9446570243, 8086304533</div>
+        <div class="gst">GSTNO: 32AGKPJ1493Q1ZX, DLNO: 4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ</div>
+    </div>
+
+    <div class="title">
+        <strong>PURCHASE ORDER ({{ $fyShort }})</strong>
+        <span>(Goods and services tax invoice rule)</span>
+    </div>
+
+    <table class="party">
+        <tr>
+            <td class="l">
+                <span class="lab">Supplier:</span> {{ $supplierName }}
+            </td>
+            <td class="r">
+                <table class="meta-box">
+                    <tr>
+                        <td class="k">Order No:</td>
+                        <td>{{ $orderNo }}</td>
+                    </tr>
+                    <tr>
+                        <td class="k">Date:</td>
+                        <td>{{ $orderDateLabel }}</td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    <table class="items">
+        <colgroup>
+            <col style="width:10%">
+            <col style="width:38%">
+            <col style="width:18%">
+            <col style="width:16%">
+            <col style="width:18%">
+        </colgroup>
         <thead>
         <tr>
+            <th>SL No</th>
             <th>Medicine</th>
-            <th>Potency</th>
             <th>Packing</th>
-            <th>Company</th>
-            <th>Group</th>
-            <th>Rack</th>
-            <th class="num">New Order</th>
+            <th>Potency</th>
+            <th>New Order</th>
         </tr>
         </thead>
         <tbody>
-        @forelse ($purchaseOrder->lines as $line)
+        @for ($i = 0; $i < $totalBodyRows; $i++)
+            @php $line = $lines->get($i); @endphp
             <tr>
-                <td>{{ $line->medicine?->name ?: '—' }}</td>
-                <td>{{ $line->potency?->name ?: '—' }}</td>
-                <td>{{ $line->packing?->name ?: '—' }}</td>
-                <td>{{ $line->company?->name ?: '—' }}</td>
-                <td>{{ $line->group?->name ?: '—' }}</td>
-                <td>{{ $line->rack?->name ?: '—' }}</td>
-                <td class="num">{{ number_format((float) $line->qty, 2) }}</td>
+                <td class="c">{{ $line ? ($i + 1) : '' }}</td>
+                <td class="l">{{ $line ? strtoupper((string) ($line->medicine?->name ?: '')) : '' }}</td>
+                <td class="c">{{ $line ? strtoupper((string) ($line->packing?->name ?: '')) : '' }}</td>
+                <td class="c">{{ $line ? strtoupper((string) ($line->potency?->name ?: '')) : '' }}</td>
+                <td class="n">{{ $line ? number_format((float) $line->qty, 2) : '' }}</td>
             </tr>
-        @empty
-            <tr><td colspan="7">No lines</td></tr>
-        @endforelse
+        @endfor
         </tbody>
     </table>
+
+    <div class="bank">
+        <div class="bank-h">BANK DETAILS</div>
+        <p>Federal Bank 19520200000244 IFSC FDRL0001952</p>
+        <p>HDFC 14988620000025 IFSC HDFC0001498</p>
+        <p>FEDERAL BANK 19520100030820 IFSC FDRL0001952</p>
+        <p>Google Pay No: 8086304533</p>
+    </div>
+</div>
 </body>
 </html>
