@@ -1019,17 +1019,18 @@
                         @if ($prevInvoice)
                             <a class="btn-ghost btn-sm js-cci-nav-link" href="{{ route($prefix.'.edit', $prevInvoice) }}">Prev</a>
                         @else
-                            <button type="button" class="btn-ghost btn-sm" disabled>Prev</button>
+                            <button type="button" class="btn-ghost btn-sm js-cci-nav-empty" data-cci-nav-empty="prev">Prev</button>
                         @endif
                         @if ($nextInvoice)
                             <a class="btn-ghost btn-sm js-cci-nav-link" href="{{ route($prefix.'.edit', $nextInvoice) }}">Next</a>
                         @else
-                            <button type="button" class="btn-ghost btn-sm" disabled>Next</button>
+                            <button type="button" class="btn-ghost btn-sm js-cci-nav-empty" data-cci-nav-empty="next">Next</button>
                         @endif
                     @else
-                        <button type="button" class="btn-ghost btn-sm" disabled>Prev</button>
-                        <button type="button" class="btn-ghost btn-sm" disabled>Next</button>
+                        <button type="button" class="btn-ghost btn-sm js-cci-nav-empty" data-cci-nav-empty="prev">Prev</button>
+                        <button type="button" class="btn-ghost btn-sm js-cci-nav-empty" data-cci-nav-empty="next">Next</button>
                     @endif
+                    <div class="flash flash-error cci-nav-empty-notice" id="cci-nav-empty-notice" hidden role="status" aria-live="polite">No records found</div>
                 </div>
                 <div>
                     <label class="cci-lookup-label">Select Customer Invoice
@@ -5307,7 +5308,33 @@
     var discardBtn = document.getElementById('cci-nav-confirm-discard');
     var invoiceSaveBtn = document.getElementById('btn-save-invoice');
     var navLinks = document.querySelectorAll('a.js-cci-nav-link');
-    if (!form || !navModal || !navLinks.length) {
+    var emptyNavButtons = document.querySelectorAll('.js-cci-nav-empty');
+    var emptyNotice = document.getElementById('cci-nav-empty-notice');
+    var emptyNoticeTimer = null;
+
+    function showNoRecordsNotice() {
+        if (!emptyNotice) {
+            window.alert('No records found');
+            return;
+        }
+        emptyNotice.hidden = false;
+        emptyNotice.textContent = 'No records found';
+        if (emptyNoticeTimer) {
+            window.clearTimeout(emptyNoticeTimer);
+        }
+        emptyNoticeTimer = window.setTimeout(function () {
+            emptyNotice.hidden = true;
+        }, 2500);
+    }
+
+    emptyNavButtons.forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+            e.preventDefault();
+            showNoRecordsNotice();
+        });
+    });
+
+    if (!form || !navModal) {
         return;
     }
 
@@ -5324,6 +5351,10 @@
             sessionStorage.removeItem(navAfterSaveKey);
         }
     } catch (err) {}
+
+    if (!navLinks.length) {
+        return;
+    }
 
     var pendingHref = '';
 

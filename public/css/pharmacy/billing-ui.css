@@ -822,7 +822,20 @@ body.pharmacy-app {
 
 .cci-prev-next {
     display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 0.4rem;
+}
+
+.cci-nav-empty-notice {
+    margin: 0;
+    padding: 0.35rem 0.6rem;
+    font-size: 0.8rem;
+    line-height: 1.2;
+}
+
+.cci-nav-empty-notice[hidden] {
+    display: none !important;
 }
 
 .cci-summary-row {
