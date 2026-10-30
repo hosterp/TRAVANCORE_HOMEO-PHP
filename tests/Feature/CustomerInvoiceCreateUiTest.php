@@ -36,6 +36,12 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('customerMatchesTypeFilter', false);
         $response->assertSee('syncPaymentModeForCustomer', false);
         $response->assertSee("isCreditCustomer ? 'credit' : 'cash'", false);
+        $response->assertSee('Keep an already-selected customer when focus left', false);
+        $response->assertSee('Search Stock / invoice-line focus must not wipe', false);
+        $response->assertSee('cci_focus_after_stock_pick', false);
+        $response->assertSee('addLineAndFocusProduct', false);
+        $response->assertSee('add a blank line and focus Product', false);
+        $response->assertSee('keep focus on the invoice line', false);
         $response->assertSee('autofocus', false);
         $response->assertSee('name="pharmacy_doctor_id"', false);
         $response->assertSee('id="invoice-doctor"', false);

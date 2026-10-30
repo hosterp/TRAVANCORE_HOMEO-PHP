@@ -1541,6 +1541,8 @@
 
     var invoiceJustSaved = @json(session()->has('status') && str_contains(strtolower((string) session('status')), 'saved'));
     var navAfterSaveKey = 'cci_nav_after_save';
+    var focusAfterStockPickKey = 'cci_focus_after_stock_pick';
+    var focusLineAfterStockPick = false;
     try {
         var pendingNav = sessionStorage.getItem(navAfterSaveKey);
         if (pendingNav && invoiceJustSaved) {
@@ -1553,6 +1555,10 @@
         }
         if (pendingNav && !invoiceJustSaved) {
             sessionStorage.removeItem(navAfterSaveKey);
+        }
+        focusLineAfterStockPick = sessionStorage.getItem(focusAfterStockPickKey) === '1';
+        if (focusLineAfterStockPick) {
+            sessionStorage.removeItem(focusAfterStockPickKey);
         }
     } catch (err) {}
 
@@ -1578,7 +1584,18 @@
     var currentDebitNoteId = @json($invoice->id ?? null);
 
     var customerSearchField = document.getElementById('invoice-customer-search');
-    if (supplierField) {
+    // After Search Stock save/reload, keep focus on the invoice line — not Customer.
+    if (focusLineAfterStockPick) {
+        if (customerSearchField) {
+            customerSearchField.removeAttribute('autofocus');
+        }
+        if (customerField) {
+            customerField.removeAttribute('autofocus');
+        }
+        if (supplierField) {
+            supplierField.removeAttribute('autofocus');
+        }
+    } else if (supplierField) {
         supplierField.focus();
     } else if (customerSearchField) {
         customerSearchField.focus();
@@ -3477,6 +3494,15 @@
 
         var typed = String(customerSearchField.value || '').trim();
         if (!typed) {
+            // Keep an already-selected customer when focus left for lines / Search Stock.
+            // Only clear when the search box was emptied with no selected id.
+            var existingSelected = customerField.value ? findCustomerRec(customerField.value) : null;
+            if (existingSelected) {
+                customerSearchField.value = existingSelected.name || '';
+                hideCustomerSuggestions();
+                setCustomerHint('');
+                return finish();
+            }
             applyCustomerRecord(null);
             hideCustomerSuggestions();
             setCustomerHint('');
@@ -3618,6 +3644,25 @@
                     customerIgnoreBlur = false;
                     return;
                 }
+                // Search Stock / invoice-line focus must not wipe the selected customer name.
+                if (stockWizard && !stockWizard.hidden) {
+                    return;
+                }
+                var active = document.activeElement;
+                if (
+                    active
+                    && active !== customerSearchField
+                    && customerField
+                    && customerField.value
+                    && form.contains(active)
+                ) {
+                    var kept = findCustomerRec(customerField.value);
+                    if (kept && !String(customerSearchField.value || '').trim()) {
+                        customerSearchField.value = kept.name || '';
+                    }
+                    hideCustomerSuggestions();
+                    return;
+                }
                 // Typing filters the list; blur only selects an exact/unique match — never auto-creates.
                 resolveCustomerInput({ preferMatch: true, allowCreate: false });
             }, 150);
@@ -3738,14 +3783,39 @@
         focusField(nextRow.querySelector('.js-line-medicine'));
     }
 
+    function addLineAndFocusProduct() {
+        var row = addLine();
+        if (!row) {
+            return false;
+        }
+        focusField(row.querySelector('.js-line-medicine'));
+        return true;
+    }
+
     var addLineBtn = document.getElementById('add-invoice-line');
     if (addLineBtn) {
         addLineBtn.addEventListener('click', function () {
-            var row = addLine();
-            if (row) {
-                focusField(row.querySelector('.js-line-medicine'));
-            }
+            addLineAndFocusProduct();
         });
+    }
+
+    // After Search Stock save/reload: add a blank line and focus Product.
+    if (focusLineAfterStockPick) {
+        window.setTimeout(function () {
+            addLineAndFocusProduct();
+        }, 0);
+        window.setTimeout(function () {
+            var active = document.activeElement;
+            var onProduct = active && active.closest
+                && active.closest('.invoice-line-row')
+                && (
+                    active.classList.contains('js-line-medicine')
+                    || active.classList.contains('js-master-combobox-search')
+                );
+            if (!onProduct) {
+                addLineAndFocusProduct();
+            }
+        }, 200);
     }
 
     var selectAllLines = document.getElementById('select-all-lines');
@@ -4576,6 +4646,8 @@
         if (!stockWizard || !stockFrame) {
             return;
         }
+        // Opening the wizard blurs the customer field — do not clear the selected customer.
+        customerIgnoreBlur = true;
         // Always reload so STOCK reflects deductions from the last save.
         stockFrame.onload = function () {
             focusStockWizardSearch();
@@ -4861,14 +4933,28 @@
 
         if (options.close !== false) {
             closeStockWizard();
+            // Focus moves to a new line — keep customer name intact.
+            customerIgnoreBlur = true;
+            if (customerField && customerField.value && customerSearchField) {
+                var keptCustomer = findCustomerRec(customerField.value);
+                if (keptCustomer && !String(customerSearchField.value || '').trim()) {
+                    customerSearchField.value = keptCustomer.name || '';
+                }
+            }
+            try {
+                // Survives the post-pick save reload so cursor lands on the line, not Customer.
+                sessionStorage.setItem(focusAfterStockPickKey, '1');
+            } catch (err) {}
             if (saveInvoiceAfterStockPick()) {
                 return;
             }
+            try {
+                sessionStorage.removeItem(focusAfterStockPickKey);
+            } catch (err2) {}
         }
 
-        if (lastRow) {
-            focusField(lastRow.querySelector('.js-line-qty'));
-        }
+        // Next action: Add a line and put the cursor on Product.
+        addLineAndFocusProduct();
     }
 
     function applyStockPickToInvoice(stock) {
