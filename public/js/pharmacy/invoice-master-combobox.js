@@ -212,7 +212,21 @@
         search.setAttribute('aria-expanded', 'true');
     }
 
-    function applySelection(wrap, opt) {
+    function scheduleLineAdvance(select) {
+        if (!select || !String(select.value || '').trim()) {
+            return;
+        }
+        if (!select.closest('.invoice-line-row')) {
+            return;
+        }
+        // Defer so medicine/group default handlers can finish, then move focus once.
+        window.setTimeout(function () {
+            select.dispatchEvent(new CustomEvent('invoice-master-advance', { bubbles: true }));
+        }, 30);
+    }
+
+    function applySelection(wrap, opt, options) {
+        options = options || {};
         var select = wrap.querySelector('select');
         var search = wrap.querySelector('.js-master-combobox-search');
         if (!select) {
@@ -232,6 +246,10 @@
         hideSuggestions(wrap);
         if (typeof select.dispatchEvent === 'function') {
             select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        // After picking a line master (click or Enter), move to the next field once.
+        if (options.advance === true && opt && opt.value) {
+            scheduleLineAdvance(select);
         }
     }
 
@@ -309,9 +327,13 @@
             return finish();
         }
 
+        var advanceOpts = { advance: options.advance === true };
         var current = selectedOption(select);
         if (current && current.value && optionLabel(current).toLowerCase() === typed.toLowerCase()) {
             hideSuggestions(wrap);
+            if (advanceOpts.advance) {
+                scheduleLineAdvance(select);
+            }
             return finish();
         }
 
@@ -321,7 +343,7 @@
                 typed = picked.name || typed;
                 options.forceCreate = true;
             } else if (picked && picked.value) {
-                applySelection(wrap, picked);
+                applySelection(wrap, picked, advanceOpts);
                 return finish();
             }
         }
@@ -344,12 +366,12 @@
 
         if (!options.forceCreate) {
             if (exact) {
-                applySelection(wrap, exact);
+                applySelection(wrap, exact, advanceOpts);
                 return finish();
             }
             if (options.allowCreate === false) {
                 if (prefixMatches.length === 1) {
-                    applySelection(wrap, prefixMatches[0]);
+                    applySelection(wrap, prefixMatches[0], advanceOpts);
                 } else if (current && current.value) {
                     search.value = optionLabel(current);
                 }
@@ -357,7 +379,7 @@
                 return finish();
             }
             if (options.preferMatch !== false && prefixMatches.length === 1) {
-                applySelection(wrap, prefixMatches[0]);
+                applySelection(wrap, prefixMatches[0], advanceOpts);
                 return finish();
             }
             if (prefixMatches.length > 0) {
@@ -385,7 +407,7 @@
                     ensureOption(select, rec.id, rec.name, extra);
                 }
                 var opt = ensureOption(select, rec.id, rec.name, extra);
-                applySelection(wrap, opt);
+                applySelection(wrap, opt, advanceOpts);
             })
             .catch(function (err) {
                 window.alert(err && err.message ? err.message : 'Could not create.');
@@ -462,13 +484,6 @@
                 return;
             }
             if (e.key === 'Enter') {
-                // Synthetic pass-through after resolve so invoice Enter navigation can run.
-                if (wrap._masterEnterPass) {
-                    wrap._masterEnterPass = false;
-                    hideSuggestions(wrap);
-                    return;
-                }
-
                 var typedEnter = String(search.value || '').trim();
                 var currentOpt = selectedOption(select);
                 var alreadyMatched = !!(
@@ -480,59 +495,34 @@
                 var hasSuggestions = !!(wrap._masterFiltered && wrap._masterFiltered.length && list && !list.hidden);
                 var idx = wrap._masterActiveIndex;
                 var item = idx >= 0 && wrap._masterFiltered ? wrap._masterFiltered[idx] : null;
+                var inLine = !!select.closest('.invoice-line-row');
 
                 // Empty field: let the invoice form handle Enter navigation / required checks.
                 if (!typedEnter && !hasSuggestions) {
                     return;
                 }
 
-                // Value already selected and matches the search text: close list and let
-                // the invoice form move focus to the next field (do not stopPropagation).
+                // Already selected: close list and advance (line) or let form navigate (header).
                 if (alreadyMatched && (!item || !item.__create)) {
                     hideSuggestions(wrap);
+                    if (inLine) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        scheduleLineAdvance(select);
+                    }
                     return;
                 }
 
                 e.preventDefault();
                 e.stopPropagation();
 
-                var prevValue = String(select.value || '');
-                var continueEnterNavigation = function () {
-                    wrap._masterEnterPass = true;
-                    window.setTimeout(function () {
-                        search.dispatchEvent(new KeyboardEvent('keydown', {
-                            key: 'Enter',
-                            code: 'Enter',
-                            keyCode: 13,
-                            which: 13,
-                            bubbles: true,
-                            cancelable: true,
-                        }));
-                    }, 0);
-                };
-
-                var pending;
                 if (item && item.__create) {
-                    pending = resolveInput(wrap, { forceCreate: true, fromSuggestionIndex: idx });
+                    resolveInput(wrap, { forceCreate: true, fromSuggestionIndex: idx, advance: true });
                 } else if (item && item.value) {
-                    applySelection(wrap, item);
-                    pending = Promise.resolve();
+                    applySelection(wrap, item, { advance: true });
                 } else {
-                    pending = resolveInput(wrap, { preferMatch: true });
+                    resolveInput(wrap, { preferMatch: true, advance: true });
                 }
-
-                Promise.resolve(pending).then(function () {
-                    var selected = selectedOption(select);
-                    if (!selected || !selected.value) {
-                        return;
-                    }
-                    var nextValue = String(select.value || '');
-                    // Line rows already advance on select 'change' when the value changes.
-                    if (select.closest('.invoice-line-row') && nextValue !== prevValue) {
-                        return;
-                    }
-                    continueEnterNavigation();
-                });
             }
         });
 
@@ -554,12 +544,12 @@
             e.preventDefault();
             wrap._masterIgnoreBlur = true;
             if (li.dataset.create === '1') {
-                resolveInput(wrap, { forceCreate: true });
+                resolveInput(wrap, { forceCreate: true, advance: true });
                 return;
             }
             var index = Number(li.dataset.index);
             if (!isNaN(index) && wrap._masterFiltered && wrap._masterFiltered[index]) {
-                applySelection(wrap, wrap._masterFiltered[index]);
+                applySelection(wrap, wrap._masterFiltered[index], { advance: true });
             }
         });
     }

@@ -37,6 +37,7 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('PharmacyInvoiceMasterCombobox', false);
         $response->assertSee('invoice-master-combobox.js', false);
         $response->assertSee('masterFieldTarget', false);
+        $response->assertSee('invoice-master-advance', false);
         $response->assertSee(route('masters.suppliers.quick-store'), false);
         $response->assertSee(route('masters.medicines.quick-store'), false);
         $response->assertSee(route('masters.potencies.quick-store'), false);

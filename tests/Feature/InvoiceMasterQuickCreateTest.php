@@ -86,9 +86,9 @@ class InvoiceMasterQuickCreateTest extends TestCase
     {
         $comboboxJs = (string) file_get_contents(public_path('js/pharmacy/invoice-master-combobox.js'));
 
-        $this->assertStringContainsString('_masterEnterPass', $comboboxJs);
+        $this->assertStringContainsString('invoice-master-advance', $comboboxJs);
+        $this->assertStringContainsString('scheduleLineAdvance', $comboboxJs);
         $this->assertStringContainsString('alreadyMatched', $comboboxJs);
-        $this->assertStringContainsString('continueEnterNavigation', $comboboxJs);
     }
 
     public function test_quick_store_requires_name(): void

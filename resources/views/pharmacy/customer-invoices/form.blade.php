@@ -1468,7 +1468,7 @@
 @endsection
 
 @push('scripts')
-<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}"></script>
+<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}?v={{ @filemtime(public_path('js/pharmacy/invoice-master-combobox.js')) ?: time() }}"></script>
 <script>
 (function () {
     var form = document.getElementById('invoice-form');
@@ -2407,6 +2407,8 @@
     }
 
 
+    // Map combobox search input → its backing select (for value/required/nav class checks).
+    // Do NOT map select → search here; that breaks line navigation class checks.
     function masterFieldTarget(el) {
         if (!el) {
             return null;
@@ -2419,10 +2421,10 @@
     }
 
     function focusField(el) {
-        el = masterFieldTarget(el) || el;
         if (!el) {
             return;
         }
+        // Prefer the visible combobox search when focusing a hidden master select.
         if (el.tagName === 'SELECT' && el.classList.contains('invoice-master-select-sr')) {
             var wrap = el.closest('.invoice-master-combobox');
             var search = wrap && wrap.querySelector('.js-master-combobox-search');
@@ -2592,10 +2594,8 @@
         focusField(fields[index + 1]);
     });
 
-    // Selecting a value in a line dropdown moves focus to the next field (no extra Enter).
-    form.addEventListener('change', function (e) {
-        var target = e.target;
-        if (!target || target.tagName !== 'SELECT' || !target.closest('.invoice-line-row')) {
+    function advanceFromLineMasterSelect(target) {
+        if (!target || !target.closest('.invoice-line-row')) {
             return;
         }
         if (isRequiredEmpty(target)) {
@@ -2605,23 +2605,43 @@
         if (target.classList.contains('js-line-medicine') && isProductSearchEnabled()) {
             return;
         }
-
-        window.setTimeout(function () {
-            if (target.classList.contains('js-line-rack')) {
-                var row = target.closest('.invoice-line-row');
-                var missing = row && lineRowHasAnyValue(row) ? firstIncompleteRequiredInRow(row) : null;
-                if (missing) {
-                    focusField(missing);
-                    return;
-                }
-                focusNextRowProduct(target);
+        if (target.classList.contains('js-line-rack')) {
+            var row = target.closest('.invoice-line-row');
+            var missing = row && lineRowHasAnyValue(row) ? firstIncompleteRequiredInRow(row) : null;
+            if (missing) {
+                focusField(missing);
                 return;
             }
-            var nextInRow = nextLineField(target);
-            if (nextInRow) {
-                focusField(nextInRow);
-            }
+            focusNextRowProduct(target);
+            return;
+        }
+        var nextInRow = nextLineField(target);
+        if (nextInRow) {
+            focusField(nextInRow);
+        }
+    }
+
+    // Selecting a value in a line dropdown moves focus to the next field (no extra Enter).
+    form.addEventListener('change', function (e) {
+        var target = e.target;
+        if (!target || target.tagName !== 'SELECT' || !target.closest('.invoice-line-row')) {
+            return;
+        }
+        // Combobox masters advance via invoice-master-advance (avoids double-skip).
+        if (target.classList.contains('invoice-master-select-sr')) {
+            return;
+        }
+        window.setTimeout(function () {
+            advanceFromLineMasterSelect(target);
         }, 0);
+    });
+
+    form.addEventListener('invoice-master-advance', function (e) {
+        var target = e.target;
+        if (!target || target.tagName !== 'SELECT') {
+            return;
+        }
+        advanceFromLineMasterSelect(target);
     });
 
     function round2(n) {

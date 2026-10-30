@@ -722,7 +722,7 @@
 @endsection
 
 @push('scripts')
-<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}"></script>
+<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}?v={{ @filemtime(public_path('js/pharmacy/invoice-master-combobox.js')) ?: time() }}"></script>
 <script>
 (function () {
     var form = document.getElementById('invoice-form');
@@ -1219,6 +1219,8 @@
         return true;
     }
 
+    // Map combobox search input → its backing select (for value/required/nav class checks).
+    // Do NOT map select → search here; that breaks moveFromLineField class checks.
     function masterFieldTarget(el) {
         if (!el) {
             return null;
@@ -1227,25 +1229,22 @@
             var fromSearch = el.closest('.invoice-master-combobox');
             return (fromSearch && fromSearch.querySelector('select')) || el;
         }
-        if (el.tagName === 'SELECT' && el.classList.contains('invoice-master-select-sr')) {
-            var wrap = el.closest('.invoice-master-combobox');
-            var search = wrap && wrap.querySelector('.js-master-combobox-search');
-            return search || el;
-        }
         return el;
     }
 
     function focusField(el) {
-        el = masterFieldTarget(el) || el;
         if (!el) {
             return;
         }
+        // Prefer the visible combobox search when focusing a hidden master select.
         if (el.tagName === 'SELECT' && el.classList.contains('invoice-master-select-sr')) {
             var wrap = el.closest('.invoice-master-combobox');
             var search = wrap && wrap.querySelector('.js-master-combobox-search');
             if (search) {
                 el = search;
             }
+        } else if (el.classList && el.classList.contains('js-master-combobox-search')) {
+            // already the visible field
         }
         el.focus();
         if (typeof el.select === 'function' && el.type !== 'checkbox' && el.type !== 'date') {
@@ -1503,12 +1502,27 @@
         if (!target || target.tagName !== 'SELECT' || !target.closest('.invoice-line-row')) {
             return;
         }
+        // Combobox masters advance via invoice-master-advance (avoids double-skip).
+        if (target.classList.contains('invoice-master-select-sr')) {
+            return;
+        }
         if (isRequiredEmpty(target)) {
             return;
         }
         window.setTimeout(function () {
             moveFromLineField(target);
         }, 0);
+    });
+
+    form.addEventListener('invoice-master-advance', function (e) {
+        var target = e.target;
+        if (!target || target.tagName !== 'SELECT' || !target.closest('.invoice-line-row')) {
+            return;
+        }
+        if (isRequiredEmpty(target)) {
+            return;
+        }
+        moveFromLineField(target);
     });
 
     function requireSupplierSelected() {
