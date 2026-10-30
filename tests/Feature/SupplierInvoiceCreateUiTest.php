@@ -124,6 +124,9 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('Bill Discount');
         $response->assertSee('Validated By');
         $response->assertSee('name="validated_by"', false);
+        $response->assertSee('Remarks');
+        $response->assertSee('id="invoice-remarks"', false);
+        $response->assertSee('name="remarks"', false);
         $response->assertSee('Open Search');
         $response->assertSee('supplier-invoices/open-search', false);
         $response->assertSee('Discount Total');
@@ -253,5 +256,46 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertRedirect(route('supplier-invoices.edit', $invoice));
         $response->assertSessionHasErrors(['supplier_invoice_no' => 'Invoice No is required.']);
         $this->assertNull($invoice->fresh()->supplier_invoice_no);
+    }
+
+    public function test_remarks_persist_on_update_and_show_on_form_and_show_pages(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplierId = PharmacySupplier::query()->value('id')
+            ?? PharmacySupplier::query()->create(['name' => 'Remarks Supplier '.uniqid()])->id;
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplierId,
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $response = $this->put(route('supplier-invoices.update', $invoice), [
+            'pharmacy_supplier_id' => $supplierId,
+            'supplier_invoice_no' => 'REMARK-1',
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'bill_discount' => 0,
+            'remarks' => 'Short expiry batch — verify before sale',
+            'lines' => [],
+        ]);
+
+        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
+        $response->assertSessionHasNoErrors();
+        $this->assertSame('Short expiry batch — verify before sale', $invoice->fresh()->remarks);
+
+        $edit = $this->get(route('supplier-invoices.edit', $invoice));
+        $edit->assertOk();
+        $edit->assertSee('Short expiry batch — verify before sale', false);
+
+        $show = $this->get(route('supplier-invoices.show', $invoice));
+        $show->assertOk();
+        $show->assertSee('Remarks');
+        $show->assertSee('Short expiry batch — verify before sale', false);
     }
 }

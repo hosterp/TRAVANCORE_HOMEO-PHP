@@ -238,6 +238,29 @@
         gap: 0.45rem;
         margin-top: 0.65rem;
     }
+    .si-remarks-field {
+        margin-top: 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+    }
+    .si-remarks-field label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #475569;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+    .si-remarks-field textarea {
+        width: 100%;
+        min-height: 4.5rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 0.5rem 0.65rem;
+        font-size: 0.9rem;
+        background: #fff;
+        resize: vertical;
+    }
     .group-discount-bar {
         display: flex;
         flex-wrap: wrap;
@@ -584,6 +607,16 @@
                         <td class="num"><input type="number" step="0.01" id="summary-balance" value="{{ number_format((float) ($invoice->balance ?? $invoice->total ?? 0), 2, '.', '') }}" readonly></td>
                     </tr>
                 </table>
+            </div>
+
+            <div class="si-remarks-field">
+                <label for="invoice-remarks">Remarks</label>
+                <textarea
+                    id="invoice-remarks"
+                    name="remarks"
+                    rows="3"
+                    placeholder="Enter remarks…"
+                >{{ old('remarks', $invoice->remarks) }}</textarea>
             </div>
         </div>
     </form>

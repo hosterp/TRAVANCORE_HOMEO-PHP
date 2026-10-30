@@ -78,6 +78,13 @@
         </form>
     @endif
 
+    @if (filled($invoice->remarks))
+        <div class="list-panel" style="margin-bottom: 1rem; padding: 0.85rem 1rem;">
+            <div class="summary-label" style="margin-bottom: 0.35rem;">Remarks</div>
+            <div>{{ $invoice->remarks }}</div>
+        </div>
+    @endif
+
     <div class="list-panel">
         <div class="table-scroll">
             <table class="pro-table">
