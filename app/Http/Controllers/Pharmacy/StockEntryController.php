@@ -24,9 +24,8 @@ class StockEntryController extends Controller
     public function index(Request $request): View|JsonResponse
     {
         $search = trim((string) $request->input('q', $request->input('search', '')));
-        $items = $this->filteredEntries($search);
-
         $wizard = $request->boolean('wizard');
+        $items = $this->filteredEntries($search, onlyPositiveAvailable: $wizard);
 
         if ($request->boolean('ajax') || $request->wantsJson()) {
             return response()->json([
@@ -219,9 +218,9 @@ class StockEntryController extends Controller
     /**
      * @return LengthAwarePaginator<int, EntryStock>
      */
-    private function filteredEntries(string $search): LengthAwarePaginator
+    private function filteredEntries(string $search, bool $onlyPositiveAvailable = false): LengthAwarePaginator
     {
-        return $this->baseStockQuery($search)
+        return $this->baseStockQuery($search, $onlyPositiveAvailable)
             ->orderByDesc('id')
             ->paginate(80)
             ->withQueryString();
@@ -230,7 +229,7 @@ class StockEntryController extends Controller
     /**
      * @return Builder<EntryStock>
      */
-    private function baseStockQuery(string $search): Builder
+    private function baseStockQuery(string $search, bool $onlyPositiveAvailable = false): Builder
     {
         $query = EntryStock::query()
             ->with(['medicine', 'potency', 'packing', 'company', 'group', 'rack.stockLocations'])
@@ -238,6 +237,11 @@ class StockEntryController extends Controller
             ->whereHas('medicine', function (Builder $m): void {
                 $m->whereNotNull('name')->where('name', '!=', '');
             });
+
+        if ($onlyPositiveAvailable) {
+            // Search Stock (invoice wizard): hide batches with no sellable qty.
+            $query->whereRaw('(stock - COALESCE(hold_qty, 0)) > 0');
+        }
 
         if ($search !== '') {
             // One letter = starts-with (A/a same). Longer text = contains, still case-insensitive.

@@ -59,6 +59,68 @@ class StockEntryPageTest extends TestCase
         $wizard->assertDontSee('>Edit</a>', false);
     }
 
+    public function test_search_stock_wizard_hides_zero_available_qty_batches(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Wizard Qty Med '.uniqid(),
+            'can_be_purchased' => true,
+            'can_be_sold' => true,
+        ]);
+
+        EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'stock' => 0,
+            'item_qty' => 0,
+            'hold_qty' => 0,
+            'mrp' => 10,
+            'batch' => 'ZERO-QTY-BATCH',
+            'stock_date' => now()->toDateString(),
+            'exp_date' => now()->addDays(30)->toDateString(),
+            'line_uid' => (string) Str::uuid(),
+        ]);
+
+        EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'stock' => 5,
+            'item_qty' => 5,
+            'hold_qty' => 5,
+            'mrp' => 10,
+            'batch' => 'HELD-OUT-BATCH',
+            'stock_date' => now()->toDateString(),
+            'exp_date' => now()->addDays(30)->toDateString(),
+            'line_uid' => (string) Str::uuid(),
+        ]);
+
+        EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'stock' => 8,
+            'item_qty' => 8,
+            'hold_qty' => 0,
+            'mrp' => 10,
+            'batch' => 'POSITIVE-QTY-BATCH',
+            'stock_date' => now()->toDateString(),
+            'exp_date' => now()->addDays(30)->toDateString(),
+            'line_uid' => (string) Str::uuid(),
+        ]);
+
+        $wizard = $this->get(route('stock.entries.index', ['wizard' => 1, 'q' => $medicine->name]));
+        $wizard->assertOk();
+        $wizard->assertSee('POSITIVE-QTY-BATCH');
+        $wizard->assertDontSee('ZERO-QTY-BATCH');
+        $wizard->assertDontSee('HELD-OUT-BATCH');
+
+        $menu = $this->get(route('stock.entries.index', ['q' => $medicine->name]));
+        $menu->assertOk();
+        $menu->assertSee('POSITIVE-QTY-BATCH');
+        $menu->assertSee('ZERO-QTY-BATCH');
+        $menu->assertSee('HELD-OUT-BATCH');
+    }
+
     public function test_stock_menu_page_lists_entry_stocks_with_expiry_legend(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
