@@ -183,6 +183,9 @@
     window.pharmacyAllowUnload = function () {
         allowUnload = true;
     };
+    window.pharmacyRevokeUnload = function () {
+        allowUnload = false;
+    };
     window.addEventListener('beforeunload', function (e) {
         if (allowUnload) {
             return;
@@ -205,6 +208,10 @@
                 return;
             }
             if (link.target === '_blank' || link.hasAttribute('download') || e.defaultPrevented) {
+                return;
+            }
+            // Invoice Prev/Next uses a custom save/discard dialog — skip browser leave prompt.
+            if (link.classList && link.classList.contains('js-cci-nav-link')) {
                 return;
             }
             allowUnload = true;

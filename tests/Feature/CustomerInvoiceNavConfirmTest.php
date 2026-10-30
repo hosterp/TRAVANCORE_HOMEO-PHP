@@ -56,7 +56,10 @@ class CustomerInvoiceNavConfirmTest extends TestCase
         $response->assertSee('>Save this record</button>', false);
         $response->assertSee('>Discard this record</button>', false);
         $response->assertSee('setupPrevNextSavePrompt', false);
-        $response->assertSee('Always confirm before leaving via Prev/Next', false);
+        $response->assertSee('custom dialog only', false);
+        $response->assertSee('allowUnloadAndGo', false);
+        $response->assertSee('pharmacyAllowUnload', false);
+        $response->assertSee('pharmacyRevokeUnload', false);
         $response->assertSee('cci_nav_after_save', false);
         $response->assertSee('js-cci-nav-empty', false);
         $response->assertSee('cci-nav-empty-notice', false);

@@ -1527,6 +1527,9 @@
         var pendingNav = sessionStorage.getItem(navAfterSaveKey);
         if (pendingNav && invoiceJustSaved) {
             sessionStorage.removeItem(navAfterSaveKey);
+            if (typeof window.pharmacyAllowUnload === 'function') {
+                window.pharmacyAllowUnload();
+            }
             window.location.href = pendingNav;
             return;
         }
@@ -5340,11 +5343,22 @@
 
     var invoiceJustSaved = @json(session()->has('status') && str_contains(strtolower((string) session('status')), 'saved'));
     var navAfterSaveKey = 'cci_nav_after_save';
+
+    function allowUnloadAndGo(href) {
+        if (!href) {
+            return;
+        }
+        if (typeof window.pharmacyAllowUnload === 'function') {
+            window.pharmacyAllowUnload();
+        }
+        window.location.href = href;
+    }
+
     try {
         var pendingNav = sessionStorage.getItem(navAfterSaveKey);
         if (pendingNav && invoiceJustSaved) {
             sessionStorage.removeItem(navAfterSaveKey);
-            window.location.href = pendingNav;
+            allowUnloadAndGo(pendingNav);
             return;
         }
         if (pendingNav && !invoiceJustSaved) {
@@ -5362,6 +5376,9 @@
         pendingHref = href || '';
         if (!pendingHref) {
             return;
+        }
+        if (typeof window.pharmacyRevokeUnload === 'function') {
+            window.pharmacyRevokeUnload();
         }
         navModal.hidden = false;
         navModal.setAttribute('aria-hidden', 'false');
@@ -5384,7 +5401,7 @@
             if (!href || link.getAttribute('aria-disabled') === 'true') {
                 return;
             }
-            // Always confirm before leaving via Prev/Next.
+            // Always confirm before leaving via Prev/Next — custom dialog only.
             e.preventDefault();
             e.stopImmediatePropagation();
             openNavModal(href);
@@ -5401,9 +5418,7 @@
         discardBtn.addEventListener('click', function () {
             var href = pendingHref;
             closeNavModal();
-            if (href) {
-                window.location.href = href;
-            }
+            allowUnloadAndGo(href);
         });
     }
 
@@ -5418,6 +5433,9 @@
                 sessionStorage.setItem(navAfterSaveKey, href);
             } catch (err) {}
             closeNavModal();
+            if (typeof window.pharmacyAllowUnload === 'function') {
+                window.pharmacyAllowUnload();
+            }
             if (invoiceSaveBtn && !invoiceSaveBtn.disabled) {
                 if (typeof form.requestSubmit === 'function') {
                     form.requestSubmit(invoiceSaveBtn);
@@ -5426,7 +5444,7 @@
                 }
                 return;
             }
-            window.location.href = href;
+            allowUnloadAndGo(href);
         });
     }
 

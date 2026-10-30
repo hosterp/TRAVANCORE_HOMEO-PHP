@@ -57,6 +57,8 @@ class HomeMenuNavTest extends TestCase
         $home->assertSee('beforeunload', false);
         $home->assertSee('e.returnValue = \'\'', false);
         $home->assertSee('pharmacyAllowUnload', false);
+        $home->assertSee('pharmacyRevokeUnload', false);
+        $home->assertSee('js-cci-nav-link', false);
         $home->assertSee('allowUnload = true', false);
         $home->assertSee('odoo-clickable-row[data-href]', false);
         $home->assertSee('js/pharmacy/force-uppercase.js', false);
