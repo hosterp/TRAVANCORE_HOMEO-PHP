@@ -183,9 +183,33 @@
         text-align: right;
         font: inherit;
     }
+    .po-form-page .po-line-select {
+        width: 100%;
+        min-width: 6.5rem;
+        max-width: 12rem;
+        height: 32px;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        padding: 0 0.35rem;
+        font: inherit;
+        background: #fff;
+    }
     .po-form-page .po-line-actions {
-        width: 2.5rem;
+        width: 4.5rem;
         text-align: center;
+        white-space: nowrap;
+    }
+    .po-form-page .po-line-save {
+        appearance: none;
+        border: 0;
+        background: #2563eb;
+        color: #fff;
+        border-radius: 4px;
+        padding: 0.2rem 0.45rem;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+        margin-right: 0.2rem;
     }
     .po-form-page .po-line-delete {
         appearance: none;
@@ -593,9 +617,9 @@
                         <tr class="po-orders-empty">
                             <td colspan="8" class="empty-row">
                                 @if ($isConfirmed)
-                                    No order lines. Use Previous Purchase History or Stock Load.
+                                    No order lines. Click Add a line, or use Previous Purchase History.
                                 @else
-                                    Enter New Order qty on Stock lines, or add from Previous Purchase History.
+                                    Enter New Order qty on Stock lines, click Add a line, or use Previous Purchase History.
                                 @endif
                             </td>
                         </tr>
@@ -671,6 +695,7 @@
     var canEditOrders = @json($state !== 'purchased');
     var historyUrl = @json(route('purchase-orders.purchase-history'));
     var addFromHistoryUrl = @json($purchaseOrder ? route('purchase-orders.lines.from-history', $purchaseOrder) : null);
+    var addLineUrl = @json($purchaseOrder ? route('purchase-orders.lines.store', $purchaseOrder) : null);
     var csrfToken = @json(csrf_token());
     var createForm = document.getElementById('po-create-form');
     var stockLoadBtn = document.getElementById('po-stock-load');
@@ -679,6 +704,14 @@
     var historyBody = document.getElementById('po-history-body');
     var ordersBody = document.getElementById('po-orders-body');
     var historyIndex = 0;
+    var masterOptions = {
+        medicines: @json($medicines->map(fn ($m) => ['id' => $m->id, 'name' => $m->name])->values()),
+        potencies: @json($potencies->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values()),
+        packings: @json($packings->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values()),
+        companies: @json($companies->map(fn ($c) => ['id' => $c->id, 'name' => $c->name])->values()),
+        groups: @json($groups->map(fn ($g) => ['id' => $g->id, 'name' => $g->name])->values()),
+        racks: @json(($racks ?? collect())->map(fn ($r) => ['id' => $r->id, 'name' => $r->name])->values())
+    };
 
     function activateOrdersTab() {
         document.querySelectorAll('[data-po-tab]').forEach(function (el) {
@@ -878,47 +911,167 @@
         ordersBody.appendChild(tr);
     }
 
-    function appendDraftHistoryLine(line) {
-        if (!ordersBody) {
+    function optionHtml(list, selectedId) {
+        var html = '<option value="">—</option>';
+        (list || []).forEach(function (item) {
+            var selected = String(selectedId || '') === String(item.id) ? ' selected' : '';
+            html += '<option value="' + escapeHtml(item.id) + '"' + selected + '>' + escapeHtml(item.name) + '</option>';
+        });
+        return html;
+    }
+
+    function restoreOrdersEmptyRow() {
+        if (!ordersBody || ordersBody.querySelector('tr')) {
             return;
         }
+        var message = isConfirmed
+            ? 'No order lines. Click Add a line, or use Previous Purchase History.'
+            : 'Enter New Order qty on Stock lines, click Add a line, or use Previous Purchase History.';
+        ordersBody.innerHTML = '<tr class="po-orders-empty"><td colspan="8" class="empty-row">' + message + '</td></tr>';
+    }
+
+    function appendDraftHistoryLine(line) {
+        appendManualOrderLine({
+            medicine_id: line.medicine_id || '',
+            potency_id: line.potency_id || '',
+            packing_id: line.packing_id || '',
+            company_id: line.company_id || '',
+            group_id: line.group_id || '',
+            rack_id: line.rack_id || '',
+            qty: line.qty || line.purchased_qty || 1
+        });
+    }
+
+    function appendManualOrderLine(prefill) {
+        if (!ordersBody || !canEditOrders) {
+            return;
+        }
+        activateOrdersTab();
         clearOrdersEmptyRow();
+        prefill = prefill || {};
         var idx = historyIndex++;
-        var qty = Number(line.qty || line.purchased_qty || 0);
+        var qty = Number(prefill.qty || 0);
         if (!qty) {
             qty = 1;
         }
         var tr = document.createElement('tr');
-        tr.className = 'po-history-draft-line';
+        tr.className = 'po-manual-draft-line';
+        var medicineSelect = '<select class="po-line-select" data-field="medicine_id" ' + (isConfirmed ? '' : 'name="history_lines[' + idx + '][medicine_id]" form="po-create-form"') + '>'
+            + optionHtml(masterOptions.medicines, prefill.medicine_id) + '</select>';
+        var potencySelect = '<select class="po-line-select" data-field="potency_id" ' + (isConfirmed ? '' : 'name="history_lines[' + idx + '][potency_id]" form="po-create-form"') + '>'
+            + optionHtml(masterOptions.potencies, prefill.potency_id) + '</select>';
+        var packingSelect = '<select class="po-line-select" data-field="packing_id" ' + (isConfirmed ? '' : 'name="history_lines[' + idx + '][packing_id]" form="po-create-form"') + '>'
+            + optionHtml(masterOptions.packings, prefill.packing_id) + '</select>';
+        var companySelect = '<select class="po-line-select" data-field="company_id" ' + (isConfirmed ? '' : 'name="history_lines[' + idx + '][company_id]" form="po-create-form"') + '>'
+            + optionHtml(masterOptions.companies, prefill.company_id) + '</select>';
+        var groupSelect = '<select class="po-line-select" data-field="group_id" ' + (isConfirmed ? '' : 'name="history_lines[' + idx + '][group_id]" form="po-create-form"') + '>'
+            + optionHtml(masterOptions.groups, prefill.group_id) + '</select>';
+        var rackSelect = '<select class="po-line-select" data-field="rack_id" ' + (isConfirmed ? '' : 'name="history_lines[' + idx + '][rack_id]" form="po-create-form"') + '>'
+            + optionHtml(masterOptions.racks, prefill.rack_id) + '</select>';
+        var qtyInput = '<input type="number" step="0.01" min="0.01" class="po-new-order" data-field="qty" '
+            + (isConfirmed ? '' : 'name="history_lines[' + idx + '][qty]" form="po-create-form" ')
+            + 'value="' + qty.toFixed(2) + '">';
         tr.innerHTML =
-            '<td class="cell-strong">' + escapeHtml(line.medicine) + '</td>'
-            + '<td>' + escapeHtml(line.potency) + '</td>'
-            + '<td>' + escapeHtml(line.packing) + '</td>'
-            + '<td>' + escapeHtml(line.company) + '</td>'
-            + '<td>' + escapeHtml(line.group) + '</td>'
-            + '<td>' + escapeHtml(line.rack) + '</td>'
-            + '<td class="num">'
-            + '<input type="hidden" name="history_lines[' + idx + '][medicine_id]" value="' + escapeHtml(line.medicine_id || '') + '" form="po-create-form">'
-            + '<input type="hidden" name="history_lines[' + idx + '][potency_id]" value="' + escapeHtml(line.potency_id || '') + '" form="po-create-form">'
-            + '<input type="hidden" name="history_lines[' + idx + '][company_id]" value="' + escapeHtml(line.company_id || '') + '" form="po-create-form">'
-            + '<input type="hidden" name="history_lines[' + idx + '][packing_id]" value="' + escapeHtml(line.packing_id || '') + '" form="po-create-form">'
-            + '<input type="hidden" name="history_lines[' + idx + '][group_id]" value="' + escapeHtml(line.group_id || '') + '" form="po-create-form">'
-            + '<input type="hidden" name="history_lines[' + idx + '][rack_id]" value="' + escapeHtml(line.rack_id || '') + '" form="po-create-form">'
-            + '<input type="number" step="0.01" min="0.01" class="po-new-order" name="history_lines[' + idx + '][qty]" value="' + qty.toFixed(2) + '" form="po-create-form">'
-            + '</td>'
+            '<td>' + medicineSelect + '</td>'
+            + '<td>' + potencySelect + '</td>'
+            + '<td>' + packingSelect + '</td>'
+            + '<td>' + companySelect + '</td>'
+            + '<td>' + groupSelect + '</td>'
+            + '<td>' + rackSelect + '</td>'
+            + '<td class="num">' + qtyInput + '</td>'
             + '<td class="po-line-actions">'
+            + (isConfirmed ? '<button type="button" class="po-line-save" title="Save line">Add</button>' : '')
             + '<button type="button" class="po-line-delete" title="Remove line"><i class="fa fa-trash"></i></button>'
             + '</td>';
+
         var removeBtn = tr.querySelector('.po-line-delete');
         if (removeBtn) {
             removeBtn.addEventListener('click', function () {
                 tr.remove();
-                if (ordersBody && !ordersBody.querySelector('tr')) {
-                    ordersBody.innerHTML = '<tr class="po-orders-empty"><td colspan="8" class="empty-row">Enter New Order qty on Stock lines, or add from Previous Purchase History.</td></tr>';
-                }
+                restoreOrdersEmptyRow();
             });
         }
+
+        var saveBtn = tr.querySelector('.po-line-save');
+        if (saveBtn) {
+            saveBtn.addEventListener('click', function () {
+                saveConfirmedManualLine(tr);
+            });
+        }
+
         ordersBody.appendChild(tr);
+        var medicineField = tr.querySelector('[data-field="medicine_id"]');
+        if (medicineField) {
+            medicineField.focus();
+        }
+    }
+
+    function readManualLine(tr) {
+        var fields = {};
+        tr.querySelectorAll('[data-field]').forEach(function (el) {
+            fields[el.getAttribute('data-field')] = el.value;
+        });
+        return fields;
+    }
+
+    function saveConfirmedManualLine(tr) {
+        if (!addLineUrl) {
+            return;
+        }
+        var fields = readManualLine(tr);
+        if (!fields.medicine_id) {
+            alert('Select a product (medicine) before adding the line.');
+            var medicineField = tr.querySelector('[data-field="medicine_id"]');
+            if (medicineField) {
+                medicineField.focus();
+            }
+            return;
+        }
+        var qty = Number(fields.qty || 0);
+        if (!qty) {
+            qty = 1;
+        }
+        fetch(addLineUrl, {
+            method: 'POST',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfToken
+            },
+            body: JSON.stringify({
+                medicine_id: fields.medicine_id,
+                potency_id: fields.potency_id || null,
+                packing_id: fields.packing_id || null,
+                company_id: fields.company_id || null,
+                group_id: fields.group_id || null,
+                rack_id: fields.rack_id || null,
+                qty: qty
+            })
+        })
+            .then(function (res) {
+                if (!res.ok) {
+                    return res.json().then(function (data) {
+                        throw new Error((data && data.message) || 'Could not add line.');
+                    }).catch(function (err) {
+                        if (err.message) {
+                            throw err;
+                        }
+                        throw new Error('Could not add line.');
+                    });
+                }
+                return res.json();
+            })
+            .then(function (data) {
+                tr.remove();
+                if (data.line) {
+                    appendConfirmedOrderLine(data.line);
+                }
+                restoreOrdersEmptyRow();
+            })
+            .catch(function (err) {
+                alert(err.message || 'Could not add line.');
+            });
     }
 
     function addHistoryLine(line) {
@@ -965,10 +1118,6 @@
     if (historyOpenBtn) {
         historyOpenBtn.addEventListener('click', openHistoryModal);
     }
-    var ordersAddLine = document.getElementById('po-orders-add-line');
-    if (ordersAddLine) {
-        ordersAddLine.addEventListener('click', openHistoryModal);
-    }
     var historySearchBtn = document.getElementById('po-history-search');
     if (historySearchBtn) {
         historySearchBtn.addEventListener('click', searchPurchaseHistory);
@@ -1002,16 +1151,38 @@
                     hasQty = true;
                 }
             });
+            var manualMedicine = document.querySelectorAll('#po-orders-body select[name*="[medicine_id]"]');
+            manualMedicine.forEach(function (select) {
+                if (select.value) {
+                    var row = select.closest('tr');
+                    var qtyField = row ? row.querySelector('input[name*="[qty]"]') : null;
+                    if (qtyField && Number(qtyField.value || 0) > 0) {
+                        hasQty = true;
+                    }
+                }
+            });
             if (!hasQty) {
                 event.preventDefault();
-                alert('Enter New Order qty on at least one stock line, or add from Previous Purchase History.');
+                alert('Enter New Order qty on at least one stock line, add a product line, or use Previous Purchase History.');
             }
         });
     }
 
+    function onAddLineClick() {
+        if (!canEditOrders) {
+            alert('Purchased orders cannot be edited.');
+            return;
+        }
+        appendManualOrderLine();
+    }
+
+    var ordersAddLine = document.getElementById('po-orders-add-line');
+    if (ordersAddLine) {
+        ordersAddLine.addEventListener('click', onAddLineClick);
+    }
     var addLine = document.getElementById('po-add-line');
     if (addLine) {
-        addLine.addEventListener('click', openHistoryModal);
+        addLine.addEventListener('click', onAddLineClick);
     }
 })();
 </script>

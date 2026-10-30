@@ -147,4 +147,79 @@ class PurchaseOrderCreateTest extends TestCase
             ])
             ->assertSessionHasErrors(['order_qty']);
     }
+
+    public function test_create_order_from_manual_product_line(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'Manual PO Supplier '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Manual Med '.uniqid(),
+            'can_be_purchased' => true,
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Manual Pot '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Manual Pack '.uniqid()]);
+
+        $response = $this->post(route('purchase-orders.store'), [
+            'pharmacy_supplier_id' => $supplier->id,
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+            'history_lines' => [
+                [
+                    'medicine_id' => $medicine->id,
+                    'potency_id' => $potency->id,
+                    'packing_id' => $packing->id,
+                    'qty' => 12.5,
+                ],
+            ],
+        ]);
+
+        $purchaseOrder = PurchaseOrder::query()->latest('id')->first();
+        $this->assertNotNull($purchaseOrder);
+        $response->assertRedirect(route('purchase-orders.show', $purchaseOrder));
+        $this->assertSame(1, $purchaseOrder->lines()->count());
+        $line = $purchaseOrder->lines()->first();
+        $this->assertSame($medicine->id, (int) $line->medicine_id);
+        $this->assertSame($potency->id, (int) $line->potency_id);
+        $this->assertSame($packing->id, (int) $line->packing_id);
+        $this->assertSame(12.5, (float) $line->qty);
+    }
+
+    public function test_confirmed_order_can_add_manual_product_line(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'Add Line Supplier '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Add Line Med '.uniqid(),
+            'can_be_purchased' => true,
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Add Line Pot '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Add Line Pack '.uniqid()]);
+        $order = PurchaseOrder::query()->create([
+            'name' => PurchaseOrder::nextName(),
+            'pharmacy_supplier_id' => $supplier->id,
+            'state' => 'order',
+        ]);
+
+        $response = $this->postJson(route('purchase-orders.lines.store', $order), [
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'qty' => 3,
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('line.medicine', $medicine->name);
+        $response->assertJsonPath('line.potency', $potency->name);
+        $response->assertJsonPath('line.packing', $packing->name);
+        $this->assertSame(1, $order->lines()->count());
+        $this->assertSame(3.0, (float) $order->lines()->first()->qty);
+    }
 }

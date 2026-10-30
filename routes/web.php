@@ -177,6 +177,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/purchase-orders/{purchase_order}', [PurchaseOrderController::class, 'show'])->name('purchase-orders.show');
     Route::post('/purchase-orders/{purchase_order}/purchase', [PurchaseOrderController::class, 'purchase'])->name('purchase-orders.purchase');
     Route::post('/purchase-orders/{purchase_order}/lines/from-history', [PurchaseOrderController::class, 'addLineFromHistory'])->name('purchase-orders.lines.from-history');
+    Route::post('/purchase-orders/{purchase_order}/lines', [PurchaseOrderController::class, 'addLine'])->name('purchase-orders.lines.store');
     Route::patch('/purchase-orders/{purchase_order}/lines/{line}', [PurchaseOrderController::class, 'updateLine'])->name('purchase-orders.lines.update');
     Route::delete('/purchase-orders/{purchase_order}/lines/{line}', [PurchaseOrderController::class, 'destroyLine'])->name('purchase-orders.lines.destroy');
     Route::get('/purchase-orders/{purchase_order}/print-pdf', [PurchaseOrderController::class, 'printPdf'])->name('purchase-orders.print-pdf');

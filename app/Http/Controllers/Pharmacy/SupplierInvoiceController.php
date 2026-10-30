@@ -63,7 +63,15 @@ class SupplierInvoiceController extends Controller
      */
     public function billDetailsShow(SupplierInvoice $supplierInvoice): View
     {
-        $supplierInvoice->load(['supplier', 'lines.company']);
+        $supplierInvoice->load([
+            'supplier',
+            'lines.medicine',
+            'lines.potency',
+            'lines.packing',
+            'lines.company',
+            'lines.group',
+            'lines.rack',
+        ]);
 
         $ids = $this->billDetailsQuery()->pluck('id')->all();
         $total = count($ids);

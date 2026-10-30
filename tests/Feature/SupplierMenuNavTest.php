@@ -42,11 +42,7 @@ class SupplierMenuNavTest extends TestCase
         $this->get(route('supplier-invoices.bill-details'))
             ->assertOk()
             ->assertSee('Supplier Bill Details')
-            ->assertSee('Color &amp; Status Reference', false)
-            ->assertSee('Walk-In / Cash')
-            ->assertSee('Credit unpaid')
-            ->assertSee('Credit paid')
-            ->assertSee('Draft')
+            ->assertDontSee('Color &amp; Status Reference', false)
             ->assertSee('Invoice Date')
             ->assertSee('Invoice No')
             ->assertSee('Supplier')
@@ -88,6 +84,11 @@ class SupplierMenuNavTest extends TestCase
         $response->assertSee('Company');
         $response->assertSee('Delivery Date');
         $response->assertSee('Total Box');
+        $response->assertSee('Invoice Lines');
+        $response->assertSee('>Product</th>', false);
+        $response->assertSee('>Potency</th>', false);
+        $response->assertSee('>Packing</th>', false);
+        $response->assertSee('Add a line');
         $response->assertSee('odoo-pager-count', false);
         $response->assertDontSee('summary-card', false);
     }
@@ -102,7 +103,7 @@ class SupplierMenuNavTest extends TestCase
         $this->get(route('purchase-orders.index'))
             ->assertOk()
             ->assertSee('Purchase Order')
-            ->assertSee('Color &amp; Status Reference', false)
+            ->assertDontSee('Color &amp; Status Reference', false)
             ->assertSee('Reference')
             ->assertSee('Supplier')
             ->assertSee('Company')
@@ -132,6 +133,7 @@ class SupplierMenuNavTest extends TestCase
             ->assertSee('>Sale Qty</th>', false)
             ->assertSee('>New Order</th>', false)
             ->assertSee('Add a line')
+            ->assertSee('appendManualOrderLine', false)
             ->assertSee('Set filters and click Stock Load.');
     }
 }

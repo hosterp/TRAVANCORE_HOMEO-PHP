@@ -4,29 +4,6 @@
 
 @push('styles')
 <style>
-    .si-tree-page .si-status-legend {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.85rem 1.25rem;
-        align-items: center;
-        margin: 0 0 0.85rem;
-        padding: 0.55rem 0.75rem;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-        background: #f8fafc;
-        font-size: 0.8rem;
-        color: #334155;
-    }
-    .si-tree-page .si-status-legend strong {
-        margin-right: 0.25rem;
-        color: #0f172a;
-    }
-    .si-tree-page .si-legend-item {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-        font-weight: 600;
-    }
     .si-tree-page .si-dot {
         width: 0.65rem;
         height: 0.65rem;
@@ -127,14 +104,6 @@
     @if (session('status') || session('success'))
         <div class="flash flash-success">{{ session('status') ?? session('success') }}</div>
     @endif
-
-    <div class="si-status-legend" aria-label="Color and status reference">
-        <strong>Color &amp; Status Reference:</strong>
-        <span class="si-legend-item"><span class="si-dot si-dot-open"></span> Open</span>
-        <span class="si-legend-item"><span class="si-dot si-dot-paid"></span> Paid</span>
-        <span class="si-legend-item"><span class="si-dot si-dot-draft"></span> Draft</span>
-        <span class="si-legend-item"><span class="si-dot si-dot-cancelled"></span> Cancelled</span>
-    </div>
 
     <div class="list-panel">
         <div class="table-scroll">

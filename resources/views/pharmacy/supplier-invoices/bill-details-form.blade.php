@@ -88,6 +88,49 @@
                     <span class="odoo-field-value">{{ $invoice->remarks ?: '—' }}</span>
                 </div>
             </div>
+
+            <div class="odoo-notebook si-bill-details-notebook">
+                <div class="odoo-notebook-headers" role="tablist">
+                    <button type="button" class="odoo-notebook-tab is-active" role="tab" aria-selected="true">Invoice Lines</button>
+                </div>
+                <div class="odoo-notebook-content is-active">
+                    <div class="table-scroll">
+                        <table class="pro-table si-bill-details-lines">
+                            <thead>
+                            <tr>
+                                <th>Product</th>
+                                <th>Potency</th>
+                                <th>Packing</th>
+                                <th>Company</th>
+                                <th>Batch</th>
+                                <th class="num">Qty</th>
+                                <th class="num">Mrp</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @forelse ($invoice->lines as $line)
+                                <tr>
+                                    <td class="cell-strong">{{ $line->medicine?->name ?: '—' }}</td>
+                                    <td>{{ $line->potency?->name ?: '—' }}</td>
+                                    <td>{{ $line->packing?->name ?: '—' }}</td>
+                                    <td>{{ $line->company?->name ?: '—' }}</td>
+                                    <td>{{ $line->batch ?: '—' }}</td>
+                                    <td class="num">{{ number_format((float) ($line->received_qty ?: $line->qty ?: 0), 2) }}</td>
+                                    <td class="num">{{ number_format((float) ($line->mrp ?? 0), 2) }}</td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="7" class="empty-row">No product lines on this bill.</td>
+                                </tr>
+                            @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                    @if ($state !== 'cancelled')
+                        <a class="cci-add-line" href="{{ route('supplier-invoices.edit', $invoice) }}">Add a line</a>
+                    @endif
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -96,7 +139,7 @@
 @push('styles')
 <style>
     .si-bill-details-form-page {
-        max-width: 960px;
+        max-width: 1100px;
         margin: 0 auto;
     }
     .si-bill-details-sheet {
@@ -119,6 +162,39 @@
     }
     .si-bill-details-remarks {
         grid-column: 1;
+    }
+    .si-bill-details-notebook {
+        margin-top: 1.5rem;
+    }
+    .si-bill-details-notebook .odoo-notebook-headers {
+        display: flex;
+        gap: 0.25rem;
+        border-bottom: 1px solid #dee2e6;
+        margin-bottom: 0.75rem;
+    }
+    .si-bill-details-notebook .odoo-notebook-tab {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        padding: 0.45rem 0.85rem;
+        font: inherit;
+        font-weight: 700;
+        color: #714b67;
+        border-bottom: 2px solid #714b67;
+        cursor: default;
+    }
+    .si-bill-details-lines thead th {
+        background: #38bdf8;
+        color: #fff;
+        border-bottom-color: #0ea5e9;
+        font-size: 0.78rem;
+        font-weight: 800;
+        text-transform: none;
+    }
+    .si-bill-details-form-page .cci-add-line {
+        display: inline-flex;
+        margin-top: 0.55rem;
+        text-decoration: none;
     }
     .odoo-status-badge {
         display: inline-flex;

@@ -4,29 +4,6 @@
 
 @push('styles')
 <style>
-    .si-bill-details-page .si-status-legend {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.85rem 1.25rem;
-        align-items: center;
-        margin: 0 0 0.85rem;
-        padding: 0.55rem 0.75rem;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-        background: #f8fafc;
-        font-size: 0.8rem;
-        color: #334155;
-    }
-    .si-bill-details-page .si-status-legend strong {
-        margin-right: 0.25rem;
-        color: #0f172a;
-    }
-    .si-bill-details-page .si-legend-item {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-        font-weight: 600;
-    }
     .si-bill-details-page .si-dot {
         width: 0.65rem;
         height: 0.65rem;
@@ -126,14 +103,6 @@
             <a class="btn-ghost btn-sm" href="{{ route('supplier-invoices.bill-details') }}">Clear</a>
         @endif
     </form>
-
-    <div class="si-status-legend" aria-label="Color and status reference">
-        <strong>Color &amp; Status Reference:</strong>
-        <span class="si-legend-item"><span class="si-dot si-dot-cash"></span> Walk-In / Cash</span>
-        <span class="si-legend-item"><span class="si-dot si-dot-credit-unpaid"></span> Credit unpaid</span>
-        <span class="si-legend-item"><span class="si-dot si-dot-credit-paid"></span> Credit paid</span>
-        <span class="si-legend-item"><span class="si-dot si-dot-draft"></span> Draft</span>
-    </div>
 
     <div class="list-panel">
         <div class="table-scroll">

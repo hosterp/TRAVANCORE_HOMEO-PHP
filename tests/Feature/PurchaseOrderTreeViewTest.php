@@ -35,11 +35,7 @@ class PurchaseOrderTreeViewTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Purchase Order');
-        $response->assertSee('Color &amp; Status Reference', false);
-        $response->assertSee('Walk-In / Cash');
-        $response->assertSee('Credit unpaid');
-        $response->assertSee('Credit paid');
-        $response->assertSee('Draft');
+        $response->assertDontSee('Color &amp; Status Reference', false);
         $response->assertSee('Reference');
         $response->assertSee('Supplier');
         $response->assertSee('Company');
@@ -97,6 +93,11 @@ class PurchaseOrderTreeViewTest extends TestCase
             ->assertSee('Stock Load')
             ->assertSee('Create Order')
             ->assertSee('Previous Purchase History')
-            ->assertSee('id="po-history-open"', false);
+            ->assertSee('id="po-history-open"', false)
+            ->assertSee('id="po-orders-add-line"', false)
+            ->assertSee('appendManualOrderLine', false)
+            ->assertSee('data-field="medicine_id"', false)
+            ->assertSee('data-field="potency_id"', false)
+            ->assertSee('data-field="packing_id"', false);
     }
 }

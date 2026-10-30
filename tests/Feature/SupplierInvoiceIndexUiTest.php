@@ -7,7 +7,7 @@ use Tests\TestCase;
 
 class SupplierInvoiceIndexUiTest extends TestCase
 {
-    public function test_tree_view_shows_odoo_columns_and_status_legend(): void
+    public function test_tree_view_shows_odoo_columns_without_status_legend(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -17,11 +17,7 @@ class SupplierInvoiceIndexUiTest extends TestCase
         $response = $this->get(route('supplier-invoices.index'));
         $response->assertOk();
         $response->assertSee('Supplier Invoices');
-        $response->assertSee('Color &amp; Status Reference', false);
-        $response->assertSee('Open');
-        $response->assertSee('Paid');
-        $response->assertSee('Draft');
-        $response->assertSee('Cancelled');
+        $response->assertDontSee('Color &amp; Status Reference', false);
         $response->assertSee('>Supplier</th>', false);
         $response->assertDontSee('Invoice Paid?');
         $response->assertDontSee('si-paid-col', false);

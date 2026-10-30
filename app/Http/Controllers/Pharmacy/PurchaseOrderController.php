@@ -9,6 +9,7 @@ use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
+use App\Models\PharmacyRack;
 use App\Models\PharmacySupplier;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
@@ -290,13 +291,13 @@ class PurchaseOrderController extends Controller
             'order_qty' => ['nullable', 'array'],
             'order_qty.*' => ['nullable', 'numeric', 'min:0'],
             'history_lines' => ['nullable', 'array'],
-            'history_lines.*.medicine_id' => ['required', 'exists:pharmacy_medicines,id'],
+            'history_lines.*.medicine_id' => ['nullable', 'exists:pharmacy_medicines,id'],
             'history_lines.*.potency_id' => ['nullable', 'exists:pharmacy_potencies,id'],
             'history_lines.*.company_id' => ['nullable', 'exists:pharmacy_companies,id'],
             'history_lines.*.packing_id' => ['nullable', 'exists:pharmacy_packings,id'],
             'history_lines.*.group_id' => ['nullable', 'exists:pharmacy_groups,id'],
             'history_lines.*.rack_id' => ['nullable', 'exists:pharmacy_racks,id'],
-            'history_lines.*.qty' => ['required', 'numeric', 'min:0.01'],
+            'history_lines.*.qty' => ['nullable', 'numeric', 'min:0.01'],
         ]);
 
         $selected = collect($data['order_qty'] ?? [])
@@ -304,12 +305,12 @@ class PurchaseOrderController extends Controller
             ->filter(fn (float $qty) => $qty > 0);
 
         $historyLines = collect($data['history_lines'] ?? [])
-            ->filter(fn (array $line) => (float) ($line['qty'] ?? 0) > 0);
+            ->filter(fn (array $line) => ! empty($line['medicine_id']) && (float) ($line['qty'] ?? 0) > 0);
 
         if ($selected->isEmpty() && $historyLines->isEmpty()) {
             return back()
                 ->withInput()
-                ->withErrors(['order_qty' => 'Enter New Order qty or add lines from Previous Purchase History.']);
+                ->withErrors(['order_qty' => 'Enter New Order qty, add a product line, or use Previous Purchase History.']);
         }
 
         $stocks = collect();
@@ -412,19 +413,58 @@ class PurchaseOrderController extends Controller
         $line->load(['medicine', 'potency', 'packing', 'company', 'group', 'rack']);
 
         return response()->json([
-            'line' => [
-                'id' => $line->id,
-                'medicine' => $line->medicine?->name ?: '—',
-                'potency' => $line->potency?->name ?: '—',
-                'packing' => $line->packing?->name ?: '—',
-                'company' => $line->company?->name ?: '—',
-                'group' => $line->group?->name ?: '—',
-                'rack' => $line->rack?->name ?: '—',
-                'qty' => number_format((float) $line->qty, 2, '.', ''),
-                'update_url' => route('purchase-orders.lines.update', [$purchaseOrder, $line]),
-                'destroy_url' => route('purchase-orders.lines.destroy', [$purchaseOrder, $line]),
-            ],
+            'line' => $this->linePayload($purchaseOrder, $line),
         ]);
+    }
+
+    public function addLine(Request $request, PurchaseOrder $purchaseOrder): JsonResponse
+    {
+        abort_if($purchaseOrder->state === 'purchased', 422, 'Purchased orders cannot be edited.');
+
+        $data = $request->validate([
+            'medicine_id' => ['required', 'exists:pharmacy_medicines,id'],
+            'potency_id' => ['nullable', 'exists:pharmacy_potencies,id'],
+            'packing_id' => ['nullable', 'exists:pharmacy_packings,id'],
+            'company_id' => ['nullable', 'exists:pharmacy_companies,id'],
+            'group_id' => ['nullable', 'exists:pharmacy_groups,id'],
+            'rack_id' => ['nullable', 'exists:pharmacy_racks,id'],
+            'qty' => ['required', 'numeric', 'min:0.01'],
+        ]);
+
+        $line = $purchaseOrder->lines()->create([
+            'medicine_id' => $data['medicine_id'],
+            'potency_id' => $data['potency_id'] ?? null,
+            'packing_id' => $data['packing_id'] ?? null,
+            'company_id' => $data['company_id'] ?? null,
+            'group_id' => $data['group_id'] ?? null,
+            'rack_id' => $data['rack_id'] ?? null,
+            'qty' => (float) $data['qty'],
+        ]);
+
+        $line->load(['medicine', 'potency', 'packing', 'company', 'group', 'rack']);
+
+        return response()->json([
+            'line' => $this->linePayload($purchaseOrder, $line),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function linePayload(PurchaseOrder $purchaseOrder, PurchaseOrderLine $line): array
+    {
+        return [
+            'id' => $line->id,
+            'medicine' => $line->medicine?->name ?: '—',
+            'potency' => $line->potency?->name ?: '—',
+            'packing' => $line->packing?->name ?: '—',
+            'company' => $line->company?->name ?: '—',
+            'group' => $line->group?->name ?: '—',
+            'rack' => $line->rack?->name ?: '—',
+            'qty' => number_format((float) $line->qty, 2, '.', ''),
+            'update_url' => route('purchase-orders.lines.update', [$purchaseOrder, $line]),
+            'destroy_url' => route('purchase-orders.lines.destroy', [$purchaseOrder, $line]),
+        ];
     }
 
     public function purchase(PurchaseOrder $purchaseOrder): RedirectResponse
@@ -584,6 +624,7 @@ class PurchaseOrderController extends Controller
             'packings' => PharmacyPacking::orderBy('name')->get(),
             'potencies' => PharmacyPotency::orderBy('name')->get(),
             'groups' => PharmacyGroup::orderBy('name')->get(),
+            'racks' => PharmacyRack::orderBy('name')->get(),
         ];
     }
 }
