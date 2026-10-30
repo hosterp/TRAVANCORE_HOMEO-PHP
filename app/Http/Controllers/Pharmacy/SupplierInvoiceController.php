@@ -264,6 +264,12 @@ class SupplierInvoiceController extends Controller
             return back()->withErrors(['discard' => 'Only draft invoices can be discarded.']);
         }
 
+        try {
+            $this->service->removeStockForInvoice($supplierInvoice->fresh('lines') ?? $supplierInvoice);
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['discard' => $e->getMessage()]);
+        }
+
         $supplierInvoice->lines()->delete();
         $supplierInvoice->delete();
 

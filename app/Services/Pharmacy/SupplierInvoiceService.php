@@ -2,6 +2,7 @@
 
 namespace App\Services\Pharmacy;
 
+use App\Models\CustomerInvoiceLine;
 use App\Models\EntryStock;
 use App\Models\SupplierInvoice;
 use Illuminate\Support\Collection;
@@ -136,8 +137,65 @@ class SupplierInvoiceService
             throw new \InvalidArgumentException('Only draft or posted invoices can be cancelled.');
         }
 
-        $invoice->state = 'cancelled';
-        $invoice->save();
+        DB::transaction(function () use ($invoice): void {
+            $this->removeStockForInvoice($invoice->fresh('lines') ?? $invoice);
+
+            $invoice->state = 'cancelled';
+            $invoice->save();
+        });
+    }
+
+    /**
+     * Remove entry_stocks created from this supplier invoice's lines.
+     * Blocks cancel when any of that stock was already sold or held.
+     */
+    public function removeStockForInvoice(SupplierInvoice $invoice): void
+    {
+        $invoice->loadMissing('lines');
+
+        $uids = $invoice->lines
+            ->pluck('line_uid')
+            ->filter(fn ($uid) => filled($uid))
+            ->unique()
+            ->values();
+
+        if ($uids->isEmpty()) {
+            return;
+        }
+
+        $stocks = EntryStock::query()
+            ->whereIn('line_uid', $uids)
+            ->lockForUpdate()
+            ->get();
+
+        if ($stocks->isEmpty()) {
+            return;
+        }
+
+        $stockIds = $stocks->pluck('id')->all();
+        $usedOnCustomerInvoice = CustomerInvoiceLine::query()
+            ->whereIn('entry_stock_id', $stockIds)
+            ->exists();
+
+        if ($usedOnCustomerInvoice) {
+            throw new \InvalidArgumentException(
+                'Cannot cancel: products from this invoice were already sold on a customer invoice.'
+            );
+        }
+
+        foreach ($stocks as $stock) {
+            $itemQty = (float) ($stock->item_qty ?? 0);
+            $remaining = (float) ($stock->stock ?? 0);
+            $hold = (float) ($stock->hold_qty ?? 0);
+
+            if ($hold > 0 || ($itemQty > 0 && $remaining + 0.0001 < $itemQty)) {
+                throw new \InvalidArgumentException(
+                    'Cannot cancel: stock from this invoice was already used or is on hold.'
+                );
+            }
+        }
+
+        EntryStock::query()->whereIn('id', $stockIds)->delete();
     }
 
     public function ensureHasSupplier(SupplierInvoice $invoice): void
