@@ -156,5 +156,14 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertDontSee('target="_blank">Search Stock', false);
         $response->assertSee('name="discount_type"', false);
         $response->assertSee('name="expense_amt"', false);
+        $response->assertSee('cci-nav-confirm-modal', false);
+        $response->assertSee('Do you want to save this record, or discard this record', false);
+        $response->assertSee('cci-nav-confirm-save', false);
+        $response->assertSee('cci-nav-confirm-discard', false);
+        $response->assertSee('>Save this record</button>', false);
+        $response->assertSee('>Discard this record</button>', false);
+        $response->assertSee('setupPrevNextSavePrompt', false);
+        $response->assertSee('Always confirm before leaving via Prev/Next', false);
+        $response->assertSee('cci_nav_after_save', false);
     }
 }

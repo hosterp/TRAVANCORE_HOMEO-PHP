@@ -1017,12 +1017,12 @@
                                 ->first();
                         @endphp
                         @if ($prevInvoice)
-                            <a class="btn-ghost btn-sm" href="{{ route($prefix.'.edit', $prevInvoice) }}">Prev</a>
+                            <a class="btn-ghost btn-sm js-cci-nav-link" href="{{ route($prefix.'.edit', $prevInvoice) }}">Prev</a>
                         @else
                             <button type="button" class="btn-ghost btn-sm" disabled>Prev</button>
                         @endif
                         @if ($nextInvoice)
-                            <a class="btn-ghost btn-sm" href="{{ route($prefix.'.edit', $nextInvoice) }}">Next</a>
+                            <a class="btn-ghost btn-sm js-cci-nav-link" href="{{ route($prefix.'.edit', $nextInvoice) }}">Next</a>
                         @else
                             <button type="button" class="btn-ghost btn-sm" disabled>Next</button>
                         @endif
@@ -1489,6 +1489,26 @@
     ])->render();
 @endphp
 <template id="invoice-line-row-tpl">{!! $lineRowTemplateHtml !!}</template>
+
+<div class="pay-modal" id="cci-nav-confirm-modal" hidden aria-hidden="true">
+    <div class="pay-modal-backdrop" data-cci-nav-cancel></div>
+    <div class="pay-modal-dialog pay-modal-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="cci-nav-confirm-title">
+        <div class="pay-modal-header">
+            <h2 id="cci-nav-confirm-title">Save this record?</h2>
+            <button type="button" class="pay-modal-close" data-cci-nav-cancel aria-label="Close">&times;</button>
+        </div>
+        <div class="pay-modal-body">
+            <p style="margin:0 0 0.85rem;color:#334155;line-height:1.45;">
+                Do you want to save this record, or discard this record before leaving?
+            </p>
+            <div class="pay-modal-footer pay-modal-footer-start">
+                <button type="button" class="btn-primary" id="cci-nav-confirm-save">Save this record</button>
+                <button type="button" class="btn-danger" id="cci-nav-confirm-discard">Discard this record</button>
+                <button type="button" class="btn-ghost" data-cci-nav-cancel>Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
@@ -1499,6 +1519,20 @@
     if (!form) {
         return;
     }
+
+    var invoiceJustSaved = @json(session()->has('status') && str_contains(strtolower((string) session('status')), 'saved'));
+    var navAfterSaveKey = 'cci_nav_after_save';
+    try {
+        var pendingNav = sessionStorage.getItem(navAfterSaveKey);
+        if (pendingNav && invoiceJustSaved) {
+            sessionStorage.removeItem(navAfterSaveKey);
+            window.location.href = pendingNav;
+            return;
+        }
+        if (pendingNav && !invoiceJustSaved) {
+            sessionStorage.removeItem(navAfterSaveKey);
+        }
+    } catch (err) {}
 
     var customerField = document.getElementById('invoice-customer');
     var supplierField = document.getElementById('invoice-supplier');
@@ -5261,6 +5295,120 @@
             }
         }
     }, true);
+
+})();
+</script>
+{{-- Standalone so Prev/Next confirm still works if the main invoice script errors. --}}
+<script>
+(function setupPrevNextSavePrompt() {
+    var form = document.getElementById('invoice-form');
+    var navModal = document.getElementById('cci-nav-confirm-modal');
+    var saveBtn = document.getElementById('cci-nav-confirm-save');
+    var discardBtn = document.getElementById('cci-nav-confirm-discard');
+    var invoiceSaveBtn = document.getElementById('btn-save-invoice');
+    var navLinks = document.querySelectorAll('a.js-cci-nav-link');
+    if (!form || !navModal || !navLinks.length) {
+        return;
+    }
+
+    var invoiceJustSaved = @json(session()->has('status') && str_contains(strtolower((string) session('status')), 'saved'));
+    var navAfterSaveKey = 'cci_nav_after_save';
+    try {
+        var pendingNav = sessionStorage.getItem(navAfterSaveKey);
+        if (pendingNav && invoiceJustSaved) {
+            sessionStorage.removeItem(navAfterSaveKey);
+            window.location.href = pendingNav;
+            return;
+        }
+        if (pendingNav && !invoiceJustSaved) {
+            sessionStorage.removeItem(navAfterSaveKey);
+        }
+    } catch (err) {}
+
+    var pendingHref = '';
+
+    function openNavModal(href) {
+        pendingHref = href || '';
+        if (!pendingHref) {
+            return;
+        }
+        navModal.hidden = false;
+        navModal.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('pay-modal-open');
+        if (saveBtn) {
+            saveBtn.focus();
+        }
+    }
+
+    function closeNavModal() {
+        pendingHref = '';
+        navModal.hidden = true;
+        navModal.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('pay-modal-open');
+    }
+
+    navLinks.forEach(function (link) {
+        link.addEventListener('click', function (e) {
+            var href = link.getAttribute('href');
+            if (!href || link.getAttribute('aria-disabled') === 'true') {
+                return;
+            }
+            // Always confirm before leaving via Prev/Next.
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            openNavModal(href);
+        }, true);
+    });
+
+    navModal.querySelectorAll('[data-cci-nav-cancel]').forEach(function (el) {
+        el.addEventListener('click', function () {
+            closeNavModal();
+        });
+    });
+
+    if (discardBtn) {
+        discardBtn.addEventListener('click', function () {
+            var href = pendingHref;
+            closeNavModal();
+            if (href) {
+                window.location.href = href;
+            }
+        });
+    }
+
+    if (saveBtn) {
+        saveBtn.addEventListener('click', function () {
+            var href = pendingHref;
+            if (!href) {
+                closeNavModal();
+                return;
+            }
+            try {
+                sessionStorage.setItem(navAfterSaveKey, href);
+            } catch (err) {}
+            closeNavModal();
+            if (invoiceSaveBtn && !invoiceSaveBtn.disabled) {
+                if (typeof form.requestSubmit === 'function') {
+                    form.requestSubmit(invoiceSaveBtn);
+                } else {
+                    invoiceSaveBtn.click();
+                }
+                return;
+            }
+            window.location.href = href;
+        });
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') {
+            return;
+        }
+        if (navModal.hidden) {
+            return;
+        }
+        e.preventDefault();
+        closeNavModal();
+    });
 })();
 </script>
 @endpush

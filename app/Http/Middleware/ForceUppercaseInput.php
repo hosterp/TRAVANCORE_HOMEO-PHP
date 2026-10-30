@@ -28,6 +28,8 @@ class ForceUppercaseInput
         'status',
         'mode',
         'method',
+        'gst_type',
+        'payment_mode',
     ];
 
     /**
