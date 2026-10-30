@@ -67,10 +67,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/payment-book/search', [PaymentBookController::class, 'search'])->name('payment-book.search');
 
     Route::prefix('masters')->name('masters.')->group(function () {
+        Route::post('medicines/quick', [MedicineController::class, 'quickStore'])->name('medicines.quick-store');
         Route::resource('medicines', MedicineController::class)->except(['show']);
+        Route::post('potencies/quick', [PotencyController::class, 'quickStore'])->name('potencies.quick-store');
         Route::resource('potencies', PotencyController::class)->except(['show']);
+        Route::post('packings/quick', [PackingController::class, 'quickStore'])->name('packings.quick-store');
         Route::resource('packings', PackingController::class)->except(['show']);
+        Route::post('companies/quick', [CompanyController::class, 'quickStore'])->name('companies.quick-store');
         Route::resource('companies', CompanyController::class)->except(['show']);
+        Route::post('racks/quick', [RackController::class, 'quickStore'])->name('racks.quick-store');
         Route::resource('racks', RackController::class)->except(['show']);
         Route::resource('groups', GroupController::class)->except(['show']);
         Route::resource('stock-locations', StockLocationController::class)->except(['show']);
@@ -81,6 +86,7 @@ Route::middleware('auth')->group(function () {
         Route::put('customers/{customer}/quick', [CustomerController::class, 'quickUpdate'])
             ->name('customers.quick-update');
         Route::resource('customers', CustomerController::class)->except(['show']);
+        Route::post('suppliers/quick', [SupplierController::class, 'quickStore'])->name('suppliers.quick-store');
         Route::resource('suppliers', SupplierController::class)->except(['show']);
         Route::resource('responsibles', ResponsibleController::class)->except(['show']);
         Route::resource('users', UserController::class)->except(['show']);

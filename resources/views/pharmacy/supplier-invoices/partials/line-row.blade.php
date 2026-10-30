@@ -6,6 +6,11 @@
     $groups = $groups ?? collect();
     $racks = $racks ?? collect();
     $invoice = $invoice ?? null;
+    $medicineLabel = optional($medicines->firstWhere('id', $line->medicine_id ?? null))->name ?? '';
+    $potencyLabel = optional($potencies->firstWhere('id', $line->potency_id ?? null))->name ?? '';
+    $companyLabel = optional($companies->firstWhere('id', $line->company_id ?? null))->name ?? '';
+    $packingLabel = optional($packings->firstWhere('id', $line->packing_id ?? null))->name ?? '';
+    $rackLabel = optional($racks->firstWhere('id', $line->rack_id ?? null))->name ?? '';
 @endphp
 <tr
     class="invoice-line-row"
@@ -15,8 +20,8 @@
 >
     <td>
         <input type="hidden" name="lines[{{ $i }}][line_uid]" class="js-line-uid" value="{{ $line->line_uid ?? '' }}">
-        <div class="line-select-wrap">
-            <select name="lines[{{ $i }}][medicine_id]" class="js-line-medicine js-line-required" data-required-label="Product">
+        <div class="invoice-master-combobox" data-create-url="{{ route('masters.medicines.quick-store') }}">
+            <select name="lines[{{ $i }}][medicine_id]" class="js-line-medicine js-line-required invoice-master-select-sr" data-required-label="Product" tabindex="-1" aria-hidden="true">
                 <option value="">—</option>
                 @foreach ($medicines as $m)
                     <option
@@ -26,41 +31,45 @@
                     >{{ $m->name }}</option>
                 @endforeach
             </select>
-            <button type="button" class="line-select-caret" tabindex="-1" aria-label="Open product list"></button>
+            <input type="text" class="js-master-combobox-search" value="{{ $medicineLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
     <td>
-        <div class="line-select-wrap">
-            <select name="lines[{{ $i }}][potency_id]" class="js-line-potency js-line-required" data-required-label="Potency">
+        <div class="invoice-master-combobox" data-create-url="{{ route('masters.potencies.quick-store') }}">
+            <select name="lines[{{ $i }}][potency_id]" class="js-line-potency js-line-required invoice-master-select-sr" data-required-label="Potency" tabindex="-1" aria-hidden="true">
                 <option value="">—</option>
                 @foreach ($potencies as $p)
                     <option value="{{ $p->id }}" @selected(($line->potency_id ?? null) == $p->id)>{{ $p->name }}</option>
                 @endforeach
             </select>
-            <button type="button" class="line-select-caret" tabindex="-1" aria-label="Open potency list"></button>
+            <input type="text" class="js-master-combobox-search" value="{{ $potencyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
     <td>
-        <div class="line-select-wrap">
-            <select name="lines[{{ $i }}][company_id]" class="js-line-company js-line-required" data-required-label="Company">
+        <div class="invoice-master-combobox" data-create-url="{{ route('masters.companies.quick-store') }}">
+            <select name="lines[{{ $i }}][company_id]" class="js-line-company js-line-required invoice-master-select-sr" data-required-label="Company" tabindex="-1" aria-hidden="true">
                 <option value="">—</option>
                 @foreach ($companies as $c)
                     <option value="{{ $c->id }}" @selected(($line->company_id ?? null) == $c->id)>{{ $c->name }}</option>
                 @endforeach
             </select>
-            <button type="button" class="line-select-caret" tabindex="-1" aria-label="Open company list"></button>
+            <input type="text" class="js-master-combobox-search" value="{{ $companyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
     <td><input name="lines[{{ $i }}][batch]" class="js-line-batch" value="{{ $line->batch ?? '' }}"></td>
     <td>
-        <div class="line-select-wrap">
-            <select name="lines[{{ $i }}][packing_id]" class="js-line-packing js-line-required" data-required-label="Pack">
+        <div class="invoice-master-combobox" data-create-url="{{ route('masters.packings.quick-store') }}">
+            <select name="lines[{{ $i }}][packing_id]" class="js-line-packing js-line-required invoice-master-select-sr" data-required-label="Pack" tabindex="-1" aria-hidden="true">
                 <option value="">—</option>
                 @foreach ($packings as $p)
                     <option value="{{ $p->id }}" @selected(($line->packing_id ?? null) == $p->id)>{{ $p->name }}</option>
                 @endforeach
             </select>
-            <button type="button" class="line-select-caret" tabindex="-1" aria-label="Open pack list"></button>
+            <input type="text" class="js-master-combobox-search" value="{{ $packingLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
     <td>
@@ -86,14 +95,15 @@
     <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][tax_percent]" class="js-line-tax" value="{{ $line->tax_percent ?? '5' }}"></td>
     <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][grand_total]" class="js-line-total" value="{{ $line->grand_total ?? '' }}" readonly></td>
     <td>
-        <div class="line-select-wrap">
-            <select name="lines[{{ $i }}][rack_id]" class="js-line-rack">
+        <div class="invoice-master-combobox" data-create-url="{{ route('masters.racks.quick-store') }}">
+            <select name="lines[{{ $i }}][rack_id]" class="js-line-rack invoice-master-select-sr" tabindex="-1" aria-hidden="true">
                 <option value="">—</option>
                 @foreach ($racks as $rack)
                     <option value="{{ $rack->id }}" @selected(($line->rack_id ?? null) == $rack->id)>{{ $rack->name }}</option>
                 @endforeach
             </select>
-            <button type="button" class="line-select-caret" tabindex="-1" aria-label="Open rack list"></button>
+            <input type="text" class="js-master-combobox-search" value="{{ $rackLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
     <td class="qr-col">

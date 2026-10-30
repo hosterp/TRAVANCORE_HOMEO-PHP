@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Master\Concerns\QuickStoresByName;
 use App\Models\PharmacyRack;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -11,6 +13,16 @@ use Illuminate\View\View;
 
 class RackController extends Controller
 {
+    use QuickStoresByName;
+
+    /**
+     * Quick-create from invoice Rack typeahead.
+     */
+    public function quickStore(Request $request): JsonResponse
+    {
+        return $this->quickStoreNamed($request, PharmacyRack::class, 'pharmacy_racks', 'rack');
+    }
+
     public function index(Request $request): View
     {
         $q = trim((string) $request->input('q', ''));

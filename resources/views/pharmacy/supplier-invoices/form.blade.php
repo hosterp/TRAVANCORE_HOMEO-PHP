@@ -146,6 +146,20 @@
         border-collapse: collapse !important;
         margin: 0 !important;
     }
+    .invoice-form-page .invoice-lines-table td:has(.invoice-master-combobox) {
+        overflow: visible !important;
+    }
+    .invoice-form-page .si-odoo-field .invoice-master-combobox .js-master-combobox-search {
+        width: 100%;
+        min-height: 34px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 0.3rem 0.5rem;
+        font-size: 0.85rem;
+        background: #fff;
+        color: #0f172a;
+        box-sizing: border-box;
+    }
     .invoice-form-page .invoice-lines-table th,
     .invoice-form-page .invoice-lines-table td {
         padding: 0.28rem 0.22rem !important;
@@ -332,17 +346,31 @@
             <div class="si-odoo-header">
                 <div class="si-odoo-col">
                     <div class="si-odoo-field">
-                        <label for="invoice-supplier">Supplier *</label>
-                        <select name="pharmacy_supplier_id" id="invoice-supplier" autofocus required>
-                            <option value="">—</option>
-                            @foreach ($suppliers as $s)
-                                <option
-                                    value="{{ $s->id }}"
-                                    data-address="{{ $s->address }}"
-                                    @selected($selectedSupplierId == $s->id)
-                                >{{ $s->name }}</option>
-                            @endforeach
-                        </select>
+                        <label for="invoice-supplier-search">Supplier *</label>
+                        <div class="invoice-master-combobox" data-create-url="{{ route('masters.suppliers.quick-store') }}">
+                            <select name="pharmacy_supplier_id" id="invoice-supplier" class="js-invoice-supplier invoice-master-select-sr" required tabindex="-1" aria-hidden="true">
+                                <option value="">—</option>
+                                @foreach ($suppliers as $s)
+                                    <option
+                                        value="{{ $s->id }}"
+                                        data-address="{{ $s->address }}"
+                                        @selected($selectedSupplierId == $s->id)
+                                    >{{ $s->name }}</option>
+                                @endforeach
+                            </select>
+                            <input
+                                type="text"
+                                id="invoice-supplier-search"
+                                class="js-master-combobox-search"
+                                value="{{ $selectedSupplier?->name ?? '' }}"
+                                placeholder="Type to filter or create…"
+                                autocomplete="off"
+                                autofocus
+                                aria-autocomplete="list"
+                                aria-expanded="false"
+                            >
+                            <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+                        </div>
                     </div>
                     <div class="si-odoo-field">
                         <label for="supplier-invoice-no">Invoice No *</label>
@@ -694,6 +722,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}"></script>
 <script>
 (function () {
     var form = document.getElementById('invoice-form');
@@ -704,6 +733,7 @@
     }
 
     var supplierField = document.getElementById('invoice-supplier');
+    var supplierSearchField = document.getElementById('invoice-supplier-search');
     var addressField = document.getElementById('invoice-address');
     var previousInvoiceField = document.getElementById('previous-invoice');
     var poNumberField = document.getElementById('po-number');
@@ -829,6 +859,11 @@
                 }
                 if (data.order && data.order.pharmacy_supplier_id && supplierField && !supplierField.value) {
                     supplierField.value = String(data.order.pharmacy_supplier_id);
+                    if (window.PharmacyInvoiceMasterCombobox) {
+                        window.PharmacyInvoiceMasterCombobox.syncSearchFromSelect(
+                            supplierField.closest('.invoice-master-combobox')
+                        );
+                    }
                     if (addressField) {
                         var opt = supplierField.options[supplierField.selectedIndex];
                         addressField.value = opt ? (opt.getAttribute('data-address') || '') : '';
@@ -863,6 +898,11 @@
             // Keep supplier invoice linked to the purchase order's supplier.
             if (poSupplierId && supplierField && supplierField.value !== String(poSupplierId)) {
                 supplierField.value = String(poSupplierId);
+                if (window.PharmacyInvoiceMasterCombobox) {
+                    window.PharmacyInvoiceMasterCombobox.syncSearchFromSelect(
+                        supplierField.closest('.invoice-master-combobox')
+                    );
+                }
                 if (addressField) {
                     var supplierOpt = supplierField.options[supplierField.selectedIndex];
                     addressField.value = supplierOpt ? (supplierOpt.getAttribute('data-address') || '') : '';
@@ -875,8 +915,17 @@
         refreshPurchaseOrders(@json(old('po_number', $invoice->po_number)));
     }
 
-    if (supplierField) {
+    if (window.PharmacyInvoiceMasterCombobox) {
+        window.PharmacyInvoiceMasterCombobox.bindAll(form);
+    }
+
+    if (supplierSearchField) {
+        supplierSearchField.focus();
+    } else if (supplierField) {
         supplierField.focus();
+    }
+
+    if (supplierField) {
         supplierField.addEventListener('change', function () {
             if (addressField) {
                 var option = supplierField.options[supplierField.selectedIndex];
@@ -918,6 +967,10 @@
         setFieldValue(row.querySelector('.js-line-total'), line.grand_total != null ? line.grand_total : '');
         syncLineRequiredFlags(row);
         initFreeQtyTracking(row);
+        if (window.PharmacyInvoiceMasterCombobox) {
+            window.PharmacyInvoiceMasterCombobox.bindAll(row);
+            window.PharmacyInvoiceMasterCombobox.syncRow(row);
+        }
     }
 
     function clearInvoiceLines() {
@@ -1069,6 +1122,7 @@
         if (!el) {
             return false;
         }
+        el = masterFieldTarget(el) || el;
         // Always block Enter/leave on empty line required fields (any row).
         if (el.classList.contains('js-line-required')) {
             return isLineRequiredEmpty(el);
@@ -1165,9 +1219,33 @@
         return true;
     }
 
+    function masterFieldTarget(el) {
+        if (!el) {
+            return null;
+        }
+        if (el.classList && el.classList.contains('js-master-combobox-search')) {
+            var fromSearch = el.closest('.invoice-master-combobox');
+            return (fromSearch && fromSearch.querySelector('select')) || el;
+        }
+        if (el.tagName === 'SELECT' && el.classList.contains('invoice-master-select-sr')) {
+            var wrap = el.closest('.invoice-master-combobox');
+            var search = wrap && wrap.querySelector('.js-master-combobox-search');
+            return search || el;
+        }
+        return el;
+    }
+
     function focusField(el) {
+        el = masterFieldTarget(el) || el;
         if (!el) {
             return;
+        }
+        if (el.tagName === 'SELECT' && el.classList.contains('invoice-master-select-sr')) {
+            var wrap = el.closest('.invoice-master-combobox');
+            var search = wrap && wrap.querySelector('.js-master-combobox-search');
+            if (search) {
+                el = search;
+            }
         }
         el.focus();
         if (typeof el.select === 'function' && el.type !== 'checkbox' && el.type !== 'date') {
@@ -1242,6 +1320,7 @@
     }
 
     function moveFromLineField(target) {
+        target = masterFieldTarget(target) || target;
         var row = target.closest('.invoice-line-row');
         if (!row) {
             return false;
@@ -1292,6 +1371,7 @@
     }
 
     function moveBackFromLineField(target) {
+        target = masterFieldTarget(target) || target;
         var row = target.closest('.invoice-line-row');
         if (!row) {
             return false;
@@ -1386,14 +1466,15 @@
             return;
         }
         e.preventDefault();
+        var lineSelectTarget = masterFieldTarget(target) || target;
         if (isRequiredEmpty(target)) {
             // Mark required so the browser shows the native "fill this field" message.
-            if (target.classList.contains('js-line-required')) {
-                target.setAttribute('required', 'required');
+            if (lineSelectTarget.classList.contains('js-line-required')) {
+                lineSelectTarget.setAttribute('required', 'required');
             }
-            focusField(target);
-            if (typeof target.reportValidity === 'function') {
-                target.reportValidity();
+            focusField(lineSelectTarget);
+            if (typeof lineSelectTarget.reportValidity === 'function') {
+                lineSelectTarget.reportValidity();
             }
             return;
         }
@@ -1439,7 +1520,7 @@
             return true;
         }
         supplierField.setCustomValidity('Supplier is required.');
-        focusField(supplierField);
+        focusField(supplierSearchField || supplierField);
         if (typeof supplierField.reportValidity === 'function') {
             supplierField.reportValidity();
         }
@@ -1902,6 +1983,9 @@
         bindMedicineMasterLink(row);
         bindGroupMasterLink(row);
         bindGroupTaxResolvers(row);
+        if (window.PharmacyInvoiceMasterCombobox) {
+            window.PharmacyInvoiceMasterCombobox.bindAll(row);
+        }
     }
 
     form.querySelectorAll('.invoice-line-row').forEach(bindLineRow);
@@ -1988,6 +2072,11 @@
                 }
                 if (data.invoice && data.invoice.pharmacy_supplier_id && supplierField) {
                     supplierField.value = String(data.invoice.pharmacy_supplier_id);
+                    if (window.PharmacyInvoiceMasterCombobox) {
+                        window.PharmacyInvoiceMasterCombobox.syncSearchFromSelect(
+                            supplierField.closest('.invoice-master-combobox')
+                        );
+                    }
                     if (addressField) {
                         var opt = supplierField.options[supplierField.selectedIndex];
                         addressField.value = opt ? (opt.getAttribute('data-address') || '') : '';

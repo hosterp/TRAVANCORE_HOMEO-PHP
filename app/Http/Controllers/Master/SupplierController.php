@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Master;
 use App\Http\Controllers\Controller;
 use App\Models\PharmacySupplier;
 use App\Support\IndianStates;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -72,6 +73,29 @@ class SupplierController extends Controller
         $supplier->delete();
 
         return redirect()->route('masters.suppliers.index')->with('success', 'Supplier deleted.');
+    }
+
+    /**
+     * Quick-create from supplier invoice Supplier typeahead.
+     */
+    public function quickStore(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+        ]);
+
+        $supplier = PharmacySupplier::query()->create([
+            'name' => trim($data['name']),
+            'is_b2b' => false,
+            'is_b2c' => true,
+            'is_interstate' => false,
+        ]);
+
+        return response()->json([
+            'id' => $supplier->id,
+            'name' => $supplier->name,
+            'address' => $supplier->address ?? '',
+        ], 201);
     }
 
     /**

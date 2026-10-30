@@ -53,7 +53,7 @@ class CustomerQuickCreateTest extends TestCase
 
         $this->actingAs($user);
 
-        $name = 'Walk-in Customer '.uniqid();
+        $name = 'WALK-IN CUSTOMER '.strtoupper(uniqid());
 
         $response = $this->postJson(route('masters.customers.quick-store'), [
             'name' => $name,
@@ -82,7 +82,7 @@ class CustomerQuickCreateTest extends TestCase
             'phone' => '9000000000',
         ]);
 
-        $newName = 'Edited Customer '.uniqid();
+        $newName = 'EDITED CUSTOMER '.strtoupper(uniqid());
 
         $this->putJson(route('masters.customers.quick-update', $customer), [
             'name' => $newName,

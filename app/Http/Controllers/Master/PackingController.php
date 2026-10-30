@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Master\Concerns\QuickStoresByName;
 use App\Models\PharmacyPacking;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -11,6 +13,16 @@ use Illuminate\View\View;
 
 class PackingController extends Controller
 {
+    use QuickStoresByName;
+
+    /**
+     * Quick-create from invoice Packing typeahead.
+     */
+    public function quickStore(Request $request): JsonResponse
+    {
+        return $this->quickStoreNamed($request, PharmacyPacking::class, 'pharmacy_packings', 'packing');
+    }
+
     public function index(Request $request): View
     {
         $q = trim((string) $request->input('q', ''));

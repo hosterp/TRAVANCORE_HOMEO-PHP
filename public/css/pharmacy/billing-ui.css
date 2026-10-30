@@ -549,9 +549,93 @@ body.pharmacy-app {
     color: #1e40af;
 }
 
-.invoice-master-add:disabled {
+.invoice-master-add:disabled,
+.invoice-master-add[aria-disabled="true"] {
     opacity: 0.45;
     cursor: not-allowed;
+    pointer-events: none;
+}
+
+.invoice-master-combobox {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+.invoice-master-combobox .invoice-master-select-sr {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    border: 0 !important;
+    pointer-events: none !important;
+}
+
+.invoice-master-combobox .js-master-combobox-search {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.invoice-master-suggestions {
+    position: absolute;
+    z-index: 90;
+    top: calc(100% + 2px);
+    left: 0;
+    right: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-height: min(280px, 40vh);
+    overflow: auto;
+    background: #fff;
+    border: 1px solid #94a3b8;
+    border-radius: 6px;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+}
+
+.invoice-master-suggestion {
+    padding: 0.35rem 0.55rem;
+    cursor: pointer;
+    color: #0f172a;
+    font-size: 0.8rem;
+    line-height: 1.3;
+}
+
+.invoice-master-suggestion:hover,
+.invoice-master-suggestion.is-active {
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.invoice-master-suggestion.is-create {
+    border-top: 1px solid #e2e8f0;
+    color: #15803d;
+    font-weight: 600;
+}
+
+.invoice-master-suggestion.is-create:hover,
+.invoice-master-suggestion.is-create.is-active {
+    background: #ecfdf5;
+    color: #166534;
+}
+
+.invoice-master-combobox.is-creating .js-master-combobox-search {
+    opacity: 0.7;
+}
+
+.invoice-form-page .invoice-lines-table td:has(.invoice-master-combobox) {
+    overflow: visible;
+}
+
+.invoice-form-page .invoice-master-combobox:has(select.js-line-required) .js-master-combobox-search,
+.invoice-form-page .invoice-master-combobox:has(select[required]) .js-master-combobox-search,
+.si-odoo-header .invoice-master-combobox:has(select[required]) .js-master-combobox-search {
+    background-color: #dcfce7 !important;
+    border-color: #86efac;
 }
 
 .invoice-header-value input,

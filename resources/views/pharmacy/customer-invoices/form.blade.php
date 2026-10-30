@@ -1468,6 +1468,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}"></script>
 <script>
 (function () {
     var form = document.getElementById('invoice-form');
@@ -1553,6 +1554,10 @@
         }
         if (typeof syncLineRequiredFlags === 'function') {
             syncLineRequiredFlags(row);
+        }
+        if (window.PharmacyInvoiceMasterCombobox) {
+            window.PharmacyInvoiceMasterCombobox.bindAll(row);
+            window.PharmacyInvoiceMasterCombobox.syncRow(row);
         }
     }
 
@@ -2136,6 +2141,7 @@
     }
 
     function nextLineField(fromEl) {
+        fromEl = masterFieldTarget(fromEl) || fromEl;
         if (!fromEl) {
             return null;
         }
@@ -2164,6 +2170,7 @@
     }
 
     function prevLineField(fromEl) {
+        fromEl = masterFieldTarget(fromEl) || fromEl;
         if (!fromEl) {
             return null;
         }
@@ -2305,6 +2312,7 @@
         if (!el) {
             return false;
         }
+        el = masterFieldTarget(el) || el;
         if (el.classList.contains('js-line-required')) {
             return isLineRequiredEmpty(el);
         }
@@ -2399,9 +2407,28 @@
     }
 
 
+    function masterFieldTarget(el) {
+        if (!el) {
+            return null;
+        }
+        if (el.classList && el.classList.contains('js-master-combobox-search')) {
+            var fromSearch = el.closest('.invoice-master-combobox');
+            return (fromSearch && fromSearch.querySelector('select')) || el;
+        }
+        return el;
+    }
+
     function focusField(el) {
+        el = masterFieldTarget(el) || el;
         if (!el) {
             return;
+        }
+        if (el.tagName === 'SELECT' && el.classList.contains('invoice-master-select-sr')) {
+            var wrap = el.closest('.invoice-master-combobox');
+            var search = wrap && wrap.querySelector('.js-master-combobox-search');
+            if (search) {
+                el = search;
+            }
         }
         el.focus();
         if (typeof el.select === 'function' && el.type !== 'checkbox' && el.type !== 'date') {
@@ -2499,28 +2526,30 @@
 
         var currentRow = target.closest ? target.closest('.invoice-line-row') : null;
 
+        var lineSelectTarget = masterFieldTarget(target) || target;
+
         // Product Search on: Enter on Product opens the Odoo-style product search page.
-        if (target.classList.contains('js-line-medicine') && isProductSearchEnabled()) {
-            if (target.value) {
-                openProductSearch(currentRow, target.value);
+        if (lineSelectTarget.classList.contains('js-line-medicine') && isProductSearchEnabled()) {
+            if (lineSelectTarget.value) {
+                openProductSearch(currentRow, lineSelectTarget.value);
                 return;
             }
-            focusField(target);
-            if (typeof target.reportValidity === 'function') {
-                target.setAttribute('required', 'required');
-                target.reportValidity();
+            focusField(lineSelectTarget);
+            if (typeof lineSelectTarget.reportValidity === 'function') {
+                lineSelectTarget.setAttribute('required', 'required');
+                lineSelectTarget.reportValidity();
             }
             return;
         }
 
-        if (target.classList.contains('js-line-required')) {
-            target.setAttribute('required', 'required');
+        if (lineSelectTarget.classList.contains('js-line-required')) {
+            lineSelectTarget.setAttribute('required', 'required');
         }
 
         if (isRequiredEmpty(target)) {
-            focusField(target);
-            if (typeof target.reportValidity === 'function') {
-                target.reportValidity();
+            focusField(lineSelectTarget);
+            if (typeof lineSelectTarget.reportValidity === 'function') {
+                lineSelectTarget.reportValidity();
             }
             return;
         }
@@ -2534,7 +2563,7 @@
 
         // Invoice line fields: Enter always moves to the next field in the row.
         if (currentRow) {
-            if (target.classList.contains('js-line-rack') || (target.name && target.name.indexOf('[rack_id]') !== -1)) {
+            if (lineSelectTarget.classList.contains('js-line-rack') || (lineSelectTarget.name && lineSelectTarget.name.indexOf('[rack_id]') !== -1)) {
                 var rowMissing = lineRowHasAnyValue(currentRow) ? firstIncompleteRequiredInRow(currentRow) : null;
                 if (rowMissing) {
                     focusField(rowMissing);
@@ -2543,11 +2572,11 @@
                     }
                     return;
                 }
-                focusNextRowProduct(target);
+                focusNextRowProduct(lineSelectTarget);
                 return;
             }
 
-            var nextInRow = nextLineField(target);
+            var nextInRow = nextLineField(lineSelectTarget);
             if (nextInRow) {
                 focusField(nextInRow);
                 return;
@@ -2889,14 +2918,40 @@
             medicineSelect.addEventListener('change', function () {
                 applyMedicineMasterDefaults(row);
             });
+            var medicineWrap = medicineSelect.closest('.invoice-master-combobox');
+            if (medicineWrap) {
+                medicineWrap._onMedicineArrowDown = function (e) {
+                    if (!isProductSearchEnabled()) {
+                        return false;
+                    }
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (medicineSelect.value) {
+                        openProductSearch(row, medicineSelect.value);
+                    } else {
+                        focusField(medicineSelect);
+                        if (typeof medicineSelect.reportValidity === 'function') {
+                            medicineSelect.setAttribute('required', 'required');
+                            medicineSelect.reportValidity();
+                        }
+                    }
+                    return true;
+                };
+            }
         }
         var check = row.querySelector('.js-line-check');
         if (check) {
             check.addEventListener('change', syncSelectAllCheckbox);
         }
+        if (window.PharmacyInvoiceMasterCombobox) {
+            window.PharmacyInvoiceMasterCombobox.bindAll(row);
+        }
     }
 
     form.querySelectorAll('.invoice-line-row').forEach(bindLineRow);
+    if (window.PharmacyInvoiceMasterCombobox) {
+        window.PharmacyInvoiceMasterCombobox.bindAll(form);
+    }
 
     // ArrowDown on a focused line select opens the dropdown list.
     form.addEventListener('keydown', function (e) {
@@ -4344,6 +4399,11 @@
         var next = value == null ? '' : String(value);
         if (!next) {
             select.value = '';
+            if (window.PharmacyInvoiceMasterCombobox) {
+                window.PharmacyInvoiceMasterCombobox.syncSearchFromSelect(
+                    select.closest('.invoice-master-combobox')
+                );
+            }
             return;
         }
         var hasOption = Array.prototype.some.call(select.options || [], function (opt) {
@@ -4356,6 +4416,11 @@
             select.appendChild(opt);
         }
         select.value = next;
+        if (window.PharmacyInvoiceMasterCombobox) {
+            window.PharmacyInvoiceMasterCombobox.syncSearchFromSelect(
+                select.closest('.invoice-master-combobox')
+            );
+        }
     }
 
     function lineLooksEmpty(row) {
