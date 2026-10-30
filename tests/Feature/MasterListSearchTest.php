@@ -39,6 +39,7 @@ class MasterListSearchTest extends TestCase
             'masters.racks.index',
             'masters.customers.index',
             'masters.responsibles.index',
+            'masters.doctors.index',
             'masters.users.index',
             'masters.customer-discounts.index',
             'masters.customer-group-discounts.index',

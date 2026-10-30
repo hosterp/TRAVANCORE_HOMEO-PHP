@@ -835,12 +835,41 @@
                     @else
                         <td class="invoice-header-label">Doctor</td>
                         <td class="invoice-header-value">
-                            <select name="pharmacy_doctor_id" id="invoice-doctor">
-                                <option value="">—</option>
-                                @foreach ($doctors as $doctor)
-                                    <option value="{{ $doctor->id }}" @selected(old('pharmacy_doctor_id', $invoice->pharmacy_doctor_id) == $doctor->id)>{{ $doctor->name }}</option>
-                                @endforeach
-                            </select>
+                            @php
+                                $selectedDoctorId = old('pharmacy_doctor_id', $invoice->pharmacy_doctor_id);
+                                $selectedDoctorName = '';
+                                foreach ($doctors as $doctor) {
+                                    if ((string) $selectedDoctorId === (string) $doctor->id) {
+                                        $selectedDoctorName = $doctor->name;
+                                        break;
+                                    }
+                                }
+                            @endphp
+                            <div class="invoice-master-combobox" data-create-url="{{ route('masters.doctors.quick-store') }}">
+                                <select
+                                    name="pharmacy_doctor_id"
+                                    id="invoice-doctor"
+                                    class="invoice-master-select-sr"
+                                    tabindex="-1"
+                                    aria-hidden="true"
+                                >
+                                    <option value="">—</option>
+                                    @foreach ($doctors as $doctor)
+                                        <option value="{{ $doctor->id }}" @selected((string) $selectedDoctorId === (string) $doctor->id)>{{ $doctor->name }}</option>
+                                    @endforeach
+                                </select>
+                                <input
+                                    type="text"
+                                    id="invoice-doctor-search"
+                                    class="js-master-combobox-search"
+                                    value="{{ $selectedDoctorName }}"
+                                    placeholder="Type to filter or create…"
+                                    autocomplete="off"
+                                    aria-autocomplete="list"
+                                    aria-expanded="false"
+                                >
+                                <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+                            </div>
                         </td>
                         @if ($isQuotationForm)
                             <td class="invoice-header-label"></td>

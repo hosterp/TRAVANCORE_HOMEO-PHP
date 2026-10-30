@@ -9,6 +9,7 @@ use App\Http\Controllers\Master\CompanyController;
 use App\Http\Controllers\Master\CustomerController;
 use App\Http\Controllers\Master\CustomerDiscountController;
 use App\Http\Controllers\Master\CustomerGroupDiscountController;
+use App\Http\Controllers\Master\DoctorController;
 use App\Http\Controllers\Master\ExpenseTypeController;
 use App\Http\Controllers\Master\FiscalYearController;
 use App\Http\Controllers\Master\GroupController;
@@ -91,6 +92,8 @@ Route::middleware('auth')->group(function () {
         Route::resource('suppliers', SupplierController::class)->except(['show']);
         Route::post('responsibles/quick', [ResponsibleController::class, 'quickStore'])->name('responsibles.quick-store');
         Route::resource('responsibles', ResponsibleController::class)->except(['show']);
+        Route::post('doctors/quick', [DoctorController::class, 'quickStore'])->name('doctors.quick-store');
+        Route::resource('doctors', DoctorController::class)->except(['show']);
         Route::resource('users', UserController::class)->except(['show']);
         Route::resource('bank-details', BankDetailController::class)->except(['show']);
         Route::resource('customer-discounts', CustomerDiscountController::class)->except(['show']);

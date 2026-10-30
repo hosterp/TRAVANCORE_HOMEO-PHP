@@ -45,8 +45,11 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('autofocus', false);
         $response->assertSee('name="pharmacy_doctor_id"', false);
         $response->assertSee('id="invoice-doctor"', false);
+        $response->assertSee('id="invoice-doctor-search"', false);
         $response->assertSee('Doctor');
         $response->assertSee('invoice-doctor', false);
+        $response->assertSee(route('masters.doctors.quick-store'), false);
+        $response->assertSee('Type to filter or create…');
         $response->assertSee('js-line-medicine', false);
         $response->assertSee('line-select-wrap', false);
         $response->assertSee('line-select-caret', false);

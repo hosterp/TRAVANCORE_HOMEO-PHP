@@ -136,6 +136,7 @@
 
                 <a href="{{ route('masters.suppliers.index') }}">Supplier</a>
                 <a href="{{ route('masters.customers.index') }}">Customer</a>
+                <a href="{{ route('masters.doctors.index') }}">Doctor</a>
                 <a href="{{ route('masters.responsibles.index') }}">Responsible Person</a>
                 <a href="{{ route('masters.users.index') }}">Users</a>
                 <a href="{{ route('masters.bank-details.index') }}">Credited Bank</a>

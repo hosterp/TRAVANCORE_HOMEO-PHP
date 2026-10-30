@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\CustomerInvoice;
 use App\Models\PharmacyCompany;
+use App\Models\PharmacyDoctor;
 use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyPacking;
@@ -50,6 +51,8 @@ class InvoiceMasterQuickCreateTest extends TestCase
         $customerForm->assertSee(route('masters.companies.quick-store'), false);
         $customerForm->assertSee(route('masters.packings.quick-store'), false);
         $customerForm->assertSee(route('masters.racks.quick-store'), false);
+        $customerForm->assertSee(route('masters.doctors.quick-store'), false);
+        $customerForm->assertSee('invoice-doctor-search', false);
         $customerForm->assertSee('invoice-master-combobox.js', false);
     }
 
@@ -77,6 +80,7 @@ class InvoiceMasterQuickCreateTest extends TestCase
             ['masters.companies.quick-store', PharmacyCompany::class, 'Quick Co '.$suffix],
             ['masters.racks.quick-store', PharmacyRack::class, 'Quick Rack '.$suffix],
             ['masters.groups.quick-store', PharmacyGroup::class, 'Quick Group '.$suffix],
+            ['masters.doctors.quick-store', PharmacyDoctor::class, 'Quick Doc '.$suffix],
         ] as [$routeName, $modelClass, $name]) {
             $this->postJson(route($routeName), ['name' => $name])->assertCreated();
             $this->assertTrue(
