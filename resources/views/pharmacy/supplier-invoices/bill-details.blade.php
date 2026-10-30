@@ -151,9 +151,9 @@
                 @forelse ($invoices as $invoice)
                     @php
                         $status = $billStatus($invoice);
-                        $openRoute = strtolower((string) $invoice->state) === 'draft'
-                            ? route('supplier-invoices.edit', $invoice)
-                            : route('supplier-invoices.show', $invoice);
+                        $openRoute = strtolower((string) $invoice->state) === 'cancelled'
+                            ? route('supplier-invoices.show', $invoice)
+                            : route('supplier-invoices.edit', $invoice);
                         $invoiceNo = $invoice->supplier_invoice_no ?: $invoice->displayNumber();
                         $companies = $invoice->lines
                             ->map(fn ($line) => $line->company?->name)

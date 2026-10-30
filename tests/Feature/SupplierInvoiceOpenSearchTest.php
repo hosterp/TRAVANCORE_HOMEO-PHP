@@ -79,8 +79,57 @@ class SupplierInvoiceOpenSearchTest extends TestCase
         $response->assertSee($match->displayNumber(), false);
         $response->assertSee(number_format((float) $match->fresh()->total, 2), false);
         $response->assertSee('View Invoice');
+        $response->assertSee('js-open-bill-view', false);
+        $response->assertSee(route('supplier-invoices.preview', $match), false);
+        $response->assertSee('si-bill-view-modal', false);
         $response->assertSee('Add All Invoice Line');
         $response->assertDontSee('Choose filters and click Get Invoice Details.');
+    }
+
+    public function test_bill_preview_shows_form_layout_for_paid_invoice_without_changing_state(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplierId = PharmacySupplier::query()->value('id')
+            ?? PharmacySupplier::query()->create(['name' => 'Preview Supplier '.uniqid()])->id;
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplierId,
+            'supplier_invoice_no' => 'PAID-VIEW-1',
+            'invoice_date' => now()->toDateString(),
+            'state' => 'paid',
+            'subtotal' => 100,
+            'tax' => 5,
+            'total' => 105,
+            'balance' => 0,
+            'remarks' => 'Paid bill preview',
+        ]);
+        SupplierInvoiceLine::query()->create([
+            'supplier_invoice_id' => $invoice->id,
+            'batch' => 'PV-1',
+            'received_qty' => 1,
+            'qty' => 1,
+            'mrp' => 100,
+            'u_price' => 100,
+            'tax_percent' => 5,
+            'grand_total' => 105,
+            'line_uid' => (string) Str::uuid(),
+        ]);
+
+        $response = $this->get(route('supplier-invoices.preview', $invoice));
+
+        $response->assertOk();
+        $response->assertSee('SUPPLIER INVOICE');
+        $response->assertSee('si-bill-preview', false);
+        $response->assertSee('PAID-VIEW-1', false);
+        $response->assertSee('Paid bill preview', false);
+        $response->assertSee('PV-1', false);
+        $response->assertSee('>Paid</span>', false);
+        $this->assertSame('paid', $invoice->fresh()->state);
+        $this->assertSame(0.0, (float) $invoice->fresh()->balance);
     }
 
     public function test_open_search_add_all_links_back_to_draft(): void

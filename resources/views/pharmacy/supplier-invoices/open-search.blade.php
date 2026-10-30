@@ -81,6 +81,77 @@
         height: auto;
         min-height: 30px;
     }
+    .si-bill-view-dialog {
+        width: min(1100px, 96vw);
+        max-height: calc(100vh - 2rem);
+        display: flex;
+        flex-direction: column;
+    }
+    .si-bill-view-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+    .si-bill-view-body {
+        overflow: auto;
+        max-height: calc(100vh - 6rem);
+        padding: 0.85rem 1rem 1.1rem;
+        background: #f8fafc;
+    }
+    .si-bill-preview {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 0.75rem 0.85rem 1rem;
+    }
+    .si-bill-preview-topbar {
+        margin-bottom: 0.85rem;
+    }
+    .si-bill-preview-header {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.65rem 1rem;
+        margin-bottom: 0.85rem;
+    }
+    .si-bill-preview-span-2 { grid-column: span 2; }
+    .si-bill-preview-label {
+        font-size: 0.68rem;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #64748b;
+        margin-bottom: 0.15rem;
+    }
+    .si-bill-preview-value {
+        font-size: 0.9rem;
+        color: #0f172a;
+        font-weight: 600;
+        word-break: break-word;
+    }
+    .si-bill-preview-lines {
+        margin-bottom: 0.85rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+    }
+    .si-bill-preview-lines .pro-table thead th {
+        background: #2563eb;
+        color: #fff;
+        border-bottom-color: #1d4ed8;
+        font-size: 0.68rem;
+        text-transform: uppercase;
+    }
+    .si-bill-preview-footer {
+        display: grid;
+        grid-template-columns: minmax(12rem, 18rem) minmax(12rem, 16rem);
+        justify-content: space-between;
+        gap: 1rem;
+        align-items: start;
+    }
+    @media (max-width: 900px) {
+        .si-bill-preview-header { grid-template-columns: 1fr 1fr; }
+        .si-bill-preview-span-2 { grid-column: span 2; }
+        .si-bill-preview-footer { grid-template-columns: 1fr; }
+    }
 </style>
 @endpush
 
@@ -176,7 +247,14 @@
                         <td class="num">{{ number_format((float) ($invoice->subtotal ?? 0), 2) }}</td>
                         <td class="num">{{ number_format((float) ($invoice->total ?? 0), 2) }}</td>
                         <td>
-                            <a class="btn-ghost btn-sm" href="{{ route('supplier-invoices.show', $invoice) }}">View Invoice</a>
+                            <button
+                                type="button"
+                                class="btn-ghost btn-sm js-open-bill-view"
+                                data-preview-url="{{ route('supplier-invoices.preview', $invoice) }}"
+                                data-edit-url="{{ route('supplier-invoices.edit', $invoice) }}"
+                                data-print-url="{{ route('supplier-invoices.print', $invoice) }}"
+                                data-title="{{ $invoice->displayNumber() }}"
+                            >View Invoice</button>
                         </td>
                         <td>
                             @if (! empty($filters['from']) && (int) $filters['from'] !== (int) $invoice->id)
@@ -211,5 +289,101 @@
             </table>
         </div>
     </div>
+
+    @include('pharmacy.supplier-invoices.partials.bill-view-modal')
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    var modal = document.getElementById('si-bill-view-modal');
+    var body = document.getElementById('si-bill-view-body');
+    var title = document.getElementById('si-bill-view-title');
+    var editLink = document.getElementById('si-bill-view-edit');
+    var printLink = document.getElementById('si-bill-view-print');
+    if (!modal || !body) {
+        return;
+    }
+
+    function openBillView(btn) {
+        var previewUrl = btn.getAttribute('data-preview-url');
+        var editUrl = btn.getAttribute('data-edit-url');
+        var printUrl = btn.getAttribute('data-print-url');
+        var billTitle = btn.getAttribute('data-title') || 'Supplier Invoice';
+        if (!previewUrl) {
+            return;
+        }
+
+        if (title) {
+            title.textContent = billTitle;
+        }
+        if (editLink) {
+            if (editUrl) {
+                editLink.href = editUrl;
+                editLink.hidden = false;
+            } else {
+                editLink.hidden = true;
+            }
+        }
+        if (printLink) {
+            if (printUrl) {
+                printLink.href = printUrl;
+                printLink.hidden = false;
+            } else {
+                printLink.hidden = true;
+            }
+        }
+
+        body.innerHTML = '<p class="text-muted">Loading bill…</p>';
+        modal.hidden = false;
+        modal.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('pay-modal-open');
+
+        fetch(previewUrl, {
+            headers: {
+                'Accept': 'text/html',
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+            .then(function (res) {
+                if (!res.ok) {
+                    throw new Error('Could not load bill details.');
+                }
+                return res.text();
+            })
+            .then(function (html) {
+                body.innerHTML = html;
+            })
+            .catch(function (err) {
+                body.innerHTML = '<p class="flash flash-error" style="margin:0">' +
+                    (err && err.message ? err.message : 'Could not load bill details.') +
+                    '</p>';
+            });
+    }
+
+    function closeBillView() {
+        modal.hidden = true;
+        modal.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('pay-modal-open');
+        body.innerHTML = '<p class="text-muted" id="si-bill-view-loading">Loading bill…</p>';
+    }
+
+    document.querySelectorAll('.js-open-bill-view').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            openBillView(btn);
+        });
+    });
+
+    modal.querySelectorAll('.js-close-bill-view').forEach(function (el) {
+        el.addEventListener('click', closeBillView);
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !modal.hidden) {
+            closeBillView();
+        }
+    });
+})();
+</script>
+@endpush

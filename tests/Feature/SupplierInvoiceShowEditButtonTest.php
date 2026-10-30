@@ -8,7 +8,7 @@ use Tests\TestCase;
 
 class SupplierInvoiceShowEditButtonTest extends TestCase
 {
-    public function test_show_page_has_edit_button_for_paid_invoice(): void
+    public function test_show_uses_form_layout_for_paid_invoice(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -19,17 +19,20 @@ class SupplierInvoiceShowEditButtonTest extends TestCase
             'invoice_date' => now()->toDateString(),
             'delivery_date' => now()->toDateString(),
             'state' => 'paid',
-            'total' => 0,
+            'total' => 100,
             'balance' => 0,
         ]);
 
         $response = $this->get(route('supplier-invoices.show', $invoice));
         $response->assertOk();
-        $response->assertSee('Edit');
-        $response->assertSee(route('supplier-invoices.edit', $invoice), false);
+        $response->assertSee('SUPPLIER INVOICE');
+        $response->assertSee('invoice-form', false);
+        $response->assertSee('>Paid</span>', false);
+        $response->assertDontSee('summary-card', false);
+        $this->assertSame('paid', $invoice->fresh()->state);
     }
 
-    public function test_edit_reopens_paid_invoice_as_draft(): void
+    public function test_edit_keeps_paid_invoice_on_form_without_changing_state(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -46,6 +49,30 @@ class SupplierInvoiceShowEditButtonTest extends TestCase
 
         $response = $this->get(route('supplier-invoices.edit', $invoice));
         $response->assertOk();
-        $this->assertSame('draft', $invoice->fresh()->state);
+        $response->assertSee('SUPPLIER INVOICE');
+        $response->assertSee('>Paid</span>', false);
+        $this->assertSame('paid', $invoice->fresh()->state);
+        $this->assertSame(0.0, (float) $invoice->fresh()->balance);
+    }
+
+    public function test_cancelled_invoice_still_uses_summary_show_page(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = SupplierInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'state' => 'cancelled',
+            'total' => 50,
+            'balance' => 0,
+        ]);
+
+        $response = $this->get(route('supplier-invoices.show', $invoice));
+        $response->assertOk();
+        $response->assertSee('badge-cancelled', false);
+        $response->assertDontSee('id="invoice-form"', false);
     }
 }

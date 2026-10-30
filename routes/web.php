@@ -181,6 +181,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/purchase-orders/{purchase_order}/print-excel', [PurchaseOrderController::class, 'printExcel'])->name('purchase-orders.print-excel');
     Route::resource('supplier-invoices', SupplierInvoiceController::class)->except(['destroy']);
     Route::get('/supplier-invoices/{supplier_invoice}/print', [SupplierInvoiceController::class, 'print'])->name('supplier-invoices.print');
+    Route::get('/supplier-invoices/{supplier_invoice}/preview', [SupplierInvoiceController::class, 'preview'])->name('supplier-invoices.preview');
     Route::get('/supplier-invoices/{supplier_invoice}/copy-lines', [SupplierInvoiceController::class, 'copyLines'])->name('supplier-invoices.copy-lines');
     Route::post('/supplier-invoices/{supplier_invoice}/add-lines-from/{source}', [SupplierInvoiceController::class, 'addLinesFrom'])
         ->name('supplier-invoices.add-lines-from');

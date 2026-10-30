@@ -105,20 +105,28 @@ class SupplierInvoiceController extends Controller
 
     public function show(SupplierInvoice $supplierInvoice): View
     {
-        $supplierInvoice->load([
-            'supplier',
-            'lines.medicine',
-            'lines.potency',
-            'lines.packing',
-            'lines.company',
-            'lines.group',
-            'lines.rack',
-        ]);
+        // Use the same form layout as edit (including paid). Keep the legacy
+        // summary page only for cancelled bills that cannot open the form.
+        if ($supplierInvoice->state === 'cancelled') {
+            $supplierInvoice->load([
+                'supplier',
+                'lines.medicine',
+                'lines.potency',
+                'lines.packing',
+                'lines.company',
+                'lines.group',
+                'lines.rack',
+            ]);
 
-        return view('pharmacy.supplier-invoices.show', [
-            'invoice' => $supplierInvoice,
-            'groups' => PharmacyGroup::orderBy('name')->get(),
-        ]);
+            return view('pharmacy.supplier-invoices.show', [
+                'invoice' => $supplierInvoice,
+                'groups' => PharmacyGroup::orderBy('name')->get(),
+            ]);
+        }
+
+        $supplierInvoice->load('lines');
+
+        return $this->form($supplierInvoice);
     }
 
     public function print(SupplierInvoice $supplierInvoice): View|Response
@@ -162,17 +170,30 @@ class SupplierInvoiceController extends Controller
                 ->withErrors(['state' => 'Cancelled invoices cannot be edited.']);
         }
 
-        // Re-open paid bills as draft so the form can be corrected.
-        if ($supplierInvoice->state === 'paid') {
-            $supplierInvoice->update([
-                'state' => 'draft',
-                'balance' => $supplierInvoice->total,
-            ]);
-        }
-
+        // Keep paid bills on the same form layout (Paid status stays Paid).
         $supplierInvoice->load('lines');
 
         return $this->form($supplierInvoice);
+    }
+
+    /**
+     * Form-style bill preview for Open Search / dialog view (does not change state).
+     */
+    public function preview(SupplierInvoice $supplierInvoice): View
+    {
+        $supplierInvoice->load([
+            'supplier',
+            'lines.medicine',
+            'lines.potency',
+            'lines.packing',
+            'lines.company',
+            'lines.group',
+            'lines.rack',
+        ]);
+
+        return view('pharmacy.supplier-invoices.partials.bill-preview', [
+            'invoice' => $supplierInvoice,
+        ]);
     }
 
     public function update(Request $request, SupplierInvoice $supplierInvoice): RedirectResponse

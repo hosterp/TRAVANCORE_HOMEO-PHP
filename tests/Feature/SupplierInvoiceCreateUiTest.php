@@ -290,15 +290,17 @@ class SupplierInvoiceCreateUiTest extends TestCase
 
         $response->assertRedirect(route('supplier-invoices.edit', $invoice));
         $response->assertSessionHasNoErrors();
-        $this->assertSame('Short expiry batch — verify before sale', $invoice->fresh()->remarks);
+        $this->assertSame('SHORT EXPIRY BATCH — VERIFY BEFORE SALE', $invoice->fresh()->remarks);
 
         $edit = $this->get(route('supplier-invoices.edit', $invoice));
         $edit->assertOk();
-        $edit->assertSee('Short expiry batch — verify before sale', false);
+        $edit->assertSee('SHORT EXPIRY BATCH — VERIFY BEFORE SALE', false);
 
+        // Show uses the same form layout as edit for non-cancelled bills.
         $show = $this->get(route('supplier-invoices.show', $invoice));
         $show->assertOk();
-        $show->assertSee('Remarks');
-        $show->assertSee('Short expiry batch — verify before sale', false);
+        $show->assertSee('invoice-form', false);
+        $show->assertSee('id="invoice-remarks"', false);
+        $show->assertSee('SHORT EXPIRY BATCH — VERIFY BEFORE SALE', false);
     }
 }
