@@ -39,11 +39,39 @@ class CustomerQuickCreateTest extends TestCase
             ->assertSee('customerCatalog', false)
             ->assertSee('customerNameMatchesQuery', false)
             ->assertSee('resolveCustomerInput', false)
+            ->assertSee('invoice-customer-type-filter', false)
+            ->assertSee('customerMatchesTypeFilter', false)
+            ->assertSee('data-customer-type="b2b"', false)
+            ->assertSee('data-customer-type="b2c"', false)
             ->assertSee("credentials: 'same-origin'", false)
             ->assertDontSee('value="__create__"', false)
             ->assertDontSee('value="__edit__"', false)
             ->assertDontSee('create-customer-wizard', false)
             ->assertDontSee('invoice-customer-select-sr', false);
+    }
+
+    public function test_b2b_invoice_customer_filter_defaults_to_b2b(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_b2b_invoice' => true,
+        ]);
+
+        $this->get(route('b2b-invoices.edit', $invoice))
+            ->assertOk()
+            ->assertSee('invoice-customer-type-filter', false)
+            ->assertSee('data-customer-type="b2b"', false)
+            ->assertSee('is-active" data-customer-type="b2b"', false)
+            ->assertSee("'b2b'", false);
     }
 
     public function test_quick_store_creates_customer_json(): void
@@ -58,15 +86,21 @@ class CustomerQuickCreateTest extends TestCase
         $response = $this->postJson(route('masters.customers.quick-store'), [
             'name' => $name,
             'phone' => '9876543210',
+            'is_b2b' => true,
+            'is_b2c' => false,
         ]);
 
         $response->assertCreated()
             ->assertJsonPath('name', $name)
-            ->assertJsonPath('phone', '9876543210');
+            ->assertJsonPath('phone', '9876543210')
+            ->assertJsonPath('is_b2b', true)
+            ->assertJsonPath('is_b2c', false);
 
         $this->assertDatabaseHas('pharmacy_customers', [
             'name' => $name,
             'phone' => '9876543210',
+            'is_b2b' => true,
+            'is_b2c' => false,
         ]);
     }
 

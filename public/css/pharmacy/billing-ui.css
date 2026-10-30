@@ -427,6 +427,35 @@ body.pharmacy-app {
     min-width: 0;
 }
 
+.invoice-customer-type-filter {
+    display: inline-flex;
+    gap: 0.2rem;
+    margin-bottom: 0.3rem;
+}
+
+.invoice-customer-type-btn {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1;
+    padding: 0.28rem 0.45rem;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.invoice-customer-type-btn:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.invoice-customer-type-btn.is-active {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    color: #fff;
+}
+
 .invoice-customer-select-sr {
     position: absolute !important;
     width: 1px !important;

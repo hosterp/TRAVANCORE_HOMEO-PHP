@@ -87,6 +87,8 @@ class CustomerController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:20'],
+            'is_b2b' => ['sometimes', 'boolean'],
+            'is_b2c' => ['sometimes', 'boolean'],
         ]);
 
         $customer = PharmacyCustomer::query()->create([
@@ -97,6 +99,8 @@ class CustomerController extends Controller
             'credit_used_amount' => 0,
             'credit_remaining_amount' => 0,
             'is_credit_customer' => false,
+            'is_b2b' => $request->boolean('is_b2b'),
+            'is_b2c' => $request->boolean('is_b2c'),
         ]);
 
         return response()->json($this->quickCustomerPayload($customer), 201);
@@ -134,6 +138,8 @@ class CustomerController extends Controller
             'credit_used' => $customer->effectiveCreditUsed(),
             'credit_remaining' => $customer->effectiveCreditRemaining(),
             'is_credit_customer' => (bool) $customer->is_credit_customer,
+            'is_b2b' => (bool) $customer->is_b2b,
+            'is_b2c' => (bool) $customer->is_b2c,
         ];
     }
 
