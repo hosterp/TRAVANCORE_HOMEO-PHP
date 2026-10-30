@@ -122,12 +122,17 @@ class SupplierInvoiceOpenSearchTest extends TestCase
         $response = $this->get(route('supplier-invoices.preview', $invoice));
 
         $response->assertOk();
-        $response->assertSee('SUPPLIER INVOICE');
         $response->assertSee('si-bill-preview', false);
+        $response->assertSee('Invoice Date');
+        $response->assertSee('Invoice No');
+        $response->assertSee('Supplier');
+        $response->assertSee('Company');
+        $response->assertSee('Delivery Date');
+        $response->assertSee('Total Box');
+        $response->assertSee('Remarks');
         $response->assertSee('PAID-VIEW-1', false);
         $response->assertSee('Paid bill preview', false);
-        $response->assertSee('PV-1', false);
-        $response->assertSee('>Paid</span>', false);
+        $response->assertSee('odoo-status-paid', false);
         $this->assertSame('paid', $invoice->fresh()->state);
         $this->assertSame(0.0, (float) $invoice->fresh()->balance);
     }

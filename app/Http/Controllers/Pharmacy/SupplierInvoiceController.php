@@ -16,6 +16,7 @@ use App\Models\SupplierInvoice;
 use App\Services\Pharmacy\SupplierInvoiceService;
 use App\Services\Pharmacy\WkhtmlToPdf;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -46,8 +47,44 @@ class SupplierInvoiceController extends Controller
     {
         $q = trim((string) $request->input('q', ''));
 
-        $invoices = SupplierInvoice::query()
+        $invoices = $this->billDetailsQuery($q)
             ->with(['supplier', 'lines.company'])
+            ->paginate(40)
+            ->withQueryString();
+
+        return view('pharmacy.supplier-invoices.bill-details', [
+            'invoices' => $invoices,
+            'q' => $q,
+        ]);
+    }
+
+    /**
+     * Supplier Bill Details form (nav) — Odoo supplier.bill.details form sheet.
+     */
+    public function billDetailsShow(SupplierInvoice $supplierInvoice): View
+    {
+        $supplierInvoice->load(['supplier', 'lines.company']);
+
+        $ids = $this->billDetailsQuery()->pluck('id')->all();
+        $total = count($ids);
+        $index = array_search($supplierInvoice->id, $ids, true);
+        $position = $index === false ? 0 : $index + 1;
+
+        return view('pharmacy.supplier-invoices.bill-details-form', [
+            'invoice' => $supplierInvoice,
+            'position' => $position,
+            'total' => $total,
+            'prevId' => $index !== false && $index > 0 ? $ids[$index - 1] : null,
+            'nextId' => $index !== false && $index < $total - 1 ? $ids[$index + 1] : null,
+        ]);
+    }
+
+    /**
+     * @return Builder<SupplierInvoice>
+     */
+    private function billDetailsQuery(string $q = ''): Builder
+    {
+        return SupplierInvoice::query()
             ->when($q !== '', function ($query) use ($q) {
                 $like = '%'.$q.'%';
                 $query->where(function ($inner) use ($like) {
@@ -59,14 +96,7 @@ class SupplierInvoiceController extends Controller
                 });
             })
             ->orderByDesc('invoice_date')
-            ->orderByDesc('id')
-            ->paginate(40)
-            ->withQueryString();
-
-        return view('pharmacy.supplier-invoices.bill-details', [
-            'invoices' => $invoices,
-            'q' => $q,
-        ]);
+            ->orderByDesc('id');
     }
 
     public function create(Request $request): RedirectResponse

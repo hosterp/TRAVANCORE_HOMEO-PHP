@@ -82,7 +82,7 @@
         min-height: 30px;
     }
     .si-bill-view-dialog {
-        width: min(1100px, 96vw);
+        width: min(900px, 96vw);
         max-height: calc(100vh - 2rem);
         display: flex;
         flex-direction: column;
@@ -98,60 +98,40 @@
         padding: 0.85rem 1rem 1.1rem;
         background: #f8fafc;
     }
-    .si-bill-preview {
-        background: #fff;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        padding: 0.75rem 0.85rem 1rem;
+    .si-bill-preview-badge-row {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        margin-bottom: 1rem;
     }
-    .si-bill-preview-topbar {
-        margin-bottom: 0.85rem;
+    .si-bill-details-grid {
+        max-width: none;
+        gap: 1rem 2.5rem;
     }
-    .si-bill-preview-header {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.65rem 1rem;
-        margin-bottom: 0.85rem;
-    }
-    .si-bill-preview-span-2 { grid-column: span 2; }
-    .si-bill-preview-label {
-        font-size: 0.68rem;
-        font-weight: 800;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        color: #64748b;
-        margin-bottom: 0.15rem;
-    }
-    .si-bill-preview-value {
-        font-size: 0.9rem;
-        color: #0f172a;
-        font-weight: 600;
-        word-break: break-word;
-    }
-    .si-bill-preview-lines {
-        margin-bottom: 0.85rem;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-    }
-    .si-bill-preview-lines .pro-table thead th {
-        background: #2563eb;
-        color: #fff;
-        border-bottom-color: #1d4ed8;
-        font-size: 0.68rem;
-        text-transform: uppercase;
-    }
-    .si-bill-preview-footer {
-        display: grid;
-        grid-template-columns: minmax(12rem, 18rem) minmax(12rem, 16rem);
-        justify-content: space-between;
-        gap: 1rem;
+    .si-bill-details-grid .odoo-inline-field {
+        grid-template-columns: 120px 1fr;
         align-items: start;
     }
-    @media (max-width: 900px) {
-        .si-bill-preview-header { grid-template-columns: 1fr 1fr; }
-        .si-bill-preview-span-2 { grid-column: span 2; }
-        .si-bill-preview-footer { grid-template-columns: 1fr; }
+    .si-bill-details-grid .odoo-field-value {
+        color: #0f172a;
+        font-size: 0.95rem;
+        font-weight: 500;
+        word-break: break-word;
     }
+    .odoo-status-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.2rem 0.55rem;
+        border-radius: 4px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        background: #714b67;
+        color: #fff;
+    }
+    .odoo-status-paid { background: #16a34a; }
+    .odoo-status-posted { background: #2563eb; }
+    .odoo-status-cancelled { background: #dc2626; }
+    .odoo-status-draft { background: #714b67; }
 </style>
 @endpush
 

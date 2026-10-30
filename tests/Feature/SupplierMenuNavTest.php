@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\PharmacySupplier;
+use App\Models\SupplierInvoice;
 use App\Models\User;
 use Tests\TestCase;
 
@@ -51,6 +53,43 @@ class SupplierMenuNavTest extends TestCase
             ->assertSee('Company')
             ->assertSee('SEARCH...', false)
             ->assertSee('name="q"', false);
+    }
+
+    public function test_supplier_bill_details_form_uses_odoo_sheet_layout(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => PharmacySupplier::query()->value('id')
+                ?? PharmacySupplier::query()->create(['name' => 'Bill Details Supplier '.uniqid()])->id,
+            'supplier_invoice_no' => '2323',
+            'invoice_date' => '2026-04-23',
+            'delivery_date' => '2026-04-23',
+            'state' => 'paid',
+            'remarks' => 'WEWEW',
+            'total' => 100,
+            'balance' => 0,
+        ]);
+
+        $response = $this->get(route('supplier-invoices.bill-details.show', $invoice));
+        $response->assertOk();
+        $response->assertSee('odoo-form-sheet', false);
+        $response->assertSee('si-bill-details-sheet', false);
+        $response->assertSee('Invoice Date');
+        $response->assertSee('23/04/2026', false);
+        $response->assertSee('Invoice No');
+        $response->assertSee('2323', false);
+        $response->assertSee('Supplier');
+        $response->assertSee('Remarks');
+        $response->assertSee('WEWEW', false);
+        $response->assertSee('Company');
+        $response->assertSee('Delivery Date');
+        $response->assertSee('Total Box');
+        $response->assertSee('odoo-pager-count', false);
+        $response->assertDontSee('summary-card', false);
     }
 
     public function test_purchase_order_page_loads(): void
