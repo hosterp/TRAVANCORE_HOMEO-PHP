@@ -138,7 +138,8 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('Discard');
         $response->assertSee('id="discard-form"', false);
         $response->assertSee('Draft');
-        $response->assertSee('Posted');
+        $response->assertSee('>Paid</span>', false);
+        $response->assertDontSee('>Posted</span>', false);
         $response->assertSee('Cancelled');
     }
 
