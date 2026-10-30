@@ -731,16 +731,40 @@
                     </td>
                     <td class="invoice-header-label" id="responsible-label">Responsible <span class="req">*</span></td>
                     <td class="invoice-header-value">
-                        <div class="invoice-field-with-add">
-                            <select name="responsible_person_id" id="invoice-responsible">
+                        @php
+                            $selectedResponsibleId = old('responsible_person_id', $invoice->responsible_person_id);
+                            $selectedResponsibleName = '';
+                            foreach ($responsibles as $r) {
+                                if ((string) $selectedResponsibleId === (string) $r->id) {
+                                    $selectedResponsibleName = $r->name;
+                                    break;
+                                }
+                            }
+                        @endphp
+                        <div class="invoice-master-combobox" data-create-url="{{ route('masters.responsibles.quick-store') }}">
+                            <select
+                                name="responsible_person_id"
+                                id="invoice-responsible"
+                                class="invoice-master-select-sr"
+                                tabindex="-1"
+                                aria-hidden="true"
+                            >
                                 <option value="">—</option>
                                 @foreach ($responsibles as $r)
-                                    <option value="{{ $r->id }}" @selected(old('responsible_person_id', $invoice->responsible_person_id) == $r->id)>{{ $r->name }}</option>
+                                    <option value="{{ $r->id }}" @selected((string) $selectedResponsibleId === (string) $r->id)>{{ $r->name }}</option>
                                 @endforeach
                             </select>
-                            <a class="invoice-master-add" href="{{ route('masters.responsibles.create') }}" target="_blank" title="Create responsible person in Master">
-                                <i class="fa fa-plus"></i>
-                            </a>
+                            <input
+                                type="text"
+                                id="invoice-responsible-search"
+                                class="js-master-combobox-search"
+                                value="{{ $selectedResponsibleName }}"
+                                placeholder="Type to filter or create…"
+                                autocomplete="off"
+                                aria-autocomplete="list"
+                                aria-expanded="false"
+                            >
+                            <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
                         </div>
                     </td>
                 </tr>

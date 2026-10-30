@@ -14,7 +14,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
     {
         return view('pharmacy.customer-invoices.index', [
             'title' => 'Holding Invoice',
-            'invoices' => CustomerInvoice::with('customer')
+            'invoices' => CustomerInvoice::with(['customer', 'billedByUser'])
                 ->where('is_holding_invoice', true)
                 ->orderByDesc('id')
                 ->paginate(20),

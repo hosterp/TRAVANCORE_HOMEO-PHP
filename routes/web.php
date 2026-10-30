@@ -89,6 +89,7 @@ Route::middleware('auth')->group(function () {
         Route::resource('customers', CustomerController::class)->except(['show']);
         Route::post('suppliers/quick', [SupplierController::class, 'quickStore'])->name('suppliers.quick-store');
         Route::resource('suppliers', SupplierController::class)->except(['show']);
+        Route::post('responsibles/quick', [ResponsibleController::class, 'quickStore'])->name('responsibles.quick-store');
         Route::resource('responsibles', ResponsibleController::class)->except(['show']);
         Route::resource('users', UserController::class)->except(['show']);
         Route::resource('bank-details', BankDetailController::class)->except(['show']);

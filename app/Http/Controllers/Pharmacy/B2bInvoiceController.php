@@ -13,7 +13,7 @@ class B2bInvoiceController extends CustomerInvoiceController
     {
         return view('pharmacy.customer-invoices.index', [
             'title' => 'B2B Invoices',
-            'invoices' => CustomerInvoice::with('customer')
+            'invoices' => CustomerInvoice::with(['customer', 'billedByUser'])
                 ->b2bBills()
                 ->orderByRaw("COALESCE(NULLIF(regexp_replace(invoice_number, '[^0-9]', '', 'g'), '')::bigint, id) DESC")
                 ->orderByDesc('id')

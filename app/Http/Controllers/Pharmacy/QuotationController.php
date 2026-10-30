@@ -13,7 +13,7 @@ class QuotationController extends CustomerInvoiceController
     {
         return view('pharmacy.customer-invoices.index', [
             'title' => 'Quotations',
-            'invoices' => CustomerInvoice::with('customer')
+            'invoices' => CustomerInvoice::with(['customer', 'billedByUser'])
                 ->where('is_quotation_invoice', true)
                 ->orderByDesc('id')
                 ->paginate(20),

@@ -19,7 +19,7 @@ class CreditNoteController extends CustomerInvoiceController
     {
         return view('pharmacy.customer-invoices.index', [
             'title' => 'Credit Note',
-            'invoices' => CustomerInvoice::with(['customer', 'supplier', 'sourceSupplierInvoice'])
+            'invoices' => CustomerInvoice::with(['customer', 'supplier', 'sourceSupplierInvoice', 'billedByUser'])
                 ->where('is_credit_note', true)
                 ->orderByDesc('id')
                 ->paginate(20),

@@ -1,0 +1,71 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CustomerInvoice;
+use App\Models\PharmacyCustomer;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Tests\TestCase;
+
+class CustomerInvoiceIndexUiTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    public function test_tree_view_shows_expiry_verify_billed_by_amounts_and_status(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create([
+                'email' => 'admin@homeo.local',
+                'name' => 'CI Tree Biller '.uniqid(),
+            ]);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'CI Tree Customer '.uniqid(),
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => '2026-10-30',
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+            'expiry_medicine' => true,
+            'staff_verified_at' => now(),
+            'verified_by' => $user->id,
+            'billed_by' => $user->id,
+            'subtotal' => 952.38,
+            'tax_total' => 47.62,
+            'total' => 1000,
+            'balance' => 1000,
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+            'is_b2b_invoice' => false,
+            'is_credit_note' => false,
+            'is_debit_note' => false,
+        ]);
+
+        $response = $this->get(route('customer-invoices.index'));
+        $response->assertOk();
+        $response->assertSee('Expiry Medicine Bill');
+        $response->assertSee('Verify Status');
+        $response->assertSee('Billed By');
+        $response->assertSee('Subtotal');
+        $response->assertSee('Tax Amt');
+        $response->assertSee('>Status</th>', false);
+        $response->assertDontSee('>State</th>', false);
+        $response->assertSee($invoice->displayNumber(), false);
+        $response->assertSee($customer->name);
+        $response->assertSee('Yes');
+        $response->assertSee('Verified');
+        $response->assertSee($user->name);
+        $response->assertSee('₹ 952.38', false);
+        $response->assertSee('₹ 47.62', false);
+        $response->assertSee('₹ 1,000.00', false);
+    }
+}

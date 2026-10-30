@@ -35,10 +35,14 @@
                     <th>Number</th>
                     <th>{{ str_contains($createRoute, 'credit-notes') ? 'Supplier' : 'Customer' }}</th>
                     <th>Date</th>
+                    <th>Expiry Medicine Bill</th>
+                    <th>Verify Status</th>
+                    <th>Billed By</th>
+                    <th class="num">Subtotal</th>
+                    <th class="num">Tax Amt</th>
                     <th class="num">Total</th>
-                    <th class="num">Tax</th>
                     <th class="num">Balance</th>
-                    <th>State</th>
+                    <th>Status</th>
                     <th class="actions-col"></th>
                 </tr>
                 </thead>
@@ -50,6 +54,7 @@
                         $openRoute = $invoiceState !== 'cancelled' && \Illuminate\Support\Facades\Route::has($editRoute)
                             ? route($editRoute, $inv)
                             : route($showRoute, $inv);
+                        $verifyStatus = $inv->staff_verified_at ? 'Verified' : 'Not Verified';
                     @endphp
                     <tr
                         class="ci-clickable-row"
@@ -77,8 +82,16 @@
                             @endif
                         </td>
                         <td>{{ optional($inv->invoice_date)->format('d M Y') }}</td>
-                        <td class="num">₹ {{ number_format($inv->total, 2) }}</td>
-                        <td class="num">₹ {{ number_format($inv->tax_total ?? 0, 2) }}</td>
+                        <td>{{ ! empty($inv->expiry_medicine) ? 'Yes' : 'No' }}</td>
+                        <td>
+                            <span class="badge badge-{{ $inv->staff_verified_at ? 'paid' : 'draft' }}">
+                                {{ $verifyStatus }}
+                            </span>
+                        </td>
+                        <td>{{ $inv->billedByUser?->name ?: '—' }}</td>
+                        <td class="num">₹ {{ number_format((float) ($inv->subtotal ?? 0), 2) }}</td>
+                        <td class="num">₹ {{ number_format((float) ($inv->tax_total ?? 0), 2) }}</td>
+                        <td class="num">₹ {{ number_format((float) ($inv->total ?? 0), 2) }}</td>
                         <td class="num">₹ {{ number_format($inv->outstandingBalance(), 2) }}</td>
                         <td>
                             @php
@@ -110,7 +123,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="empty-row">No invoices yet. Create your first bill to get started.</td>
+                        <td colspan="12" class="empty-row">No invoices yet. Create your first bill to get started.</td>
                     </tr>
                 @endforelse
                 </tbody>

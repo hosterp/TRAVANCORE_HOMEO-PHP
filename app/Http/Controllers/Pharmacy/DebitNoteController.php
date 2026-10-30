@@ -18,7 +18,7 @@ class DebitNoteController extends CustomerInvoiceController
     {
         return view('pharmacy.customer-invoices.index', [
             'title' => 'Debit Note',
-            'invoices' => CustomerInvoice::with(['customer', 'sourceCustomerInvoice'])
+            'invoices' => CustomerInvoice::with(['customer', 'sourceCustomerInvoice', 'billedByUser'])
                 ->where('is_debit_note', true)
                 ->orderByDesc('id')
                 ->paginate(20),

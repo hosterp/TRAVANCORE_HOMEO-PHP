@@ -13,7 +13,7 @@ class PackingSlipController extends CustomerInvoiceController
     {
         return view('pharmacy.customer-invoices.index', [
             'title' => 'Packing Slips',
-            'invoices' => CustomerInvoice::with('customer')
+            'invoices' => CustomerInvoice::with(['customer', 'billedByUser'])
                 ->where('is_packing_invoice', true)
                 ->orderByDesc('id')
                 ->paginate(20),
