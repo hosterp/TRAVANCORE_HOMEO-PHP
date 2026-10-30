@@ -59,6 +59,64 @@ class StockEntryPageTest extends TestCase
         $wizard->assertDontSee('>Edit</a>', false);
     }
 
+    public function test_search_stock_wizard_filters_by_expiry_medicine_checkbox(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Wizard Expiry Med '.uniqid(),
+            'can_be_purchased' => true,
+            'can_be_sold' => true,
+        ]);
+
+        EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'stock' => 4,
+            'item_qty' => 4,
+            'hold_qty' => 0,
+            'mrp' => 10,
+            'batch' => 'EXPIRED-BATCH',
+            'stock_date' => now()->toDateString(),
+            'exp_date' => now()->subDays(5)->toDateString(),
+            'line_uid' => (string) Str::uuid(),
+        ]);
+
+        EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'stock' => 6,
+            'item_qty' => 6,
+            'hold_qty' => 0,
+            'mrp' => 10,
+            'batch' => 'ACTIVE-BATCH',
+            'stock_date' => now()->toDateString(),
+            'exp_date' => now()->addDays(90)->toDateString(),
+            'line_uid' => (string) Str::uuid(),
+        ]);
+
+        $expired = $this->get(route('stock.entries.index', [
+            'wizard' => 1,
+            'expiry_medicine' => 1,
+            'q' => $medicine->name,
+        ]));
+        $expired->assertOk();
+        $expired->assertSee('EXPIRED-BATCH');
+        $expired->assertDontSee('ACTIVE-BATCH');
+        $expired->assertSee('name="expiry_medicine"', false);
+        $expired->assertSee('value="1"', false);
+
+        $active = $this->get(route('stock.entries.index', [
+            'wizard' => 1,
+            'expiry_medicine' => 0,
+            'q' => $medicine->name,
+        ]));
+        $active->assertOk();
+        $active->assertSee('ACTIVE-BATCH');
+        $active->assertDontSee('EXPIRED-BATCH');
+    }
+
     public function test_search_stock_wizard_hides_zero_available_qty_batches(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()

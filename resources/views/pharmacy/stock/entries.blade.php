@@ -33,6 +33,7 @@
 @section('content')
 @php
     $isWizard = (bool) ($wizard ?? false);
+    $expiryMedicine = (bool) ($expiryMedicine ?? false);
     $legend = [
         'expired' => ['label' => 'Expired', 'dot' => '#dc2626'],
         'expiring_60' => ['label' => 'Expiring in 60 Days', 'dot' => '#e11d48'],
@@ -58,6 +59,7 @@
     <form method="get" class="toolbar stock-entry-toolbar" action="{{ route('stock.entries.index') }}" id="stock-entry-filter-form">
         @if ($isWizard)
             <input type="hidden" name="wizard" value="1">
+            <input type="hidden" name="expiry_medicine" value="{{ $expiryMedicine ? '1' : '0' }}">
         @endif
         <label class="stock-entry-search">
             Search
@@ -72,7 +74,12 @@
             >
         </label>
         <span class="stock-entry-typing" id="stock-entry-typing" hidden>Filtering…</span>
-        <a class="btn-ghost" href="{{ route('stock.entries.index', $isWizard ? ['wizard' => 1] : []) }}" id="stock-entry-clear" @if ($q === '') hidden @endif>Clear</a>
+        <a
+            class="btn-ghost"
+            href="{{ route('stock.entries.index', $isWizard ? ['wizard' => 1, 'expiry_medicine' => $expiryMedicine ? 1 : 0] : []) }}"
+            id="stock-entry-clear"
+            @if ($q === '') hidden @endif
+        >Clear</a>
     </form>
 
     <div class="stock-expiry-legend" aria-label="Color and status reference">
@@ -147,6 +154,7 @@
 
     var endpoint = @json(route('stock.entries.index'));
     var isWizard = @json($isWizard);
+    var expiryMedicine = @json($expiryMedicine);
     var colCount = isWizard ? 19 : 17;
     var timer = null;
     var lastQuery = input.value || '';
@@ -484,7 +492,9 @@
         abortController = new AbortController();
         setTyping(true);
 
-        var url = endpoint + '?ajax=1&q=' + encodeURIComponent(term) + (isWizard ? '&wizard=1' : '');
+        var url = endpoint + '?ajax=1&q=' + encodeURIComponent(term)
+            + (isWizard ? '&wizard=1' : '')
+            + (isWizard ? ('&expiry_medicine=' + (expiryMedicine ? '1' : '0')) : '');
         return fetch(url, {
             headers: {
                 'Accept': 'application/json',
@@ -512,6 +522,7 @@
                 }
                 if (isWizard) {
                     params.push('wizard=1');
+                    params.push('expiry_medicine=' + (expiryMedicine ? '1' : '0'));
                 }
                 var nextUrl = endpoint + (params.length ? ('?' + params.join('&')) : '');
                 if (window.history && window.history.replaceState) {

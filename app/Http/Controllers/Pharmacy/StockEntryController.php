@@ -25,7 +25,13 @@ class StockEntryController extends Controller
     {
         $search = trim((string) $request->input('q', $request->input('search', '')));
         $wizard = $request->boolean('wizard');
-        $items = $this->filteredEntries($search, onlyPositiveAvailable: $wizard);
+        // Invoice Search Stock: expiry checkbox → expired only; otherwise non-expired only.
+        $expiryMedicine = $wizard && $request->boolean('expiry_medicine');
+        $items = $this->filteredEntries(
+            $search,
+            onlyPositiveAvailable: $wizard,
+            expiryFilter: $wizard ? ($expiryMedicine ? 'expired' : 'active') : null,
+        );
 
         if ($request->boolean('ajax') || $request->wantsJson()) {
             return response()->json([
@@ -44,6 +50,7 @@ class StockEntryController extends Controller
             'items' => $items,
             'q' => $search,
             'wizard' => $wizard,
+            'expiryMedicine' => $expiryMedicine,
         ]);
     }
 
@@ -216,21 +223,29 @@ class StockEntryController extends Controller
     }
 
     /**
+     * @param  'expired'|'active'|null  $expiryFilter
      * @return LengthAwarePaginator<int, EntryStock>
      */
-    private function filteredEntries(string $search, bool $onlyPositiveAvailable = false): LengthAwarePaginator
-    {
-        return $this->baseStockQuery($search, $onlyPositiveAvailable)
+    private function filteredEntries(
+        string $search,
+        bool $onlyPositiveAvailable = false,
+        ?string $expiryFilter = null,
+    ): LengthAwarePaginator {
+        return $this->baseStockQuery($search, $onlyPositiveAvailable, $expiryFilter)
             ->orderByDesc('id')
             ->paginate(80)
             ->withQueryString();
     }
 
     /**
+     * @param  'expired'|'active'|null  $expiryFilter
      * @return Builder<EntryStock>
      */
-    private function baseStockQuery(string $search, bool $onlyPositiveAvailable = false): Builder
-    {
+    private function baseStockQuery(
+        string $search,
+        bool $onlyPositiveAvailable = false,
+        ?string $expiryFilter = null,
+    ): Builder {
         $query = EntryStock::query()
             ->with(['medicine', 'potency', 'packing', 'company', 'group', 'rack.stockLocations'])
             ->whereNotNull('medicine_id')
@@ -241,6 +256,16 @@ class StockEntryController extends Controller
         if ($onlyPositiveAvailable) {
             // Search Stock (invoice wizard): hide batches with no sellable qty.
             $query->whereRaw('(stock - COALESCE(hold_qty, 0)) > 0');
+        }
+
+        if ($expiryFilter === 'expired') {
+            $query->whereNotNull('exp_date')
+                ->whereDate('exp_date', '<', now()->toDateString());
+        } elseif ($expiryFilter === 'active') {
+            $query->where(function (Builder $q): void {
+                $q->whereNull('exp_date')
+                    ->orWhereDate('exp_date', '>=', now()->toDateString());
+            });
         }
 
         if ($search !== '') {

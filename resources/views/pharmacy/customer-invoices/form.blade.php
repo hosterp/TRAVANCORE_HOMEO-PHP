@@ -783,7 +783,7 @@
                     @unless ($isQuotationForm)
                         <td class="invoice-header-label">Expiry Medicine</td>
                         <td class="invoice-header-value invoice-header-check">
-                            <input type="checkbox" name="expiry_medicine" value="1" @checked(old('expiry_medicine', $invoice->expiry_medicine))>
+                            <input type="checkbox" name="expiry_medicine" id="expiry-medicine" value="1" @checked(old('expiry_medicine', $invoice->expiry_medicine)) title="When checked, Search Stock lists expired batches only">
                         </td>
                     @endunless
                     @if ($isCreditNoteForm)
@@ -4420,7 +4420,14 @@
         if (!base) {
             return 'about:blank';
         }
-        return base + (base.indexOf('?') >= 0 ? '&' : '?') + '_ts=' + Date.now();
+        var expiryBox = document.getElementById('expiry-medicine')
+            || form.querySelector('input[name="expiry_medicine"]');
+        var expiryOn = !!(expiryBox && expiryBox.checked);
+        var params = [
+            '_ts=' + Date.now(),
+            'expiry_medicine=' + (expiryOn ? '1' : '0')
+        ];
+        return base + (base.indexOf('?') >= 0 ? '&' : '?') + params.join('&');
     }
 
     function resetStockWizardQtyFields() {

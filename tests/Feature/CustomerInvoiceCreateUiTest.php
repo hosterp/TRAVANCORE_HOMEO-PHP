@@ -36,6 +36,9 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('line-select-wrap', false);
         $response->assertSee('line-select-caret', false);
         $response->assertSee('Expiry Medicine');
+        $response->assertSee('id="expiry-medicine"', false);
+        $response->assertSee('expiry_medicine=', false);
+        $response->assertSee('stockWizardSrc', false);
         $response->assertSee('invoice-header-table', false);
         $response->assertSee('keydown', false);
         $response->assertSee('<option value="">—</option>', false);
