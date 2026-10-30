@@ -45,6 +45,8 @@ class CustomerQuickCreateTest extends TestCase
             ->assertSee('data-customer-type="b2c"', false)
             ->assertSee('data-customer-type="credit"', false)
             ->assertSee('is_credit_customer', false)
+            ->assertSee('syncPaymentModeForCustomer', false)
+            ->assertSee("isCreditCustomer ? 'credit' : 'cash'", false)
             ->assertSee("credentials: 'same-origin'", false)
             ->assertDontSee('value="__create__"', false)
             ->assertDontSee('value="__edit__"', false)

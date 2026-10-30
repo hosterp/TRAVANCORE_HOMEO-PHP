@@ -3173,6 +3173,27 @@
         customerHint.classList.toggle('is-error', !!isError);
     }
 
+    function syncPaymentModeForCustomer(isCreditCustomer) {
+        var select = form.querySelector('select[name="payment_mode"]') || paymentSelect;
+        if (!select) {
+            return;
+        }
+        var next = isCreditCustomer ? 'credit' : 'cash';
+        if (String(select.value || '') === next) {
+            syncResponsibleRequired();
+            return;
+        }
+        select.value = next;
+        if (typeof select.dispatchEvent === 'function') {
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        } else {
+            syncResponsibleRequired();
+            if (typeof recalcInvoice === 'function') {
+                recalcInvoice();
+            }
+        }
+    }
+
     function applyCustomerRecord(rec) {
         if (!customerField) {
             return;
@@ -3183,6 +3204,7 @@
                 customerSearchField.value = '';
             }
             setOldBalanceDisplay(0);
+            syncPaymentModeForCustomer(false);
             refreshLiveCredit();
             return;
         }
@@ -3198,6 +3220,7 @@
             phoneInput.value = stored.phone;
         }
         setOldBalanceDisplay(stored.old_balance);
+        syncPaymentModeForCustomer(!!stored.is_credit_customer);
         refreshLiveCredit();
         if (typeof customerField.dispatchEvent === 'function') {
             customerField.dispatchEvent(new Event('change', { bubbles: true }));
@@ -3628,6 +3651,7 @@
                 phoneInput.value = opt.getAttribute('data-phone');
             }
             setOldBalanceDisplay(opt ? opt.getAttribute('data-old-balance') : 0);
+            syncPaymentModeForCustomer(!!(opt && opt.getAttribute('data-is-credit') === '1'));
             refreshLiveCredit();
         });
     }

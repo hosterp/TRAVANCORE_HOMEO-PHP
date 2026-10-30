@@ -34,6 +34,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('data-customer-type="credit"', false);
         $response->assertSee('Show credit customers only', false);
         $response->assertSee('customerMatchesTypeFilter', false);
+        $response->assertSee('syncPaymentModeForCustomer', false);
+        $response->assertSee("isCreditCustomer ? 'credit' : 'cash'", false);
         $response->assertSee('autofocus', false);
         $response->assertSee('name="pharmacy_doctor_id"', false);
         $response->assertSee('id="invoice-doctor"', false);
