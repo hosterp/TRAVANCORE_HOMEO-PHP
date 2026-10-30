@@ -477,15 +477,25 @@
                             $selectedPrevious = old('previous_invoice', $invoice->previous_invoice);
                             $previousInvoices = $previousInvoices ?? collect();
                         @endphp
-                        <select id="previous-invoice" name="previous_invoice" title="Select a previous bill for this supplier, then Load Invoice Line">
-                            <option value="">— Select previous bill —</option>
-                            @foreach ($previousInvoices as $prev)
-                                <option
-                                    value="{{ $prev->displayNumber() }}"
-                                    data-id="{{ $prev->id }}"
-                                    @selected($selectedPrevious == $prev->displayNumber() || (string) $selectedPrevious === (string) $prev->id)
-                                >{{ $prev->displayNumber() }} · {{ optional($prev->invoice_date)->format('d/m/Y') ?: '—' }} · ₹{{ number_format((float) $prev->total, 2) }}</option>
-                            @endforeach
+                        <select id="previous-invoice" name="previous_invoice" title="Earlier bills for this supplier (with lines). Use Open Search to find other suppliers’ bills.">
+                            @php
+                                $hasSupplierForPrevious = (int) old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id ?: 0) > 0;
+                                $previousInvoiceOptions = $previousInvoices ?? collect();
+                            @endphp
+                            @if (! $hasSupplierForPrevious)
+                                <option value="">— Select a supplier first —</option>
+                            @elseif ($previousInvoiceOptions->isEmpty())
+                                <option value="">— No earlier bills for this supplier —</option>
+                            @else
+                                <option value="">— Select previous bill —</option>
+                                @foreach ($previousInvoiceOptions as $prev)
+                                    <option
+                                        value="{{ $prev->displayNumber() }}"
+                                        data-id="{{ $prev->id }}"
+                                        @selected($selectedPrevious == $prev->displayNumber() || (string) $selectedPrevious === (string) $prev->id)
+                                    >{{ $prev->displayNumber() }} · {{ optional($prev->invoice_date)->format('d/m/Y') ?: '—' }} · ₹{{ number_format((float) $prev->total, 2) }}</option>
+                                @endforeach
+                            @endif
                         </select>
                     </div>
                     <div class="si-odoo-field">
@@ -825,7 +835,9 @@
             return;
         }
         var supplierId = supplierField.value;
-        previousInvoiceField.innerHTML = '<option value="">— Select previous bill —</option>';
+        previousInvoiceField.innerHTML = supplierId
+            ? '<option value="">— Loading previous bills… —</option>'
+            : '<option value="">— Select a supplier first —</option>';
         if (!supplierId) {
             return;
         }
@@ -835,8 +847,16 @@
         fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (res) { return res.json(); })
             .then(function (data) {
+                var invoices = data.invoices || [];
                 var keep = preserveValue || '';
-                (data.invoices || []).forEach(function (inv) {
+                previousInvoiceField.innerHTML = '';
+                var placeholder = document.createElement('option');
+                placeholder.value = '';
+                placeholder.textContent = invoices.length
+                    ? '— Select previous bill —'
+                    : '— No earlier bills for this supplier —';
+                previousInvoiceField.appendChild(placeholder);
+                invoices.forEach(function (inv) {
                     var opt = document.createElement('option');
                     opt.value = inv.number;
                     opt.setAttribute('data-id', String(inv.id));
@@ -847,7 +867,9 @@
                     previousInvoiceField.appendChild(opt);
                 });
             })
-            .catch(function () { /* ignore */ });
+            .catch(function () {
+                previousInvoiceField.innerHTML = '<option value="">— Could not load previous bills —</option>';
+            });
     }
 
     function refreshPurchaseOrders(preserveValue) {

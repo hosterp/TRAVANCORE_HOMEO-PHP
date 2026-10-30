@@ -88,7 +88,8 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('Previous Inv');
         $response->assertSee('name="previous_invoice"', false);
         $response->assertSee('id="previous-invoice"', false);
-        $response->assertSee('Select previous bill');
+        $response->assertSee('previous-invoice', false);
+        $response->assertSee('No earlier bills for this supplier', false);
         $response->assertSee('loadPreviousInvoiceLines', false);
         $response->assertSee('previous-options', false);
         $response->assertSee('copy-lines', false);

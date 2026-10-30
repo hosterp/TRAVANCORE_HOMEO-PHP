@@ -172,4 +172,23 @@ class SupplierInvoicePreviousInvTest extends TestCase
         $response->assertSee($previous->displayNumber());
         $response->assertSee('Load Invoice Line');
     }
+
+    public function test_previous_inv_shows_empty_message_when_supplier_has_no_earlier_bills(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'Solo Supplier '.uniqid()]);
+        $draft = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $response = $this->get(route('supplier-invoices.edit', $draft));
+        $response->assertOk();
+        $response->assertSee('— No earlier bills for this supplier —', false);
+    }
 }
