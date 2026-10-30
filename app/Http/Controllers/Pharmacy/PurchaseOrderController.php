@@ -167,7 +167,7 @@ class PurchaseOrderController extends Controller
                     'rack_id' => $line->rack_id,
                     'batch' => $stock?->batch,
                     'mfd' => $stock?->mfd_date,
-                    'exp' => optional($stock?->exp_date)->toDateString(),
+                    'exp' => optional($stock?->exp_date)->format('m/Y'),
                     'mrp' => $mrp,
                     'ordered_qty' => $qty,
                     'received_qty' => $qty,

@@ -63,6 +63,36 @@ class SupplierInvoiceLineRequiredTest extends TestCase
         $this->assertSame(0, $invoice->fresh()->lines()->count());
     }
 
+    /**
+     * @return array{medicine_id:int,potency_id:int,company_id:int,packing_id:int,group_id:int}
+     */
+    private function lineMasterIds(): array
+    {
+        $groupId = PharmacyGroup::query()->value('id')
+            ?? PharmacyGroup::query()->create([
+                'name' => 'SI Test Group '.uniqid(),
+                'tax' => 5,
+                'type' => 'medicine',
+            ])->id;
+
+        return [
+            'medicine_id' => PharmacyMedicine::query()->value('id')
+                ?? PharmacyMedicine::query()->create([
+                    'name' => 'SI Test Med '.uniqid(),
+                    'is_available' => true,
+                    'can_be_sold' => true,
+                    'can_be_purchased' => true,
+                ])->id,
+            'potency_id' => PharmacyPotency::query()->value('id')
+                ?? PharmacyPotency::query()->create(['name' => 'SI Test Pot '.uniqid()])->id,
+            'company_id' => PharmacyCompany::query()->value('id')
+                ?? PharmacyCompany::query()->create(['name' => 'SI Test Co '.uniqid()])->id,
+            'packing_id' => PharmacyPacking::query()->value('id')
+                ?? PharmacyPacking::query()->create(['name' => 'SI Test Pack '.uniqid()])->id,
+            'group_id' => $groupId,
+        ];
+    }
+
     public function test_complete_required_line_fields_save_successfully(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
@@ -78,6 +108,8 @@ class SupplierInvoiceLineRequiredTest extends TestCase
             'state' => 'draft',
         ]);
 
+        $masters = $this->lineMasterIds();
+
         $response = $this->put(route('supplier-invoices.update', $invoice), [
             'pharmacy_supplier_id' => $supplier->id,
             'supplier_invoice_no' => 'LINE-OK-1',
@@ -85,12 +117,7 @@ class SupplierInvoiceLineRequiredTest extends TestCase
             'delivery_date' => now()->toDateString(),
             'bill_discount' => 0,
             'lines' => [
-                0 => [
-                    'medicine_id' => PharmacyMedicine::query()->value('id'),
-                    'potency_id' => PharmacyPotency::query()->value('id'),
-                    'company_id' => PharmacyCompany::query()->value('id'),
-                    'packing_id' => PharmacyPacking::query()->value('id'),
-                    'group_id' => PharmacyGroup::query()->value('id'),
+                0 => array_merge($masters, [
                     'mrp' => 100,
                     'received_qty' => 10,
                     'ordered_qty' => 10,
@@ -98,7 +125,7 @@ class SupplierInvoiceLineRequiredTest extends TestCase
                     'discount_percent' => 0,
                     'tax_percent' => 5,
                     'u_price' => 100,
-                ],
+                ]),
                 1 => [
                     'medicine_id' => '',
                     'received_qty' => '',
@@ -109,5 +136,57 @@ class SupplierInvoiceLineRequiredTest extends TestCase
         $response->assertRedirect(route('supplier-invoices.edit', $invoice));
         $response->assertSessionHasNoErrors();
         $this->assertSame(1, $invoice->fresh()->lines()->count());
+    }
+
+    public function test_mfd_and_exp_accept_four_digit_month_year_input(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->firstOrFail();
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $masters = $this->lineMasterIds();
+
+        $response = $this->put(route('supplier-invoices.update', $invoice), [
+            'pharmacy_supplier_id' => $supplier->id,
+            'supplier_invoice_no' => 'LINE-DATE-1',
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'bill_discount' => 0,
+            'lines' => [
+                0 => array_merge($masters, [
+                    'mfd' => '1222',
+                    'exp' => '0625',
+                    'mrp' => 100,
+                    'received_qty' => 10,
+                    'ordered_qty' => 10,
+                    'free_qty' => 0,
+                    'discount_percent' => 0,
+                    'tax_percent' => 5,
+                    'u_price' => 100,
+                ]),
+            ],
+        ]);
+
+        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
+        $response->assertSessionHasNoErrors();
+
+        $line = $invoice->fresh()->lines()->first();
+        $this->assertNotNull($line);
+        $this->assertSame('12/2022', $line->mfd);
+        $this->assertSame('2025-06-30', optional($line->exp)->toDateString());
+
+        $edit = $this->get(route('supplier-invoices.edit', $invoice));
+        $edit->assertOk();
+        $edit->assertSee('value="12/2022"', false);
+        $edit->assertSee('value="06/2025"', false);
     }
 }

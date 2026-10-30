@@ -940,7 +940,92 @@
         if (!el) {
             return;
         }
-        el.value = value == null || value === undefined ? '' : String(value);
+        var next = value == null || value === undefined ? '' : String(value);
+        if (el.classList && el.classList.contains('js-month-year')) {
+            next = formatMonthYearValue(next);
+        }
+        el.value = next;
+    }
+
+    /**
+     * Turn 1222 / 12/22 / 2022-12-01 into MM/YYYY (e.g. 12/2022).
+     */
+    function formatMonthYearValue(value) {
+        var raw = String(value || '').trim();
+        if (!raw) {
+            return '';
+        }
+
+        var iso = raw.match(/^(\d{4})-(\d{2})(?:-\d{2})?$/);
+        if (iso) {
+            return iso[2] + '/' + iso[1];
+        }
+
+        var full = raw.match(/^(\d{1,2})\/(\d{4})$/);
+        if (full) {
+            var fullMonth = parseInt(full[1], 10);
+            if (fullMonth >= 1 && fullMonth <= 12) {
+                return String(fullMonth).padStart(2, '0') + '/' + full[2];
+            }
+            return raw;
+        }
+
+        var short = raw.match(/^(\d{1,2})\/(\d{2})$/);
+        if (short) {
+            var shortMonth = parseInt(short[1], 10);
+            if (shortMonth >= 1 && shortMonth <= 12) {
+                return String(shortMonth).padStart(2, '0') + '/20' + short[2];
+            }
+            return raw;
+        }
+
+        var digits = raw.replace(/\D/g, '');
+        if (digits.length === 4) {
+            var month = parseInt(digits.slice(0, 2), 10);
+            var year = digits.slice(2, 4);
+            if (month >= 1 && month <= 12) {
+                return String(month).padStart(2, '0') + '/20' + year;
+            }
+        }
+
+        return raw;
+    }
+
+    function applyMonthYearFormat(el) {
+        if (!el) {
+            return;
+        }
+        var formatted = formatMonthYearValue(el.value);
+        if (formatted !== el.value) {
+            el.value = formatted;
+        }
+    }
+
+    function bindMonthYearFields(row) {
+        if (!row) {
+            return;
+        }
+        row.querySelectorAll('.js-month-year').forEach(function (el) {
+            if (el.dataset.monthYearBound === '1') {
+                return;
+            }
+            el.dataset.monthYearBound = '1';
+            el.addEventListener('blur', function () {
+                applyMonthYearFormat(el);
+            });
+            el.addEventListener('input', function () {
+                var digits = String(el.value || '').replace(/\D/g, '');
+                // Auto-format as soon as MMYY is typed (e.g. 1222 → 12/2022).
+                if (digits.length === 4 && String(el.value || '').indexOf('/') === -1) {
+                    applyMonthYearFormat(el);
+                }
+            });
+            el.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    applyMonthYearFormat(el);
+                }
+            });
+        });
     }
 
     function fillLineRow(row, line) {
@@ -1997,6 +2082,7 @@
         bindMedicineMasterLink(row);
         bindGroupMasterLink(row);
         bindGroupTaxResolvers(row);
+        bindMonthYearFields(row);
         if (window.PharmacyInvoiceMasterCombobox) {
             window.PharmacyInvoiceMasterCombobox.bindAll(row);
         }

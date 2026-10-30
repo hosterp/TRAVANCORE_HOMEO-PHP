@@ -101,6 +101,13 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('>Group *</th>', false);
         $response->assertSee('>Mfd</th>', false);
         $response->assertSee('>Exp</th>', false);
+        $response->assertSee('js-line-mfd', false);
+        $response->assertSee('js-line-exp', false);
+        $response->assertSee('js-month-year', false);
+        $response->assertSee('formatMonthYearValue', false);
+        $response->assertSee('1222', false);
+        $response->assertSee('placeholder="MM/YYYY"', false);
+        $response->assertDontSee('type="date" name="lines[0][exp]"', false);
         $response->assertSee('>Ord</th>', false);
         $response->assertSee('>Rec *</th>', false);
         $response->assertSee('js-line-required', false);

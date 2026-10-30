@@ -15,6 +15,7 @@ use App\Models\PurchaseOrder;
 use App\Models\SupplierInvoice;
 use App\Services\Pharmacy\SupplierInvoiceService;
 use App\Services\Pharmacy\WkhtmlToPdf;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -592,7 +593,7 @@ class SupplierInvoiceController extends Controller
             'rack_id' => $line->rack_id,
             'batch' => $line->batch,
             'mfd' => $line->mfd,
-            'exp' => optional($line->exp)->toDateString(),
+            'exp' => optional($line->exp)->format('m/Y'),
             'mrp' => $line->mrp,
             'ordered_qty' => $line->ordered_qty ?: $line->received_qty ?: $line->qty,
             'received_qty' => $line->received_qty ?: $line->qty,
@@ -649,6 +650,8 @@ class SupplierInvoiceController extends Controller
             if (! is_array($line) || $this->isBlankLine($line)) {
                 continue;
             }
+            $line['mfd'] = $this->normalizeMonthYearString($line['mfd'] ?? null);
+            $line['exp'] = $this->normalizeExpiryDate($line['exp'] ?? null);
             $lines[$index] = $line;
         }
 
@@ -670,7 +673,7 @@ class SupplierInvoiceController extends Controller
                 'lines.*.rack_id' => ['nullable', 'exists:pharmacy_racks,id'],
                 'lines.*.line_uid' => ['nullable', 'string', 'max:64'],
                 'lines.*.batch' => ['nullable', 'string', 'max:100'],
-                'lines.*.mfd' => ['nullable', 'string', 'max:20'],
+                'lines.*.mfd' => ['nullable', 'string', 'max:20', 'regex:/^\d{2}\/\d{4}$/'],
                 'lines.*.exp' => ['nullable', 'date'],
                 'lines.*.ordered_qty' => ['nullable', 'numeric', 'min:0'],
                 'lines.*.free_qty' => ['nullable', 'numeric', 'min:0'],
@@ -691,6 +694,75 @@ class SupplierInvoiceController extends Controller
                 'lines.*.received_qty.gt' => 'Received qty must be greater than zero.',
             ]
         )->validate()['lines'];
+    }
+
+    /**
+     * Normalize typed values like 1222 or 12/22 into MM/YYYY.
+     */
+    private function normalizeMonthYearString(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+        if ($value === '') {
+            return null;
+        }
+
+        if (preg_match('/^(\d{4})-(\d{2})(?:-\d{2})?$/', $value, $iso)) {
+            return $iso[2].'/'.$iso[1];
+        }
+
+        if (preg_match('/^(\d{4})$/', $value, $digits)) {
+            $month = (int) substr($digits[1], 0, 2);
+            $year = (int) substr($digits[1], 2, 2);
+            if ($month >= 1 && $month <= 12) {
+                return sprintf('%02d/20%02d', $month, $year);
+            }
+        }
+
+        if (preg_match('/^(\d{1,2})\/(\d{2})$/', $value, $short)) {
+            $month = (int) $short[1];
+            if ($month >= 1 && $month <= 12) {
+                return sprintf('%02d/20%s', $month, $short[2]);
+            }
+        }
+
+        if (preg_match('/^(\d{1,2})\/(\d{4})$/', $value, $full)) {
+            $month = (int) $full[1];
+            if ($month >= 1 && $month <= 12) {
+                return sprintf('%02d/%04d', $month, (int) $full[2]);
+            }
+        }
+
+        return $value;
+    }
+
+    /**
+     * Accept MM/YYYY (or ISO date) and store expiry as the last day of that month.
+     */
+    private function normalizeExpiryDate(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+        if ($value === '') {
+            return null;
+        }
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            return $value;
+        }
+
+        $monthYear = $this->normalizeMonthYearString($value);
+        if (is_string($monthYear) && preg_match('/^(\d{2})\/(\d{4})$/', $monthYear, $match)) {
+            return Carbon::create((int) $match[2], (int) $match[1], 1)->endOfMonth()->toDateString();
+        }
+
+        return $value;
     }
 
     /**
