@@ -76,8 +76,8 @@
                             : route($showRoute, $inv);
                         $verifyStatus = $inv->staff_verified_at ? 'Verified' : 'Not Verified';
 
-                        if (! empty($inv->is_holding_invoice) || ! empty($inv->is_packing_invoice)) {
-                            // Holding/packing trees: Open, Cancelled, Move to Holding, Moved to CI.
+                        if (! empty($inv->is_holding_invoice) || ! empty($inv->is_packing_invoice) || $invoiceState === 'moved_to_holding') {
+                            // Holding/packing/CI-moved trees: Open, Cancelled, Move to Holding, Moved to CI.
                             $listState = match ($invoiceState) {
                                 'moved' => 'moved',
                                 'moved_to_holding' => 'moved_to_holding',

@@ -131,6 +131,7 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee(route('customer-invoices.create'), false);
         $response->assertSee('Save');
         $response->assertSee('Save As Holding Invoice');
+        $response->assertSee('name="open_hold"', false);
         $response->assertSee('Print Invoice(F10)');
         $response->assertSee('data-print-overlay="1"', false);
         $response->assertSee('openPharmacyPrintOverlay', false);

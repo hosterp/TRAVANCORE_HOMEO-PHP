@@ -274,6 +274,43 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $this->assertMatchesRegularExpression('/^\d{4}\/\d{4}-\d{2}$/', (string) $invoice->invoice_number);
         $this->assertSame(17.0, (float) $stock->fresh()->stock);
         $this->assertSame(0.0, (float) $stock->fresh()->hold_qty);
+        $this->assertSame(1, $invoice->lines()->count());
+
+        $tree = $this->get(route('customer-invoices.index'));
+        $tree->assertOk();
+        $tree->assertSee('Move to Holding Invoice');
+        $tree->assertSee($invoice->displayNumber(), false);
+        $tree->assertSee('ci-row-moved-to-holding', false);
+    }
+
+    public function test_save_as_holding_button_saves_bill_before_password_wizard(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $form = $this->get(route('customer-invoices.edit', $invoice));
+        $form->assertOk();
+        $form->assertSee('name="open_hold"', false);
+        $form->assertSee('btn-hold-invoice-wizard', false);
+        $form->assertSee('open_hold', false);
+
+        $this->put(route('customer-invoices.update', $invoice), [
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'invoice_date' => now()->toDateString(),
+            'open_hold' => '1',
+            'lines' => [],
+        ])
+            ->assertRedirect(route('customer-invoices.edit', $invoice))
+            ->assertSessionHas('open_hold', true);
     }
 
     public function test_print_invoice_renders_printable_template(): void
@@ -295,6 +332,8 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $response->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
         $response->assertSee('TAX INVOICE');
         $response->assertSee('(Goods and services tax invoice rule)');
+        $response->assertSee('Odoo 17', false);
+        $response->assertSee('--odoo-primary', false);
         $response->assertSee('Customer Name');
         $response->assertSee('Invoice No');
         $response->assertSee('PRODUCT NAME');

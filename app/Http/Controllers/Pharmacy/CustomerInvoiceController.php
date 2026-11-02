@@ -38,7 +38,20 @@ class CustomerInvoiceController extends Controller
         return view('pharmacy.customer-invoices.index', [
             'title' => 'Customer Invoices',
             'invoices' => CustomerInvoice::with(['customer', 'billedByUser'])
-                ->regularCustomerBills()
+                // Include bills moved to holding so the tree can show "Move to Holding Invoice".
+                ->where('is_packing_invoice', false)
+                ->where('is_quotation_invoice', false)
+                ->where('is_credit_note', false)
+                ->where('is_debit_note', false)
+                ->where('is_b2b_invoice', false)
+                ->where(function ($query) {
+                    $query->where('is_holding_invoice', false)
+                        ->orWhere('state', 'moved_to_holding');
+                })
+                ->where(function ($query) {
+                    $query->whereNull('pharmacy_customer_id')
+                        ->orWhereHas('customer', fn ($customer) => $customer->where('is_b2b', false));
+                })
                 ->orderByRaw("COALESCE(NULLIF(regexp_replace(invoice_number, '[^0-9]', '', 'g'), '')::bigint, id) DESC")
                 ->orderByDesc('id')
                 ->paginate(20),
@@ -124,7 +137,8 @@ class CustomerInvoiceController extends Controller
     public function edit(CustomerInvoice $customerInvoice): View|RedirectResponse
     {
         if (strtolower((string) $customerInvoice->state) === 'cancelled') {
-            return redirect()->route('customer-invoices.show', $customerInvoice);
+            return redirect()->route('customer-invoices.index')
+                ->with('status', 'Cancelled invoices open from the tree view only.');
         }
 
         $customerInvoice->load('lines');
@@ -160,6 +174,11 @@ class CustomerInvoiceController extends Controller
         $this->rememberWorkTimerState($request, (int) $customerInvoice->id);
 
         $redirect = redirect()->route('customer-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
+
+        // Save full bill first, then open Hold / Pay wizards so lines are not trimmed.
+        if ($request->boolean('open_hold')) {
+            return $redirect->with('open_hold', true);
+        }
 
         if ($request->boolean('open_pay')) {
             return $redirect->with('open_pay', true);

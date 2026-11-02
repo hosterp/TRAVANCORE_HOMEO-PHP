@@ -60,7 +60,9 @@ class CustomerInvoiceIndexUiTest extends TestCase
         $response->assertSee('>Status</th>', false);
         $response->assertDontSee('>State</th>', false);
         $response->assertDontSee('>Open</a>', false);
+        $response->assertDontSee('>Open</button>', false);
         $response->assertSee('ci-clickable-row', false);
+        $response->assertSee('data-href="'.route('customer-invoices.edit', $invoice).'"', false);
         $response->assertSee($invoice->displayNumber(), false);
         $response->assertSee($customer->name);
         $response->assertSee('Yes');
@@ -69,5 +71,37 @@ class CustomerInvoiceIndexUiTest extends TestCase
         $response->assertSee('₹ 952.38', false);
         $response->assertSee('₹ 47.62', false);
         $response->assertSee('₹ 1,000.00', false);
+        $response->assertSee('ci-row-posted', false);
+    }
+
+    public function test_tree_view_shows_move_to_holding_status_for_held_bills(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'moved_to_holding',
+            'status' => 'moved_to_holding',
+            'is_holding_invoice' => true,
+            'holding_is_open' => true,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+            'is_b2b_invoice' => false,
+            'billed_by' => $user->id,
+            'total' => 200,
+            'balance' => 200,
+        ]);
+
+        $response = $this->get(route('customer-invoices.index'));
+        $response->assertOk();
+        $response->assertSee('Move to Holding Invoice');
+        $response->assertSee('ci-row-moved-to-holding', false);
+        $response->assertSee($invoice->displayNumber(), false);
+        $response->assertDontSee('>Open</a>', false);
     }
 }

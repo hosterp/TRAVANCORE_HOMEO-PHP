@@ -551,6 +551,9 @@
                         <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
                         <span class="cci-status-pill {{ $invoiceState === 'holding' ? 'is-active' : '' }}">Hold</span>
                         <span class="cci-status-pill {{ in_array($invoiceState, ['open', 'posted'], true) ? 'is-active' : '' }}">Open</span>
+                        @if ($invoiceState === 'moved_to_holding')
+                            <span class="cci-status-pill is-active">Move to Holding Invoice</span>
+                        @endif
                         <span class="cci-status-pill {{ in_array($invoiceState, ['paid'], true) || ($invoice->payment_state ?? '') === 'paid' ? 'is-active' : '' }}">Paid</span>
                         <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
                     @endif
@@ -630,9 +633,18 @@
                         <a class="btn-primary" href="{{ route('customer-invoices.index') }}">Back to Cash/Credit</a>
                     @endif
                     @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice && ! $isReturnNoteForm && ! $isQuotationForm)
-                        <button type="button" class="btn-secondary js-open-hold-wizard" id="btn-hold-invoice">
+                        {{-- Save first (open_hold) so unsaved lines are kept, then password wizard opens. --}}
+                        <button
+                            type="submit"
+                            name="open_hold"
+                            value="1"
+                            class="btn-secondary"
+                            id="btn-hold-invoice"
+                            title="Save this bill, then confirm staff password to move it to holding"
+                        >
                             {{ $isPackingForm ? 'Save As Hold Bill' : 'Save As Holding Invoice' }}
                         </button>
+                        <button type="button" class="js-open-hold-wizard" id="btn-hold-invoice-wizard" hidden aria-hidden="true" tabindex="-1"></button>
                     @endif
                     @if ($isCreditNoteForm && $invoice->exists && $invoiceState === 'draft')
                         <button
@@ -5250,6 +5262,17 @@
     bindPasswordWizard('.js-open-hold-wizard', 'hold-password-wizard');
     bindPasswordWizard('.js-open-cancel-wizard', 'cancel-password-wizard');
     bindPasswordWizard('.js-open-verify-wizard', 'verify-password-wizard');
+
+    // After Save As Holding Invoice saves the full bill, open the staff-password wizard.
+    if (@json((bool) session('open_hold', false))) {
+        var holdWizardTrigger = document.getElementById('btn-hold-invoice-wizard')
+            || document.querySelector('.js-open-hold-wizard');
+        if (holdWizardTrigger) {
+            window.setTimeout(function () {
+                holdWizardTrigger.click();
+            }, 30);
+        }
+    }
 
     (function initWorkHourTimer() {
         var startEl = document.getElementById('cci-work-start');
