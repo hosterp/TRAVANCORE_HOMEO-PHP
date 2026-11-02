@@ -30,11 +30,15 @@ class PackingSlipUiTest extends TestCase
         $response->assertSee('Search Stock (F3)');
         $response->assertSee('Select Packing Slip');
         $response->assertSee('Select Customer Invoice');
-        $response->assertSee('id="select-packing-slip"', false);
+        $response->assertSee('id="select-packing-slip-search"', false);
+        $response->assertSee('id="select-customer-invoice-search"', false);
         $response->assertSee('Add a line');
         $response->assertSee('>Product</th>', false);
         $response->assertSee('>Potency</th>', false);
         $response->assertSee('>Rack</th>', false);
+        $response->assertDontSee('Expiry Medicine');
+        $response->assertSee('data-customer-type="credit"', false);
+        $response->assertSee(route('masters.doctors.quick-store'), false);
     }
 
     public function test_packing_slip_create_opens_edit_form(): void

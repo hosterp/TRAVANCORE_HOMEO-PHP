@@ -1,0 +1,117 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CustomerInvoice;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class PackingSlipFormUiTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    public function test_packing_form_credit_filter_lookups_doctor_and_no_expiry(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_packing_invoice' => true,
+            'packing_is_open' => true,
+        ]);
+
+        $response = $this->get(route('packing-slips.edit', $invoice));
+        $response->assertOk();
+        $response->assertDontSee('Expiry Medicine');
+        $response->assertDontSee('id="expiry-medicine"', false);
+        $response->assertSee('Select Packing Slip');
+        $response->assertSee('Select Customer Invoice');
+        $response->assertSee('id="select-packing-slip-search"', false);
+        $response->assertSee('id="select-customer-invoice-search"', false);
+        $response->assertDontSee('id="select-packing-slip" class="cci-lookup-select"', false);
+        $response->assertSee('invoice-customer-type-filter', false);
+        $response->assertSee('data-customer-type="credit"', false);
+        $response->assertDontSee('data-customer-type="all"', false);
+        $response->assertSee(route('masters.doctors.quick-store'), false);
+        $response->assertSee(route('masters.doctors.quick-update', ['doctor' => '__ID__']), false);
+        $response->assertSee('Type to filter…');
+        $response->assertDontSee('data-create-url="'.route('masters.responsibles.quick-store').'"', false);
+        $response->assertSee('pharmacyConfirmNavigate', false);
+        $response->assertSee('select-packing-slip-search', false);
+        $response->assertSee('js-open-hold-wizard', false);
+        $response->assertSee('Product Search');
+        $response->assertSee('name="product_search_enabled"', false);
+        $response->assertDontSee('Move to Holding Invoice');
+    }
+
+    public function test_packing_form_shows_move_to_holding_status_after_hold(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'moved_to_holding',
+            'status' => 'moved_to_holding',
+            'is_packing_invoice' => true,
+            'packing_is_open' => false,
+            'is_holding_invoice' => true,
+            'holding_is_open' => true,
+        ]);
+
+        $response = $this->get(route('packing-slips.edit', $invoice));
+        $response->assertOk();
+        $response->assertSee('Move to Holding Invoice');
+        $response->assertSee('cci-status-pill is-active">Move to Holding Invoice', false);
+    }
+
+    public function test_save_as_hold_bill_keeps_packing_row_with_moved_to_holding_status(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        if (! $user->staff_password) {
+            $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+        }
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_packing_invoice' => true,
+            'packing_is_open' => true,
+        ]);
+
+        $this->post(route('customer-invoices.hold', $invoice), [
+            'password' => 'staff123',
+        ])->assertRedirect(route('holding-invoices.index'));
+
+        $invoice->refresh();
+        $this->assertTrue((bool) $invoice->is_packing_invoice);
+        $this->assertTrue((bool) $invoice->is_holding_invoice);
+        $this->assertFalse((bool) $invoice->packing_is_open);
+        $this->assertSame('moved_to_holding', $invoice->state);
+
+        $tree = $this->get(route('packing-slips.index'));
+        $tree->assertOk();
+        $tree->assertSee('Move to Holding Invoice');
+        $tree->assertSee($invoice->displayNumber(), false);
+        $tree->assertSee('ci-row-moved-to-holding', false);
+    }
+}

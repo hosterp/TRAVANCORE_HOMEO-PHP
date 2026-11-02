@@ -190,8 +190,13 @@ class CustomerInvoiceService
 
         return DB::transaction(function () use ($invoice) {
             // Keep the full bill — only reflag as holding with a distinct status.
+            // Packing slips keep is_packing_invoice so the packing tree can show
+            // "Move to Holding Invoice" after Save As Hold Bill.
             $invoice->is_holding_invoice = true;
             $invoice->holding_is_open = true;
+            if ($invoice->is_packing_invoice) {
+                $invoice->packing_is_open = false;
+            }
             $number = CustomerInvoice::nextHoldingInvoiceNumber(
                 $invoice->invoice_date?->toDateString() ?? now()->toDateString()
             );

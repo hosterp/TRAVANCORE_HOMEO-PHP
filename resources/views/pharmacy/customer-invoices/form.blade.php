@@ -9,10 +9,12 @@
     $isQuotationForm = $formRoutePrefix === 'quotations' || (bool) ($invoice->is_quotation_invoice ?? false);
     $isB2bForm = $formRoutePrefix === 'b2b-invoices' || (bool) ($invoice->is_b2b_invoice ?? false);
     $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
-    $showCustomerTypeFilter = in_array($formRoutePrefix, ['customer-invoices', 'b2b-invoices', 'holding-invoices'], true)
+    $showCustomerTypeFilter = in_array($formRoutePrefix, ['customer-invoices', 'b2b-invoices', 'holding-invoices', 'packing-slips'], true)
         && ! $isCreditNoteForm
         && ! $isDebitNoteForm;
-    $holdingCreditFilterOnly = $formRoutePrefix === 'holding-invoices' || (bool) ($invoice->is_holding_invoice ?? false);
+    $holdingCreditFilterOnly = in_array($formRoutePrefix, ['holding-invoices', 'packing-slips'], true)
+        || (bool) ($invoice->is_holding_invoice ?? false)
+        || (bool) ($invoice->is_packing_invoice ?? false);
 @endphp
 @section('title', $isQuotationForm ? 'Quotation' : ($isDebitNoteForm ? 'Debit Note' : ($isCreditNoteForm ? 'Credit Note' : ($isPackingForm ? 'Packing Slip' : ($isHoldingForm ? 'Holding Invoice' : ($isB2bForm ? 'B2B Invoice' : 'Invoice Form'))))))
 
@@ -443,10 +445,12 @@
     $isQuotationForm = $prefix === 'quotations' || (bool) ($invoice->is_quotation_invoice ?? false);
     $isB2bForm = $prefix === 'b2b-invoices' || (bool) ($invoice->is_b2b_invoice ?? false);
     $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
-    $showCustomerTypeFilter = in_array($prefix, ['customer-invoices', 'b2b-invoices', 'holding-invoices'], true)
+    $showCustomerTypeFilter = in_array($prefix, ['customer-invoices', 'b2b-invoices', 'holding-invoices', 'packing-slips'], true)
         && ! $isCreditNoteForm
         && ! $isDebitNoteForm;
-    $holdingCreditFilterOnly = $prefix === 'holding-invoices' || (bool) ($invoice->is_holding_invoice ?? false);
+    $holdingCreditFilterOnly = in_array($prefix, ['holding-invoices', 'packing-slips'], true)
+        || (bool) ($invoice->is_holding_invoice ?? false)
+        || (bool) ($invoice->is_packing_invoice ?? false);
     $selectedCustomerId = old('pharmacy_customer_id', $invoice->pharmacy_customer_id);
     $selectedSupplierId = old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id);
     $selectedSourceSupplierInvoiceId = old('source_supplier_invoice_id', $invoice->source_supplier_invoice_id);
@@ -523,9 +527,16 @@
                         <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
                         <span class="cci-status-pill {{ $invoiceState === 'posted' ? 'is-active' : '' }}">Posted</span>
                         <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
-                    @elseif ($isQuotationForm || $isPackingForm)
+                    @elseif ($isPackingForm)
                         <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                        <span class="cci-status-pill {{ ($isQuotationForm ? $quotationIsOpen : $packingIsOpen) || in_array($invoiceState, ['open', 'posted', 'paid'], true) ? 'is-active' : '' }}">Open</span>
+                        <span class="cci-status-pill {{ ($packingIsOpen || in_array($invoiceState, ['open', 'posted', 'paid'], true)) && ! in_array($invoiceState, ['moved_to_holding', 'cancelled'], true) ? 'is-active' : '' }}">Open</span>
+                        @if ($invoiceState === 'moved_to_holding')
+                            <span class="cci-status-pill is-active">Move to Holding Invoice</span>
+                        @endif
+                        <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
+                    @elseif ($isQuotationForm)
+                        <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                        <span class="cci-status-pill {{ $quotationIsOpen || in_array($invoiceState, ['open', 'posted', 'paid'], true) ? 'is-active' : '' }}">Open</span>
                         @if ($invoiceState === 'cancelled')
                             <span class="cci-status-pill is-active">Cancelled</span>
                         @endif
@@ -771,7 +782,12 @@
                                 }
                             }
                         @endphp
-                        <div class="invoice-master-combobox" data-create-url="{{ route('masters.responsibles.quick-store') }}">
+                        <div
+                            class="invoice-master-combobox"
+                            @unless ($isPackingForm)
+                                data-create-url="{{ route('masters.responsibles.quick-store') }}"
+                            @endunless
+                        >
                             <select
                                 name="responsible_person_id"
                                 id="invoice-responsible"
@@ -789,7 +805,7 @@
                                 id="invoice-responsible-search"
                                 class="js-master-combobox-search"
                                 value="{{ $selectedResponsibleName }}"
-                                placeholder="Type to filter or create…"
+                                placeholder="{{ $isPackingForm ? 'Type to filter…' : 'Type to filter or create…' }}"
                                 autocomplete="off"
                                 aria-autocomplete="list"
                                 aria-expanded="false"
@@ -810,7 +826,7 @@
                     <td class="invoice-header-value">
                         <input name="address" id="invoice-address" value="{{ old('address', $invoice->address) }}">
                     </td>
-                    @unless ($isQuotationForm || $isHoldingForm)
+                    @unless ($isQuotationForm || $isHoldingForm || $isPackingForm)
                         <td class="invoice-header-label">Expiry Medicine</td>
                         <td class="invoice-header-value invoice-header-check">
                             <input type="checkbox" name="expiry_medicine" id="expiry-medicine" value="1" @checked(old('expiry_medicine', $invoice->expiry_medicine)) title="When checked, Search Stock lists expired batches only">
@@ -1025,15 +1041,50 @@
                             </span>
                         </label>
                     @elseif ($isPackingForm)
+                        @php
+                            $currentPackingLabel = $invoice->exists
+                                ? ($invoice->sequence_name ?: ($invoice->invoice_number ?: '#'.$invoice->id))
+                                : '';
+                        @endphp
                         <label class="cci-lookup-label">Select Packing Slip
-                            <select id="select-packing-slip" class="cci-lookup-select">
-                                <option value="">—</option>
-                                @foreach (($packingSlips ?? []) as $slip)
-                                    <option value="{{ $slip->id }}" @selected((int) $invoice->id === (int) $slip->id)>
-                                        {{ $slip->sequence_name ?: ($slip->invoice_number ?: '#'.$slip->id) }}
-                                    </option>
-                                @endforeach
-                            </select>
+                            <div class="cci-invoice-lookup" data-edit-base="{{ url('/packing-slips') }}">
+                                <input type="hidden" id="select-packing-slip" value="{{ $invoice->exists ? $invoice->id : '' }}">
+                                <input
+                                    type="text"
+                                    id="select-packing-slip-search"
+                                    class="cci-lookup-search"
+                                    list="packing-slip-options"
+                                    value="{{ $currentPackingLabel }}"
+                                    placeholder="Type packing slip number…"
+                                    autocomplete="off"
+                                >
+                                <datalist id="packing-slip-options">
+                                    @foreach (($packingSlips ?? []) as $slip)
+                                        @php $slipLabel = $slip->sequence_name ?: ($slip->invoice_number ?: '#'.$slip->id); @endphp
+                                        <option value="{{ $slipLabel }}" data-id="{{ $slip->id }}"></option>
+                                    @endforeach
+                                </datalist>
+                            </div>
+                        </label>
+                        <label class="cci-lookup-label">Select Customer Invoice
+                            <div class="cci-invoice-lookup" data-edit-base="{{ url('/customer-invoices') }}">
+                                <input type="hidden" id="select-customer-invoice" value="">
+                                <input
+                                    type="text"
+                                    id="select-customer-invoice-search"
+                                    class="cci-lookup-search"
+                                    list="customer-invoice-options"
+                                    value=""
+                                    placeholder="Type customer invoice number…"
+                                    autocomplete="off"
+                                >
+                                <datalist id="customer-invoice-options">
+                                    @foreach (($lookupInvoices ?? []) as $lookupInv)
+                                        @php $lookupLabel = $lookupInv->sequence_name ?: ($lookupInv->invoice_number ?: '#'.$lookupInv->id); @endphp
+                                        <option value="{{ $lookupLabel }}" data-id="{{ $lookupInv->id }}"></option>
+                                    @endforeach
+                                </datalist>
+                            </div>
                         </label>
                     @elseif ($isQuotationForm)
                         <label class="cci-lookup-label">Select Hold Bill
@@ -2619,22 +2670,65 @@
         return true;
     }
 
-    function openPackingSlipFromSelect() {
-        var packingSelect = document.getElementById('select-packing-slip');
-        if (!packingSelect || !packingSelect.value) {
+    function resolveLookupId(searchEl, listId, hiddenEl) {
+        if (!searchEl) {
+            return '';
+        }
+        var typed = String(searchEl.value || '').trim().toLowerCase();
+        if (!typed) {
+            return '';
+        }
+        var list = listId ? document.getElementById(listId) : null;
+        if (list) {
+            var options = list.querySelectorAll('option');
+            for (var i = 0; i < options.length; i += 1) {
+                var label = String(options[i].value || '').trim();
+                if (label.toLowerCase() === typed) {
+                    var id = options[i].getAttribute('data-id') || '';
+                    if (hiddenEl) {
+                        hiddenEl.value = id;
+                    }
+                    return id;
+                }
+            }
+        }
+        return hiddenEl ? String(hiddenEl.value || '').trim() : '';
+    }
+
+    function confirmNavigateToInvoice(href) {
+        if (!href) {
             return false;
         }
-        window.location.href = @json(url('/packing-slips')) + '/' + packingSelect.value + '/edit';
+        if (typeof window.pharmacyConfirmNavigate === 'function') {
+            window.pharmacyConfirmNavigate(href);
+            return true;
+        }
+        window.location.href = href;
         return true;
+    }
+
+    function openPackingSlipFromSelect() {
+        var packingSelect = document.getElementById('select-packing-slip');
+        var packingSearch = document.getElementById('select-packing-slip-search');
+        var id = resolveLookupId(packingSearch, 'packing-slip-options', packingSelect);
+        if (!id) {
+            return false;
+        }
+        // Stay on the same bill — no navigation prompt.
+        if (String(form.getAttribute('data-invoice-id') || '') === String(id)) {
+            return false;
+        }
+        return confirmNavigateToInvoice(@json(url('/packing-slips')) + '/' + id + '/edit');
     }
 
     function openCustomerInvoiceFromSelect() {
         var invoiceSelect = document.getElementById('select-customer-invoice');
-        if (!invoiceSelect || !invoiceSelect.value) {
+        var invoiceSearch = document.getElementById('select-customer-invoice-search');
+        var id = resolveLookupId(invoiceSearch, 'customer-invoice-options', invoiceSelect);
+        if (!id) {
             return false;
         }
-        window.location.href = @json(url('/customer-invoices')) + '/' + invoiceSelect.value + '/edit';
-        return true;
+        return confirmNavigateToInvoice(@json(url('/customer-invoices')) + '/' + id + '/edit');
     }
 
     form.addEventListener('keydown', function (e) {
@@ -2650,18 +2744,18 @@
             return;
         }
 
-        // Select Hold / Packing / Customer Invoice: Enter opens the chosen bill.
+        // Select Hold / Packing / Customer Invoice: Enter opens the chosen bill (with save/discard).
         if (target.id === 'select-hold-bill') {
             e.preventDefault();
             openHoldBillFromSelect();
             return;
         }
-        if (target.id === 'select-packing-slip') {
+        if (target.id === 'select-packing-slip' || target.id === 'select-packing-slip-search') {
             e.preventDefault();
             openPackingSlipFromSelect();
             return;
         }
-        if (target.id === 'select-customer-invoice') {
+        if (target.id === 'select-customer-invoice' || target.id === 'select-customer-invoice-search') {
             e.preventDefault();
             openCustomerInvoiceFromSelect();
             return;
@@ -3977,12 +4071,9 @@
         });
     }
 
-    var packingSelect = document.getElementById('select-packing-slip');
-    if (packingSelect) {
-        packingSelect.addEventListener('change', function () {
-            openPackingSlipFromSelect();
-        });
-        packingSelect.addEventListener('keydown', function (e) {
+    var packingSearch = document.getElementById('select-packing-slip-search');
+    if (packingSearch) {
+        packingSearch.addEventListener('keydown', function (e) {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 e.stopPropagation();
@@ -3991,9 +4082,9 @@
         });
     }
 
-    var invoiceSelect = document.getElementById('select-customer-invoice');
-    if (invoiceSelect) {
-        invoiceSelect.addEventListener('keydown', function (e) {
+    var customerInvoiceSearch = document.getElementById('select-customer-invoice-search');
+    if (customerInvoiceSearch) {
+        customerInvoiceSearch.addEventListener('keydown', function (e) {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 e.stopPropagation();
@@ -5629,6 +5720,12 @@
             var payBtn = document.getElementById('btn-pay-invoice');
             if (payBtn && !payBtn.disabled) {
                 payBtn.click();
+                return;
+            }
+            // Packing / forms without Pay: F12 opens the staff-password hold wizard.
+            var holdBtn = document.querySelector('.js-open-hold-wizard');
+            if (holdBtn && !holdBtn.disabled) {
+                holdBtn.click();
             }
         }
     }, true);
@@ -5699,10 +5796,6 @@
         }
     } catch (err) {}
 
-    if (!navLinks.length) {
-        return;
-    }
-
     var pendingHref = '';
 
     function openNavModal(href) {
@@ -5720,6 +5813,9 @@
             saveBtn.focus();
         }
     }
+
+    // Packing slip / customer invoice lookups reuse the same save/discard prompt.
+    window.pharmacyConfirmNavigate = openNavModal;
 
     function closeNavModal() {
         pendingHref = '';

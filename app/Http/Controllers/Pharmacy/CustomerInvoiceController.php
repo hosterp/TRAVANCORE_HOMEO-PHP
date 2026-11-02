@@ -213,6 +213,7 @@ class CustomerInvoiceController extends Controller
     {
         $data = $request->validate(['password' => ['required', 'string']]);
         $wasHolding = (bool) $customerInvoice->is_holding_invoice;
+        $wasPacking = (bool) $customerInvoice->is_packing_invoice;
 
         try {
             $this->service->cancel(
@@ -224,7 +225,11 @@ class CustomerInvoiceController extends Controller
             return back()->withInput()->withErrors($e->errors());
         }
 
-        $indexRoute = $wasHolding ? 'holding-invoices.index' : 'customer-invoices.index';
+        $indexRoute = match (true) {
+            $wasHolding => 'holding-invoices.index',
+            $wasPacking => 'packing-slips.index',
+            default => 'customer-invoices.index',
+        };
 
         return redirect()->route($indexRoute)
             ->with('status', 'Invoice cancelled; stock adjusted.');

@@ -5,6 +5,8 @@
 @section('content')
 @php
     $isHoldingList = str_contains($createRoute, 'holding');
+    $isPackingList = str_contains($createRoute, 'packing');
+    $useStatusTree = $isHoldingList || $isPackingList;
     $isCreditNoteList = str_contains($createRoute, 'credit-notes');
     $isDebitNoteList = str_contains($createRoute, 'debit-notes');
 @endphp
@@ -22,6 +24,10 @@
                 New Debit Note
             @elseif (str_contains($createRoute, 'quotations'))
                 New Quotation
+            @elseif ($isPackingList)
+                New Packing Slip
+            @elseif ($isHoldingList)
+                New Holding Invoice
             @else
                 New Invoice
             @endif
@@ -37,7 +43,7 @@
             <table class="pro-table">
                 <thead>
                 <tr>
-                    @if ($isHoldingList)
+                    @if ($useStatusTree)
                         <th>Invoice Number</th>
                         <th>Customer Name</th>
                         <th>Invoice Date</th>
@@ -70,8 +76,8 @@
                             : route($showRoute, $inv);
                         $verifyStatus = $inv->staff_verified_at ? 'Verified' : 'Not Verified';
 
-                        if (! empty($inv->is_holding_invoice)) {
-                            // "Moved to Customer Invoice" only after Import to Invoice.
+                        if (! empty($inv->is_holding_invoice) || ! empty($inv->is_packing_invoice)) {
+                            // Holding/packing trees: Open, Cancelled, Move to Holding, Moved to CI.
                             $listState = match ($invoiceState) {
                                 'moved' => 'moved',
                                 'moved_to_holding' => 'moved_to_holding',
@@ -108,7 +114,7 @@
                         role="link"
                         aria-label="Open invoice {{ $inv->displayNumber() }}"
                     >
-                        @if ($isHoldingList)
+                        @if ($useStatusTree)
                             <td><span class="cell-strong">{{ $inv->displayNumber() }}</span></td>
                             <td>{{ $inv->customer?->name ?? 'Walk-in' }}</td>
                             <td>{{ optional($inv->invoice_date)->format('d M Y') }}</td>
@@ -160,7 +166,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $isHoldingList ? 7 : 11 }}" class="empty-row">No invoices yet. Create your first bill to get started.</td>
+                        <td colspan="{{ $useStatusTree ? 7 : 11 }}" class="empty-row">No invoices yet. Create your first bill to get started.</td>
                     </tr>
                 @endforelse
                 </tbody>

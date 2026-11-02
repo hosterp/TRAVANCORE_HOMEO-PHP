@@ -85,10 +85,10 @@ class PackingSlipController extends CustomerInvoiceController
         $packing_slip->loadMissing('lines');
         $previousAllocations = $this->service->stockAllocationSnapshot($packing_slip);
 
+        $state = strtolower((string) $packing_slip->state);
         $packing_slip->update($this->validatedHeader($request) + [
             'is_packing_invoice' => true,
-            'packing_is_open' => true,
-            'is_holding_invoice' => false,
+            'packing_is_open' => ! in_array($state, ['cancelled', 'moved_to_holding', 'moved'], true),
             'is_quotation_invoice' => false,
         ]);
         $packing_slip->lines()->delete();
