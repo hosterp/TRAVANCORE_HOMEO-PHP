@@ -23,6 +23,11 @@ class PotencyController extends Controller
         return $this->quickStoreNamed($request, PharmacyPotency::class, 'pharmacy_potencies', 'potency');
     }
 
+    public function quickUpdate(Request $request, PharmacyPotency $potency): JsonResponse
+    {
+        return $this->quickUpdateNamed($request, $potency, 'pharmacy_potencies', 'potency');
+    }
+
     public function index(Request $request): View
     {
         $q = trim((string) $request->input('q', ''));

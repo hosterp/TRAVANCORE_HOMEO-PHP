@@ -34,6 +34,11 @@ class MedicineController extends Controller
         );
     }
 
+    public function quickUpdate(Request $request, PharmacyMedicine $medicine): JsonResponse
+    {
+        return $this->quickUpdateNamed($request, $medicine, 'pharmacy_medicines', 'medicine');
+    }
+
     public function index(Request $request): View
     {
         $q = trim((string) $request->input('q', ''));

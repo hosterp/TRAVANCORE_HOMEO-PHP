@@ -9,9 +9,10 @@
     $isQuotationForm = $formRoutePrefix === 'quotations' || (bool) ($invoice->is_quotation_invoice ?? false);
     $isB2bForm = $formRoutePrefix === 'b2b-invoices' || (bool) ($invoice->is_b2b_invoice ?? false);
     $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
-    $showCustomerTypeFilter = in_array($formRoutePrefix, ['customer-invoices', 'b2b-invoices'], true)
+    $showCustomerTypeFilter = in_array($formRoutePrefix, ['customer-invoices', 'b2b-invoices', 'holding-invoices'], true)
         && ! $isCreditNoteForm
         && ! $isDebitNoteForm;
+    $holdingCreditFilterOnly = $formRoutePrefix === 'holding-invoices' || (bool) ($invoice->is_holding_invoice ?? false);
 @endphp
 @section('title', $isQuotationForm ? 'Quotation' : ($isDebitNoteForm ? 'Debit Note' : ($isCreditNoteForm ? 'Credit Note' : ($isPackingForm ? 'Packing Slip' : ($isHoldingForm ? 'Holding Invoice' : ($isB2bForm ? 'B2B Invoice' : 'Invoice Form'))))))
 
@@ -442,9 +443,10 @@
     $isQuotationForm = $prefix === 'quotations' || (bool) ($invoice->is_quotation_invoice ?? false);
     $isB2bForm = $prefix === 'b2b-invoices' || (bool) ($invoice->is_b2b_invoice ?? false);
     $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
-    $showCustomerTypeFilter = in_array($prefix, ['customer-invoices', 'b2b-invoices'], true)
+    $showCustomerTypeFilter = in_array($prefix, ['customer-invoices', 'b2b-invoices', 'holding-invoices'], true)
         && ! $isCreditNoteForm
         && ! $isDebitNoteForm;
+    $holdingCreditFilterOnly = $prefix === 'holding-invoices' || (bool) ($invoice->is_holding_invoice ?? false);
     $selectedCustomerId = old('pharmacy_customer_id', $invoice->pharmacy_customer_id);
     $selectedSupplierId = old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id);
     $selectedSourceSupplierInvoiceId = old('source_supplier_invoice_id', $invoice->source_supplier_invoice_id);
@@ -498,6 +500,7 @@
         action="{{ $invoice->exists ? route($prefix.'.update', $invoice) : route($prefix.'.store') }}"
         id="invoice-form"
         class="invoice-form"
+        data-invoice-id="{{ $invoice->exists ? $invoice->id : '' }}"
         data-is-credit-note="{{ $isCreditNoteForm ? '1' : '0' }}"
         data-is-debit-note="{{ $isDebitNoteForm ? '1' : '0' }}"
         data-payment-state="{{ $invoice->payment_state ?? '' }}"
@@ -528,8 +531,10 @@
                         @endif
                     @elseif ($isHoldingForm)
                         <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                        <span class="cci-status-pill {{ in_array($invoiceState, ['holding', 'open'], true) || (($invoice->holding_is_open ?? false) && $invoiceState !== 'moved') ? 'is-active' : '' }}">Open</span>
-                        <span class="cci-status-pill {{ $invoiceState === 'moved' ? 'is-active' : '' }}">Moved to Customer Invoice</span>
+                        <span class="cci-status-pill {{ in_array($invoiceState, ['holding', 'open', 'moved_to_holding'], true) || (($invoice->holding_is_open ?? false) && $invoiceState !== 'moved') ? 'is-active' : '' }}">Open</span>
+                        @if ($invoiceState === 'moved')
+                            <span class="cci-status-pill is-active">Moved to Customer Invoice</span>
+                        @endif
                         <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
                     @else
                         <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
@@ -705,10 +710,12 @@
                                 <div class="invoice-customer-combobox" id="invoice-customer-combobox">
                                     @if ($showCustomerTypeFilter)
                                         <div class="invoice-customer-type-filter" id="invoice-customer-type-filter" role="group" aria-label="Customer type filter">
-                                            <button type="button" class="invoice-customer-type-btn{{ $isB2bForm ? '' : ' is-active' }}" data-customer-type="all">All</button>
-                                            <button type="button" class="invoice-customer-type-btn{{ $isB2bForm ? ' is-active' : '' }}" data-customer-type="b2b">B2B</button>
-                                            <button type="button" class="invoice-customer-type-btn" data-customer-type="b2c">B2C</button>
-                                            <button type="button" class="invoice-customer-type-btn" data-customer-type="credit" title="Show credit customers only">Credit</button>
+                                            @unless ($holdingCreditFilterOnly)
+                                                <button type="button" class="invoice-customer-type-btn{{ $isB2bForm ? '' : ' is-active' }}" data-customer-type="all">All</button>
+                                                <button type="button" class="invoice-customer-type-btn{{ $isB2bForm ? ' is-active' : '' }}" data-customer-type="b2b">B2B</button>
+                                                <button type="button" class="invoice-customer-type-btn" data-customer-type="b2c">B2C</button>
+                                            @endunless
+                                            <button type="button" class="invoice-customer-type-btn{{ $holdingCreditFilterOnly ? ' is-active' : '' }}" data-customer-type="credit" title="Show credit customers only">Credit</button>
                                         </div>
                                     @endif
                                     <input
@@ -803,11 +810,13 @@
                     <td class="invoice-header-value">
                         <input name="address" id="invoice-address" value="{{ old('address', $invoice->address) }}">
                     </td>
-                    @unless ($isQuotationForm)
+                    @unless ($isQuotationForm || $isHoldingForm)
                         <td class="invoice-header-label">Expiry Medicine</td>
                         <td class="invoice-header-value invoice-header-check">
                             <input type="checkbox" name="expiry_medicine" id="expiry-medicine" value="1" @checked(old('expiry_medicine', $invoice->expiry_medicine)) title="When checked, Search Stock lists expired batches only">
                         </td>
+                    @else
+                        <input type="hidden" name="expiry_medicine" value="0">
                     @endunless
                     @if ($isCreditNoteForm)
                         <td class="invoice-header-label">Supplier Invoice</td>
@@ -850,7 +859,7 @@
                                     }
                                 }
                             @endphp
-                            <div class="invoice-master-combobox" data-create-url="{{ route('masters.doctors.quick-store') }}">
+                            <div class="invoice-master-combobox" data-create-url="{{ route('masters.doctors.quick-store') }}" data-edit-url="{{ route('masters.doctors.quick-update', ['doctor' => '__ID__']) }}">
                                 <select
                                     name="pharmacy_doctor_id"
                                     id="invoice-doctor"
@@ -1026,8 +1035,8 @@
                                 @endforeach
                             </select>
                         </label>
-                    @else
-                        <label class="cci-lookup-label">{{ $isQuotationForm ? 'Select Hold Bill' : 'Select Holding Invoice' }}
+                    @elseif ($isQuotationForm)
+                        <label class="cci-lookup-label">Select Hold Bill
                             <select id="select-hold-bill" class="cci-lookup-select">
                                 <option value="">—</option>
                                 @foreach (($holdBills ?? []) as $hold)
@@ -1083,16 +1092,6 @@
                         <button type="button" class="btn-ghost btn-sm js-cci-nav-empty" data-cci-nav-empty="next">Next</button>
                     @endif
                     <div class="flash flash-error cci-nav-empty-notice" id="cci-nav-empty-notice" hidden role="status" aria-live="polite">No records found</div>
-                </div>
-                <div>
-                    <label class="cci-lookup-label">Select Customer Invoice
-                        <select id="select-customer-invoice" class="cci-lookup-select cci-lookup-select-accent">
-                            <option value="">—</option>
-                            @foreach (($lookupInvoices ?? []) as $lookup)
-                                <option value="{{ $lookup->id }}">{{ $lookup->displayNumber() }}</option>
-                            @endforeach
-                        </select>
-                    </label>
                 </div>
             </div>
 
@@ -1193,17 +1192,17 @@
                 </table>
             </div>
 
-            @unless ($isQuotationForm)
+            @unless ($isQuotationForm || $isReturnNoteForm)
                 <div class="cci-footer-actions">
                     @if ($invoice->exists)
                         <a
                             class="btn-ghost btn-sm"
-                            href="{{ route('customer-invoices.e-way-report', $invoice) }}"
-                            target="_blank"
+                            href="{{ route('customer-invoices.open-search', ['from' => $invoice->id]) }}"
+                            target="cci-open-search"
                             rel="noopener"
-                        >E WayReport</a>
+                        >Open Search</a>
                     @else
-                        <button type="button" class="btn-ghost btn-sm" disabled>E WayReport</button>
+                        <button type="button" class="btn-ghost btn-sm" disabled>Open Search</button>
                     @endif
                 </div>
             @endunless
@@ -2160,7 +2159,9 @@
     }
 
     function refreshLiveCredit() {
-        var isCredit = paymentMode() === 'credit';
+        var option = selectedCustomerOption();
+        var customerIsCredit = !!(option && option.value && option.getAttribute('data-is-credit') === '1');
+        var isCredit = paymentMode() === 'credit' || customerIsCredit;
         if (creditBanner) {
             creditBanner.hidden = !isCredit;
         }
@@ -2171,7 +2172,6 @@
             return;
         }
 
-        var option = selectedCustomerOption();
         if (!option || !option.value) {
             liveCredit = { limit: 0, used: 0, remaining: 0 };
             setCreditBannerTexts();
@@ -2215,7 +2215,9 @@
         if (!creditWarningEl) {
             return true;
         }
-        if (paymentMode() !== 'credit') {
+        var option = selectedCustomerOption();
+        var customerIsCredit = !!(option && option.value && option.getAttribute('data-is-credit') === '1');
+        if (paymentMode() !== 'credit' && !customerIsCredit) {
             creditWarningEl.hidden = true;
             if (creditBanner) {
                 creditBanner.classList.remove('is-over-limit');
@@ -2224,7 +2226,6 @@
             return true;
         }
         // Customer is optional on cash; for credit, only check limit when a customer is chosen.
-        var option = selectedCustomerOption();
         if (!option || !option.value) {
             creditWarningEl.hidden = true;
             if (creditBanner) {
@@ -2698,8 +2699,12 @@
             return;
         }
 
-        // From Doctor, Enter jumps straight to first invoice-line Product field
-        if (target.id === 'invoice-doctor' || target.name === 'pharmacy_doctor_id') {
+        // From Doctor (visible search or hidden select), Enter jumps to first Product.
+        if (
+            target.id === 'invoice-doctor-search'
+            || lineSelectTarget.id === 'invoice-doctor'
+            || lineSelectTarget.name === 'pharmacy_doctor_id'
+        ) {
             var firstProduct = form.querySelector('.invoice-line-row .js-line-medicine');
             focusField(firstProduct);
             return;
@@ -2781,6 +2786,11 @@
     form.addEventListener('invoice-master-advance', function (e) {
         var target = e.target;
         if (!target || target.tagName !== 'SELECT') {
+            return;
+        }
+        // Doctor is a header combobox — after pick/Enter, land on Product.
+        if (target.id === 'invoice-doctor' || target.name === 'pharmacy_doctor_id') {
+            focusField(form.querySelector('.invoice-line-row .js-line-medicine'));
             return;
         }
         advanceFromLineMasterSelect(target);
@@ -2979,6 +2989,7 @@
                     el.value = '';
                 }
             });
+            clearLineComboboxSearch(row);
             var check = row.querySelector('.js-line-check');
             if (check) {
                 check.checked = false;
@@ -2991,6 +3002,9 @@
             return true;
         }
 
+        if (lastFocusedLineRow === row) {
+            lastFocusedLineRow = null;
+        }
         row.remove();
         recalcInvoice();
         syncSelectAllCheckbox();
@@ -3021,6 +3035,27 @@
         });
     }
 
+    var lastFocusedLineRow = null;
+    var invoiceLinesBodyForFocus = document.getElementById('invoice-lines-body');
+    if (invoiceLinesBodyForFocus) {
+        invoiceLinesBodyForFocus.addEventListener('focusin', function (e) {
+            var row = e.target && e.target.closest
+                ? e.target.closest('.invoice-line-row')
+                : null;
+            if (row) {
+                lastFocusedLineRow = row;
+            }
+        });
+        invoiceLinesBodyForFocus.addEventListener('click', function (e) {
+            var row = e.target && e.target.closest
+                ? e.target.closest('.invoice-line-row')
+                : null;
+            if (row) {
+                lastFocusedLineRow = row;
+            }
+        });
+    }
+
     function findLineRowToDelete() {
         var active = document.activeElement;
         var focusedRow = active && active.closest
@@ -3028,6 +3063,9 @@
             : null;
         if (focusedRow) {
             return focusedRow;
+        }
+        if (lastFocusedLineRow && lastFocusedLineRow.isConnected) {
+            return lastFocusedLineRow;
         }
 
         var rows = Array.prototype.slice.call(
@@ -3040,6 +3078,15 @@
         }
 
         return rows.length ? rows[rows.length - 1] : null;
+    }
+
+    function clearLineComboboxSearch(row) {
+        if (!row) {
+            return;
+        }
+        row.querySelectorAll('.js-master-combobox-search').forEach(function (input) {
+            input.value = '';
+        });
     }
 
     function applyMedicineMasterDefaults(row) {
@@ -3055,6 +3102,12 @@
         var groupId = option ? (option.getAttribute('data-group-id') || '') : '';
         if (groupId) {
             groupSelect.value = groupId;
+            var groupWrap = groupSelect.closest('.invoice-master-combobox');
+            var groupSearch = groupWrap ? groupWrap.querySelector('.js-master-combobox-search') : null;
+            var groupOpt = groupSelect.options[groupSelect.selectedIndex];
+            if (groupSearch && groupOpt) {
+                groupSearch.value = groupOpt.textContent || '';
+            }
         }
     }
 
@@ -3332,7 +3385,11 @@
         });
     }
 
-    var customerTypeFilter = @json($showCustomerTypeFilter ? ($isB2bForm ? 'b2b' : 'all') : 'all');
+    var customerTypeFilter = @json(
+        $showCustomerTypeFilter
+            ? (($holdingCreditFilterOnly ?? false) ? 'credit' : ($isB2bForm ? 'b2b' : 'all'))
+            : 'all'
+    );
 
     function currentCustomerTypeFilter() {
         var active = document.querySelector('#invoice-customer-type-filter .invoice-customer-type-btn.is-active');
@@ -3886,9 +3943,11 @@
             removeLineRow(row, { persist: false });
             ensureOneEmptyLine(tbody);
             syncSelectAllCheckbox();
+            lastFocusedLineRow = null;
 
             // Saving without the deleted line returns its qty to stock.
-            if (needsStockRestore) {
+            // Also persist when the form already exists so cleared-only rows stick.
+            if (needsStockRestore || form.getAttribute('data-invoice-id')) {
                 persistInvoiceAfterLineChange();
             }
         });
@@ -3973,6 +4032,28 @@
             || form.querySelector('input[name="product_search_enabled"]');
         return !!(box && box.checked);
     }
+
+    // Persist Product Search for this invoice as soon as the user toggles it,
+    // so a later stock/product pick save cannot drop an unsaved checkbox click.
+    (function bindProductSearchPersist() {
+        var box = document.getElementById('product-search-enabled')
+            || form.querySelector('input[name="product_search_enabled"]');
+        if (!box || !form.getAttribute('data-invoice-id')) {
+            return;
+        }
+        box.addEventListener('change', function () {
+            var saveBtn = document.getElementById('btn-save-invoice');
+            if (!saveBtn || saveBtn.disabled) {
+                return;
+            }
+            form.setAttribute('novalidate', 'novalidate');
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit(saveBtn);
+            } else {
+                form.submit();
+            }
+        });
+    })();
 
     function closeProductSearch() {
         if (!productSearchWizard) {

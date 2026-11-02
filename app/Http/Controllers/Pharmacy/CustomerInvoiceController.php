@@ -326,6 +326,126 @@ class CustomerInvoiceController extends Controller
     }
 
     /**
+     * Open Search: find other customer invoices and copy lines into the current draft.
+     */
+    public function openSearch(Request $request): View
+    {
+        $filters = $request->validate([
+            'pharmacy_customer_id' => ['nullable', 'exists:pharmacy_customers,id'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            'from' => ['nullable', 'integer', 'exists:customer_invoices,id'],
+            'search' => ['nullable'],
+        ]);
+
+        $runSearch = $request->has('search');
+        $invoices = collect();
+
+        if ($runSearch) {
+            $invoices = CustomerInvoice::query()
+                ->with('customer')
+                ->regularCustomerBills()
+                ->when(
+                    ! empty($filters['pharmacy_customer_id']),
+                    fn ($query) => $query->where('pharmacy_customer_id', (int) $filters['pharmacy_customer_id'])
+                )
+                ->when(
+                    ! empty($filters['date_from']),
+                    fn ($query) => $query->whereDate('invoice_date', '>=', $filters['date_from'])
+                )
+                ->when(
+                    ! empty($filters['date_to']),
+                    fn ($query) => $query->whereDate('invoice_date', '<=', $filters['date_to'])
+                )
+                ->where('state', '!=', 'cancelled')
+                ->orderByDesc('invoice_date')
+                ->orderByDesc('id')
+                ->limit(100)
+                ->get();
+        }
+
+        $fromInvoice = ! empty($filters['from'])
+            ? CustomerInvoice::query()->find((int) $filters['from'])
+            : null;
+
+        return view('pharmacy.customer-invoices.open-search', [
+            'customers' => PharmacyCustomer::query()->orderBy('name')->get(['id', 'name']),
+            'filters' => [
+                'pharmacy_customer_id' => $filters['pharmacy_customer_id'] ?? null,
+                'date_from' => $filters['date_from'] ?? now()->toDateString(),
+                'date_to' => $filters['date_to'] ?? now()->toDateString(),
+                'from' => $filters['from'] ?? null,
+            ],
+            'invoices' => $invoices,
+            'runSearch' => $runSearch,
+            'fromInvoice' => $fromInvoice,
+            'backUrl' => $fromInvoice
+                ? route('customer-invoices.edit', $fromInvoice)
+                : route('customer-invoices.index'),
+        ]);
+    }
+
+    /**
+     * Copy all lines from a source bill onto the current draft (Open Search → Add All).
+     */
+    public function addLinesFrom(CustomerInvoice $customerInvoice, CustomerInvoice $source): RedirectResponse
+    {
+        if (strtolower((string) $customerInvoice->state) === 'cancelled') {
+            return redirect()
+                ->route('customer-invoices.edit', $customerInvoice)
+                ->withErrors(['lines' => 'Cancelled invoices cannot be edited.']);
+        }
+
+        if ($customerInvoice->id === $source->id) {
+            return redirect()
+                ->route('customer-invoices.edit', $customerInvoice)
+                ->withErrors(['lines' => 'Choose a different invoice to copy lines from.']);
+        }
+
+        $source->load('lines');
+        if ($source->lines->isEmpty()) {
+            return redirect()
+                ->route('customer-invoices.edit', $customerInvoice)
+                ->withErrors(['lines' => 'That bill has no lines to copy.']);
+        }
+
+        $previousAllocations = $this->service->stockAllocationSnapshot($customerInvoice->loadMissing('lines'));
+        $customerInvoice->lines()->delete();
+        $customerInvoice->unsetRelation('lines');
+
+        $payload = $source->lines->map(fn ($line) => [
+            'medicine_id' => $line->medicine_id,
+            'potency_id' => $line->potency_id,
+            'company_id' => $line->company_id,
+            'packing_id' => $line->packing_id,
+            'group_id' => $line->group_id,
+            'rack_id' => $line->rack_id,
+            'entry_stock_id' => $line->entry_stock_id,
+            'batch' => $line->batch,
+            'mfg' => $line->mfg,
+            'exp' => optional($line->exp)->toDateString(),
+            'qty' => $line->qty,
+            'mrp' => $line->mrp,
+            'discount_percent' => $line->discount_percent,
+            'tax_percent' => $line->tax_percent,
+            'unit_tp' => $line->unit_tp,
+            'unit_p' => $line->unit_p,
+            'tax_amt' => $line->tax_amt,
+            'total' => $line->total,
+            'hsn' => $line->hsn,
+            'stock_in_hand' => $line->stock_in_hand,
+        ])->all();
+
+        $this->syncLines($customerInvoice, $payload);
+        $this->service->recalculate($customerInvoice->fresh('lines'));
+        $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
+
+        return redirect()
+            ->route('customer-invoices.edit', $customerInvoice)
+            ->with('status', 'Lines copied from '.$source->displayNumber().'.');
+    }
+
+    /**
      * HSN tax / E-Way report for a single customer invoice bill.
      */
     public function eWayReport(CustomerInvoice $customerInvoice): View|Response

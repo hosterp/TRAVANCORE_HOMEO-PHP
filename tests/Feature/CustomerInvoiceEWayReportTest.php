@@ -13,7 +13,7 @@ class CustomerInvoiceEWayReportTest extends TestCase
 {
     use DatabaseTransactions;
 
-    public function test_invoice_form_links_e_way_report_when_saved(): void
+    public function test_invoice_form_links_open_search_instead_of_e_way_report(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -30,8 +30,9 @@ class CustomerInvoiceEWayReportTest extends TestCase
 
         $this->get(route('customer-invoices.edit', $invoice))
             ->assertOk()
-            ->assertSee('E WayReport', false)
-            ->assertSee(route('customer-invoices.e-way-report', $invoice), false);
+            ->assertSee('Open Search', false)
+            ->assertSee(route('customer-invoices.open-search', ['from' => $invoice->id]), false)
+            ->assertDontSee('E WayReport', false);
     }
 
     public function test_e_way_report_html_matches_hsn_tax_layout(): void

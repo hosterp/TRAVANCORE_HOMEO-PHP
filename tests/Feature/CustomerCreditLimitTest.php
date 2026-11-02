@@ -330,7 +330,7 @@ class CustomerCreditLimitTest extends TestCase
         $response->assertOk();
         $response->assertSee('value="1000.00"', false);
         $response->assertSee('value="100.00"', false);
-        $response->assertSee('open draft/holding credit invoices', false);
+        $response->assertSee('open draft/holding credit bills', false);
 
         $snapshot = $this->getJson(route('masters.customers.credit-snapshot', $customer));
         $snapshot->assertOk();

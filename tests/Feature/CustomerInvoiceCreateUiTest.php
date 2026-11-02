@@ -49,6 +49,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('id="invoice-doctor-search"', false);
         $response->assertSee('Doctor');
         $response->assertSee('invoice-doctor', false);
+        $response->assertSee('From Doctor (visible search or hidden select), Enter jumps to first Product', false);
+        $response->assertSee("target.id === 'invoice-doctor-search'", false);
         $response->assertSee(route('masters.doctors.quick-store'), false);
         $response->assertSee('Type to filter or create…');
         $response->assertSee('js-line-medicine', false);
@@ -80,6 +82,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('name="lines[0][company_id]"', false);
         $response->assertSee('name="lines[0][packing_id]"', false);
         $response->assertSee('name="lines[0][group_id]"', false);
+        $response->assertSee(route('masters.groups.quick-store'), false);
+        $response->assertSee(route('masters.medicines.quick-update', ['medicine' => '__ID__']), false);
         $response->assertSee('name="lines[0][unit_tp]"', false);
         $response->assertSee('js-line-qty', false);
         $response->assertSee('js-line-mrp', false);
@@ -104,8 +108,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('>Rack</th>', false);
         $response->assertSee('name="lines[0][rack_id]"', false);
         $response->assertSee('Add a line');
-        $response->assertSee('Select Holding Invoice');
-        $response->assertSee('Select Customer Invoice');
+        $response->assertDontSee('Select Holding Invoice');
+        $response->assertDontSee('Select Customer Invoice');
         $response->assertSee('Discount Type');
         $response->assertSee('Discount Rate');
         $response->assertSee('Billed By');
@@ -154,7 +158,9 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('applyStockPicksToInvoice', false);
         $response->assertSee('sameProductConfiguration', false);
         $response->assertSee('findMatchingStockLine', false);
-        $response->assertDontSee('Open Search');
+        $response->assertSee('Open Search');
+        $response->assertSee('customer-invoices/open-search', false);
+        $response->assertDontSee('E WayReport');
         $response->assertSee('js-open-stock-wizard', false);
         $response->assertSee('stock-wizard', false);
         $response->assertSee('wizard=1', false);

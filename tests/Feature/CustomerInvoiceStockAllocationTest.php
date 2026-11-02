@@ -261,7 +261,7 @@ class CustomerInvoiceStockAllocationTest extends TestCase
 
         $this->post(route('customer-invoices.cancel', $invoice), [
             'password' => 'staff123',
-        ])->assertRedirect(route('customer-invoices.show', $invoice));
+        ])->assertRedirect(route('customer-invoices.index'));
 
         $this->assertSame('cancelled', $invoice->fresh()->state);
         $this->assertSame(5.0, (float) $stock->fresh()->stock);

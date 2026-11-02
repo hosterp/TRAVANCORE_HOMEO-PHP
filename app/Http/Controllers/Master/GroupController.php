@@ -35,6 +35,11 @@ class GroupController extends Controller
         );
     }
 
+    public function quickUpdate(Request $request, PharmacyGroup $group): JsonResponse
+    {
+        return $this->quickUpdateNamed($request, $group, 'pharmacy_groups', 'group');
+    }
+
     public function index(Request $request): View
     {
         $q = trim((string) $request->input('q', ''));

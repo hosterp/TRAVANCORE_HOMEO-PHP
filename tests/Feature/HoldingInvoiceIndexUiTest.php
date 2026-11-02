@@ -74,6 +74,7 @@ class HoldingInvoiceIndexUiTest extends TestCase
         $response->assertSee('ci-row-cancelled', false);
         $response->assertSee('Move to Holding Invoice');
         $response->assertSee('cancelled');
+        $response->assertDontSee('Moved to Customer Invoice');
         $response->assertSee($fromCustomer->displayNumber(), false);
         $response->assertSee($cancelled->displayNumber(), false);
         $response->assertSee($customer->name);

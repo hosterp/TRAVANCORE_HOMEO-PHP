@@ -23,6 +23,11 @@ class DoctorController extends Controller
         return $this->quickStoreNamed($request, PharmacyDoctor::class, 'pharmacy_doctors', 'doctor');
     }
 
+    public function quickUpdate(Request $request, PharmacyDoctor $doctor): JsonResponse
+    {
+        return $this->quickUpdateNamed($request, $doctor, 'pharmacy_doctors', 'doctor');
+    }
+
     public function index(Request $request): View
     {
         $q = trim((string) $request->input('q', ''));

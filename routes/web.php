@@ -69,16 +69,22 @@ Route::middleware('auth')->group(function () {
 
     Route::prefix('masters')->name('masters.')->group(function () {
         Route::post('medicines/quick', [MedicineController::class, 'quickStore'])->name('medicines.quick-store');
+        Route::put('medicines/{medicine}/quick', [MedicineController::class, 'quickUpdate'])->name('medicines.quick-update');
         Route::resource('medicines', MedicineController::class)->except(['show']);
         Route::post('potencies/quick', [PotencyController::class, 'quickStore'])->name('potencies.quick-store');
+        Route::put('potencies/{potency}/quick', [PotencyController::class, 'quickUpdate'])->name('potencies.quick-update');
         Route::resource('potencies', PotencyController::class)->except(['show']);
         Route::post('packings/quick', [PackingController::class, 'quickStore'])->name('packings.quick-store');
+        Route::put('packings/{packing}/quick', [PackingController::class, 'quickUpdate'])->name('packings.quick-update');
         Route::resource('packings', PackingController::class)->except(['show']);
         Route::post('companies/quick', [CompanyController::class, 'quickStore'])->name('companies.quick-store');
+        Route::put('companies/{company}/quick', [CompanyController::class, 'quickUpdate'])->name('companies.quick-update');
         Route::resource('companies', CompanyController::class)->except(['show']);
         Route::post('racks/quick', [RackController::class, 'quickStore'])->name('racks.quick-store');
+        Route::put('racks/{rack}/quick', [RackController::class, 'quickUpdate'])->name('racks.quick-update');
         Route::resource('racks', RackController::class)->except(['show']);
         Route::post('groups/quick', [GroupController::class, 'quickStore'])->name('groups.quick-store');
+        Route::put('groups/{group}/quick', [GroupController::class, 'quickUpdate'])->name('groups.quick-update');
         Route::resource('groups', GroupController::class)->except(['show']);
         Route::resource('stock-locations', StockLocationController::class)->except(['show']);
         Route::get('customers/{customer}/credit-snapshot', [CustomerController::class, 'creditSnapshot'])
@@ -93,6 +99,7 @@ Route::middleware('auth')->group(function () {
         Route::post('responsibles/quick', [ResponsibleController::class, 'quickStore'])->name('responsibles.quick-store');
         Route::resource('responsibles', ResponsibleController::class)->except(['show']);
         Route::post('doctors/quick', [DoctorController::class, 'quickStore'])->name('doctors.quick-store');
+        Route::put('doctors/{doctor}/quick', [DoctorController::class, 'quickUpdate'])->name('doctors.quick-update');
         Route::resource('doctors', DoctorController::class)->except(['show']);
         Route::resource('users', UserController::class)->except(['show']);
         Route::resource('bank-details', BankDetailController::class)->except(['show']);
@@ -129,6 +136,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/stock/transfers/{transfer}/confirm', [StockTransferController::class, 'confirm'])
         ->name('stock.transfers.confirm');
 
+    Route::get('/customer-invoices/open-search', [CustomerInvoiceController::class, 'openSearch'])
+        ->name('customer-invoices.open-search');
     Route::resource('customer-invoices', CustomerInvoiceController::class)->except(['destroy']);
     Route::post('/customer-invoices/{customer_invoice}/verify', [CustomerInvoiceController::class, 'verify'])->name('customer-invoices.verify');
     Route::post('/customer-invoices/{customer_invoice}/hold', [CustomerInvoiceController::class, 'hold'])->name('customer-invoices.hold');
@@ -136,6 +145,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/customer-invoices/{customer_invoice}/post', [CustomerInvoiceController::class, 'post'])->name('customer-invoices.post');
     Route::post('/customer-invoices/{customer_invoice}/pay', [CustomerInvoiceController::class, 'pay'])->name('customer-invoices.pay');
     Route::get('/customer-invoices/{customer_invoice}/print', [CustomerInvoiceController::class, 'print'])->name('customer-invoices.print');
+    Route::post('/customer-invoices/{customer_invoice}/add-lines-from/{source}', [CustomerInvoiceController::class, 'addLinesFrom'])
+        ->name('customer-invoices.add-lines-from');
     Route::get('/customer-invoices/{customer_invoice}/e-way-report', [CustomerInvoiceController::class, 'eWayReport'])
         ->name('customer-invoices.e-way-report');
 

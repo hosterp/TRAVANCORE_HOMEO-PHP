@@ -46,4 +46,42 @@ trait QuickStoresByName
             'name' => $item->getAttribute('name'),
         ], 201);
     }
+
+    /**
+     * Quick-rename a name-only master record from an invoice typeahead.
+     */
+    protected function quickUpdateNamed(
+        Request $request,
+        Model $item,
+        string $table,
+        string $label,
+    ): JsonResponse {
+        $data = $request->validate([
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique($table, 'name')->ignore($item->getKey()),
+            ],
+        ]);
+
+        $name = trim($data['name']);
+        $exists = $item->newQuery()
+            ->whereKeyNot($item->getKey())
+            ->whereRaw('LOWER(name) = ?', [strtolower($name)])
+            ->exists();
+
+        if ($exists) {
+            throw ValidationException::withMessages([
+                'name' => 'The '.$label.' name has already been taken.',
+            ]);
+        }
+
+        $item->update(['name' => $name]);
+
+        return response()->json([
+            'id' => $item->getKey(),
+            'name' => $item->getAttribute('name'),
+        ]);
+    }
 }

@@ -1,6 +1,6 @@
 /**
- * Typeahead + inline create for invoice master selects (customer-name style).
- * Wrap a <select> in .invoice-master-combobox with data-create-url and a search input.
+ * Typeahead + inline create/edit for invoice master selects (customer-name style).
+ * Wrap a <select> in .invoice-master-combobox with data-create-url / data-edit-url.
  */
 (function (global) {
     'use strict';
@@ -197,11 +197,27 @@
                 return optionLabel(opt).toLowerCase() === typed.toLowerCase();
             });
             if (!hasExact) {
+                var selected = selectedOption(select);
+                var canEdit = !!(wrap.getAttribute('data-edit-url') || '')
+                    && selected
+                    && selected.value
+                    && optionLabel(selected).toLowerCase() !== typed.toLowerCase();
+                if (canEdit) {
+                    var editLi = document.createElement('li');
+                    editLi.className = 'invoice-master-suggestion is-create';
+                    editLi.setAttribute('role', 'option');
+                    editLi.textContent = 'Rename to "' + typed + '"';
+                    editLi.dataset.edit = '1';
+                    editLi.dataset.index = String(wrap._masterFiltered.length);
+                    list.appendChild(editLi);
+                    wrap._masterFiltered.push({ __edit: true, name: typed, id: selected.value });
+                }
                 var createLi = document.createElement('li');
                 createLi.className = 'invoice-master-suggestion is-create';
                 createLi.setAttribute('role', 'option');
                 createLi.textContent = 'Create "' + typed + '"';
                 createLi.dataset.create = '1';
+                createLi.dataset.index = String(wrap._masterFiltered.length);
                 list.appendChild(createLi);
                 wrap._masterFiltered.push({ __create: true, name: typed });
             }
@@ -216,7 +232,10 @@
         if (!select || !String(select.value || '').trim()) {
             return;
         }
-        if (!select.closest('.invoice-line-row')) {
+        var inLine = !!select.closest('.invoice-line-row');
+        var isDoctor = select.id === 'invoice-doctor' || select.name === 'pharmacy_doctor_id';
+        // Line masters + Doctor header: notify the form to move focus after pick.
+        if (!inLine && !isDoctor) {
             return;
         }
         // Defer so medicine/group default handlers can finish, then move focus once.
@@ -253,6 +272,33 @@
         }
     }
 
+    function parseJsonResponse(res) {
+        return res.text().then(function (raw) {
+            var body = null;
+            try {
+                body = raw ? JSON.parse(raw) : null;
+            } catch (err) {
+                throw new Error(res.ok ? 'Unexpected response from server.' : ('Could not save (HTTP ' + res.status + ').'));
+            }
+            if (!res.ok) {
+                var msg = 'Could not save.';
+                if (body && body.errors) {
+                    var first = Object.values(body.errors)[0];
+                    if (first && first[0]) {
+                        msg = first[0];
+                    }
+                } else if (body && body.message) {
+                    msg = body.message;
+                }
+                throw new Error(msg);
+            }
+            if (!body || !body.id) {
+                throw new Error('Saved but response was incomplete.');
+            }
+            return body;
+        });
+    }
+
     function createRecord(wrap, name) {
         var url = wrap.getAttribute('data-create-url') || '';
         var select = wrap.querySelector('select');
@@ -273,32 +319,35 @@
             },
             body: JSON.stringify({ name: name }),
         })
-            .then(function (res) {
-                return res.text().then(function (raw) {
-                    var body = null;
-                    try {
-                        body = raw ? JSON.parse(raw) : null;
-                    } catch (err) {
-                        throw new Error(res.ok ? 'Unexpected response from server.' : ('Could not save (HTTP ' + res.status + ').'));
-                    }
-                    if (!res.ok) {
-                        var msg = 'Could not save.';
-                        if (body && body.errors) {
-                            var first = Object.values(body.errors)[0];
-                            if (first && first[0]) {
-                                msg = first[0];
-                            }
-                        } else if (body && body.message) {
-                            msg = body.message;
-                        }
-                        throw new Error(msg);
-                    }
-                    if (!body || !body.id) {
-                        throw new Error('Saved but response was incomplete.');
-                    }
-                    return body;
-                });
-            })
+            .then(parseJsonResponse)
+            .finally(function () {
+                wrap.classList.remove('is-creating');
+            });
+    }
+
+    function updateRecord(wrap, id, name) {
+        var tpl = wrap.getAttribute('data-edit-url') || '';
+        var select = wrap.querySelector('select');
+        var form = select ? select.closest('form') : null;
+        name = String(name || '').trim();
+        id = String(id || '').trim();
+        if (!tpl || !id || !name) {
+            return Promise.reject(new Error('Name is required.'));
+        }
+        var url = tpl.replace('__ID__', encodeURIComponent(id));
+        wrap.classList.add('is-creating');
+        return fetch(url, {
+            method: 'PUT',
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfToken(form),
+            },
+            body: JSON.stringify({ name: name }),
+        })
+            .then(parseJsonResponse)
             .finally(function () {
                 wrap.classList.remove('is-creating');
             });
@@ -342,6 +391,10 @@
             if (picked && picked.__create) {
                 typed = picked.name || typed;
                 options.forceCreate = true;
+            } else if (picked && picked.__edit) {
+                typed = picked.name || typed;
+                options.forceEdit = true;
+                options.editId = picked.id;
             } else if (picked && picked.value) {
                 applySelection(wrap, picked, advanceOpts);
                 return finish();
@@ -395,7 +448,15 @@
             }
         });
 
-        return createRecord(wrap, typed)
+        var savePromise;
+        if (options.forceEdit) {
+            var editId = options.editId || (current && current.value);
+            savePromise = updateRecord(wrap, editId, typed);
+        } else {
+            savePromise = createRecord(wrap, typed);
+        }
+
+        return savePromise
             .then(function (rec) {
                 var extra = {};
                 if (rec.address != null && selectClass === 'js-invoice-supplier') {
@@ -410,7 +471,7 @@
                 applySelection(wrap, opt, advanceOpts);
             })
             .catch(function (err) {
-                window.alert(err && err.message ? err.message : 'Could not create.');
+                window.alert(err && err.message ? err.message : 'Could not save.');
             })
             .finally(function () {
                 wrap._masterResolveBusy = false;
@@ -502,10 +563,11 @@
                     return;
                 }
 
-                // Already selected: close list and advance (line) or let form navigate (header).
-                if (alreadyMatched && (!item || !item.__create)) {
+                // Already selected: close list and advance (line / Doctor → Product).
+                if (alreadyMatched && (!item || (!item.__create && !item.__edit))) {
                     hideSuggestions(wrap);
-                    if (inLine) {
+                    var isDoctor = select.id === 'invoice-doctor' || select.name === 'pharmacy_doctor_id';
+                    if (inLine || isDoctor) {
                         e.preventDefault();
                         e.stopPropagation();
                         scheduleLineAdvance(select);
@@ -516,7 +578,9 @@
                 e.preventDefault();
                 e.stopPropagation();
 
-                if (item && item.__create) {
+                if (item && item.__edit) {
+                    resolveInput(wrap, { forceEdit: true, editId: item.id, fromSuggestionIndex: idx, advance: true });
+                } else if (item && item.__create) {
                     resolveInput(wrap, { forceCreate: true, fromSuggestionIndex: idx, advance: true });
                 } else if (item && item.value) {
                     applySelection(wrap, item, { advance: true });
@@ -543,8 +607,13 @@
             }
             e.preventDefault();
             wrap._masterIgnoreBlur = true;
+            if (li.dataset.edit === '1') {
+                var editIdx = Number(li.dataset.index);
+                resolveInput(wrap, { forceEdit: true, fromSuggestionIndex: editIdx, advance: true });
+                return;
+            }
             if (li.dataset.create === '1') {
-                resolveInput(wrap, { forceCreate: true, advance: true });
+                resolveInput(wrap, { forceCreate: true, fromSuggestionIndex: Number(li.dataset.index), advance: true });
                 return;
             }
             var index = Number(li.dataset.index);

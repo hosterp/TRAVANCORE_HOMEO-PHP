@@ -23,6 +23,11 @@ class RackController extends Controller
         return $this->quickStoreNamed($request, PharmacyRack::class, 'pharmacy_racks', 'rack');
     }
 
+    public function quickUpdate(Request $request, PharmacyRack $rack): JsonResponse
+    {
+        return $this->quickUpdateNamed($request, $rack, 'pharmacy_racks', 'rack');
+    }
+
     public function index(Request $request): View
     {
         $q = trim((string) $request->input('q', ''));

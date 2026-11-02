@@ -23,6 +23,11 @@ class CompanyController extends Controller
         return $this->quickStoreNamed($request, PharmacyCompany::class, 'pharmacy_companies', 'company');
     }
 
+    public function quickUpdate(Request $request, PharmacyCompany $company): JsonResponse
+    {
+        return $this->quickUpdateNamed($request, $company, 'pharmacy_companies', 'company');
+    }
+
     public function index(Request $request): View
     {
         $q = trim((string) $request->input('q', ''));

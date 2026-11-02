@@ -71,13 +71,12 @@
                         $verifyStatus = $inv->staff_verified_at ? 'Verified' : 'Not Verified';
 
                         if (! empty($inv->is_holding_invoice)) {
+                            // "Moved to Customer Invoice" only after Import to Invoice.
                             $listState = match ($invoiceState) {
                                 'moved' => 'moved',
                                 'moved_to_holding' => 'moved_to_holding',
                                 'cancelled' => 'cancelled',
-                                'draft' => 'open',
-                                'holding' => (! empty($inv->holding_is_open) ? 'open' : 'moved'),
-                                default => (! empty($inv->holding_is_open) ? 'open' : 'moved'),
+                                default => 'open',
                             };
                         } else {
                             $listState = strtolower((string) ($inv->payment_state ?? '')) === 'paid'

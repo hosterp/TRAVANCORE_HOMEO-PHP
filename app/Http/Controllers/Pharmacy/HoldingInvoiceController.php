@@ -102,7 +102,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
     /**
      * Import open holding bill into a new cash/credit customer invoice (Odoo "Import to Invoice").
      */
-    public function importToInvoice(Request $request, CustomerInvoice $holdingInvoice): RedirectResponse
+    public function importToInvoice(CustomerInvoice $holdingInvoice): RedirectResponse
     {
         if (! $holdingInvoice->is_holding_invoice) {
             return back()->withErrors(['import' => 'Not a holding invoice.']);
@@ -115,25 +115,8 @@ class HoldingInvoiceController extends CustomerInvoiceController
             return back()->withErrors(['import' => 'This holding bill was already imported or is not open.']);
         }
 
-        // Persist current form values first so import uses the latest lines.
-        if ($request->has('gst_type') || $request->has('lines')) {
-            $lines = $this->validatedLines($request);
-            $previousAllocations = $this->service->stockAllocationSnapshot($holdingInvoice->loadMissing('lines'));
-            $holdingInvoice->update($this->validatedHeader($request) + [
-                'is_holding_invoice' => true,
-                'holding_is_open' => true,
-                'is_packing_invoice' => false,
-                'is_quotation_invoice' => false,
-                'is_credit_note' => false,
-                'is_debit_note' => false,
-            ]);
-            $holdingInvoice->lines()->delete();
-            $holdingInvoice->unsetRelation('lines');
-            $this->syncLines($holdingInvoice, $lines);
-            $this->service->recalculate($holdingInvoice->fresh('lines'));
-            $this->service->resyncStockAllocations($holdingInvoice->fresh('lines'), $previousAllocations);
-        }
-
+        // Import the saved holding bill as-is (Save first if lines were edited).
+        // Do not re-parse form lines here — that was trimming incomplete rows.
         try {
             $result = $this->service->importHoldingToCustomerInvoice($holdingInvoice->fresh('lines'));
         } catch (ValidationException $e) {

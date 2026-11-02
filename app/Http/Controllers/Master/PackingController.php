@@ -23,6 +23,11 @@ class PackingController extends Controller
         return $this->quickStoreNamed($request, PharmacyPacking::class, 'pharmacy_packings', 'packing');
     }
 
+    public function quickUpdate(Request $request, PharmacyPacking $packing): JsonResponse
+    {
+        return $this->quickUpdateNamed($request, $packing, 'pharmacy_packings', 'packing');
+    }
+
     public function index(Request $request): View
     {
         $q = trim((string) $request->input('q', ''));
