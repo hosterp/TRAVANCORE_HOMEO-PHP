@@ -86,7 +86,7 @@ class AttendanceMarkingPageTest extends TestCase
 
         $line->refresh();
         $this->assertSame('present', $line->status);
-        $this->assertSame('On time', $line->notes);
+        $this->assertSame('ON TIME', $line->notes);
 
         $this->post(route('attendance-marking.store'), [
             'date' => $date,
@@ -148,11 +148,60 @@ class AttendanceMarkingPageTest extends TestCase
         $line->refresh();
         $this->assertSame('half_day', $line->status);
         $this->assertSame('approved', $line->state);
-        $this->assertSame('Morning only', $line->notes);
+        $this->assertSame('MORNING ONLY', $line->notes);
 
         $this->get(route('attendance-marking.index', ['date' => $date]))
             ->assertOk()
             ->assertSee('id="count-half">1</div>', false)
+            ->assertSee('checked', false);
+    }
+
+    public function test_save_keeps_checkbox_marks_and_counts_with_action_field(): void
+    {
+        $this->actingAdmin();
+
+        $employee = Employee::query()->create([
+            'name' => 'James Save',
+            'department' => 'Administration',
+            'active' => true,
+        ]);
+
+        $date = '2099-03-02';
+
+        $line = EmployeeAttendance::query()->create([
+            'employee_id' => $employee->id,
+            'attendance_date' => $date,
+            'status' => null,
+            'state' => 'pending',
+        ]);
+
+        $this->from(route('attendance-marking.index', ['date' => $date]))
+            ->post(route('attendance-marking.store'), [
+                'date' => $date,
+                '_action' => 'save',
+                'rows' => [
+                    [
+                        'id' => $line->id,
+                        'employee_id' => $employee->id,
+                        'designation' => '',
+                        'status' => 'present',
+                        'notes' => '',
+                        '_delete' => '0',
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('attendance-marking.index', ['date' => $date]))
+            ->assertSessionDoesntHaveErrors();
+
+        $line->refresh();
+        $this->assertSame('present', $line->status);
+        $this->assertSame('pending', $line->state);
+
+        $this->get(route('attendance-marking.index', ['date' => $date]))
+            ->assertOk()
+            ->assertDontSee('The selected action is invalid.')
+            ->assertSee('id="count-present">1</div>', false)
+            ->assertSee('data-status="present"', false)
             ->assertSee('checked', false);
     }
 }

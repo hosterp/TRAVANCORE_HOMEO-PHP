@@ -16,6 +16,7 @@ class ForceUppercaseInput
     private const SKIP_KEYS = [
         '_token',
         '_method',
+        '_action',
         'email',
         'password',
         'password_confirmation',
