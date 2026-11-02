@@ -9,12 +9,15 @@ class CustomerInvoiceLine extends Model
 {
     protected $fillable = [
         'customer_invoice_id', 'medicine_id', 'potency_id', 'company_id', 'packing_id', 'group_id', 'rack_id',
-        'entry_stock_id', 'stock_in_hand', 'batch', 'mfg', 'exp', 'mrp', 'qty', 'discount_percent',
+        'entry_stock_id', 'stock_in_hand', 'batch', 'mfg', 'exp', 'mrp', 'qty',
+        'ordered_qty', 'received_qty', 'free_qty', 'discount_percent',
         'unit_tp', 'unit_p', 'tax_percent', 'tax_amt', 'total', 'hsn',
     ];
 
     protected $casts = [
-        'exp' => 'date', 'mrp' => 'float', 'qty' => 'float', 'discount_percent' => 'float',
+        'exp' => 'date', 'mrp' => 'float', 'qty' => 'float',
+        'ordered_qty' => 'float', 'received_qty' => 'float', 'free_qty' => 'float',
+        'discount_percent' => 'float',
         'stock_in_hand' => 'float', 'unit_tp' => 'float', 'unit_p' => 'float', 'tax_percent' => 'float',
         'tax_amt' => 'float', 'total' => 'float',
     ];

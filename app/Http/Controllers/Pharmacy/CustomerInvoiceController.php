@@ -829,6 +829,9 @@ class CustomerInvoiceController extends Controller
                     : ($stock?->availableQty() ?? 0);
             }
 
+            $receivedQty = $line['received_qty'] ?? $line['qty'] ?? 0;
+            $qty = $line['qty'] ?? $receivedQty;
+
             $invoice->lines()->create([
                 'medicine_id' => $medicineId,
                 'potency_id' => $line['potency_id'] ?? $stock?->potency_id,
@@ -842,7 +845,10 @@ class CustomerInvoiceController extends Controller
                 'mfg' => $line['mfg'] ?? $stock?->mfd_date,
                 'exp' => $line['exp'] ?? $stock?->exp_date,
                 'mrp' => $mrp,
-                'qty' => $line['qty'] ?? 0,
+                'qty' => $qty,
+                'ordered_qty' => $line['ordered_qty'] ?? 0,
+                'received_qty' => $receivedQty,
+                'free_qty' => $line['free_qty'] ?? 0,
                 'discount_percent' => $line['discount_percent'] ?? 0,
                 'unit_tp' => $line['unit_tp'] ?? $mrp,
                 'unit_p' => $line['unit_p'] ?? $mrp,

@@ -65,7 +65,10 @@ class DebitNoteController extends CustomerInvoiceController
             'is_quotation_invoice' => false,
         ]);
         $this->syncLines($invoice, $lines);
-        $this->service->recalculate($invoice);
+        $recalculated = $this->service->recalculate($invoice);
+        $recalculated->update([
+            'invoice_amount' => (float) $recalculated->total,
+        ]);
 
         return redirect()->route('debit-notes.edit', $invoice)->with('status', 'Debit note created.');
     }
@@ -124,7 +127,10 @@ class DebitNoteController extends CustomerInvoiceController
         $debit_note->lines()->delete();
         $debit_note->unsetRelation('lines');
         $this->syncLines($debit_note, $lines);
-        $this->service->recalculate($debit_note->fresh('lines'));
+        $recalculated = $this->service->recalculate($debit_note->fresh('lines'));
+        $recalculated->update([
+            'invoice_amount' => (float) $recalculated->total,
+        ]);
 
         return redirect()->route('debit-notes.edit', $debit_note)->with('status', 'Debit note saved.');
     }
@@ -242,12 +248,16 @@ class DebitNoteController extends CustomerInvoiceController
             'discount_rate' => ['nullable', 'numeric', 'min:0'],
             'discount_total' => ['nullable', 'numeric', 'min:0'],
             'invoice_date' => ['nullable', 'date'],
+            'delivery_date' => ['nullable', 'date'],
+            'po_number' => ['nullable', 'string', 'max:100'],
+            'invoice_amount' => ['nullable', 'numeric', 'min:0'],
+            'previous_invoice' => ['nullable', 'string', 'max:100'],
             'payment_mode' => ['required', 'in:cash,credit,upi,card,cheque'],
             'expense' => ['nullable', 'numeric', 'min:0'],
             'expense_amt' => ['nullable', 'numeric', 'min:0'],
         ], [
-            'pharmacy_customer_id.required' => 'Customer is required for debit notes.',
-            'source_customer_invoice_id.required' => 'Select the customer invoice being returned.',
+            'pharmacy_customer_id.required' => 'Supplier is required for debit notes.',
+            'source_customer_invoice_id.required' => 'Select the previous invoice.',
         ]);
 
         $header['expiry_medicine'] = $request->boolean('expiry_medicine');
@@ -255,6 +265,7 @@ class DebitNoteController extends CustomerInvoiceController
         $header['discount_rate'] = $header['discount_rate'] ?? 0;
         $header['discount_total'] = $header['discount_total'] ?? 0;
         $header['expense_amt'] = $header['expense_amt'] ?? ($header['expense'] ?? 0);
+        $header['invoice_amount'] = $header['invoice_amount'] ?? 0;
         $header['pharmacy_supplier_id'] = null;
         $header['source_supplier_invoice_id'] = null;
         if ($request->user()) {
@@ -268,14 +279,17 @@ class DebitNoteController extends CustomerInvoiceController
             $source = CustomerInvoice::query()->find((int) $header['source_customer_invoice_id']);
             if (! $source || $source->is_debit_note || $source->is_credit_note) {
                 throw ValidationException::withMessages([
-                    'source_customer_invoice_id' => 'Select a valid customer invoice to return products from.',
+                    'source_customer_invoice_id' => 'Select a valid previous invoice.',
                 ]);
             }
             if ((int) $source->pharmacy_customer_id !== $customerId) {
                 throw ValidationException::withMessages([
-                    'source_customer_invoice_id' => 'Selected customer invoice does not belong to this customer.',
+                    'source_customer_invoice_id' => 'Selected previous invoice does not belong to this supplier.',
                 ]);
             }
+            $header['previous_invoice'] = ! empty($header['previous_invoice'])
+                ? $header['previous_invoice']
+                : $source->displayNumber();
         }
 
         return $header;

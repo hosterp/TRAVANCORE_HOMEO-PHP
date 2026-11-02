@@ -8,7 +8,7 @@
     $isPackingList = str_contains($createRoute, 'packing');
     $isCreditNoteList = str_contains($createRoute, 'credit-notes');
     $isDebitNoteList = str_contains($createRoute, 'debit-notes');
-    $useStatusTree = $isHoldingList || $isPackingList || $isCreditNoteList;
+    $useStatusTree = $isHoldingList || $isPackingList || $isCreditNoteList || $isDebitNoteList;
 @endphp
 <div class="list-page invoice-list-page">
     <div class="list-page-header">
@@ -45,7 +45,7 @@
                 <tr>
                     @if ($useStatusTree)
                         <th>Invoice Number</th>
-                        <th>Customer Name</th>
+                        <th>{{ $isDebitNoteList ? 'Supplier Name' : 'Customer Name' }}</th>
                         <th>Invoice Date</th>
                         <th>Billed By</th>
                         <th class="num">Balance</th>
@@ -53,7 +53,7 @@
                         <th>Status</th>
                     @else
                         <th>Number</th>
-                        <th>{{ $isCreditNoteList ? 'Supplier' : 'Customer' }}</th>
+                        <th>{{ $isCreditNoteList || $isDebitNoteList ? 'Supplier' : 'Customer' }}</th>
                         <th>Date</th>
                         <th>Expiry Medicine Bill</th>
                         <th>Verify Status</th>
@@ -85,6 +85,12 @@
                                 'posted' => strtolower((string) ($inv->payment_state ?? '')) === 'paid' ? 'paid' : 'posted',
                                 'draft' => 'draft',
                                 default => $invoiceState !== '' ? $invoiceState : 'draft',
+                            };
+                        } elseif ($isDebitNoteList) {
+                            // Debit notes: Open / Cancelled (paid stays green when settled).
+                            $listState = match ($invoiceState) {
+                                'cancelled' => 'cancelled',
+                                default => strtolower((string) ($inv->payment_state ?? '')) === 'paid' ? 'paid' : 'open',
                             };
                         } elseif (
                             $useStatusTree
@@ -139,6 +145,11 @@
                                     {{ $inv->supplier?->name ?? ($inv->customer?->name ?? '—') }}
                                     @if ($inv->sourceSupplierInvoice)
                                         <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">Return of {{ $inv->sourceSupplierInvoice->displayNumber() }}</div>
+                                    @endif
+                                @elseif ($isDebitNoteList)
+                                    {{ $inv->customer?->name ?? '—' }}
+                                    @if ($inv->sourceCustomerInvoice)
+                                        <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">Return of {{ $inv->sourceCustomerInvoice->displayNumber() }}</div>
                                     @endif
                                 @else
                                     {{ $inv->customer?->name ?? 'Walk-in' }}
