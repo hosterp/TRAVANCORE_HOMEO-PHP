@@ -128,13 +128,29 @@ class CreditNoteController extends CustomerInvoiceController
         $this->syncLines($credit_note, $lines);
         $this->service->recalculate($credit_note->fresh('lines'));
 
-        return redirect()->route('credit-notes.edit', $credit_note)->with('status', 'Credit note saved.');
+        $redirect = redirect()->route('credit-notes.edit', $credit_note)->with('status', 'Credit note saved.');
+
+        if ($request->boolean('open_hold')) {
+            return $redirect->with('open_hold', true);
+        }
+
+        return $redirect;
     }
 
     public function post(Request $request, CustomerInvoice $credit_note): RedirectResponse
     {
         if (! $credit_note->is_credit_note) {
             return back()->withErrors(['state' => 'Not a credit note.']);
+        }
+
+        $data = $request->validate([
+            'password' => ['required', 'string'],
+        ]);
+
+        if (! $request->user() || ! $request->user()->verifyStaffPassword($data['password'])) {
+            throw ValidationException::withMessages([
+                'password' => 'Invalid Staff Password.',
+            ]);
         }
 
         $this->service->recalculate($credit_note->fresh('lines'));
@@ -144,7 +160,7 @@ class CreditNoteController extends CustomerInvoiceController
             'balance' => (float) $credit_note->fresh()->total,
         ]);
 
-        return redirect()->route('credit-notes.show', $credit_note)
+        return redirect()->route('credit-notes.index')
             ->with('status', 'Credit note posted.');
     }
 
@@ -231,6 +247,7 @@ class CreditNoteController extends CustomerInvoiceController
         $header = $request->validate([
             'pharmacy_supplier_id' => ['required', 'exists:pharmacy_suppliers,id'],
             'source_supplier_invoice_id' => ['nullable', 'exists:supplier_invoices,id'],
+            'pharmacy_doctor_id' => ['nullable', 'exists:pharmacy_doctors,id'],
             'phone_no' => ['nullable', 'string', 'max:30'],
             'address' => ['nullable', 'string'],
             'gst_type' => ['required', 'in:plus,minus'],
@@ -243,15 +260,21 @@ class CreditNoteController extends CustomerInvoiceController
             'payment_mode' => ['required', 'in:cash,credit,upi,card,cheque'],
             'expense' => ['nullable', 'numeric', 'min:0'],
             'expense_amt' => ['nullable', 'numeric', 'min:0'],
+            'expense_note' => ['nullable', 'string', 'max:255'],
         ], [
-            'pharmacy_supplier_id.required' => 'Supplier is required for credit notes.',
+            'pharmacy_supplier_id.required' => 'Customer is required for credit notes.',
         ]);
 
         $header['expiry_medicine'] = $request->boolean('expiry_medicine');
+        $header['product_search_enabled'] = $request->boolean('product_search_enabled');
         $header['discount_type'] = $header['discount_type'] ?? 'percentage';
         $header['discount_rate'] = $header['discount_rate'] ?? 0;
         $header['discount_total'] = $header['discount_total'] ?? 0;
         $header['expense_amt'] = $header['expense_amt'] ?? ($header['expense'] ?? 0);
+        $header['expense_note'] = isset($header['expense_note']) ? trim((string) $header['expense_note']) : null;
+        if ($header['expense_note'] === '') {
+            $header['expense_note'] = null;
+        }
         $header['pharmacy_customer_id'] = null;
         $header['is_b2b_invoice'] = false;
         if ($request->user()) {

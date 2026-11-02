@@ -15,6 +15,7 @@ use App\Models\SupplierInvoiceLine;
 use App\Models\User;
 use App\Services\Pharmacy\CustomerInvoiceService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class CreditNoteFormTest extends TestCase
@@ -55,9 +56,26 @@ class CreditNoteFormTest extends TestCase
             ->assertSee('Doctor')
             ->assertSee('id="invoice-doctor"', false)
             ->assertSee('id="invoice-doctor-search"', false)
+            ->assertSee('data-create-url="'.route('masters.doctors.quick-store').'"', false)
             ->assertSee('type="hidden" name="source_supplier_invoice_id"', false)
             ->assertSee('Type to filter…')
             ->assertDontSee('data-create-url="'.route('masters.responsibles.quick-store').'"', false)
+            ->assertSee('Select Hold Bill')
+            ->assertSee('id="select-hold-bill-search"', false)
+            ->assertSee('Search Stock (F3)')
+            ->assertSee('js-open-stock-wizard', false)
+            ->assertSee('Open Search')
+            ->assertSee('customer-invoices/open-search', false)
+            ->assertSee('Save As Hold Bill')
+            ->assertSee('name="open_hold"', false)
+            ->assertSee('Post (F12)')
+            ->assertSee('js-open-credit-post-wizard', false)
+            ->assertSee('credit-post-password-wizard', false)
+            ->assertDontSee('formaction="'.route('credit-notes.post', $invoice).'"', false)
+            ->assertSee('delete-selected-line', false)
+            ->assertSee('findLineRowToDelete', false)
+            ->assertSee('name="expense_note"', false)
+            ->assertSee('name="product_search_enabled"', false)
             ->assertSee('cci-nav-confirm-modal', false)
             ->assertSee('Save this record', false)
             ->assertSee('Discard this record', false)
@@ -270,5 +288,97 @@ class CreditNoteFormTest extends TestCase
             ->assertSee('Credit Note')
             ->assertSee('New Credit Note')
             ->assertSee('Customer Name');
+    }
+
+    public function test_credit_note_post_requires_staff_password_and_returns_to_tree(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_credit_note' => true,
+            'total' => 100,
+        ]);
+
+        $this->post(route('credit-notes.post', $invoice), [
+            'password' => 'wrong',
+        ])->assertSessionHasErrors('password');
+
+        $this->assertSame('draft', $invoice->fresh()->state);
+
+        $this->post(route('credit-notes.post', $invoice), [
+            'password' => 'staff123',
+        ])->assertRedirect(route('credit-notes.index'));
+
+        $this->assertSame('posted', $invoice->fresh()->state);
+    }
+
+    public function test_credit_note_product_search_and_expense_note_persist_on_save(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create([
+            'name' => 'CN Persist Supplier '.uniqid(),
+        ]);
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'is_credit_note' => true,
+            'product_search_enabled' => false,
+        ]);
+
+        $this->put(route('credit-notes.update', $invoice), [
+            'pharmacy_supplier_id' => $supplier->id,
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'expense' => 0,
+            'product_search_enabled' => '1',
+            'expense_note' => 'Return freight',
+            'lines' => [],
+        ])->assertRedirect(route('credit-notes.edit', $invoice));
+
+        $invoice->refresh();
+        $this->assertTrue((bool) $invoice->product_search_enabled);
+        $this->assertSame('RETURN FREIGHT', $invoice->expense_note);
+    }
+
+    public function test_cancel_credit_note_redirects_to_credit_note_tree(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_credit_note' => true,
+        ]);
+
+        $this->post(route('customer-invoices.cancel', $invoice), [
+            'password' => 'staff123',
+        ])->assertRedirect(route('credit-notes.index'));
+
+        $this->assertSame('cancelled', $invoice->fresh()->state);
     }
 }

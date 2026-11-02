@@ -632,7 +632,7 @@
                         >Import to Invoice</button>
                         <a class="btn-primary" href="{{ route('customer-invoices.index') }}">Back to Cash/Credit</a>
                     @endif
-                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice && ! $isReturnNoteForm && ! $isQuotationForm)
+                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice && ! $isDebitNoteForm && ! $isQuotationForm)
                         {{-- Save first (open_hold) so unsaved lines are kept, then password wizard opens. --}}
                         <button
                             type="submit"
@@ -642,18 +642,17 @@
                             id="btn-hold-invoice"
                             title="Save this bill, then confirm staff password to move it to holding"
                         >
-                            {{ $isPackingForm ? 'Save As Hold Bill' : 'Save As Holding Invoice' }}
+                            {{ $isPackingForm || $isCreditNoteForm ? 'Save As Hold Bill' : 'Save As Holding Invoice' }}
                         </button>
                         <button type="button" class="js-open-hold-wizard" id="btn-hold-invoice-wizard" hidden aria-hidden="true" tabindex="-1"></button>
                     @endif
                     @if ($isCreditNoteForm && $invoice->exists && $invoiceState === 'draft')
                         <button
-                            type="submit"
-                            class="btn-primary"
-                            formaction="{{ route('credit-notes.post', $invoice) }}"
-                            formmethod="post"
-                            onclick="var m=this.form.querySelector('input[name=_method]'); if(m){m.disabled=true;}"
-                        >Post</button>
+                            type="button"
+                            class="btn-primary js-open-credit-post-wizard"
+                            id="btn-credit-post-invoice"
+                            title="Confirm staff password to post this credit note (F12)"
+                        >Post (F12)</button>
                     @endif
                     @if ($isDebitNoteForm && $invoice->exists && $invoiceState === 'draft')
                         <button
@@ -963,9 +962,9 @@
                     @if ($isDebitNoteForm)
                         <button type="button" class="cci-action-btn cci-action-primary" id="load-return-lines" title="Load products from the selected customer invoice">Load Return Lines</button>
                     @endif
-                    <button type="button" class="cci-action-btn cci-action-danger" id="delete-selected-line" title="Delete one invoice line per click">Delete Line</button>
+                    <button type="button" class="cci-action-btn cci-action-danger" id="delete-selected-line" title="Delete one invoice line per click — no checkbox needed">Delete Line</button>
                     <button type="button" class="cci-action-btn cci-action-primary" disabled title="Coming soon">Scan QR</button>
-                    @unless ($isReturnNoteForm)
+                    @unless ($isDebitNoteForm)
                         <button type="button" class="cci-action-btn cci-action-primary js-open-stock-wizard">
                             {{ $isQuotationForm ? 'Search Stock' : 'Search Stock (F3)' }}
                         </button>
@@ -1076,15 +1075,49 @@
                                 </datalist>
                             </div>
                         </label>
-                    @elseif ($isQuotationForm)
+                    @elseif ($isCreditNoteForm || $isQuotationForm || (! $isHoldingForm && ! $isDebitNoteForm))
                         <label class="cci-lookup-label">Select Hold Bill
-                            <select id="select-hold-bill" class="cci-lookup-select">
-                                <option value="">—</option>
-                                @foreach (($holdBills ?? []) as $hold)
-                                    <option value="{{ $hold->id }}">{{ $hold->sequence_name ?: ($hold->invoice_number ?: '#'.$hold->id) }}</option>
-                                @endforeach
-                            </select>
+                            <div class="cci-invoice-lookup" data-edit-base="{{ url('/holding-invoices') }}">
+                                <input type="hidden" id="select-hold-bill" value="">
+                                <input
+                                    type="text"
+                                    id="select-hold-bill-search"
+                                    class="cci-lookup-search"
+                                    list="hold-bill-options"
+                                    value=""
+                                    placeholder="Type hold bill number…"
+                                    autocomplete="off"
+                                >
+                                <datalist id="hold-bill-options">
+                                    @foreach (($holdBills ?? []) as $hold)
+                                        @php $holdLabel = $hold->sequence_name ?: ($hold->invoice_number ?: '#'.$hold->id); @endphp
+                                        <option value="{{ $holdLabel }}" data-id="{{ $hold->id }}"></option>
+                                    @endforeach
+                                </datalist>
+                            </div>
                         </label>
+                        @unless ($isCreditNoteForm)
+                            <label class="cci-lookup-label">Select Customer Invoice
+                                <div class="cci-invoice-lookup" data-edit-base="{{ url('/customer-invoices') }}">
+                                    <input type="hidden" id="select-customer-invoice" value="">
+                                    <input
+                                        type="text"
+                                        id="select-customer-invoice-search"
+                                        class="cci-lookup-search"
+                                        list="customer-invoice-options"
+                                        value=""
+                                        placeholder="Type customer invoice number…"
+                                        autocomplete="off"
+                                    >
+                                    <datalist id="customer-invoice-options">
+                                        @foreach (($lookupInvoices ?? []) as $lookupInv)
+                                            @php $lookupLabel = $lookupInv->sequence_name ?: ($lookupInv->invoice_number ?: '#'.$lookupInv->id); @endphp
+                                            <option value="{{ $lookupLabel }}" data-id="{{ $lookupInv->id }}"></option>
+                                        @endforeach
+                                    </datalist>
+                                </div>
+                            </label>
+                        @endunless
                     @endif
                 </div>
                 <div class="cci-prev-next">
@@ -1233,7 +1266,7 @@
                 </table>
             </div>
 
-            @unless ($isQuotationForm || $isReturnNoteForm)
+            @unless ($isQuotationForm || $isDebitNoteForm)
                 <div class="cci-footer-actions">
                     @if ($invoice->exists)
                         <a
@@ -1250,13 +1283,13 @@
         </div>
     </form>
 
-    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding'], true) && ! $invoice->is_holding_invoice)
+    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding'], true) && ! $invoice->is_holding_invoice && ! $isDebitNoteForm && ! $isQuotationForm)
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'hold-password-wizard',
-            'title' => 'Save As Holding Invoice',
+            'title' => $isCreditNoteForm || $isPackingForm ? 'Save As Hold Bill' : 'Save As Holding Invoice',
             'formId' => 'hold-password-form',
             'action' => route('customer-invoices.hold', $invoice),
-            'submitLabel' => 'Holding Invoice',
+            'submitLabel' => $isCreditNoteForm || $isPackingForm ? 'Hold Bill' : 'Holding Invoice',
         ])
     @endif
     @if ($canVerifyInvoice ?? false)
@@ -1264,6 +1297,15 @@
             'wizardId' => 'verify-password-wizard',
             'formId' => 'verify-password-form',
             'action' => route('customer-invoices.verify', $invoice),
+        ])
+    @endif
+    @if ($isCreditNoteForm && $invoice->exists && $invoiceState === 'draft')
+        @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
+            'wizardId' => 'credit-post-password-wizard',
+            'title' => 'Post Credit Note',
+            'formId' => 'credit-post-password-form',
+            'action' => route('credit-notes.post', $invoice),
+            'submitLabel' => 'Post',
         ])
     @endif
     @if ($invoice->exists && $invoiceState !== 'cancelled')
@@ -2657,11 +2699,14 @@
 
     function openHoldBillFromSelect() {
         var holdSelect = document.getElementById('select-hold-bill');
-        if (!holdSelect || !holdSelect.value) {
+        var holdSearch = document.getElementById('select-hold-bill-search');
+        var id = holdSearch
+            ? resolveLookupId(holdSearch, 'hold-bill-options', holdSelect)
+            : (holdSelect ? String(holdSelect.value || '').trim() : '');
+        if (!id) {
             return false;
         }
-        window.location.href = @json(url('/holding-invoices')) + '/' + holdSelect.value + '/edit';
-        return true;
+        return confirmNavigateToInvoice(@json(url('/holding-invoices')) + '/' + id + '/edit');
     }
 
     function resolveLookupId(searchEl, listId, hiddenEl) {
@@ -2739,7 +2784,7 @@
         }
 
         // Select Hold / Packing / Customer Invoice: Enter opens the chosen bill (with save/discard).
-        if (target.id === 'select-hold-bill') {
+        if (target.id === 'select-hold-bill' || target.id === 'select-hold-bill-search') {
             e.preventDefault();
             openHoldBillFromSelect();
             return;
@@ -4064,6 +4109,16 @@
             }
         });
     }
+    var holdSearch = document.getElementById('select-hold-bill-search');
+    if (holdSearch) {
+        holdSearch.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                openHoldBillFromSelect();
+            }
+        });
+    }
 
     var packingSearch = document.getElementById('select-packing-slip-search');
     if (packingSearch) {
@@ -4213,6 +4268,8 @@
             var stockQty = Math.round(row.available_stock || 0);
             row.label = [row.company_name || '-', row.packing_name || '-', String(stockQty)].join('/');
             return row;
+        }).filter(function (row) {
+            return Number(row.available_stock || 0) > 0;
         }).sort(function (a, b) {
             return String(a.label).localeCompare(String(b.label));
         });
@@ -4234,7 +4291,8 @@
             return [];
         }
         return potencyStocks.filter(function (stock) {
-            return brandKeyForStock(stock) === productSearchState.selectedBrandKey;
+            return brandKeyForStock(stock) === productSearchState.selectedBrandKey
+                && Number(stock.stock || 0) > 0;
         });
     }
 
@@ -5244,6 +5302,7 @@
     bindPasswordWizard('.js-open-hold-wizard', 'hold-password-wizard');
     bindPasswordWizard('.js-open-cancel-wizard', 'cancel-password-wizard');
     bindPasswordWizard('.js-open-verify-wizard', 'verify-password-wizard');
+    bindPasswordWizard('.js-open-credit-post-wizard', 'credit-post-password-wizard');
 
     // After Save As Holding Invoice saves the full bill, open the staff-password wizard.
     if (@json((bool) session('open_hold', false))) {
@@ -5725,6 +5784,12 @@
             var payBtn = document.getElementById('btn-pay-invoice');
             if (payBtn && !payBtn.disabled) {
                 payBtn.click();
+                return;
+            }
+            // Credit notes: F12 opens staff-password post wizard.
+            var creditPostBtn = document.querySelector('.js-open-credit-post-wizard');
+            if (creditPostBtn && !creditPostBtn.disabled) {
+                creditPostBtn.click();
                 return;
             }
             // Packing / forms without Pay: F12 opens the staff-password hold wizard.

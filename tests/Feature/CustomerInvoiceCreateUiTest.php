@@ -109,7 +109,10 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('name="lines[0][rack_id]"', false);
         $response->assertSee('Add a line');
         $response->assertDontSee('Select Holding Invoice');
-        $response->assertDontSee('Select Customer Invoice');
+        $response->assertSee('Select Hold Bill');
+        $response->assertSee('id="select-hold-bill-search"', false);
+        $response->assertSee('Select Customer Invoice');
+        $response->assertSee('id="select-customer-invoice-search"', false);
         $response->assertSee('Discount Type');
         $response->assertSee('Discount Rate');
         $response->assertSee('Billed By');

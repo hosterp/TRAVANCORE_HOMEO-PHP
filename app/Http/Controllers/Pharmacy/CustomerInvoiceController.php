@@ -233,6 +233,9 @@ class CustomerInvoiceController extends Controller
         $data = $request->validate(['password' => ['required', 'string']]);
         $wasHolding = (bool) $customerInvoice->is_holding_invoice;
         $wasPacking = (bool) $customerInvoice->is_packing_invoice;
+        $wasCreditNote = (bool) $customerInvoice->is_credit_note;
+        $wasDebitNote = (bool) $customerInvoice->is_debit_note;
+        $wasQuotation = (bool) $customerInvoice->is_quotation_invoice;
 
         try {
             $this->service->cancel(
@@ -247,6 +250,9 @@ class CustomerInvoiceController extends Controller
         $indexRoute = match (true) {
             $wasHolding => 'holding-invoices.index',
             $wasPacking => 'packing-slips.index',
+            $wasCreditNote => 'credit-notes.index',
+            $wasDebitNote => 'debit-notes.index',
+            $wasQuotation => 'quotations.index',
             default => 'customer-invoices.index',
         };
 
@@ -404,7 +410,7 @@ class CustomerInvoiceController extends Controller
             'runSearch' => $runSearch,
             'fromInvoice' => $fromInvoice,
             'backUrl' => $fromInvoice
-                ? route('customer-invoices.edit', $fromInvoice)
+                ? route($this->editRouteFor($fromInvoice), $fromInvoice)
                 : route('customer-invoices.index'),
         ]);
     }
@@ -414,22 +420,24 @@ class CustomerInvoiceController extends Controller
      */
     public function addLinesFrom(CustomerInvoice $customerInvoice, CustomerInvoice $source): RedirectResponse
     {
+        $editRoute = $this->editRouteFor($customerInvoice);
+
         if (strtolower((string) $customerInvoice->state) === 'cancelled') {
             return redirect()
-                ->route('customer-invoices.edit', $customerInvoice)
+                ->route($editRoute, $customerInvoice)
                 ->withErrors(['lines' => 'Cancelled invoices cannot be edited.']);
         }
 
         if ($customerInvoice->id === $source->id) {
             return redirect()
-                ->route('customer-invoices.edit', $customerInvoice)
+                ->route($editRoute, $customerInvoice)
                 ->withErrors(['lines' => 'Choose a different invoice to copy lines from.']);
         }
 
         $source->load('lines');
         if ($source->lines->isEmpty()) {
             return redirect()
-                ->route('customer-invoices.edit', $customerInvoice)
+                ->route($editRoute, $customerInvoice)
                 ->withErrors(['lines' => 'That bill has no lines to copy.']);
         }
 
@@ -465,7 +473,7 @@ class CustomerInvoiceController extends Controller
         $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
 
         return redirect()
-            ->route('customer-invoices.edit', $customerInvoice)
+            ->route($editRoute, $customerInvoice)
             ->with('status', 'Lines copied from '.$source->displayNumber().'.');
     }
 
@@ -844,5 +852,18 @@ class CustomerInvoiceController extends Controller
                 'hsn' => $line['hsn'] ?? $stock?->hsn_code,
             ]);
         }
+    }
+
+    protected function editRouteFor(CustomerInvoice $invoice): string
+    {
+        return match (true) {
+            (bool) $invoice->is_holding_invoice => 'holding-invoices.edit',
+            (bool) $invoice->is_packing_invoice => 'packing-slips.edit',
+            (bool) $invoice->is_credit_note => 'credit-notes.edit',
+            (bool) $invoice->is_debit_note => 'debit-notes.edit',
+            (bool) $invoice->is_quotation_invoice => 'quotations.edit',
+            (bool) $invoice->is_b2b_invoice => 'b2b-invoices.edit',
+            default => 'customer-invoices.edit',
+        };
     }
 }
