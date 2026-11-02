@@ -6,9 +6,9 @@
 @php
     $isHoldingList = str_contains($createRoute, 'holding');
     $isPackingList = str_contains($createRoute, 'packing');
-    $useStatusTree = $isHoldingList || $isPackingList;
     $isCreditNoteList = str_contains($createRoute, 'credit-notes');
     $isDebitNoteList = str_contains($createRoute, 'debit-notes');
+    $useStatusTree = $isHoldingList || $isPackingList || $isCreditNoteList;
 @endphp
 <div class="list-page invoice-list-page">
     <div class="list-page-header">
@@ -76,13 +76,29 @@
                             : route($showRoute, $inv);
                         $verifyStatus = $inv->staff_verified_at ? 'Verified' : 'Not Verified';
 
-                        if (! empty($inv->is_holding_invoice) || ! empty($inv->is_packing_invoice) || $invoiceState === 'moved_to_holding') {
-                            // Holding/packing/CI-moved trees: Open, Cancelled, Move to Holding, Moved to CI.
+                        if ($isCreditNoteList) {
+                            // Credit notes use Draft / Posted / Cancelled (same as the form status bar).
                             $listState = match ($invoiceState) {
                                 'moved' => 'moved',
                                 'moved_to_holding' => 'moved_to_holding',
                                 'cancelled' => 'cancelled',
-                                default => 'open',
+                                'posted' => strtolower((string) ($inv->payment_state ?? '')) === 'paid' ? 'paid' : 'posted',
+                                'draft' => 'draft',
+                                default => $invoiceState !== '' ? $invoiceState : 'draft',
+                            };
+                        } elseif (
+                            $useStatusTree
+                            || ! empty($inv->is_holding_invoice)
+                            || ! empty($inv->is_packing_invoice)
+                            || $invoiceState === 'moved_to_holding'
+                        ) {
+                            // Holding/packing trees: Open, Cancelled, Move to Holding, Moved to CI.
+                            $listState = match ($invoiceState) {
+                                'moved' => 'moved',
+                                'moved_to_holding' => 'moved_to_holding',
+                                'cancelled' => 'cancelled',
+                                'posted' => strtolower((string) ($inv->payment_state ?? '')) === 'paid' ? 'paid' : 'posted',
+                                default => strtolower((string) ($inv->payment_state ?? '')) === 'paid' ? 'paid' : 'open',
                             };
                         } else {
                             $listState = strtolower((string) ($inv->payment_state ?? '')) === 'paid'
@@ -94,6 +110,7 @@
                             'moved' => 'Moved to Customer Invoice',
                             'moved_to_holding' => 'Move to Holding Invoice',
                             'open' => 'Open',
+                            'draft' => 'draft',
                             default => $listState,
                         };
 
@@ -116,7 +133,16 @@
                     >
                         @if ($useStatusTree)
                             <td><span class="cell-strong">{{ $inv->displayNumber() }}</span></td>
-                            <td>{{ $inv->customer?->name ?? 'Walk-in' }}</td>
+                            <td>
+                                @if ($isCreditNoteList)
+                                    {{ $inv->supplier?->name ?? ($inv->customer?->name ?? '—') }}
+                                    @if ($inv->sourceSupplierInvoice)
+                                        <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">Return of {{ $inv->sourceSupplierInvoice->displayNumber() }}</div>
+                                    @endif
+                                @else
+                                    {{ $inv->customer?->name ?? 'Walk-in' }}
+                                @endif
+                            </td>
                             <td>{{ optional($inv->invoice_date)->format('d M Y') }}</td>
                             <td>{{ $inv->billedByUser?->name ?: '—' }}</td>
                             <td class="num">₹ {{ number_format($inv->outstandingBalance(), 2) }}</td>
