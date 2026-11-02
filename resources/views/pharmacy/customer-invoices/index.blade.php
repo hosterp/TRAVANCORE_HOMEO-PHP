@@ -120,7 +120,8 @@
                             'posted' => 'ci-row-posted',
                             'moved' => 'ci-row-moved',
                             'moved_to_holding' => 'ci-row-moved-to-holding',
-                            'open', 'holding', 'draft' => 'ci-row-open',
+                            'draft' => 'ci-row-draft',
+                            'open', 'holding' => 'ci-row-open',
                             default => 'ci-row-'.$listState,
                         };
                     @endphp
@@ -148,9 +149,7 @@
                             <td class="num">₹ {{ number_format($inv->outstandingBalance(), 2) }}</td>
                             <td class="num">₹ {{ number_format((float) ($inv->total ?? 0), 2) }}</td>
                             <td>
-                                <span class="badge badge-{{ str_replace('_', '-', $listState) }}">
-                                    {{ $listStateLabel }}
-                                </span>
+                                <span class="badge badge-{{ str_replace('_', '-', $listState) }}">{{ $listStateLabel }}</span>
                             </td>
                         @else
                             <td>
@@ -184,9 +183,7 @@
                             <td class="num">₹ {{ number_format((float) ($inv->total ?? 0), 2) }}</td>
                             <td class="num">₹ {{ number_format($inv->outstandingBalance(), 2) }}</td>
                             <td>
-                                <span class="badge badge-{{ str_replace('_', '-', $listState) }}">
-                                    {{ $listStateLabel }}
-                                </span>
+                                <span class="badge badge-{{ str_replace('_', '-', $listState) }}">{{ $listStateLabel }}</span>
                             </td>
                         @endif
                     </tr>

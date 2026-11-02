@@ -679,7 +679,7 @@
                 </div>
             </div>
 
-            {{-- Credit note: supplier return from supplier invoice. Else: Customer / Doctor bill header. --}}
+            {{-- Credit note: Customer (+ Doctor). Else: Customer / Doctor bill header. --}}
             <table class="invoice-header-table">
                 <colgroup>
                     <col class="cci-col-label"><col class="cci-col-value">
@@ -690,10 +690,10 @@
                 <tbody>
                 <tr>
                     @if ($isCreditNoteForm)
-                        <td class="invoice-header-label">Supplier</td>
+                        <td class="invoice-header-label">Customer</td>
                         <td class="invoice-header-value">
                             <select name="pharmacy_supplier_id" id="invoice-supplier" autofocus required>
-                                <option value="">— Select supplier —</option>
+                                <option value="">— Select customer —</option>
                                 @foreach ($creditNoteSuppliers as $supplier)
                                     <option
                                         value="{{ $supplier->id }}"
@@ -796,7 +796,7 @@
                         @endphp
                         <div
                             class="invoice-master-combobox"
-                            @unless ($isPackingForm)
+                            @unless ($isPackingForm || $isCreditNoteForm)
                                 data-create-url="{{ route('masters.responsibles.quick-store') }}"
                             @endunless
                         >
@@ -817,7 +817,7 @@
                                 id="invoice-responsible-search"
                                 class="js-master-combobox-search"
                                 value="{{ $selectedResponsibleName }}"
-                                placeholder="{{ $isPackingForm ? 'Type to filter…' : 'Type to filter or create…' }}"
+                                placeholder="{{ ($isPackingForm || $isCreditNoteForm) ? 'Type to filter…' : 'Type to filter or create…' }}"
                                 autocomplete="off"
                                 aria-autocomplete="list"
                                 aria-expanded="false"
@@ -838,7 +838,7 @@
                     <td class="invoice-header-value">
                         <input name="address" id="invoice-address" value="{{ old('address', $invoice->address) }}">
                     </td>
-                    @unless ($isQuotationForm || $isHoldingForm || $isPackingForm)
+                    @unless ($isQuotationForm || $isHoldingForm || $isPackingForm || $isCreditNoteForm)
                         <td class="invoice-header-label">Expiry Medicine</td>
                         <td class="invoice-header-value invoice-header-check">
                             <input type="checkbox" name="expiry_medicine" id="expiry-medicine" value="1" @checked(old('expiry_medicine', $invoice->expiry_medicine)) title="When checked, Search Stock lists expired batches only">
@@ -846,21 +846,7 @@
                     @else
                         <input type="hidden" name="expiry_medicine" value="0">
                     @endunless
-                    @if ($isCreditNoteForm)
-                        <td class="invoice-header-label">Supplier Invoice</td>
-                        <td class="invoice-header-value">
-                            <select name="source_supplier_invoice_id" id="source-supplier-invoice" title="Select the supplier bill being returned">
-                                <option value="">— Select bill to return —</option>
-                                @foreach ($creditNoteSupplierInvoices as $si)
-                                    <option value="{{ $si->id }}" @selected((string) $selectedSourceSupplierInvoiceId === (string) $si->id)>
-                                        {{ $si->displayNumber() }}
-                                        · {{ optional($si->invoice_date)->format('d/m/Y') ?: '—' }}
-                                        · ₹{{ number_format((float) $si->total, 2) }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </td>
-                    @elseif ($isDebitNoteForm)
+                    @if ($isDebitNoteForm)
                         <td class="invoice-header-label">Customer Invoice</td>
                         <td class="invoice-header-value">
                             <select name="source_customer_invoice_id" id="source-customer-invoice" title="Select the customer bill being returned" required>
@@ -913,6 +899,10 @@
                                 <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
                             </div>
                         </td>
+                        @if ($isCreditNoteForm)
+                            {{-- Keep source id for existing returns; select UI removed per credit-note form UX. --}}
+                            <input type="hidden" name="source_supplier_invoice_id" id="source-supplier-invoice" value="{{ $selectedSourceSupplierInvoiceId ?: '' }}">
+                        @endif
                         @if ($isQuotationForm)
                             <td class="invoice-header-label"></td>
                             <td class="invoice-header-value"></td>
@@ -970,9 +960,7 @@
                     <div class="cci-lines-tools"></div>
                 @endunless
                 <div class="cci-lines-actions">
-                    @if ($isCreditNoteForm)
-                        <button type="button" class="cci-action-btn cci-action-primary" id="load-return-lines" title="Load products from the selected supplier invoice">Load Return Lines</button>
-                    @elseif ($isDebitNoteForm)
+                    @if ($isDebitNoteForm)
                         <button type="button" class="cci-action-btn cci-action-primary" id="load-return-lines" title="Load products from the selected customer invoice">Load Return Lines</button>
                     @endif
                     <button type="button" class="cci-action-btn cci-action-danger" id="delete-selected-line" title="Delete one invoice line per click">Delete Line</button>
@@ -1032,17 +1020,7 @@
 
             <div class="cci-mid-nav">
                 <div>
-                    @if ($isCreditNoteForm)
-                        <label class="cci-lookup-label">Returned from Supplier Invoice
-                            <span class="cci-lookup-select" id="credit-note-source-label" style="display:inline-block;min-width:12rem;padding:0.35rem 0.5rem;border:1px solid #e2e8f0;border-radius:6px;background:#f8fafc;">
-                                @if ($invoice->sourceSupplierInvoice)
-                                    {{ $invoice->sourceSupplierInvoice->displayNumber() }}
-                                @else
-                                    —
-                                @endif
-                            </span>
-                        </label>
-                    @elseif ($isDebitNoteForm)
+                    @if ($isDebitNoteForm)
                         <label class="cci-lookup-label">Returned from Customer Invoice
                             <span class="cci-lookup-select" id="debit-note-source-label" style="display:inline-block;min-width:12rem;padding:0.35rem 0.5rem;border:1px solid #e2e8f0;border-radius:6px;background:#f8fafc;">
                                 @if ($invoice->sourceCustomerInvoice)
@@ -1782,6 +1760,10 @@
         if (!sourceSupplierInvoiceField || !supplierField) {
             return;
         }
+        // Credit note form keeps a hidden source id (no select UI).
+        if (sourceSupplierInvoiceField.tagName !== 'SELECT') {
+            return;
+        }
         var keep = preserveValue != null ? String(preserveValue) : '';
         sourceSupplierInvoiceField.innerHTML = '<option value="">— Select bill to return —</option>';
         if (!supplierField.value) {
@@ -1816,7 +1798,7 @@
         options = options || {};
         if (!sourceSupplierInvoiceField || !sourceSupplierInvoiceField.value) {
             if (!options.silent) {
-                window.alert('Select a supplier invoice to return products from.');
+                window.alert('Select a source bill to return products from.');
             }
             if (sourceSupplierInvoiceField) {
                 sourceSupplierInvoiceField.focus();
@@ -1831,7 +1813,7 @@
             }
         });
         if (hasFilled && options.confirmReplace !== false) {
-            if (!window.confirm('Replace current lines with returned products from the selected supplier invoice?')) {
+            if (!window.confirm('Replace current lines with returned products from the selected bill?')) {
                 return;
             }
         }
@@ -1841,14 +1823,14 @@
         fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (res) {
                 if (!res.ok) {
-                    throw new Error('Could not load supplier invoice lines.');
+                    throw new Error('Could not load return lines.');
                 }
                 return res.json();
             })
             .then(function (data) {
                 var lines = data.lines || [];
                 if (!lines.length) {
-                    window.alert('That supplier invoice has no product lines to return.');
+                    window.alert('That bill has no product lines to return.');
                     return;
                 }
                 if (data.invoice) {
