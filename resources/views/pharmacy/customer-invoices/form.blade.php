@@ -635,7 +635,7 @@
                         >Import to Invoice</button>
                         <a class="btn-primary" href="{{ route('customer-invoices.index') }}">Back to Cash/Credit</a>
                     @endif
-                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice && ! $isDebitNoteForm && ! $isQuotationForm)
+                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice && ! $isQuotationForm)
                         {{-- Save first (open_hold) so unsaved lines are kept, then password wizard opens. --}}
                         <button
                             type="submit"
@@ -645,7 +645,7 @@
                             id="btn-hold-invoice"
                             title="Save this bill, then confirm staff password to move it to holding"
                         >
-                            {{ $isPackingForm || $isCreditNoteForm ? 'Save As Hold Bill' : 'Save As Holding Invoice' }}
+                            {{ $isPackingForm || $isCreditNoteForm || $isDebitNoteForm ? 'Save As Hold Bill' : 'Save As Holding Invoice' }}
                         </button>
                         <button type="button" class="js-open-hold-wizard" id="btn-hold-invoice-wizard" hidden aria-hidden="true" tabindex="-1"></button>
                     @endif
@@ -659,12 +659,11 @@
                     @endif
                     @if ($isDebitNoteForm && $invoice->exists && $invoiceState === 'draft')
                         <button
-                            type="submit"
-                            class="btn-primary"
-                            formaction="{{ route('debit-notes.post', $invoice) }}"
-                            formmethod="post"
-                            onclick="var m=this.form.querySelector('input[name=_method]'); if(m){m.disabled=true;}"
-                        >Post</button>
+                            type="button"
+                            class="btn-primary js-open-debit-post-wizard"
+                            id="btn-debit-post-invoice"
+                            title="Confirm staff password to post this debit note (F12)"
+                        >Post (F12)</button>
                     @endif
                     @if ($invoice->exists && ! $isQuotationForm)
                         <a
@@ -926,16 +925,11 @@
                     <div class="cci-lines-tools"></div>
                 @endunless
                 <div class="cci-lines-actions">
-                    @if ($isDebitNoteForm)
-                        <button type="button" class="cci-action-btn cci-action-primary" id="load-return-lines" title="Load products from the selected customer invoice">Load Return Lines</button>
-                    @endif
                     <button type="button" class="cci-action-btn cci-action-danger" id="delete-selected-line" title="Delete one invoice line per click — no checkbox needed">Delete Line</button>
                     <button type="button" class="cci-action-btn cci-action-primary" disabled title="Coming soon">Scan QR</button>
-                    @unless ($isDebitNoteForm)
-                        <button type="button" class="cci-action-btn cci-action-primary js-open-stock-wizard">
-                            {{ $isQuotationForm ? 'Search Stock' : 'Search Stock (F3)' }}
-                        </button>
-                    @endunless
+                    <button type="button" class="cci-action-btn cci-action-primary js-open-stock-wizard">
+                        {{ $isQuotationForm ? 'Search Stock' : 'Search Stock (F3)' }}
+                    </button>
                 </div>
             </div>
 
@@ -1060,7 +1054,7 @@
                                 </datalist>
                             </div>
                         </label>
-                    @elseif ($isCreditNoteForm || $isQuotationForm || (! $isHoldingForm && ! $isDebitNoteForm))
+                    @elseif ($isCreditNoteForm || $isDebitNoteForm || $isQuotationForm || ! $isHoldingForm)
                         <label class="cci-lookup-label">Select Hold Bill
                             <div class="cci-invoice-lookup" data-edit-base="{{ url('/holding-invoices') }}">
                                 <input type="hidden" id="select-hold-bill" value="">
@@ -1081,7 +1075,7 @@
                                 </datalist>
                             </div>
                         </label>
-                        @unless ($isCreditNoteForm)
+                        @unless ($isCreditNoteForm || $isDebitNoteForm)
                             <label class="cci-lookup-label">Select Customer Invoice
                                 <div class="cci-invoice-lookup" data-edit-base="{{ url('/customer-invoices') }}">
                                     <input type="hidden" id="select-customer-invoice" value="">
@@ -1251,7 +1245,7 @@
                 </table>
             </div>
 
-            @unless ($isQuotationForm || $isDebitNoteForm)
+            @unless ($isQuotationForm)
                 <div class="cci-footer-actions">
                     @if ($invoice->exists)
                         <a
@@ -1268,13 +1262,13 @@
         </div>
     </form>
 
-    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding'], true) && ! $invoice->is_holding_invoice && ! $isDebitNoteForm && ! $isQuotationForm)
+    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding'], true) && ! $invoice->is_holding_invoice && ! $isQuotationForm)
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'hold-password-wizard',
-            'title' => $isCreditNoteForm || $isPackingForm ? 'Save As Hold Bill' : 'Save As Holding Invoice',
+            'title' => $isCreditNoteForm || $isPackingForm || $isDebitNoteForm ? 'Save As Hold Bill' : 'Save As Holding Invoice',
             'formId' => 'hold-password-form',
             'action' => route('customer-invoices.hold', $invoice),
-            'submitLabel' => $isCreditNoteForm || $isPackingForm ? 'Hold Bill' : 'Holding Invoice',
+            'submitLabel' => $isCreditNoteForm || $isPackingForm || $isDebitNoteForm ? 'Hold Bill' : 'Holding Invoice',
         ])
     @endif
     @if ($canVerifyInvoice ?? false)
@@ -1290,6 +1284,15 @@
             'title' => 'Post Credit Note',
             'formId' => 'credit-post-password-form',
             'action' => route('credit-notes.post', $invoice),
+            'submitLabel' => 'Post',
+        ])
+    @endif
+    @if ($isDebitNoteForm && $invoice->exists && $invoiceState === 'draft')
+        @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
+            'wizardId' => 'debit-post-password-wizard',
+            'title' => 'Post Debit Note',
+            'formId' => 'debit-post-password-form',
+            'action' => route('debit-notes.post', $invoice),
             'submitLabel' => 'Post',
         ])
     @endif
@@ -1928,12 +1931,65 @@
         }
     }
 
+    function debitPreviousInvoiceSearchField() {
+        return document.getElementById('source-customer-invoice-search');
+    }
+
+    function debitPreviousInvoiceDatalist() {
+        return document.getElementById('debit-previous-invoice-options');
+    }
+
+    function applyDebitPreviousInvoiceSelection(id, label, number) {
+        if (sourceCustomerInvoiceField) {
+            sourceCustomerInvoiceField.value = id ? String(id) : '';
+        }
+        var search = debitPreviousInvoiceSearchField();
+        if (search) {
+            search.value = label || number || '';
+        }
+        var previousInvoiceField = document.getElementById('debit-previous-invoice');
+        if (previousInvoiceField) {
+            previousInvoiceField.value = number || (label ? String(label).split('·')[0].trim() : '');
+        }
+        updateDebitNoteSourceLabel(number || '');
+    }
+
+    function resolveDebitPreviousInvoiceFromSearch() {
+        var search = debitPreviousInvoiceSearchField();
+        var id = resolveLookupId(search, 'debit-previous-invoice-options', sourceCustomerInvoiceField);
+        if (!id || !search) {
+            return '';
+        }
+        var list = debitPreviousInvoiceDatalist();
+        if (list) {
+            var options = list.querySelectorAll('option');
+            for (var i = 0; i < options.length; i += 1) {
+                if (String(options[i].getAttribute('data-id') || '') === String(id)) {
+                    applyDebitPreviousInvoiceSelection(
+                        id,
+                        options[i].value || '',
+                        options[i].getAttribute('data-number') || ''
+                    );
+                    break;
+                }
+            }
+        }
+        return id;
+    }
+
     function refreshCustomerInvoices(preserveValue) {
         if (!sourceCustomerInvoiceField || !customerField) {
             return;
         }
-        var keep = preserveValue != null ? String(preserveValue) : '';
-        sourceCustomerInvoiceField.innerHTML = '<option value="">— Select bill to return —</option>';
+        var keep = preserveValue != null ? String(preserveValue) : String(sourceCustomerInvoiceField.value || '');
+        var list = debitPreviousInvoiceDatalist();
+        var search = debitPreviousInvoiceSearchField();
+        if (list) {
+            list.innerHTML = '';
+        }
+        if (!keep) {
+            applyDebitPreviousInvoiceSelection('', '', '');
+        }
         if (!customerField.value) {
             return;
         }
@@ -1943,27 +1999,42 @@
         fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (res) { return res.json(); })
             .then(function (data) {
+                var matchedLabel = '';
+                var matchedNumber = '';
                 (data.invoices || []).forEach(function (inv) {
-                    var opt = document.createElement('option');
-                    opt.value = String(inv.id);
-                    opt.textContent = inv.label || inv.number;
-                    if (keep && keep === String(inv.id)) {
-                        opt.selected = true;
+                    if (!list) {
+                        return;
                     }
-                    sourceCustomerInvoiceField.appendChild(opt);
+                    var opt = document.createElement('option');
+                    var label = inv.label || inv.number || '';
+                    opt.value = label;
+                    opt.setAttribute('data-id', String(inv.id));
+                    opt.setAttribute('data-number', inv.number || '');
+                    list.appendChild(opt);
+                    if (keep && keep === String(inv.id)) {
+                        matchedLabel = label;
+                        matchedNumber = inv.number || '';
+                    }
                 });
+                if (keep && matchedLabel) {
+                    applyDebitPreviousInvoiceSelection(keep, matchedLabel, matchedNumber);
+                } else if (!keep && search && !search.value) {
+                    applyDebitPreviousInvoiceSelection('', '', '');
+                }
             })
             .catch(function () { /* ignore */ });
     }
 
     function loadReturnLinesFromCustomerInvoice(options) {
         options = options || {};
+        resolveDebitPreviousInvoiceFromSearch();
         if (!sourceCustomerInvoiceField || !sourceCustomerInvoiceField.value) {
             if (!options.silent) {
                 window.alert('Select a customer invoice to return products from.');
             }
-            if (sourceCustomerInvoiceField) {
-                sourceCustomerInvoiceField.focus();
+            var focusEl = debitPreviousInvoiceSearchField() || sourceCustomerInvoiceField;
+            if (focusEl) {
+                focusEl.focus();
             }
             return;
         }
@@ -2044,20 +2115,33 @@
     }
 
     if (isDebitNoteForm && sourceCustomerInvoiceField) {
-        sourceCustomerInvoiceField.addEventListener('change', function () {
-            var previousInvoiceField = document.getElementById('debit-previous-invoice');
-            var option = sourceCustomerInvoiceField.options[sourceCustomerInvoiceField.selectedIndex];
-            if (previousInvoiceField) {
-                previousInvoiceField.value = option && option.value
-                    ? String(option.textContent || '').trim().split('·')[0].trim()
-                    : '';
+        var debitPrevSearch = debitPreviousInvoiceSearchField();
+        function onDebitPreviousInvoicePicked() {
+            var id = resolveDebitPreviousInvoiceFromSearch();
+            if (id) {
+                loadReturnLinesFromCustomerInvoice({ confirmReplace: true });
+            } else {
+                applyDebitPreviousInvoiceSelection('', '', '');
             }
+        }
+        sourceCustomerInvoiceField.addEventListener('change', function () {
             if (sourceCustomerInvoiceField.value) {
                 loadReturnLinesFromCustomerInvoice({ confirmReplace: true });
             } else {
-                updateDebitNoteSourceLabel('');
+                applyDebitPreviousInvoiceSelection('', '', '');
             }
         });
+        if (debitPrevSearch) {
+            debitPrevSearch.addEventListener('change', onDebitPreviousInvoicePicked);
+            debitPrevSearch.addEventListener('keydown', function (e) {
+                if (e.key !== 'Enter') {
+                    return;
+                }
+                e.preventDefault();
+                e.stopPropagation();
+                onDebitPreviousInvoicePicked();
+            });
+        }
     }
 
     var loadReturnLinesBtn = document.getElementById('load-return-lines');
@@ -5333,6 +5417,7 @@
     bindPasswordWizard('.js-open-cancel-wizard', 'cancel-password-wizard');
     bindPasswordWizard('.js-open-verify-wizard', 'verify-password-wizard');
     bindPasswordWizard('.js-open-credit-post-wizard', 'credit-post-password-wizard');
+    bindPasswordWizard('.js-open-debit-post-wizard', 'debit-post-password-wizard');
 
     // After Save As Holding Invoice saves the full bill, open the staff-password wizard.
     if (@json((bool) session('open_hold', false))) {
@@ -5816,10 +5901,15 @@
                 payBtn.click();
                 return;
             }
-            // Credit notes: F12 opens staff-password post wizard.
+            // Credit / debit notes: F12 opens staff-password post wizard.
             var creditPostBtn = document.querySelector('.js-open-credit-post-wizard');
             if (creditPostBtn && !creditPostBtn.disabled) {
                 creditPostBtn.click();
+                return;
+            }
+            var debitPostBtn = document.querySelector('.js-open-debit-post-wizard');
+            if (debitPostBtn && !debitPostBtn.disabled) {
+                debitPostBtn.click();
                 return;
             }
             // Packing / forms without Pay: F12 opens the staff-password hold wizard.

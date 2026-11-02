@@ -132,13 +132,29 @@ class DebitNoteController extends CustomerInvoiceController
             'invoice_amount' => (float) $recalculated->total,
         ]);
 
-        return redirect()->route('debit-notes.edit', $debit_note)->with('status', 'Debit note saved.');
+        $redirect = redirect()->route('debit-notes.edit', $debit_note)->with('status', 'Debit note saved.');
+
+        if ($request->boolean('open_hold')) {
+            return $redirect->with('open_hold', true);
+        }
+
+        return $redirect;
     }
 
     public function post(Request $request, CustomerInvoice $debit_note): RedirectResponse
     {
         if (! $debit_note->is_debit_note) {
             return back()->withErrors(['state' => 'Not a debit note.']);
+        }
+
+        $data = $request->validate([
+            'password' => ['required', 'string'],
+        ]);
+
+        if (! $request->user() || ! $request->user()->verifyStaffPassword($data['password'])) {
+            throw ValidationException::withMessages([
+                'password' => 'Invalid Staff Password.',
+            ]);
         }
 
         $this->service->recalculate($debit_note->fresh('lines'));
@@ -148,7 +164,7 @@ class DebitNoteController extends CustomerInvoiceController
             'balance' => (float) $debit_note->fresh()->total,
         ]);
 
-        return redirect()->route('debit-notes.show', $debit_note)
+        return redirect()->route('debit-notes.index')
             ->with('status', 'Debit note posted.');
     }
 
@@ -238,7 +254,7 @@ class DebitNoteController extends CustomerInvoiceController
     {
         $header = $request->validate([
             'pharmacy_customer_id' => ['required', 'exists:pharmacy_customers,id'],
-            'source_customer_invoice_id' => ['required', 'exists:customer_invoices,id'],
+            'source_customer_invoice_id' => ['nullable', 'exists:customer_invoices,id'],
             'phone_no' => ['nullable', 'string', 'max:30'],
             'address' => ['nullable', 'string'],
             'gst_type' => ['required', 'in:plus,minus'],
@@ -255,16 +271,21 @@ class DebitNoteController extends CustomerInvoiceController
             'payment_mode' => ['required', 'in:cash,credit,upi,card,cheque'],
             'expense' => ['nullable', 'numeric', 'min:0'],
             'expense_amt' => ['nullable', 'numeric', 'min:0'],
+            'expense_note' => ['nullable', 'string', 'max:255'],
         ], [
             'pharmacy_customer_id.required' => 'Supplier is required for debit notes.',
-            'source_customer_invoice_id.required' => 'Select the previous invoice.',
         ]);
 
         $header['expiry_medicine'] = $request->boolean('expiry_medicine');
+        $header['product_search_enabled'] = $request->boolean('product_search_enabled');
         $header['discount_type'] = $header['discount_type'] ?? 'percentage';
         $header['discount_rate'] = $header['discount_rate'] ?? 0;
         $header['discount_total'] = $header['discount_total'] ?? 0;
         $header['expense_amt'] = $header['expense_amt'] ?? ($header['expense'] ?? 0);
+        $header['expense_note'] = isset($header['expense_note']) ? trim((string) $header['expense_note']) : null;
+        if ($header['expense_note'] === '') {
+            $header['expense_note'] = null;
+        }
         $header['invoice_amount'] = $header['invoice_amount'] ?? 0;
         $header['pharmacy_supplier_id'] = null;
         $header['source_supplier_invoice_id'] = null;

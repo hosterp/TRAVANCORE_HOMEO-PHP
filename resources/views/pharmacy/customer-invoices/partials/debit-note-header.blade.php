@@ -58,16 +58,43 @@
         </td>
         <td class="invoice-header-label">Previous Invoice</td>
         <td class="invoice-header-value">
-            <select name="source_customer_invoice_id" id="source-customer-invoice" title="Select the previous bill" required>
-                <option value="">— Select previous invoice —</option>
-                @foreach ($debitNoteSourceInvoices as $ci)
-                    <option value="{{ $ci->id }}" @selected((string) $selectedSourceCustomerInvoiceId === (string) $ci->id)>
-                        {{ $ci->displayNumber() }}
-                        · {{ optional($ci->invoice_date)->format('d/m/Y') ?: '—' }}
-                        · ₹{{ number_format((float) $ci->total, 2) }}
-                    </option>
-                @endforeach
-            </select>
+            @php
+                $selectedSourceLabel = '';
+                foreach ($debitNoteSourceInvoices as $ci) {
+                    if ((string) $selectedSourceCustomerInvoiceId === (string) $ci->id) {
+                        $selectedSourceLabel = $ci->displayNumber()
+                            .' · '.(optional($ci->invoice_date)->format('d/m/Y') ?: '—')
+                            .' · ₹'.number_format((float) $ci->total, 2);
+                        break;
+                    }
+                }
+                if ($selectedSourceLabel === '' && old('previous_invoice', $invoice->previous_invoice)) {
+                    $selectedSourceLabel = (string) old('previous_invoice', $invoice->previous_invoice);
+                }
+            @endphp
+            <div class="cci-invoice-lookup" data-debit-source="1">
+                <input type="hidden" name="source_customer_invoice_id" id="source-customer-invoice" value="{{ $selectedSourceCustomerInvoiceId ?: '' }}">
+                <input
+                    type="text"
+                    id="source-customer-invoice-search"
+                    class="cci-lookup-search"
+                    list="debit-previous-invoice-options"
+                    value="{{ $selectedSourceLabel }}"
+                    placeholder="Type previous invoice number…"
+                    autocomplete="off"
+                    title="Type to search previous invoice"
+                >
+                <datalist id="debit-previous-invoice-options">
+                    @foreach ($debitNoteSourceInvoices as $ci)
+                        @php
+                            $ciLabel = $ci->displayNumber()
+                                .' · '.(optional($ci->invoice_date)->format('d/m/Y') ?: '—')
+                                .' · ₹'.number_format((float) $ci->total, 2);
+                        @endphp
+                        <option value="{{ $ciLabel }}" data-id="{{ $ci->id }}" data-number="{{ $ci->displayNumber() }}"></option>
+                    @endforeach
+                </datalist>
+            </div>
             <input type="hidden" name="previous_invoice" id="debit-previous-invoice" value="{{ old('previous_invoice', $invoice->previous_invoice) }}">
         </td>
     </tr>

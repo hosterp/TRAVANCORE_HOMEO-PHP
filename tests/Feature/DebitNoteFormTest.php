@@ -13,6 +13,7 @@ use App\Models\PharmacyPotency;
 use App\Models\User;
 use App\Services\Pharmacy\CustomerInvoiceService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class DebitNoteFormTest extends TestCase
@@ -43,6 +44,11 @@ class DebitNoteFormTest extends TestCase
             ->assertSee('Supplier')
             ->assertSee('— Select supplier —', false)
             ->assertSee('Previous Invoice')
+            ->assertSee('id="source-customer-invoice-search"', false)
+            ->assertSee('Type previous invoice number…')
+            ->assertDontSee('<select name="source_customer_invoice_id"', false)
+            ->assertDontSee('id="load-return-lines"', false)
+            ->assertDontSee('Load Return Lines')
             ->assertSee('Invoice Amt')
             ->assertSee('Delivery Date')
             ->assertSee('PO Number')
@@ -53,7 +59,22 @@ class DebitNoteFormTest extends TestCase
             ->assertSee('Type to filter…')
             ->assertDontSee('data-create-url="'.route('masters.responsibles.quick-store').'"', false)
             ->assertSee('data-create-url="'.route('masters.medicines.quick-store').'"', false)
-            ->assertSee('Load Return Lines')
+            ->assertSee('Select Hold Bill')
+            ->assertSee('id="select-hold-bill-search"', false)
+            ->assertSee('Search Stock (F3)')
+            ->assertSee('js-open-stock-wizard', false)
+            ->assertSee('Open Search')
+            ->assertSee('customer-invoices/open-search', false)
+            ->assertSee('Save As Hold Bill')
+            ->assertSee('name="open_hold"', false)
+            ->assertSee('Post (F12)')
+            ->assertSee('js-open-debit-post-wizard', false)
+            ->assertSee('debit-post-password-wizard', false)
+            ->assertDontSee('formaction="'.route('debit-notes.post', $invoice).'"', false)
+            ->assertSee('delete-selected-line', false)
+            ->assertSee('findLineRowToDelete', false)
+            ->assertSee('name="expense_note"', false)
+            ->assertSee('name="product_search_enabled"', false)
             ->assertSee('cci-nav-confirm-modal', false)
             ->assertSee('Save this record', false)
             ->assertSee('Discard this record', false)
@@ -278,5 +299,131 @@ class DebitNoteFormTest extends TestCase
             ->assertSee('Debit Note')
             ->assertSee('New Debit Note')
             ->assertSee('Customer');
+    }
+
+    public function test_debit_note_post_requires_staff_password_and_returns_to_tree(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_debit_note' => true,
+            'total' => 100,
+        ]);
+
+        $this->post(route('debit-notes.post', $invoice), [
+            'password' => 'wrong',
+        ])->assertSessionHasErrors('password');
+
+        $this->assertSame('draft', $invoice->fresh()->state);
+
+        $this->post(route('debit-notes.post', $invoice), [
+            'password' => 'staff123',
+        ])->assertRedirect(route('debit-notes.index'));
+
+        $this->assertSame('posted', $invoice->fresh()->state);
+    }
+
+    public function test_debit_note_product_search_and_expense_note_persist_on_save(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'DN Persist Supplier '.uniqid(),
+        ]);
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'is_debit_note' => true,
+            'product_search_enabled' => false,
+        ]);
+
+        $this->put(route('debit-notes.update', $invoice), [
+            'pharmacy_customer_id' => $customer->id,
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'expense' => 0,
+            'product_search_enabled' => '1',
+            'expense_note' => 'Return freight',
+            'lines' => [],
+        ])->assertRedirect(route('debit-notes.edit', $invoice));
+
+        $invoice->refresh();
+        $this->assertTrue((bool) $invoice->product_search_enabled);
+        $this->assertSame('RETURN FREIGHT', $invoice->expense_note);
+    }
+
+    public function test_debit_note_open_hold_flag_flashes_after_save(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'DN Hold Supplier '.uniqid(),
+        ]);
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'is_debit_note' => true,
+        ]);
+
+        $this->from(route('debit-notes.edit', $invoice))
+            ->put(route('debit-notes.update', $invoice), [
+                'pharmacy_customer_id' => $customer->id,
+                'gst_type' => 'minus',
+                'payment_mode' => 'cash',
+                'invoice_date' => now()->toDateString(),
+                'discount_type' => 'percentage',
+                'discount_rate' => 0,
+                'expense' => 0,
+                'open_hold' => '1',
+                'lines' => [],
+            ])
+            ->assertRedirect(route('debit-notes.edit', $invoice))
+            ->assertSessionHas('open_hold', true);
+    }
+
+    public function test_cancel_debit_note_redirects_to_debit_note_tree(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_debit_note' => true,
+        ]);
+
+        $this->post(route('customer-invoices.cancel', $invoice), [
+            'password' => 'staff123',
+        ])->assertRedirect(route('debit-notes.index'));
+
+        $this->assertSame('cancelled', $invoice->fresh()->state);
     }
 }
