@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\CustomerInvoice;
 use App\Models\PharmacyDoctor;
 use App\Models\User;
 use Tests\TestCase;
@@ -158,7 +159,11 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('stock-wizard', false);
         $response->assertSee('wizard=1', false);
         $response->assertSee('product-search-enabled', false);
+        $response->assertSee('name="product_search_enabled"', false);
         $response->assertDontSee('id="product-search-enabled" value="1" checked', false);
+        $response->assertSee('name="expense_note"', false);
+        $response->assertSee('id="invoice-expense-note"', false);
+        $response->assertSee('js-open-verify-wizard', false);
         $response->assertSee('product-search-wizard', false);
         $response->assertSee('openProductSearch', false);
         $response->assertSee('isProductSearchEnabled', false);
@@ -193,5 +198,42 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('js-cci-nav-empty', false);
         $response->assertSee('No records found', false);
         $response->assertSee('showNoRecordsNotice', false);
+    }
+
+    public function test_product_search_checkbox_persists_on_invoice_save(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'product_search_enabled' => false,
+        ]);
+
+        $this->put(route('customer-invoices.update', $invoice), [
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'invoice_date' => now()->toDateString(),
+            'product_search_enabled' => '1',
+            'expense_note' => 'Delivery charge',
+            'expense_amt' => 10,
+            'lines' => [],
+        ])->assertRedirect(route('customer-invoices.edit', $invoice));
+
+        $invoice->refresh();
+        $this->assertTrue((bool) $invoice->product_search_enabled);
+        $this->assertSame('DELIVERY CHARGE', $invoice->expense_note);
+        $this->assertEquals(10.0, (float) $invoice->expense_amt);
+
+        $edit = $this->get(route('customer-invoices.edit', $invoice));
+        $edit->assertOk();
+        $edit->assertSee('id="product-search-enabled" value="1" checked', false);
+        $edit->assertSee('DELIVERY CHARGE');
     }
 }

@@ -9,11 +9,12 @@ use Tests\TestCase;
 
 class CustomerInvoiceVerifyTest extends TestCase
 {
-    public function test_verify_posts_invoice_with_staff_password(): void
+    public function test_verify_posts_invoice_with_staff_name_and_password(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create([
                 'email' => 'admin@homeo.local',
+                'name' => 'Verify Staff '.uniqid(),
                 'password' => Hash::make('password'),
                 'staff_password' => Hash::make('staff123'),
             ]);
@@ -37,16 +38,26 @@ class CustomerInvoiceVerifyTest extends TestCase
 
         $this->actingAs($user);
 
-        $response = $this->from(route('customer-invoices.show', $invoice))
+        $form = $this->get(route('customer-invoices.edit', $invoice));
+        $form->assertOk();
+        $form->assertSee('js-open-verify-wizard', false);
+        $form->assertSee('verify-password-wizard', false);
+        $form->assertSee('name="staff_name"', false);
+        $form->assertDontSee(route('customer-invoices.show', $invoice).'">Verify</a>', false);
+
+        $response = $this->from(route('customer-invoices.edit', $invoice))
             ->post(route('customer-invoices.verify', $invoice), [
+                'staff_name' => $user->name,
                 'password' => 'staff123',
             ]);
 
-        $response->assertRedirect(route('customer-invoices.show', $invoice));
+        $response->assertRedirect(route('customer-invoices.edit', $invoice));
         $response->assertSessionHas('status');
 
-        $this->assertSame('posted', $invoice->fresh()->state);
-        $this->assertNotNull($invoice->fresh()->staff_verified_at);
+        $fresh = $invoice->fresh();
+        $this->assertSame('posted', $fresh->state);
+        $this->assertNotNull($fresh->staff_verified_at);
+        $this->assertSame($user->id, (int) $fresh->verified_by);
     }
 
     public function test_verify_rejects_invalid_staff_password(): void
@@ -54,6 +65,7 @@ class CustomerInvoiceVerifyTest extends TestCase
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create([
                 'email' => 'admin@homeo.local',
+                'name' => 'Verify Staff Bad '.uniqid(),
                 'password' => Hash::make('password'),
                 'staff_password' => Hash::make('staff123'),
             ]);
@@ -68,12 +80,13 @@ class CustomerInvoiceVerifyTest extends TestCase
 
         $this->actingAs($user);
 
-        $response = $this->from(route('customer-invoices.show', $invoice))
+        $response = $this->from(route('customer-invoices.edit', $invoice))
             ->post(route('customer-invoices.verify', $invoice), [
+                'staff_name' => $user->name,
                 'password' => 'wrong-password',
             ]);
 
-        $response->assertRedirect(route('customer-invoices.show', $invoice));
+        $response->assertRedirect(route('customer-invoices.edit', $invoice));
         $response->assertSessionHasErrors('password');
         $this->assertSame('draft', $invoice->fresh()->state);
     }

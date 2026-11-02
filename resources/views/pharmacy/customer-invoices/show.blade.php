@@ -102,11 +102,6 @@
             <a class="btn-ghost" href="{{ route($prefix.'.edit', $invoice) }}">Edit</a>
         @endif
         @if (! in_array($invoiceState, ['posted', 'cancelled', 'paid'], true))
-            <form method="post" action="{{ route('customer-invoices.verify', $invoice) }}" class="inline-action">
-                @csrf
-                <input type="password" name="password" placeholder="Staff password" required>
-                <button class="btn-primary" type="submit">Verify</button>
-            </form>
             @if (! $invoice->is_holding_invoice)
                 <form method="post" action="{{ route('customer-invoices.hold', $invoice) }}" class="inline-action">
                     @csrf

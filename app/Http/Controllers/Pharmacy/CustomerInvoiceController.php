@@ -170,13 +170,16 @@ class CustomerInvoiceController extends Controller
 
     public function verify(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
     {
-        $data = $request->validate(['password' => ['required', 'string']]);
+        $data = $request->validate([
+            'staff_name' => ['required', 'string', 'max:255'],
+            'password' => ['required', 'string'],
+        ]);
         $timing = $this->timerLogService->timingFromRequest($request->all());
 
         try {
-            $this->service->verifyAndPost(
+            $this->service->verifyAndPostAsStaff(
                 $customerInvoice->fresh('lines'),
-                $request->user(),
+                $data['staff_name'],
                 $data['password'],
                 $timing
             );
@@ -184,7 +187,7 @@ class CustomerInvoiceController extends Controller
             return back()->withInput()->withErrors($e->errors());
         }
 
-        return redirect()->route('customer-invoices.show', $customerInvoice)
+        return redirect()->route('customer-invoices.edit', $customerInvoice)
             ->with('status', 'Invoice verified and posted.');
     }
 
@@ -202,13 +205,14 @@ class CustomerInvoiceController extends Controller
             return back()->withInput()->withErrors($e->errors());
         }
 
-        return redirect()->route('holding-invoices.show', $customerInvoice)
-            ->with('status', 'Bill held; stock reserved.');
+        return redirect()->route('holding-invoices.index')
+            ->with('status', 'Bill moved to holding invoice.');
     }
 
     public function cancel(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
     {
         $data = $request->validate(['password' => ['required', 'string']]);
+        $wasHolding = (bool) $customerInvoice->is_holding_invoice;
 
         try {
             $this->service->cancel(
@@ -220,7 +224,9 @@ class CustomerInvoiceController extends Controller
             return back()->withInput()->withErrors($e->errors());
         }
 
-        return redirect()->route('customer-invoices.show', $customerInvoice)
+        $indexRoute = $wasHolding ? 'holding-invoices.index' : 'customer-invoices.index';
+
+        return redirect()->route($indexRoute)
             ->with('status', 'Invoice cancelled; stock adjusted.');
     }
 
@@ -494,7 +500,7 @@ class CustomerInvoiceController extends Controller
             'invoice_date' => ['nullable', 'date'],
             'delivery_date' => ['nullable', 'date'],
             'payment_mode' => ['required', 'in:cash,credit,upi,card,cheque'],
-            'expense' => ['nullable', 'numeric', 'min:0'],
+            'expense_note' => ['nullable', 'string', 'max:255'],
             'expense_amt' => ['nullable', 'numeric', 'min:0'],
             'is_credit_customer' => ['nullable', 'boolean'],
         ], [
@@ -503,10 +509,16 @@ class CustomerInvoiceController extends Controller
             'responsible_person_id.required' => 'Responsible person is required for Credit payment mode.',
         ]);
         $header['expiry_medicine'] = $request->boolean('expiry_medicine');
+        $header['product_search_enabled'] = $request->boolean('product_search_enabled');
         $header['discount_type'] = $header['discount_type'] ?? 'percentage';
         $header['discount_rate'] = $header['discount_rate'] ?? 0;
         $header['discount_total'] = $header['discount_total'] ?? 0;
-        $header['expense_amt'] = $header['expense_amt'] ?? ($header['expense'] ?? 0);
+        $header['expense_amt'] = (float) ($header['expense_amt'] ?? 0);
+        $header['expense'] = $header['expense_amt'];
+        $header['expense_note'] = isset($header['expense_note']) ? trim((string) $header['expense_note']) : null;
+        if ($header['expense_note'] === '') {
+            $header['expense_note'] = null;
+        }
         if ($request->user()) {
             $header['billed_by'] = $request->user()->id;
         }

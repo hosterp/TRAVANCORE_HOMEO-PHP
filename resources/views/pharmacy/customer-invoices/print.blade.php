@@ -75,12 +75,20 @@
     <meta charset="utf-8">
     <title>Tax Invoice {{ $invoice->displayNumber() }}</title>
     <style>
+        /* Odoo 17–style external invoice layout (clean header, primary accents). */
         @page { size: A4 portrait; margin: 5mm; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            --odoo-primary: #714B67;
+            --odoo-text: #212529;
+            --odoo-muted: #6c757d;
+            --odoo-border: #dee2e6;
+            --odoo-head: #f8f9fa;
+        }
         html, body {
             background: #fff;
-            color: #000;
-            font-family: Arial, Helvetica, sans-serif;
+            color: var(--odoo-text);
+            font-family: "Lato", "Helvetica Neue", Helvetica, Arial, sans-serif;
             font-size: 11px;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
@@ -110,8 +118,9 @@
             min-height: 287mm;
             max-width: 100%;
             margin: 8px auto;
-            border: 1px solid #000;
-            padding: 2mm 2.5mm 78mm;
+            border: 1px solid var(--odoo-border);
+            border-top: 4px solid var(--odoo-primary);
+            padding: 3mm 3.5mm 78mm;
             overflow: hidden;
             background: #fff;
         }
@@ -154,6 +163,7 @@
             letter-spacing: 0.3px;
             padding: 0 64px;
             line-height: 1.15;
+            color: var(--odoo-primary);
         }
         .header .line {
             font-size: 10px;
@@ -175,10 +185,12 @@
         }
         .title strong {
             display: block;
-            font-size: 13px;
+            font-size: 16px;
             font-weight: 700;
             text-transform: uppercase;
             margin-bottom: 2px;
+            color: var(--odoo-primary);
+            letter-spacing: 0.4px;
         }
         .title span {
             display: block;
@@ -211,7 +223,8 @@
             border-top: 1px solid #000;
         }
         table.items th {
-            border: 1px solid #000;
+            border: 1px solid var(--odoo-border);
+            border-bottom: 2px solid var(--odoo-primary);
             font-size: 8px;
             font-weight: 700;
             text-align: center;
@@ -219,7 +232,9 @@
             height: 22px;
             vertical-align: middle;
             line-height: 1.1;
-            background-color: #e8e8e8 !important;
+            background-color: var(--odoo-head) !important;
+            color: var(--odoo-primary);
+            text-transform: uppercase;
         }
         table.items td {
             border-left: 1px solid #000;

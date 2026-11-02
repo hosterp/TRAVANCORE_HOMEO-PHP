@@ -66,6 +66,9 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $response->assertSee('Search Stock (F3)');
         $response->assertSee('js-open-hold-wizard', false);
         $response->assertSee('hold-password-wizard', false);
+        $response->assertSee('js-open-verify-wizard', false);
+        $response->assertSee('verify-password-wizard', false);
+        $response->assertSee('name="staff_name"', false);
         $response->assertSee("e.key === 'F10'", false);
         $response->assertSee("e.key === 'F3'", false);
         $response->assertSee(route('customer-invoices.print', $invoice), false);
@@ -262,13 +265,13 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $ok = $this->post(route('customer-invoices.hold', $invoice), [
             'password' => 'staff123',
         ]);
-        $ok->assertRedirect(route('holding-invoices.show', $invoice));
+        $ok->assertRedirect(route('holding-invoices.index'));
         $ok->assertSessionHas('status');
 
         $invoice->refresh();
         $this->assertTrue((bool) $invoice->is_holding_invoice);
-        $this->assertSame('holding', $invoice->state);
-        $this->assertStringStartsWith('HOLD/', (string) $invoice->invoice_number);
+        $this->assertSame('moved_to_holding', $invoice->state);
+        $this->assertMatchesRegularExpression('/^\d{4}\/\d{4}-\d{2}$/', (string) $invoice->invoice_number);
         $this->assertSame(17.0, (float) $stock->fresh()->stock);
         $this->assertSame(0.0, (float) $stock->fresh()->hold_qty);
     }
@@ -373,7 +376,7 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $ok = $this->post(route('customer-invoices.cancel', $invoice), [
             'password' => 'staff123',
         ]);
-        $ok->assertRedirect(route('customer-invoices.show', $invoice));
+        $ok->assertRedirect(route('customer-invoices.index'));
         $ok->assertSessionHas('status');
 
         $invoice->refresh();
@@ -409,7 +412,7 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
 
         $this->post(route('customer-invoices.cancel', $invoice), [
             'password' => 'staff123',
-        ])->assertRedirect(route('customer-invoices.show', $invoice));
+        ])->assertRedirect(route('customer-invoices.index'));
 
         $customer->refresh();
         $this->assertSame(0.0, (float) $customer->credit_used_amount);

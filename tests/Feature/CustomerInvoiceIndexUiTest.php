@@ -59,6 +59,8 @@ class CustomerInvoiceIndexUiTest extends TestCase
         $response->assertSee('Tax Amt');
         $response->assertSee('>Status</th>', false);
         $response->assertDontSee('>State</th>', false);
+        $response->assertDontSee('>Open</a>', false);
+        $response->assertSee('ci-clickable-row', false);
         $response->assertSee($invoice->displayNumber(), false);
         $response->assertSee($customer->name);
         $response->assertSee('Yes');

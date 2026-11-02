@@ -3,6 +3,11 @@
 @section('title', $title)
 
 @section('content')
+@php
+    $isHoldingList = str_contains($createRoute, 'holding');
+    $isCreditNoteList = str_contains($createRoute, 'credit-notes');
+    $isDebitNoteList = str_contains($createRoute, 'debit-notes');
+@endphp
 <div class="list-page invoice-list-page">
     <div class="list-page-header">
         <div>
@@ -11,9 +16,9 @@
         </div>
         <a class="btn-primary btn-new" href="{{ route($createRoute) }}">
             <i class="fa fa-plus"></i>
-            @if (str_contains($createRoute, 'credit-notes'))
+            @if ($isCreditNoteList)
                 New Credit Note
-            @elseif (str_contains($createRoute, 'debit-notes'))
+            @elseif ($isDebitNoteList)
                 New Debit Note
             @elseif (str_contains($createRoute, 'quotations'))
                 New Quotation
@@ -32,18 +37,27 @@
             <table class="pro-table">
                 <thead>
                 <tr>
-                    <th>Number</th>
-                    <th>{{ str_contains($createRoute, 'credit-notes') ? 'Supplier' : 'Customer' }}</th>
-                    <th>Date</th>
-                    <th>Expiry Medicine Bill</th>
-                    <th>Verify Status</th>
-                    <th>Billed By</th>
-                    <th class="num">Subtotal</th>
-                    <th class="num">Tax Amt</th>
-                    <th class="num">Total</th>
-                    <th class="num">Balance</th>
-                    <th>Status</th>
-                    <th class="actions-col"></th>
+                    @if ($isHoldingList)
+                        <th>Invoice Number</th>
+                        <th>Customer Name</th>
+                        <th>Invoice Date</th>
+                        <th>Billed By</th>
+                        <th class="num">Balance</th>
+                        <th class="num">Total</th>
+                        <th>Status</th>
+                    @else
+                        <th>Number</th>
+                        <th>{{ $isCreditNoteList ? 'Supplier' : 'Customer' }}</th>
+                        <th>Date</th>
+                        <th>Expiry Medicine Bill</th>
+                        <th>Verify Status</th>
+                        <th>Billed By</th>
+                        <th class="num">Subtotal</th>
+                        <th class="num">Tax Amt</th>
+                        <th class="num">Total</th>
+                        <th class="num">Balance</th>
+                        <th>Status</th>
+                    @endif
                 </tr>
                 </thead>
                 <tbody>
@@ -55,75 +69,99 @@
                             ? route($editRoute, $inv)
                             : route($showRoute, $inv);
                         $verifyStatus = $inv->staff_verified_at ? 'Verified' : 'Not Verified';
+
+                        if (! empty($inv->is_holding_invoice)) {
+                            $listState = match ($invoiceState) {
+                                'moved' => 'moved',
+                                'moved_to_holding' => 'moved_to_holding',
+                                'cancelled' => 'cancelled',
+                                'draft' => 'open',
+                                'holding' => (! empty($inv->holding_is_open) ? 'open' : 'moved'),
+                                default => (! empty($inv->holding_is_open) ? 'open' : 'moved'),
+                            };
+                        } else {
+                            $listState = strtolower((string) ($inv->payment_state ?? '')) === 'paid'
+                                ? 'paid'
+                                : $invoiceState;
+                        }
+
+                        $listStateLabel = match ($listState) {
+                            'moved' => 'Moved to Customer Invoice',
+                            'moved_to_holding' => 'Move to Holding Invoice',
+                            'open' => 'Open',
+                            default => $listState,
+                        };
+
+                        $rowTone = match ($listState) {
+                            'paid' => 'ci-row-paid',
+                            'cancelled' => 'ci-row-cancelled',
+                            'posted' => 'ci-row-posted',
+                            'moved' => 'ci-row-moved',
+                            'moved_to_holding' => 'ci-row-moved-to-holding',
+                            'open', 'holding', 'draft' => 'ci-row-open',
+                            default => 'ci-row-'.$listState,
+                        };
                     @endphp
                     <tr
-                        class="ci-clickable-row"
+                        class="ci-clickable-row {{ $rowTone }}"
                         data-href="{{ $openRoute }}"
                         tabindex="0"
                         role="link"
                         aria-label="Open invoice {{ $inv->displayNumber() }}"
                     >
-                        <td>
-                            <span class="cell-strong">{{ $inv->displayNumber() }}</span>
-                        </td>
-                        <td>
-                            @if (str_contains($createRoute, 'credit-notes'))
-                                {{ $inv->supplier?->name ?? '—' }}
-                                @if ($inv->sourceSupplierInvoice)
-                                    <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">Return of {{ $inv->sourceSupplierInvoice->displayNumber() }}</div>
+                        @if ($isHoldingList)
+                            <td><span class="cell-strong">{{ $inv->displayNumber() }}</span></td>
+                            <td>{{ $inv->customer?->name ?? 'Walk-in' }}</td>
+                            <td>{{ optional($inv->invoice_date)->format('d M Y') }}</td>
+                            <td>{{ $inv->billedByUser?->name ?: '—' }}</td>
+                            <td class="num">₹ {{ number_format($inv->outstandingBalance(), 2) }}</td>
+                            <td class="num">₹ {{ number_format((float) ($inv->total ?? 0), 2) }}</td>
+                            <td>
+                                <span class="badge badge-{{ str_replace('_', '-', $listState) }}">
+                                    {{ $listStateLabel }}
+                                </span>
+                            </td>
+                        @else
+                            <td>
+                                <span class="cell-strong">{{ $inv->displayNumber() }}</span>
+                            </td>
+                            <td>
+                                @if ($isCreditNoteList)
+                                    {{ $inv->supplier?->name ?? '—' }}
+                                    @if ($inv->sourceSupplierInvoice)
+                                        <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">Return of {{ $inv->sourceSupplierInvoice->displayNumber() }}</div>
+                                    @endif
+                                @elseif ($isDebitNoteList)
+                                    {{ $inv->customer?->name ?? '—' }}
+                                    @if ($inv->sourceCustomerInvoice)
+                                        <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">Return of {{ $inv->sourceCustomerInvoice->displayNumber() }}</div>
+                                    @endif
+                                @else
+                                    {{ $inv->customer?->name ?? 'Walk-in' }}
                                 @endif
-                            @elseif (str_contains($createRoute, 'debit-notes'))
-                                {{ $inv->customer?->name ?? '—' }}
-                                @if ($inv->sourceCustomerInvoice)
-                                    <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">Return of {{ $inv->sourceCustomerInvoice->displayNumber() }}</div>
-                                @endif
-                            @else
-                                {{ $inv->customer?->name ?? 'Walk-in' }}
-                            @endif
-                        </td>
-                        <td>{{ optional($inv->invoice_date)->format('d M Y') }}</td>
-                        <td>{{ ! empty($inv->expiry_medicine) ? 'Yes' : 'No' }}</td>
-                        <td>
-                            <span class="badge badge-{{ $inv->staff_verified_at ? 'paid' : 'draft' }}">
-                                {{ $verifyStatus }}
-                            </span>
-                        </td>
-                        <td>{{ $inv->billedByUser?->name ?: '—' }}</td>
-                        <td class="num">₹ {{ number_format((float) ($inv->subtotal ?? 0), 2) }}</td>
-                        <td class="num">₹ {{ number_format((float) ($inv->tax_total ?? 0), 2) }}</td>
-                        <td class="num">₹ {{ number_format((float) ($inv->total ?? 0), 2) }}</td>
-                        <td class="num">₹ {{ number_format($inv->outstandingBalance(), 2) }}</td>
-                        <td>
-                            @php
-                                if (! empty($inv->is_holding_invoice)) {
-                                    $listState = match (strtolower((string) ($inv->state ?? 'draft'))) {
-                                        'moved' => 'moved',
-                                        'cancelled' => 'cancelled',
-                                        'draft' => 'draft',
-                                        default => (! empty($inv->holding_is_open) ? 'open' : 'moved'),
-                                    };
-                                } else {
-                                    $listState = strtolower((string) ($inv->payment_state ?? '')) === 'paid'
-                                        ? 'paid'
-                                        : strtolower((string) ($inv->state ?? 'draft'));
-                                }
-                                $listStateLabel = match ($listState) {
-                                    'moved' => 'Moved to Customer Invoice',
-                                    'open' => 'Open',
-                                    default => $listState,
-                                };
-                            @endphp
-                            <span class="badge badge-{{ str_replace(' ', '-', $listState) }}">
-                                {{ $listStateLabel }}
-                            </span>
-                        </td>
-                        <td class="actions-col">
-                            <a class="btn-ghost" href="{{ $openRoute }}">Open</a>
-                        </td>
+                            </td>
+                            <td>{{ optional($inv->invoice_date)->format('d M Y') }}</td>
+                            <td>{{ ! empty($inv->expiry_medicine) ? 'Yes' : 'No' }}</td>
+                            <td>
+                                <span class="badge badge-{{ $inv->staff_verified_at ? 'paid' : 'draft' }}">
+                                    {{ $verifyStatus }}
+                                </span>
+                            </td>
+                            <td>{{ $inv->billedByUser?->name ?: '—' }}</td>
+                            <td class="num">₹ {{ number_format((float) ($inv->subtotal ?? 0), 2) }}</td>
+                            <td class="num">₹ {{ number_format((float) ($inv->tax_total ?? 0), 2) }}</td>
+                            <td class="num">₹ {{ number_format((float) ($inv->total ?? 0), 2) }}</td>
+                            <td class="num">₹ {{ number_format($inv->outstandingBalance(), 2) }}</td>
+                            <td>
+                                <span class="badge badge-{{ str_replace('_', '-', $listState) }}">
+                                    {{ $listStateLabel }}
+                                </span>
+                            </td>
+                        @endif
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="12" class="empty-row">No invoices yet. Create your first bill to get started.</td>
+                        <td colspan="{{ $isHoldingList ? 7 : 11 }}" class="empty-row">No invoices yet. Create your first bill to get started.</td>
                     </tr>
                 @endforelse
                 </tbody>
@@ -142,12 +180,20 @@
     cursor: pointer;
 }
 .ci-clickable-row:hover {
-    background: #f8fafc;
+    filter: brightness(0.98);
 }
 .ci-clickable-row:focus {
     outline: 2px solid #c4b5fd;
     outline-offset: -2px;
 }
+.ci-row-paid { background: #ecfdf5; }
+.ci-row-cancelled { background: #fef2f2; }
+.ci-row-posted { background: #f0fdf4; }
+.ci-row-moved { background: #eef2ff; }
+.ci-row-moved-to-holding { background: #e0e7ff; }
+.ci-row-open,
+.ci-row-holding,
+.ci-row-draft { background: #fffbeb; }
 </style>
 @endpush
 

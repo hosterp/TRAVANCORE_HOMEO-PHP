@@ -53,7 +53,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
         $this->service->recalculate($invoice);
         $this->service->allocateStockForInvoice($invoice->fresh('lines'));
 
-        return redirect()->route('holding-invoices.show', $invoice)->with('status', 'Holding invoice created.');
+        return redirect()->route('holding-invoices.edit', $invoice)->with('status', 'Holding invoice created.');
     }
 
     public function show(CustomerInvoice $customerInvoice): View
@@ -108,7 +108,10 @@ class HoldingInvoiceController extends CustomerInvoiceController
             return back()->withErrors(['import' => 'Not a holding invoice.']);
         }
 
-        if ($holdingInvoice->state === 'cancelled' || $holdingInvoice->state === 'moved' || ! $holdingInvoice->holding_is_open) {
+        if (
+            in_array($holdingInvoice->state, ['cancelled', 'moved'], true)
+            || ! $holdingInvoice->holding_is_open
+        ) {
             return back()->withErrors(['import' => 'This holding bill was already imported or is not open.']);
         }
 

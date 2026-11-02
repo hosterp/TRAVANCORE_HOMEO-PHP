@@ -567,8 +567,13 @@
                         && ! $isReturnNoteForm
                         && ! $isQuotationForm
                         && ! $isPackingForm
-                        && in_array($invoiceState, ['draft', 'holding', 'posted'], true)
+                        && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding', 'posted'], true)
                         && ($invoice->payment_state ?? '') !== 'paid';
+                    $canVerifyInvoice = $invoice->exists
+                        && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding'], true)
+                        && ! $isPackingForm
+                        && ! $isReturnNoteForm
+                        && ! $isQuotationForm;
                 @endphp
                 <div class="cci-actions">
                     <a class="btn-primary" href="{{ route($prefix.'.create') }}">New</a>
@@ -640,8 +645,8 @@
                             title="Open tax invoice print preview (F10)"
                         >Print Invoice(F10)</a>
                     @endif
-                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $isPackingForm && ! $isReturnNoteForm && ! $isQuotationForm)
-                        <a class="btn-primary" href="{{ route($prefix.'.show', $invoice) }}">Verify</a>
+                    @if ($canVerifyInvoice)
+                        <button type="button" class="btn-primary js-open-verify-wizard" id="btn-verify-invoice">Verify</button>
                     @endif
                 </div>
             </div>
@@ -896,7 +901,7 @@
                     <div class="cci-lines-tools">
                         <label class="cci-tool-label cci-tool-check">
                             Product Search
-                            <input type="checkbox" name="product_search_enabled" id="product-search-enabled" value="1">
+                            <input type="checkbox" name="product_search_enabled" id="product-search-enabled" value="1" @checked(old('product_search_enabled', $invoice->product_search_enabled ?? false))>
                         </label>
                         <span class="cci-tool-sep"></span>
                         <label class="cci-tool-label cci-tool-check">
@@ -1155,7 +1160,7 @@
                 <table class="cci-summary-table">
                     <tr>
                         <td class="cci-summary-label">Expense</td>
-                        <td class="num"><input type="number" step="0.01" name="expense" id="invoice-expense" value="{{ old('expense', $invoice->expense ?? 0) }}"></td>
+                        <td><input type="text" name="expense_note" id="invoice-expense-note" value="{{ old('expense_note', $invoice->expense_note ?? '') }}" placeholder="Expense note" autocomplete="off"></td>
                     </tr>
                     @unless ($isQuotationForm)
                         <tr>
@@ -1205,13 +1210,20 @@
         </div>
     </form>
 
-    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice)
+    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding'], true) && ! $invoice->is_holding_invoice)
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'hold-password-wizard',
             'title' => 'Save As Holding Invoice',
             'formId' => 'hold-password-form',
             'action' => route('customer-invoices.hold', $invoice),
             'submitLabel' => 'Holding Invoice',
+        ])
+    @endif
+    @if ($canVerifyInvoice ?? false)
+        @include('pharmacy.customer-invoices.partials.verify-wizard', [
+            'wizardId' => 'verify-password-wizard',
+            'formId' => 'verify-password-form',
+            'action' => route('customer-invoices.verify', $invoice),
         ])
     @endif
     @if ($invoice->exists && $invoiceState !== 'cancelled')
@@ -1223,7 +1235,7 @@
             'submitLabel' => 'Cancel Invoice',
         ])
     @endif
-    @if ($invoice->exists && ! $isReturnNoteForm && ! $isQuotationForm && ! $isPackingForm && in_array($invoiceState, ['draft', 'holding', 'posted'], true) && ($invoice->payment_state ?? '') !== 'paid')
+    @if ($invoice->exists && ! $isReturnNoteForm && ! $isQuotationForm && ! $isPackingForm && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding', 'posted'], true) && ($invoice->payment_state ?? '') !== 'paid')
         @include('pharmacy.customer-invoices.partials.pay-modal', ['invoice' => $invoice])
     @endif
 
@@ -2880,7 +2892,7 @@
             discountTotal += line.discountAmount;
         });
 
-        var expense = num(document.getElementById('invoice-expense'));
+        var expense = num(document.getElementById('invoice-expense-amt'));
         var total = round2(subtotal + taxTotal + expense);
         var paymentState = String(form.getAttribute('data-payment-state') || '');
         var balance;
@@ -2904,7 +2916,7 @@
         setVal(document.getElementById('summary-balance'), balance);
 
         var expenseAmt = document.getElementById('invoice-expense-amt');
-        if (expenseAmt) {
+        if (expenseAmt && document.activeElement !== expenseAmt) {
             setVal(expenseAmt, expense);
         }
 
@@ -3931,16 +3943,10 @@
         });
     }
 
-    var expense = document.getElementById('invoice-expense');
     var expenseAmt = document.getElementById('invoice-expense-amt');
-    if (expense) {
-        expense.addEventListener('input', function () {
-            if (expenseAmt) {
-                expenseAmt.value = expense.value;
-            }
-            recalcInvoice();
-        });
-        expense.addEventListener('change', recalcInvoice);
+    if (expenseAmt) {
+        expenseAmt.addEventListener('input', recalcInvoice);
+        expenseAmt.addEventListener('change', recalcInvoice);
     }
 
     recalcInvoice();
@@ -5030,6 +5036,7 @@
             return;
         }
         var passwordInput = document.getElementById(wizardId + '-password');
+        var staffNameInput = document.getElementById(wizardId + '-staff-name');
 
         function openWizard() {
             wizard.hidden = false;
@@ -5037,6 +5044,11 @@
             document.body.classList.add('pay-modal-open');
             if (passwordInput) {
                 passwordInput.value = '';
+            }
+            if (staffNameInput) {
+                staffNameInput.focus();
+                staffNameInput.select();
+            } else if (passwordInput) {
                 passwordInput.focus();
             }
         }
@@ -5065,6 +5077,7 @@
 
     bindPasswordWizard('.js-open-hold-wizard', 'hold-password-wizard');
     bindPasswordWizard('.js-open-cancel-wizard', 'cancel-password-wizard');
+    bindPasswordWizard('.js-open-verify-wizard', 'verify-password-wizard');
 
     (function initWorkHourTimer() {
         var startEl = document.getElementById('cci-work-start');

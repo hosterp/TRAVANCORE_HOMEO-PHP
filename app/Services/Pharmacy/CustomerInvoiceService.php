@@ -123,7 +123,9 @@ class CustomerInvoiceService
             $subtotal += $calc['base'];
             $taxTotal += $calc['tax'];
         }
-        $expense = (float) $invoice->expense;
+        $expense = (float) ($invoice->expense_amt ?: $invoice->expense);
+        $invoice->expense = $expense;
+        $invoice->expense_amt = $expense;
         $invoice->subtotal = round($subtotal, 2);
         $invoice->tax_total = round($taxTotal, 2);
         $invoice->cgst = round($taxTotal / 2, 2);
@@ -187,7 +189,7 @@ class CustomerInvoiceService
         }
 
         return DB::transaction(function () use ($invoice) {
-            // Stock qty was already reduced when the draft was saved — only mark holding.
+            // Keep the full bill — only reflag as holding with a distinct status.
             $invoice->is_holding_invoice = true;
             $invoice->holding_is_open = true;
             $number = CustomerInvoice::nextHoldingInvoiceNumber(
@@ -195,8 +197,8 @@ class CustomerInvoiceService
             );
             $invoice->sequence_name = $number;
             $invoice->invoice_number = $number;
-            $invoice->state = 'holding';
-            $invoice->status = 'holding';
+            $invoice->state = 'moved_to_holding';
+            $invoice->status = 'moved_to_holding';
             $invoice->save();
 
             return $invoice->fresh('lines');
@@ -244,8 +246,10 @@ class CustomerInvoiceService
                 'discount_type' => $holding->discount_type ?: 'percentage',
                 'discount_rate' => $holding->discount_rate ?: 0,
                 'discount_total' => $holding->discount_total ?: 0,
-                'expense' => $holding->expense ?: 0,
-                'expense_amt' => $holding->expense_amt ?: 0,
+                'expense' => $holding->expense_amt ?: ($holding->expense ?: 0),
+                'expense_amt' => $holding->expense_amt ?: ($holding->expense ?: 0),
+                'expense_note' => $holding->expense_note,
+                'product_search_enabled' => (bool) $holding->product_search_enabled,
                 'expiry_medicine' => (bool) $holding->expiry_medicine,
                 'invoice_date' => now()->toDateString(),
                 'state' => 'draft',
@@ -321,7 +325,7 @@ class CustomerInvoiceService
             ]);
         }
 
-        $cancellable = in_array($invoice->state, ['draft', 'holding', 'posted', 'paid'], true)
+        $cancellable = in_array($invoice->state, ['draft', 'holding', 'moved_to_holding', 'posted', 'paid'], true)
             || ($invoice->payment_state ?? '') === 'paid';
 
         if (! $cancellable) {
@@ -333,11 +337,13 @@ class CustomerInvoiceService
         return DB::transaction(function () use ($invoice) {
             $customerId = $invoice->pharmacy_customer_id;
             $wasCredit = $invoice->payment_mode === 'credit';
+            $wasHolding = (bool) $invoice->is_holding_invoice;
 
             // Draft/holding/posted lines already deducted stock on save — restore it.
             $this->releaseStockAllocations($this->stockAllocationSnapshot($invoice));
 
-            $invoice->is_holding_invoice = false;
+            // Keep holding flag so cancelled holdings remain visible on the holding tree.
+            $invoice->is_holding_invoice = $wasHolding;
             $invoice->holding_is_open = false;
             $invoice->state = 'cancelled';
             $invoice->status = 'cancelled';
@@ -373,6 +379,27 @@ class CustomerInvoiceService
         $this->assertStaffPassword($user, $password);
 
         return $this->post($invoice->fresh('lines'), $user, $timing);
+    }
+
+    /**
+     * Odoo-style verify: staff name + password identify the verifying user.
+     *
+     * @param  array{
+     *     started_at?: string|null,
+     *     ended_at?: string|null,
+     *     total_break_seconds?: int|float|string|null,
+     *     breaks?: list<array{started_at?: string|null, ended_at?: string|null, duration_seconds?: int|float|string|null, note?: string|null}>
+     * }|null  $timing
+     */
+    public function verifyAndPostAsStaff(
+        CustomerInvoice $invoice,
+        string $staffName,
+        string $password,
+        ?array $timing = null
+    ): CustomerInvoice {
+        $staff = $this->resolveStaffByNameAndPassword($staffName, $password);
+
+        return $this->post($invoice->fresh('lines'), $staff, $timing);
     }
 
     /**
@@ -412,13 +439,13 @@ class CustomerInvoiceService
             ]);
         }
 
-        if (! in_array($invoice->state, ['draft', 'holding', 'posted'], true)) {
+        if (! in_array($invoice->state, ['draft', 'holding', 'moved_to_holding', 'posted'], true)) {
             throw ValidationException::withMessages([
                 'pay' => 'Only draft, holding, or posted invoices can be paid.',
             ]);
         }
 
-        if (in_array($invoice->state, ['draft', 'holding'], true)) {
+        if (in_array($invoice->state, ['draft', 'holding', 'moved_to_holding'], true)) {
             $mode = (string) ($payment['payment_mode'] ?? $invoice->payment_mode ?: 'cash');
             $invoice->payment_mode = $mode;
             $invoice->save();
@@ -551,5 +578,33 @@ class CustomerInvoiceService
         if (! $user->verifyStaffPassword($password)) {
             throw ValidationException::withMessages(['password' => 'Invalid Staff Password.']);
         }
+    }
+
+    protected function resolveStaffByNameAndPassword(string $staffName, string $password): User
+    {
+        $name = trim($staffName);
+        if ($name === '') {
+            throw ValidationException::withMessages([
+                'staff_name' => 'Staff name is required.',
+            ]);
+        }
+
+        $staff = User::query()
+            ->whereRaw('LOWER(name) = ?', [strtolower($name)])
+            ->first();
+
+        if (! $staff) {
+            throw ValidationException::withMessages([
+                'staff_name' => 'Staff name was not found.',
+            ]);
+        }
+
+        if (! $staff->verifyStaffPassword($password)) {
+            throw ValidationException::withMessages([
+                'password' => 'Invalid Staff Password.',
+            ]);
+        }
+
+        return $staff;
     }
 }
