@@ -92,6 +92,21 @@ class FlutterApiService
         return ['status' => 'success', 'data' => $this->serializeStockDetails($stock, $uid)];
     }
 
+    /**
+     * Resolve live entry stock for a product QR / barcode scan on cash-credit invoices.
+     */
+    public function resolveEntryStockForQr(?string $qrData): ?EntryStock
+    {
+        $qrData = trim((string) $qrData);
+        if ($qrData === '') {
+            return null;
+        }
+
+        $supplierLine = $this->resolveSupplierReferenceLine($qrData);
+
+        return $this->resolveStockForScan($qrData, $supplierLine);
+    }
+
     public function resolveSupplierReferenceLine(?string $qrData): ?SupplierInvoiceLine
     {
         $qrData = trim((string) $qrData);

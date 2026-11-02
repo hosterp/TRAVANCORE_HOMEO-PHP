@@ -30,6 +30,10 @@ class ForceUppercaseInput
         'method',
         'gst_type',
         'payment_mode',
+        // Product QR / barcode payloads keep UUID casing for stock lookup.
+        'qr_data',
+        'uid',
+        'line_uid',
     ];
 
     /**

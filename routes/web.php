@@ -119,6 +119,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/stock/entries/{entry_stock}', [StockEntryController::class, 'update'])->name('stock.entries.update');
     Route::get('/stock/search', [StockSearchController::class, 'index'])->name('stock.search');
     Route::get('/product-search', [ProductSearchController::class, 'show'])->name('product-search.show');
+    Route::post('/product-search/scan-qr', [ProductSearchController::class, 'scanQr'])->name('product-search.scan-qr');
     Route::get('/stock/expiry', [StockExpiryController::class, 'index'])->name('stock.expiry');
     Route::get('/stock/rack-details', [StockEntryController::class, 'rackDetails'])->name('stock.rack-details');
     Route::get('/stock/medicine-details', [StockEntryController::class, 'medicineDetails'])->name('stock.medicine-details');

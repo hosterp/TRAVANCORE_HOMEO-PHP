@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Pharmacy;
 use App\Http\Controllers\Controller;
 use App\Models\EntryStock;
 use App\Models\PharmacyMedicine;
+use App\Services\Pharmacy\FlutterApiService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
 class ProductSearchController extends Controller
 {
+    public function __construct(private readonly FlutterApiService $flutterApi) {}
+
     /**
      * Product search wizard data for a medicine on the customer invoice.
      *
@@ -41,6 +44,52 @@ class ProductSearchController extends Controller
             ],
             'potencies' => $this->potencyRows($stocks),
             'stocks' => $stocks->map(fn (EntryStock $stock): array => $this->stockPayload($stock))->values()->all(),
+        ]);
+    }
+
+    /**
+     * Resolve a supplier/product QR scan into an invoice stock pick payload.
+     */
+    public function scanQr(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'qr_data' => ['required', 'string', 'max:2000'],
+            'qty' => ['nullable', 'numeric', 'min:0.01'],
+        ]);
+
+        $stock = $this->flutterApi->resolveEntryStockForQr($validated['qr_data']);
+        if (! $stock) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'No stock found for this QR code.',
+            ], 404);
+        }
+
+        $stock->loadMissing(['medicine', 'potency', 'packing', 'company', 'group', 'rack']);
+        $available = $stock->availableQty();
+        if ($available <= 0) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'This QR product has no available stock.',
+            ], 422);
+        }
+
+        $qty = isset($validated['qty']) ? (float) $validated['qty'] : 1.0;
+        if ($qty > $available) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Qty cannot exceed available stock ('.number_format($available, 2, '.', '').').',
+            ], 422);
+        }
+
+        $payload = $this->stockPayload($stock);
+        $payload['qty'] = $qty;
+        $payload['stock'] = $available;
+        $payload['line_uid'] = $stock->line_uid;
+
+        return response()->json([
+            'status' => 'success',
+            'stock' => $payload,
         ]);
     }
 
@@ -99,7 +148,7 @@ class ProductSearchController extends Controller
             'rack_id' => $stock->rack_id,
             'rack_name' => $stock->rack?->name,
             'batch' => $stock->batch,
-            'mfg' => $stock->mfd_date,
+            'mfg' => $stock->mfd_date ?: '',
             'exp' => optional($stock->exp_date)->format('Y-m-d'),
             'expiry' => optional($stock->exp_date)->format('d/m/Y'),
             'mrp' => $mrp,

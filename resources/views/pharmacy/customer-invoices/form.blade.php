@@ -249,6 +249,133 @@
         cursor: pointer;
     }
     .stock-wizard-close:hover { background: #f1f5f9; }
+    .qr-scan-wizard {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.25rem;
+    }
+    .qr-scan-wizard[hidden] { display: none !important; }
+    .qr-scan-backdrop {
+        position: absolute;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.45);
+    }
+    .qr-scan-dialog {
+        position: relative;
+        z-index: 1;
+        width: min(520px, 96vw);
+        background: #fff;
+        border-radius: 12px;
+        box-shadow: 0 24px 48px rgba(15, 23, 42, 0.28);
+        border: 1px solid #e2e8f0;
+        overflow: hidden;
+    }
+    .qr-scan-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.75rem 1rem;
+        border-bottom: 1px solid #e2e8f0;
+        background: #f8fafc;
+    }
+    .qr-scan-header h2 {
+        margin: 0;
+        font-size: 1.05rem;
+        font-weight: 800;
+        color: #0f172a;
+    }
+    .qr-scan-close {
+        width: 34px;
+        height: 34px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        background: #fff;
+        color: #334155;
+        font-size: 1.35rem;
+        line-height: 1;
+        cursor: pointer;
+    }
+    .qr-scan-close:hover { background: #f1f5f9; }
+    .qr-scan-body {
+        padding: 1rem 1.1rem 1.15rem;
+        display: grid;
+        gap: 0.65rem;
+    }
+    .qr-scan-hint {
+        margin: 0;
+        font-size: 0.84rem;
+        color: #64748b;
+        line-height: 1.35;
+    }
+    .qr-scan-camera-wrap {
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        overflow: hidden;
+        background: #0f172a;
+        min-height: 220px;
+        position: relative;
+    }
+    .qr-scan-camera-wrap video {
+        width: 100% !important;
+        max-height: 280px;
+        object-fit: cover;
+        display: block;
+    }
+    #qr-scan-reader {
+        width: 100%;
+    }
+    #qr-scan-reader__dashboard_section_swaplink,
+    #qr-scan-reader__dashboard_section_fsr,
+    #qr-scan-reader__header_message,
+    #qr-scan-reader__scan_region > img {
+        display: none !important;
+    }
+    .qr-scan-camera-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+    }
+    .qr-scan-label {
+        display: grid;
+        gap: 0.3rem;
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #334155;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+    .qr-scan-input,
+    .qr-scan-qty {
+        width: 100%;
+        height: 38px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 0 0.7rem;
+        font-size: 0.95rem;
+        box-sizing: border-box;
+    }
+    .qr-scan-input:focus,
+    .qr-scan-qty:focus {
+        outline: 2px solid #93c5fd;
+        border-color: #2563eb;
+    }
+    .qr-scan-error {
+        margin: 0;
+        min-height: 1.1rem;
+        font-size: 0.84rem;
+        color: #b91c1c;
+    }
+    .qr-scan-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 0.5rem;
+        margin-top: 0.2rem;
+    }
     .stock-wizard-frame {
         width: 100%;
         flex: 1;
@@ -926,7 +1053,7 @@
                 @endunless
                 <div class="cci-lines-actions">
                     <button type="button" class="cci-action-btn cci-action-danger" id="delete-selected-line" title="Delete one invoice line per click — no checkbox needed">Delete Line</button>
-                    <button type="button" class="cci-action-btn cci-action-primary" disabled title="Coming soon">Scan QR</button>
+                    <button type="button" class="cci-action-btn cci-action-primary js-open-qr-scan" id="btn-scan-qr" title="Scan product QR to add a line">Scan QR</button>
                     <button type="button" class="cci-action-btn cci-action-primary js-open-stock-wizard">
                         {{ $isQuotationForm ? 'Search Stock' : 'Search Stock (F3)' }}
                     </button>
@@ -1557,6 +1684,37 @@
                 src="about:blank"
                 data-src="{{ route('stock.entries.index', ['wizard' => 1]) }}"
             ></iframe>
+        </div>
+    </div>
+
+    <div class="qr-scan-wizard" id="qr-scan-wizard" hidden aria-hidden="true">
+        <div class="qr-scan-backdrop js-close-qr-scan"></div>
+        <div class="qr-scan-dialog" role="dialog" aria-modal="true" aria-labelledby="qr-scan-title">
+            <div class="qr-scan-header">
+                <h2 id="qr-scan-title">Scan QR</h2>
+                <button type="button" class="qr-scan-close js-close-qr-scan" aria-label="Close">&times;</button>
+            </div>
+            <div class="qr-scan-body">
+                <p class="qr-scan-hint">Point the camera at the product QR, or use a USB scanner / paste into the field below.</p>
+                <div class="qr-scan-camera-wrap" id="qr-scan-camera-wrap">
+                    <div id="qr-scan-reader"></div>
+                </div>
+                <div class="qr-scan-camera-actions">
+                    <button type="button" class="btn-primary btn-sm" id="qr-scan-start-camera">Start Camera</button>
+                    <button type="button" class="btn-ghost btn-sm" id="qr-scan-stop-camera" hidden>Stop Camera</button>
+                </div>
+                <label class="qr-scan-label">QR / Barcode
+                    <input type="text" id="qr-scan-input" class="qr-scan-input" autocomplete="off" spellcheck="false" placeholder="Scan or paste QR…">
+                </label>
+                <label class="qr-scan-label">Qty
+                    <input type="number" id="qr-scan-qty" class="qr-scan-qty" min="0.01" step="0.01" value="1">
+                </label>
+                <p class="qr-scan-error" id="qr-scan-error" role="alert"></p>
+                <div class="qr-scan-actions">
+                    <button type="button" class="btn-ghost btn-sm js-close-qr-scan">Cancel</button>
+                    <button type="button" class="btn-primary btn-sm" id="qr-scan-add">Add Product</button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -5363,6 +5521,348 @@
     document.querySelectorAll('.js-close-stock-wizard').forEach(function (el) {
         el.addEventListener('click', closeStockWizard);
     });
+
+    var qrScanWizard = document.getElementById('qr-scan-wizard');
+    var qrScanInput = document.getElementById('qr-scan-input');
+    var qrScanQty = document.getElementById('qr-scan-qty');
+    var qrScanError = document.getElementById('qr-scan-error');
+    var qrScanAddBtn = document.getElementById('qr-scan-add');
+    var qrScanStartCameraBtn = document.getElementById('qr-scan-start-camera');
+    var qrScanStopCameraBtn = document.getElementById('qr-scan-stop-camera');
+    var qrScanUrl = @json(route('product-search.scan-qr'));
+    var qrScanBusy = false;
+    var qrScanner = null;
+    var qrScannerRunning = false;
+    var qrScannerLibPromise = null;
+    var qrScannerLastDecoded = '';
+    var qrScannerLastAt = 0;
+
+    function setQrScanError(message) {
+        if (qrScanError) {
+            qrScanError.textContent = message || '';
+        }
+    }
+
+    function setQrCameraButtons(running) {
+        qrScannerRunning = !!running;
+        if (qrScanStartCameraBtn) {
+            qrScanStartCameraBtn.hidden = qrScannerRunning;
+            qrScanStartCameraBtn.disabled = false;
+        }
+        if (qrScanStopCameraBtn) {
+            qrScanStopCameraBtn.hidden = !qrScannerRunning;
+            qrScanStopCameraBtn.disabled = false;
+        }
+    }
+
+    function loadQrScannerLibrary() {
+        if (window.Html5Qrcode) {
+            return Promise.resolve(window.Html5Qrcode);
+        }
+        if (qrScannerLibPromise) {
+            return qrScannerLibPromise;
+        }
+        qrScannerLibPromise = new Promise(function (resolve, reject) {
+            var existing = document.querySelector('script[data-html5-qrcode="1"]');
+            if (existing) {
+                existing.addEventListener('load', function () {
+                    if (window.Html5Qrcode) {
+                        resolve(window.Html5Qrcode);
+                    } else {
+                        reject(new Error('QR scanner library missing'));
+                    }
+                });
+                existing.addEventListener('error', function () {
+                    reject(new Error('Could not load QR scanner library'));
+                });
+                return;
+            }
+            var script = document.createElement('script');
+            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js';
+            script.async = true;
+            script.setAttribute('data-html5-qrcode', '1');
+            script.onload = function () {
+                if (window.Html5Qrcode) {
+                    resolve(window.Html5Qrcode);
+                } else {
+                    reject(new Error('QR scanner library missing'));
+                }
+            };
+            script.onerror = function () {
+                reject(new Error('Could not load QR scanner library'));
+            };
+            document.head.appendChild(script);
+        });
+        return qrScannerLibPromise;
+    }
+
+    function stopQrCamera() {
+        var stopper = Promise.resolve();
+        if (qrScanner && qrScannerRunning) {
+            stopper = qrScanner.stop().catch(function () { /* ignore */ });
+        }
+        return stopper.finally(function () {
+            if (qrScanner) {
+                try {
+                    qrScanner.clear();
+                } catch (err) { /* ignore */ }
+            }
+            qrScanner = null;
+            setQrCameraButtons(false);
+        });
+    }
+
+    function onQrCameraDecoded(decodedText) {
+        var text = String(decodedText || '').trim();
+        if (!text) {
+            return;
+        }
+        var now = Date.now();
+        if (text === qrScannerLastDecoded && (now - qrScannerLastAt) < 1800) {
+            return;
+        }
+        qrScannerLastDecoded = text;
+        qrScannerLastAt = now;
+        if (qrScanInput) {
+            qrScanInput.value = text;
+        }
+        setQrScanError('QR captured. Adding product…');
+        stopQrCamera().finally(function () {
+            submitQrScan();
+        });
+    }
+
+    function startQrCamera() {
+        if (qrScannerRunning) {
+            return;
+        }
+        if (!window.isSecureContext && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+            setQrScanError('Camera scan needs HTTPS (or localhost). Use a USB scanner or paste the QR text.');
+            return;
+        }
+        if (qrScanStartCameraBtn) {
+            qrScanStartCameraBtn.disabled = true;
+        }
+        setQrScanError('Starting camera…');
+        loadQrScannerLibrary()
+            .then(function (Html5Qrcode) {
+                return stopQrCamera().then(function () {
+                    qrScanner = new Html5Qrcode('qr-scan-reader');
+                    var config = {
+                        fps: 10,
+                        qrbox: function (viewfinderWidth, viewfinderHeight) {
+                            var edge = Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.72);
+                            return { width: edge, height: edge };
+                        },
+                        aspectRatio: 1.333
+                    };
+                    return Html5Qrcode.getCameras().then(function (cameras) {
+                        var cameraId = null;
+                        if (cameras && cameras.length) {
+                            var back = cameras.find(function (cam) {
+                                return /back|rear|environment/i.test(String(cam.label || ''));
+                            });
+                            cameraId = (back || cameras[cameras.length - 1]).id;
+                        }
+                        var startTarget = cameraId || { facingMode: 'environment' };
+                        return qrScanner.start(startTarget, config, onQrCameraDecoded, function () { /* ignore frame misses */ });
+                    });
+                });
+            })
+            .then(function () {
+                setQrCameraButtons(true);
+                setQrScanError('Camera ready — hold the product QR in the frame.');
+            })
+            .catch(function (err) {
+                setQrCameraButtons(false);
+                var message = (err && err.message) ? String(err.message) : 'Could not start camera.';
+                if (/NotAllowedError|Permission|denied/i.test(message)) {
+                    message = 'Camera permission denied. Allow camera access, or paste/scan with a USB scanner.';
+                } else if (/NotFoundError|Requested device not found/i.test(message)) {
+                    message = 'No camera found. Use a USB scanner or paste the QR text.';
+                }
+                setQrScanError(message);
+                if (qrScanStartCameraBtn) {
+                    qrScanStartCameraBtn.disabled = false;
+                }
+            });
+    }
+
+    function openQrScanWizard() {
+        if (!qrScanWizard) {
+            return;
+        }
+        setQrScanError('');
+        qrScannerLastDecoded = '';
+        qrScannerLastAt = 0;
+        if (qrScanInput) {
+            qrScanInput.value = '';
+        }
+        if (qrScanQty) {
+            qrScanQty.value = '1';
+        }
+        qrScanWizard.hidden = false;
+        qrScanWizard.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+        setQrCameraButtons(false);
+        startQrCamera();
+        setTimeout(function () {
+            if (qrScanInput) {
+                qrScanInput.focus();
+            }
+        }, 0);
+    }
+
+    function closeQrScanWizard() {
+        if (!qrScanWizard) {
+            return;
+        }
+        stopQrCamera().finally(function () {
+            qrScanWizard.hidden = true;
+            qrScanWizard.setAttribute('aria-hidden', 'true');
+            document.body.style.overflow = '';
+            setQrScanError('');
+            qrScanBusy = false;
+            if (qrScanAddBtn) {
+                qrScanAddBtn.disabled = false;
+            }
+        });
+    }
+
+    function submitQrScan() {
+        if (qrScanBusy || !qrScanInput) {
+            return;
+        }
+        var qrData = String(qrScanInput.value || '').trim();
+        if (!qrData) {
+            setQrScanError('Scan with the camera, USB scanner, or paste a QR code first.');
+            qrScanInput.focus();
+            return;
+        }
+        var qty = qrScanQty ? Number(qrScanQty.value || 0) : 1;
+        if (!(qty > 0)) {
+            setQrScanError('Enter a qty greater than zero.');
+            if (qrScanQty) {
+                qrScanQty.focus();
+            }
+            return;
+        }
+
+        qrScanBusy = true;
+        setQrScanError('Looking up product…');
+        if (qrScanAddBtn) {
+            qrScanAddBtn.disabled = true;
+        }
+
+        fetch(qrScanUrl, {
+            method: 'POST',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfToken()
+            },
+            body: JSON.stringify({ qr_data: qrData, qty: qty })
+        })
+            .then(function (res) {
+                return res.json().then(function (data) {
+                    return { ok: res.ok, status: res.status, data: data || {} };
+                });
+            })
+            .then(function (result) {
+                if (!result.ok || result.data.status !== 'success' || !result.data.stock) {
+                    var message = result.data.message
+                        || (result.data.errors && result.data.errors.qr_data && result.data.errors.qr_data[0])
+                        || 'Could not resolve this QR code.';
+                    setQrScanError(message);
+                    qrScanBusy = false;
+                    if (qrScanAddBtn) {
+                        qrScanAddBtn.disabled = false;
+                    }
+                    if (qrScanInput) {
+                        qrScanInput.focus();
+                        qrScanInput.select();
+                    }
+                    startQrCamera();
+                    return;
+                }
+
+                closeQrScanWizard();
+                if (qrScanAddBtn) {
+                    qrScanAddBtn.disabled = false;
+                }
+                applyStockPicksToInvoice([result.data.stock], { close: true });
+            })
+            .catch(function () {
+                setQrScanError('Could not reach the server. Try again.');
+                qrScanBusy = false;
+                if (qrScanAddBtn) {
+                    qrScanAddBtn.disabled = false;
+                }
+            });
+    }
+
+    document.querySelectorAll('.js-open-qr-scan').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+            e.preventDefault();
+            openQrScanWizard();
+        });
+    });
+
+    document.querySelectorAll('.js-close-qr-scan').forEach(function (el) {
+        el.addEventListener('click', function (e) {
+            e.preventDefault();
+            closeQrScanWizard();
+        });
+    });
+
+    if (qrScanStartCameraBtn) {
+        qrScanStartCameraBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            startQrCamera();
+        });
+    }
+    if (qrScanStopCameraBtn) {
+        qrScanStopCameraBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            stopQrCamera().finally(function () {
+                setQrScanError('Camera stopped. You can still paste a QR or use a USB scanner.');
+            });
+        });
+    }
+
+    if (qrScanAddBtn) {
+        qrScanAddBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            submitQrScan();
+        });
+    }
+
+    if (qrScanInput) {
+        qrScanInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                submitQrScan();
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                closeQrScanWizard();
+            }
+        });
+    }
+
+    if (qrScanQty) {
+        qrScanQty.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                submitQrScan();
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                closeQrScanWizard();
+            }
+        });
+    }
 
     document.querySelectorAll('.js-close-product-search').forEach(function (el) {
         el.addEventListener('click', closeProductSearch);
