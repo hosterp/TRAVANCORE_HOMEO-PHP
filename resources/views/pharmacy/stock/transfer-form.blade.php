@@ -1,22 +1,35 @@
 @extends('layouts.pharmacy')
 
-@section('title', 'New Stock Transfer')
+@section('title', ($editing ?? false) ? 'Edit '.$transfer->name : 'New Stock Transfer')
 
 @section('content')
 @php
+    $editing = (bool) ($editing ?? false);
     $fromRack = $racks->firstWhere('id', (int) $fromRackId);
+    $selectedLineIds = $editing
+        ? $transfer->lines->pluck('entry_stock_id')->map(fn ($id) => (int) $id)->all()
+        : [];
+    $qtyByStockId = $editing
+        ? $transfer->lines->mapWithKeys(fn ($line) => [(int) $line->entry_stock_id => (float) $line->transfer_qty])->all()
+        : [];
+    $state = $editing ? $transfer->normalizedState() : 'draft';
 @endphp
 <div class="list-page stock-page stock-transfer-page">
     <div class="list-page-header">
         <div>
-            <h1 class="list-page-title">New Stock Transfer</h1>
-            <p class="list-page-subtitle">Full transfer moves all available qty; partial uses a lower Transfer Qty</p>
+            <h1 class="list-page-title">{{ $editing ? $transfer->name : 'New Stock Transfer' }}</h1>
+            <p class="list-page-subtitle">Odoo-style location transfer · Draft → Ready → Done</p>
         </div>
         <div class="header-actions cci-actions">
             <a class="btn-primary" href="{{ route('stock.transfers.create') }}">New</a>
             <a class="btn-ghost" href="{{ route('stock.transfers.index') }}">Back</a>
-            <span class="cci-status-pill is-active">Draft</span>
-            <span class="cci-status-pill">Transferred</span>
+            @if ($editing)
+                <a class="btn-ghost" href="{{ route('stock.transfers.show', $transfer) }}">Open</a>
+            @endif
+            <span class="cci-status-pill {{ $state === 'draft' ? 'is-active' : '' }}">Draft</span>
+            <span class="cci-status-pill {{ $state === 'ready' ? 'is-active' : '' }}">Ready</span>
+            <span class="cci-status-pill">Done</span>
+            <span class="cci-status-pill">Cancelled</span>
         </div>
     </div>
 
@@ -27,20 +40,25 @@
         <div class="flash flash-success">{{ session('status') ?? session('success') }}</div>
     @endif
 
-    <form method="get" class="toolbar stock-transfer-rack-bar" action="{{ route('stock.transfers.create') }}">
-        <label>From Rack
-            <select name="from_rack_id" class="odoo-input" onchange="this.form.submit()" required>
-                <option value="">Select</option>
-                @foreach ($racks as $r)
-                    <option value="{{ $r->id }}" @selected((string) $fromRackId === (string) $r->id)>{{ $r->name }}</option>
-                @endforeach
-            </select>
-        </label>
-    </form>
+    @unless ($editing)
+        <form method="get" class="toolbar stock-transfer-rack-bar" action="{{ route('stock.transfers.create') }}">
+            <label>From Rack
+                <select name="from_rack_id" class="odoo-input" onchange="this.form.submit()" required>
+                    <option value="">Select</option>
+                    @foreach ($racks as $r)
+                        <option value="{{ $r->id }}" @selected((string) $fromRackId === (string) $r->id)>{{ $r->name }}</option>
+                    @endforeach
+                </select>
+            </label>
+        </form>
+    @endunless
 
     @if ($fromRackId)
-        <form method="post" action="{{ route('stock.transfers.store') }}" id="stock-transfer-form">
+        <form method="post" action="{{ $editing ? route('stock.transfers.update', $transfer) : route('stock.transfers.store') }}" id="stock-transfer-form">
             @csrf
+            @if ($editing)
+                @method('PUT')
+            @endif
             <input type="hidden" name="from_rack_id" value="{{ $fromRackId }}">
 
             <div class="toolbar stock-transfer-header-fields">
@@ -52,16 +70,16 @@
                         <option value="">Select</option>
                         @foreach ($racks as $r)
                             @if ((int) $r->id !== (int) $fromRackId)
-                                <option value="{{ $r->id }}" @selected((string) old('to_rack_id') === (string) $r->id)>{{ $r->name }}</option>
+                                <option value="{{ $r->id }}" @selected((string) old('to_rack_id', $transfer->to_rack_id) === (string) $r->id)>{{ $r->name }}</option>
                             @endif
                         @endforeach
                     </select>
                 </label>
                 <label>Date
-                    <input class="odoo-input" type="date" name="date" value="{{ old('date', now()->toDateString()) }}">
+                    <input class="odoo-input" type="date" name="date" value="{{ old('date', optional($transfer->date)->toDateString() ?? now()->toDateString()) }}">
                 </label>
                 <label>Note
-                    <input class="odoo-input" type="text" name="note" value="{{ old('note') }}" placeholder="Optional note">
+                    <input class="odoo-input" type="text" name="note" value="{{ old('note', $transfer->note) }}" placeholder="Optional note">
                 </label>
             </div>
 
@@ -100,10 +118,12 @@
                             @php
                                 $available = (float) $s->availableQty();
                                 $oldLine = old('lines.'.$i, []);
+                                $defaultChecked = $editing ? in_array((int) $s->id, $selectedLineIds, true) : true;
                                 $checked = array_key_exists('is_select', $oldLine)
                                     ? (bool) ($oldLine['is_select'] ?? false)
-                                    : true;
-                                $transferQty = old('lines.'.$i.'.transfer_qty', $available);
+                                    : $defaultChecked;
+                                $defaultQty = $qtyByStockId[(int) $s->id] ?? $available;
+                                $transferQty = old('lines.'.$i.'.transfer_qty', $defaultQty);
                             @endphp
                             <tr class="stock-transfer-row" data-available="{{ $available }}">
                                 <td class="col-check">
@@ -152,7 +172,8 @@
                 @if ($sourceStocks->isNotEmpty())
                     <div class="form-actions stock-transfer-actions">
                         <button class="btn-secondary" type="submit" name="action" value="draft">Save Draft</button>
-                        <button class="btn-primary" type="submit" name="action" value="transfer">Transfer</button>
+                        <button class="btn-secondary" type="submit" name="action" value="ready">Mark as Ready</button>
+                        <button class="btn-primary" type="submit" name="action" value="transfer">Validate</button>
                     </div>
                 @endif
             </div>

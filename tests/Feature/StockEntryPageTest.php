@@ -252,6 +252,8 @@ class StockEntryPageTest extends TestCase
         $this->get(route('stock.entries.edit', $stock))
             ->assertOk()
             ->assertSee('Edit Stock Entry')
+            ->assertSee('Edit mode')
+            ->assertSee('Edit Mode')
             ->assertSee($medicine->name)
             ->assertSee('EDIT-OLD');
 

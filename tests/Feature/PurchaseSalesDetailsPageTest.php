@@ -36,7 +36,7 @@ class PurchaseSalesDetailsPageTest extends TestCase
         $response->assertSee('Purchase &amp; Sales Details', false);
         $response->assertSee('Search');
         $response->assertSee('+ New', false);
-        $response->assertSee('Batch Details');
+        $response->assertDontSee('Batch Details');
         $response->assertSee('Draft');
         $response->assertSee('Order');
         $response->assertSee('Purchased');

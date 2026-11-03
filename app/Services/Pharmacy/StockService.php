@@ -68,8 +68,11 @@ class StockService
 
     public function confirmTransfer(PharmacyStockTransfer $transfer): void
     {
-        if ($transfer->state === 'done') {
+        if ($transfer->isDone()) {
             return;
+        }
+        if ($transfer->isCancelled()) {
+            throw ValidationException::withMessages(['state' => 'Cancelled transfers cannot be validated.']);
         }
         if (! $transfer->from_rack_id || ! $transfer->to_rack_id) {
             throw ValidationException::withMessages(['rack' => 'Source and destination racks are required.']);

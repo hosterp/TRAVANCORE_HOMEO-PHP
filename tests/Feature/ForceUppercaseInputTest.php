@@ -19,6 +19,7 @@ class ForceUppercaseInputTest extends TestCase
             'staff_password' => 'StaffSecret',
             'type' => 'rate',
             'state' => 'draft',
+            'action' => 'transfer',
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
             '_token' => 'abc123token',
@@ -35,6 +36,7 @@ class ForceUppercaseInputTest extends TestCase
             $this->assertSame('StaffSecret', $req->input('staff_password'));
             $this->assertSame('rate', $req->input('type'));
             $this->assertSame('draft', $req->input('state'));
+            $this->assertSame('transfer', $req->input('action'));
             $this->assertSame('minus', $req->input('gst_type'));
             $this->assertSame('cash', $req->input('payment_mode'));
             $this->assertSame('abc123token', $req->input('_token'));

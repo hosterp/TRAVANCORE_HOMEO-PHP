@@ -27,6 +27,7 @@ class ForceUppercaseInput
         'discount_type',
         'state',
         'status',
+        'action',
         'mode',
         'method',
         'gst_type',

@@ -154,6 +154,7 @@
                 <thead>
                 <tr>
                     <th class="col-check"><input type="checkbox" disabled title="Select"></th>
+                    <th>Stock Date</th>
                     <th>Medicine</th>
                     <th>Potency</th>
                     <th>Packing</th>
@@ -169,6 +170,7 @@
                     <th>Location</th>
                     <th>HSN(CODE)</th>
                     <th class="num">GST(%)</th>
+                    <th class="actions-col">Edit</th>
                 </tr>
                 </thead>
                 <tbody>
@@ -178,7 +180,7 @@
                         $expanded = $index === 0;
                     @endphp
                     <tr class="medicine-group-row{{ $expanded ? '' : ' is-collapsed' }}" data-medicine-group="{{ $groupKey }}">
-                        <td colspan="6">
+                        <td colspan="7">
                             <button
                                 type="button"
                                 class="medicine-group-toggle"
@@ -195,6 +197,7 @@
                         <td colspan="5"></td>
                         <td></td>
                         <td class="num medicine-group-totals">{{ number_format($group['gst'], 2) }}</td>
+                        <td></td>
                     </tr>
                     @foreach ($group['lines'] as $s)
                         @php
@@ -207,6 +210,7 @@
                             @if (! $expanded) hidden @endif
                         >
                             <td class="col-check"><input type="checkbox" disabled></td>
+                            <td>{{ optional($s->stock_date)->format('d/m/Y') ?: '—' }}</td>
                             <td class="cell-strong">{{ $s->medicine?->name ?? '—' }}</td>
                             <td>{{ $s->potency?->name ?? '—' }}</td>
                             <td>{{ $s->packing?->name ?? '—' }}</td>
@@ -222,11 +226,14 @@
                             <td>{{ $location }}</td>
                             <td>{{ $s->hsn_code ?: '—' }}</td>
                             <td class="num">{{ number_format((float) $s->gst_percent, 2) }}</td>
+                            <td class="actions-col">
+                                <a class="btn-ghost" href="{{ route('stock.entries.edit', $s) }}">Edit</a>
+                            </td>
                         </tr>
                     @endforeach
                 @empty
                     <tr>
-                        <td colspan="16" class="empty-row">
+                        <td colspan="18" class="empty-row">
                             @if ($q !== '' || $medicineId)
                                 No stock entries match the selected filters.
                             @else

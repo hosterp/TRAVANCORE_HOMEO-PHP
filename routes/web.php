@@ -132,10 +132,14 @@ Route::middleware('auth')->group(function () {
         ->name('stock.stock-ins.confirm');
     Route::redirect('/stock/stock-in', '/stock/stock-ins')->name('stock.stock-in');
     Route::resource('stock/transfers', StockTransferController::class)
-        ->only(['index', 'create', 'store', 'show'])
+        ->only(['index', 'create', 'store', 'show', 'edit', 'update'])
         ->names('stock.transfers');
     Route::post('/stock/transfers/{transfer}/confirm', [StockTransferController::class, 'confirm'])
         ->name('stock.transfers.confirm');
+    Route::post('/stock/transfers/{transfer}/mark-ready', [StockTransferController::class, 'markReady'])
+        ->name('stock.transfers.mark-ready');
+    Route::post('/stock/transfers/{transfer}/cancel', [StockTransferController::class, 'cancel'])
+        ->name('stock.transfers.cancel');
 
     Route::get('/customer-invoices/open-search', [CustomerInvoiceController::class, 'openSearch'])
         ->name('customer-invoices.open-search');

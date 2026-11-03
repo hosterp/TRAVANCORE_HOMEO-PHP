@@ -31,12 +31,7 @@ class StockTransferController extends Controller
         $fromRackId = $request->input('from_rack_id');
         $sourceStocks = collect();
         if ($fromRackId) {
-            $sourceStocks = EntryStock::query()
-                ->with(['medicine', 'potency', 'packing', 'company', 'rack'])
-                ->where('rack_id', $fromRackId)
-                ->whereRaw('(stock - hold_qty) > 0')
-                ->orderByDesc('id')
-                ->get();
+            $sourceStocks = $this->sourceStocksForRack((int) $fromRackId);
         }
 
         return view('pharmacy.stock.transfer-form', [
@@ -44,23 +39,159 @@ class StockTransferController extends Controller
             'racks' => PharmacyRack::orderBy('name')->get(),
             'sourceStocks' => $sourceStocks,
             'fromRackId' => $fromRackId,
+            'editing' => false,
         ]);
     }
 
     public function store(Request $request): RedirectResponse
+    {
+        $data = $this->validatedTransfer($request);
+        $preparedLines = $this->preparedLines($data);
+
+        $transfer = PharmacyStockTransfer::query()->create([
+            'name' => 'TR/',
+            'date' => $data['date'] ?? now()->toDateString(),
+            'from_rack_id' => $data['from_rack_id'],
+            'to_rack_id' => $data['to_rack_id'],
+            'note' => $data['note'] ?? null,
+            'state' => 'draft',
+        ]);
+        $transfer->name = 'TR/'.str_pad((string) $transfer->id, 4, '0', STR_PAD_LEFT);
+        $transfer->save();
+
+        foreach ($preparedLines as $preparedLine) {
+            $transfer->lines()->create($preparedLine);
+        }
+
+        return $this->finishAction($transfer->fresh('lines'), (string) ($data['action'] ?? 'draft'));
+    }
+
+    public function show(PharmacyStockTransfer $transfer): View
+    {
+        $transfer->load(['lines.entryStock.medicine', 'lines.entryStock.potency', 'lines.entryStock.packing', 'lines.entryStock.company', 'fromRack', 'toRack']);
+
+        return view('pharmacy.stock.transfer-show', compact('transfer'));
+    }
+
+    public function edit(PharmacyStockTransfer $transfer): View|RedirectResponse
+    {
+        if (! $transfer->isEditable()) {
+            return redirect()
+                ->route('stock.transfers.show', $transfer)
+                ->withErrors(['state' => 'Only draft or ready transfers can be edited.']);
+        }
+
+        $transfer->load(['lines.entryStock.medicine', 'lines.entryStock.potency', 'lines.entryStock.packing', 'lines.entryStock.company', 'fromRack', 'toRack']);
+        $sourceStocks = $this->sourceStocksForRack((int) $transfer->from_rack_id);
+
+        return view('pharmacy.stock.transfer-form', [
+            'transfer' => $transfer,
+            'racks' => PharmacyRack::orderBy('name')->get(),
+            'sourceStocks' => $sourceStocks,
+            'fromRackId' => $transfer->from_rack_id,
+            'editing' => true,
+        ]);
+    }
+
+    public function update(Request $request, PharmacyStockTransfer $transfer): RedirectResponse
+    {
+        if (! $transfer->isEditable()) {
+            return back()->withErrors(['state' => 'Only draft or ready transfers can be edited.']);
+        }
+
+        $data = $this->validatedTransfer($request, requireMatchingFromRack: (int) $transfer->from_rack_id);
+        $preparedLines = $this->preparedLines($data);
+
+        $transfer->update([
+            'date' => $data['date'] ?? $transfer->date?->toDateString(),
+            'to_rack_id' => $data['to_rack_id'],
+            'note' => $data['note'] ?? null,
+            'state' => in_array($transfer->state, ['ready'], true) ? 'ready' : 'draft',
+        ]);
+
+        $transfer->lines()->delete();
+        foreach ($preparedLines as $preparedLine) {
+            $transfer->lines()->create($preparedLine);
+        }
+
+        return $this->finishAction($transfer->fresh('lines'), (string) ($data['action'] ?? 'draft'));
+    }
+
+    public function confirm(PharmacyStockTransfer $transfer): RedirectResponse
+    {
+        try {
+            $this->stock->confirmTransfer($transfer->fresh('lines'));
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return redirect()
+            ->route('stock.transfers.show', $transfer)
+            ->with('status', 'Transfer validated. Stock moved between racks.');
+    }
+
+    public function markReady(PharmacyStockTransfer $transfer): RedirectResponse
+    {
+        if (! in_array($transfer->state, ['draft', 'ready'], true)) {
+            return back()->withErrors(['state' => 'Only draft transfers can be marked ready.']);
+        }
+
+        if ($transfer->lines()->count() === 0) {
+            return back()->withErrors(['lines' => 'Add at least one transfer line before marking ready.']);
+        }
+
+        $transfer->update(['state' => 'ready']);
+
+        return redirect()
+            ->route('stock.transfers.show', $transfer)
+            ->with('status', 'Transfer marked ready. Validate to move stock.');
+    }
+
+    public function cancel(PharmacyStockTransfer $transfer): RedirectResponse
+    {
+        if (! $transfer->isEditable()) {
+            return back()->withErrors(['state' => 'Done transfers cannot be cancelled.']);
+        }
+
+        $transfer->update(['state' => 'cancelled']);
+
+        return redirect()
+            ->route('stock.transfers.show', $transfer)
+            ->with('status', 'Transfer cancelled.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validatedTransfer(Request $request, ?int $requireMatchingFromRack = null): array
     {
         $data = $request->validate([
             'date' => ['nullable', 'date'],
             'from_rack_id' => ['required', 'exists:pharmacy_racks,id'],
             'to_rack_id' => ['required', 'different:from_rack_id', 'exists:pharmacy_racks,id'],
             'note' => ['nullable', 'string'],
-            'action' => ['nullable', 'in:draft,transfer'],
+            'action' => ['nullable', 'in:draft,ready,transfer'],
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.entry_stock_id' => ['required', 'exists:entry_stocks,id'],
             'lines.*.transfer_qty' => ['nullable', 'numeric', 'min:0'],
             'lines.*.is_select' => ['nullable'],
         ]);
 
+        if ($requireMatchingFromRack !== null && (int) $data['from_rack_id'] !== $requireMatchingFromRack) {
+            throw ValidationException::withMessages([
+                'from_rack_id' => 'Source rack cannot be changed while editing a transfer.',
+            ]);
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return list<array{entry_stock_id: int, quantity: float, transfer_qty: float}>
+     */
+    private function preparedLines(array $data): array
+    {
         /** @var Collection<int, array<string, mixed>> $selectedLines */
         $selectedLines = collect($data['lines'])
             ->filter(fn (array $line): bool => (bool) ($line['is_select'] ?? false))
@@ -103,24 +234,20 @@ class StockTransferController extends Controller
             ];
         }
 
-        $transfer = PharmacyStockTransfer::query()->create([
-            'name' => 'TR/',
-            'date' => $data['date'] ?? now()->toDateString(),
-            'from_rack_id' => $data['from_rack_id'],
-            'to_rack_id' => $data['to_rack_id'],
-            'note' => $data['note'] ?? null,
-            'state' => 'draft',
-        ]);
-        $transfer->name = 'TR/'.str_pad((string) $transfer->id, 4, '0', STR_PAD_LEFT);
-        $transfer->save();
+        return $preparedLines;
+    }
 
-        foreach ($preparedLines as $preparedLine) {
-            $transfer->lines()->create($preparedLine);
+    private function finishAction(PharmacyStockTransfer $transfer, string $action): RedirectResponse
+    {
+        if ($action === 'ready') {
+            $transfer->update(['state' => 'ready']);
+
+            return redirect()
+                ->route('stock.transfers.show', $transfer)
+                ->with('status', 'Transfer marked ready. Validate to move stock.');
         }
 
-        $shouldTransfer = ($data['action'] ?? 'draft') === 'transfer';
-
-        if ($shouldTransfer) {
+        if ($action === 'transfer') {
             try {
                 $this->stock->confirmTransfer($transfer->fresh('lines'));
             } catch (ValidationException $e) {
@@ -131,31 +258,24 @@ class StockTransferController extends Controller
 
             return redirect()
                 ->route('stock.transfers.show', $transfer)
-                ->with('status', 'Stock transferred successfully.');
+                ->with('status', 'Transfer validated. Stock moved between racks.');
         }
 
         return redirect()
             ->route('stock.transfers.show', $transfer)
-            ->with('status', 'Transfer draft saved. Use Transfer to move full or partial quantities.');
+            ->with('status', 'Transfer draft saved. Mark Ready or Validate when ready.');
     }
 
-    public function show(PharmacyStockTransfer $transfer): View
+    /**
+     * @return Collection<int, EntryStock>
+     */
+    private function sourceStocksForRack(int $fromRackId): Collection
     {
-        $transfer->load(['lines.entryStock.medicine', 'fromRack', 'toRack']);
-
-        return view('pharmacy.stock.transfer-show', compact('transfer'));
-    }
-
-    public function confirm(PharmacyStockTransfer $transfer): RedirectResponse
-    {
-        try {
-            $this->stock->confirmTransfer($transfer->fresh('lines'));
-        } catch (ValidationException $e) {
-            return back()->withErrors($e->errors());
-        }
-
-        return redirect()
-            ->route('stock.transfers.show', $transfer)
-            ->with('status', 'Transfer confirmed.');
+        return EntryStock::query()
+            ->with(['medicine', 'potency', 'packing', 'company', 'rack'])
+            ->where('rack_id', $fromRackId)
+            ->whereRaw('(stock - hold_qty) > 0')
+            ->orderByDesc('id')
+            ->get();
     }
 }

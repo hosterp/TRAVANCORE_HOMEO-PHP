@@ -7,9 +7,10 @@
     <div class="list-page-header">
         <div>
             <h1 class="list-page-title">Edit Stock Entry</h1>
-            <p class="list-page-subtitle">Stock No {{ number_format($stock->id) }}</p>
+            <p class="list-page-subtitle">Stock No {{ number_format($stock->id) }} · Edit mode</p>
         </div>
-        <div class="header-actions">
+        <div class="header-actions cci-actions">
+            <span class="cci-status-pill is-active">Edit Mode</span>
             <a class="btn-ghost" href="{{ route('stock.entries.index') }}">Back</a>
         </div>
     </div>

@@ -220,7 +220,6 @@
         <div class="psd-actions">
             <button type="submit" form="psd-search-form" class="btn-primary btn-sm">Search</button>
             <a class="btn-ghost btn-sm" href="{{ route('purchase-orders.create') }}">+ New</a>
-            <a class="btn-ghost btn-sm" href="{{ route('stock.entries.index') }}"><i class="fa fa-cubes"></i> Batch Details</a>
         </div>
     </div>
 

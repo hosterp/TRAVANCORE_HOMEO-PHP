@@ -8,6 +8,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PharmacyStockTransfer extends Model
 {
+    public const STATE_DRAFT = 'draft';
+
+    public const STATE_READY = 'ready';
+
+    public const STATE_DONE = 'done';
+
+    public const STATE_CANCELLED = 'cancelled';
+
     protected $fillable = ['name', 'date', 'from_rack_id', 'to_rack_id', 'state', 'note'];
 
     protected $casts = ['date' => 'date'];
@@ -25,5 +33,35 @@ class PharmacyStockTransfer extends Model
     public function lines(): HasMany
     {
         return $this->hasMany(PharmacyStockTransferLine::class);
+    }
+
+    public function isEditable(): bool
+    {
+        return in_array($this->normalizedState(), [self::STATE_DRAFT, self::STATE_READY], true);
+    }
+
+    public function isDone(): bool
+    {
+        return in_array($this->normalizedState(), [self::STATE_DONE, 'transferred'], true);
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->normalizedState() === self::STATE_CANCELLED;
+    }
+
+    public function normalizedState(): string
+    {
+        return strtolower((string) ($this->state ?: self::STATE_DRAFT));
+    }
+
+    public function statusLabel(): string
+    {
+        return match ($this->normalizedState()) {
+            self::STATE_READY => 'Ready',
+            self::STATE_DONE, 'transferred' => 'Done',
+            self::STATE_CANCELLED => 'Cancelled',
+            default => 'Draft',
+        };
     }
 }

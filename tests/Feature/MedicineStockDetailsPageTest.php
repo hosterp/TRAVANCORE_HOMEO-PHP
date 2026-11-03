@@ -72,11 +72,14 @@ class MedicineStockDetailsPageTest extends TestCase
         $response->assertOk();
         $response->assertSee('Medicine Stock Details');
         $response->assertSee('Color & Status Reference');
+        $response->assertSee('Stock Date');
         $response->assertSee('medicine-stock-page', false);
         $response->assertSee('medicine-group-row', false);
         $response->assertSee($medicineA->name.' (2)', false);
         $response->assertSee($medicineB->name.' (1)', false);
         $response->assertSee('MED-A1');
+        $response->assertSee('>Edit</a>', false);
+        $response->assertSee(route('stock.entries.edit', EntryStock::query()->where('batch', 'MED-A1')->first()), false);
         $response->assertSee('20.00'); // item qty total for medicine A
         $response->assertSee('15.00'); // stock total for medicine A
         $response->assertSee('40.00'); // mrp total for medicine A

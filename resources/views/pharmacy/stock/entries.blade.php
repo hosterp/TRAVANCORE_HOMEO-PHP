@@ -120,7 +120,7 @@
                     @if ($isWizard)
                         <th></th>
                     @else
-                        <th class="actions-col"></th>
+                        <th class="actions-col">Edit</th>
                     @endif
                 </tr>
                 </thead>
