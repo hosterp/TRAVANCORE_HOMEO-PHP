@@ -12,14 +12,22 @@ use App\Models\PharmacyMedicine;
 use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
 use App\Models\PharmacyResponsible;
+use App\Services\Pharmacy\WkhtmlToPdf;
+use App\Support\Exports\SalesReportXlsxWriter;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SalesReportController extends Controller
 {
+    public function __construct(
+        private readonly WkhtmlToPdf $wkhtmlToPdf,
+    ) {}
+
     /**
      * @var list<string>
      */
@@ -63,20 +71,71 @@ class SalesReportController extends Controller
     public function index(Request $request): View
     {
         $filters = $this->validatedFilters($request);
-        $run = $request->boolean('get_sales') || $request->boolean('print');
+        $run = $request->boolean('get_sales');
         $rows = $run ? $this->filteredRows($filters) : collect();
 
         return view('pharmacy.reports.sales', [
             'filters' => $filters,
             'rows' => $rows,
             'run' => $run,
-            'print' => $request->boolean('print'),
             'states' => self::STATES,
             ...$this->masterOptions(),
         ]);
     }
 
-    public function excel(Request $request): StreamedResponse
+    public function excel(Request $request): Response
+    {
+        $filters = $this->validatedFilters($request);
+        $rows = $this->filteredRows($filters);
+        $filename = 'Sales_Report_'.now()->format('Y-m-d').'.xlsx';
+        $binary = (new SalesReportXlsxWriter)->build($rows, $this->dateRangeLabel($filters));
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+        ]);
+    }
+
+    public function pdf(Request $request): View|Response
+    {
+        $filters = $this->validatedFilters($request);
+        $viewData = [
+            'filters' => $filters,
+            'rows' => $this->filteredRows($filters),
+            'dateRangeLabel' => $this->dateRangeLabel($filters),
+        ];
+
+        if ($request->boolean('html') || $request->boolean('noprint')) {
+            return view('pharmacy.reports.sales-print', [...$viewData, 'pdfMode' => false]);
+        }
+
+        try {
+            $pdf = $this->wkhtmlToPdf->fromHtml(
+                view('pharmacy.reports.sales-print', [...$viewData, 'pdfMode' => true])->render(),
+                [
+                    'page_size' => 'A4',
+                    'orientation' => 'Landscape',
+                    'margin_top' => '10mm',
+                    'margin_bottom' => '10mm',
+                    'margin_left' => '8mm',
+                    'margin_right' => '8mm',
+                    'smart_shrinking' => true,
+                    'viewport_size' => '1123x794',
+                ],
+            );
+        } catch (RuntimeException $e) {
+            report($e);
+
+            return view('pharmacy.reports.sales-print', [...$viewData, 'pdfMode' => false]);
+        }
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="Sales Report.pdf"',
+        ]);
+    }
+
+    public function csv(Request $request): StreamedResponse
     {
         $filters = $this->validatedFilters($request);
         $rows = $this->filteredRows($filters);
@@ -131,6 +190,17 @@ class SalesReportController extends Controller
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    protected function dateRangeLabel(array $filters): string
+    {
+        $from = filled($filters['date_from'] ?? null) ? Carbon::parse($filters['date_from'])->format('d/m/Y') : '—';
+        $to = filled($filters['date_to'] ?? null) ? Carbon::parse($filters['date_to'])->format('d/m/Y') : '—';
+
+        return $from.' To '.$to;
     }
 
     /**

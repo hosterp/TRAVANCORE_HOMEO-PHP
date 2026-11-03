@@ -461,6 +461,24 @@ body.pharmacy-app {
     word-break: break-word;
 }
 
+.premium-card-breakdown {
+    margin: 0 0 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+}
+.premium-card-breakdown-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: #f8fafc;
+}
+.premium-card-breakdown-row dt { font-weight: 600; color: #64748b; margin: 0; }
+.premium-card-breakdown-row dd { font-weight: 700; color: #0f172a; margin: 0; }
+
 .premium-card-btn {
     display: block;
     text-align: center;

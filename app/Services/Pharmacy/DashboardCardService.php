@@ -56,6 +56,7 @@ class DashboardCardService
                     'icon' => $style['icon'],
                     'accent' => $style['accent'],
                     'count_display' => $count,
+                    'secondary_lines' => $this->secondaryLines($card->name),
                     'detail_route' => $this->detailRoute($card->name),
                 ];
             })
@@ -94,6 +95,50 @@ class DashboardCardService
         }
 
         return ['icon' => 'fa-bar-chart', 'accent' => 'accent-default'];
+    }
+
+    /**
+     * Yesterday's "You Got" (paid invoice totals) and "You Gave" (outstanding balance of unpaid bills),
+     * matching FlutterApiService::getNetAmountYesterday().
+     *
+     * @return array{report_date: string, you_got: float, you_gave: float}
+     */
+    public function netAmountYesterdayBreakdown(?string $date = null): array
+    {
+        $date = $date ? Carbon::parse($date)->toDateString() : Carbon::yesterday()->toDateString();
+
+        $base = $this->baseCustomerInvoices()->whereDate('invoice_date', $date);
+
+        $youGot = (clone $base)->where('payment_state', 'paid')->sum('total');
+        $youGave = (clone $base)
+            ->where(function ($q) {
+                $q->whereNull('payment_state')
+                    ->orWhereNotIn('payment_state', ['paid', 'in_payment', 'reversed']);
+            })
+            ->sum('balance');
+
+        return [
+            'report_date' => $date,
+            'you_got' => round((float) $youGot, 2),
+            'you_gave' => round((float) $youGave, 2),
+        ];
+    }
+
+    /**
+     * @return list<array{label: string, value: string}>
+     */
+    private function secondaryLines(string $name): array
+    {
+        if (! str_contains(strtoupper($name), 'NET AMOUNT')) {
+            return [];
+        }
+
+        $breakdown = $this->netAmountYesterdayBreakdown();
+
+        return [
+            ['label' => 'You Gave', 'value' => '₹ '.number_format($breakdown['you_gave'], 2)],
+            ['label' => 'You Got', 'value' => '₹ '.number_format($breakdown['you_got'], 2)],
+        ];
     }
 
     private function baseCustomerInvoices()

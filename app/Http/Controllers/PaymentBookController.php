@@ -32,12 +32,17 @@ class PaymentBookController extends Controller
 
     private function filtersFromRequest(Request $request): array
     {
+        $customerType = strtolower((string) $request->input('customer_type', 'all'));
+        if (! in_array($customerType, ['all', 'normal', 'credit'], true)) {
+            $customerType = 'all';
+        }
+
         return [
             'date_from' => $request->input('date_from', now()->toDateString()),
             'date_to' => $request->input('date_to', now()->toDateString()),
             'pharmacy_customer_id' => $request->input('pharmacy_customer_id'),
             'payment_mode' => $request->input('payment_mode'),
-            'customer_type' => $request->input('customer_type', 'all'),
+            'customer_type' => $customerType,
             'search' => $request->input('search'),
         ];
     }

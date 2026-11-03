@@ -7,8 +7,16 @@ use RuntimeException;
 
 class WkhtmlToPdf
 {
+    /**
+     * @var list<string>
+     */
+    private const BINARY_CANDIDATES = [
+        '/usr/local/bin/wkhtmltopdf',
+        '/usr/bin/wkhtmltopdf',
+    ];
+
     public function __construct(
-        private readonly string $binary = '/usr/local/bin/wkhtmltopdf',
+        private readonly ?string $binary = null,
     ) {}
 
     /**
@@ -44,7 +52,7 @@ class WkhtmlToPdf
 
         $pageSize = $options['page_size'] ?? 'A4';
         $args = [
-            $this->binary,
+            $this->resolveBinary(),
             '--quiet',
             '--page-size', $pageSize,
             '--orientation', $orientation,
@@ -72,17 +80,18 @@ class WkhtmlToPdf
         try {
             file_put_contents($htmlFile, $html);
 
-            $result = Process::timeout(60)->run($args);
+            // PHP-FPM workers often have no writable HOME, which makes wkhtmltopdf's Qt fail.
+            $result = Process::timeout(60)
+                ->env(['HOME' => sys_get_temp_dir()])
+                ->run($args);
 
-            if (! $result->successful() || ! is_file($pdfFile)) {
+            $pdf = is_file($pdfFile) ? file_get_contents($pdfFile) : false;
+
+            // wkhtmltopdf exits non-zero for non-fatal asset warnings while still writing a valid PDF.
+            if ($pdf === false || ! str_starts_with($pdf, '%PDF')) {
                 throw new RuntimeException(
                     'wkhtmltopdf failed: '.trim($result->errorOutput() ?: $result->output() ?: 'unknown error')
                 );
-            }
-
-            $pdf = file_get_contents($pdfFile);
-            if ($pdf === false || $pdf === '') {
-                throw new RuntimeException('wkhtmltopdf produced an empty PDF.');
             }
 
             return $pdf;
@@ -90,5 +99,21 @@ class WkhtmlToPdf
             @unlink($htmlFile);
             @unlink($pdfFile);
         }
+    }
+
+    private function resolveBinary(): string
+    {
+        $configured = $this->binary ?? config('services.wkhtmltopdf.binary');
+        if (is_string($configured) && $configured !== '') {
+            return $configured;
+        }
+
+        foreach (self::BINARY_CANDIDATES as $candidate) {
+            if (is_executable($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return self::BINARY_CANDIDATES[0];
     }
 }

@@ -123,7 +123,11 @@
     </style>
 </head>
 <body>
-    <p class="no-print"><button type="button" onclick="window.print()">Print</button></p>
+    @unless ($pdfMode ?? false)
+        @if (! empty($pdfUrl))
+            <p class="no-print"><a href="{{ $pdfUrl }}" target="_blank" rel="noopener">Print</a></p>
+        @endif
+    @endunless
 
     @if ($mode === 'b2c' && ($filters['report_type'] ?? 'sales') === 'sales')
         <h1>ATHURASRAMAM BTOC TAX REPORT</h1>
@@ -655,7 +659,5 @@
             </tbody>
         </table>
     @endif
-
-    <script>window.addEventListener('load', function () { window.print(); });</script>
 </body>
 </html>

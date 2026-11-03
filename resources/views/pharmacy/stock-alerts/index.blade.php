@@ -9,7 +9,7 @@
             <h1 class="list-page-title">{{ $title }}</h1>
             <p class="list-page-subtitle">Dashboard stock alert drill-down</p>
         </div>
-        <a class="btn-ghost" href="{{ route('pharmacy.home') }}">Dashboard</a>
+        <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
     </div>
 
     <div class="list-panel">

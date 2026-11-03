@@ -52,18 +52,15 @@ class PurchaseSalesDetailsController extends Controller
             'salesRows' => $salesRows,
             'purchaseQtyTotal' => $purchaseQtyTotal,
             'salesQtyTotal' => $salesQtyTotal,
-            'suppliers' => PharmacySupplier::query()->orderBy('name')->get(['id', 'name']),
-            'medicines' => PharmacyMedicine::query()->orderBy('name')->get(['id', 'name', 'classification']),
-            'companies' => PharmacyCompany::query()->orderBy('name')->get(['id', 'name']),
-            'potencies' => PharmacyPotency::query()->orderBy('name')->get(['id', 'name']),
-            'packings' => PharmacyPacking::query()->orderBy('name')->get(['id', 'name']),
-            'groups' => PharmacyGroup::query()->orderBy('name')->get(['id', 'name']),
-            'classifications' => PharmacyMedicine::query()
-                ->whereNotNull('classification')
-                ->where('classification', '!=', '')
-                ->distinct()
-                ->orderBy('classification')
-                ->pluck('classification'),
+            ...$this->masterOptions(),
+        ]);
+    }
+
+    public function create(): View
+    {
+        return view('pharmacy.stock.purchase-sales-form', [
+            'filters' => [],
+            ...$this->masterOptions(),
         ]);
     }
 
@@ -76,7 +73,6 @@ class PurchaseSalesDetailsController extends Controller
             'tab' => ['nullable', 'in:purchase,sales'],
             'pharmacy_supplier_id' => ['nullable', 'exists:pharmacy_suppliers,id'],
             'medicine_id' => ['nullable', 'exists:pharmacy_medicines,id'],
-            'classification' => ['nullable', 'string', 'max:100'],
             'company_id' => ['nullable', 'exists:pharmacy_companies,id'],
             'potency_id' => ['nullable', 'exists:pharmacy_potencies,id'],
             'packing_id' => ['nullable', 'exists:pharmacy_packings,id'],
@@ -136,13 +132,6 @@ class PurchaseSalesDetailsController extends Controller
                 ! empty($filters['batch']),
                 fn (Builder $q) => $q->where('batch', 'ilike', '%'.$filters['batch'].'%')
             )
-            ->when(
-                ! empty($filters['classification']),
-                fn (Builder $q) => $q->whereHas(
-                    'medicine',
-                    fn (Builder $medicine) => $medicine->where('classification', $filters['classification'])
-                )
-            )
             ->whereNotNull('medicine_id')
             ->orderByDesc('id')
             ->limit(500)
@@ -174,9 +163,7 @@ class PurchaseSalesDetailsController extends Controller
                 'delivery_date' => optional($invoice?->delivery_date)->format('d/m/Y') ?: '',
                 'open_url' => $invoice
                     ? $this->invoiceOpenUrl(
-                        strtolower((string) $invoice->state) === 'draft'
-                            ? 'supplier-invoices.edit'
-                            : 'supplier-invoices.show',
+                        'supplier-invoices.edit',
                         $invoice,
                         $line->id,
                         $stock?->id,
@@ -234,13 +221,6 @@ class PurchaseSalesDetailsController extends Controller
                         ->when(
                             ! empty($filters['batch']),
                             fn (Builder $inner) => $inner->where('batch', 'ilike', '%'.$filters['batch'].'%')
-                        )
-                        ->when(
-                            ! empty($filters['classification']),
-                            fn (Builder $inner) => $inner->whereHas(
-                                'medicine',
-                                fn (Builder $medicine) => $medicine->where('classification', $filters['classification'])
-                            )
                         );
                 }
             )
@@ -269,9 +249,7 @@ class PurchaseSalesDetailsController extends Controller
                 'stock' => (float) ($stock?->stock ?? $line->stock_in_hand ?? 0),
                 'open_url' => $invoice
                     ? $this->invoiceOpenUrl(
-                        strtolower((string) $invoice->state) === 'draft'
-                            ? 'customer-invoices.edit'
-                            : 'customer-invoices.show',
+                        'customer-invoices.edit',
                         $invoice,
                         $line->id,
                         $stock?->id ?: $line->entry_stock_id,
@@ -296,5 +274,27 @@ class PurchaseSalesDetailsController extends Controller
         ], fn ($value) => $value !== null && $value !== '');
 
         return route($routeName, $invoice).($params !== [] ? '?'.http_build_query($params) : '');
+    }
+
+    /**
+     * @return array{
+     *     suppliers: Collection<int, PharmacySupplier>,
+     *     medicines: Collection<int, PharmacyMedicine>,
+     *     companies: Collection<int, PharmacyCompany>,
+     *     potencies: Collection<int, PharmacyPotency>,
+     *     packings: Collection<int, PharmacyPacking>,
+     *     groups: Collection<int, PharmacyGroup>
+     * }
+     */
+    private function masterOptions(): array
+    {
+        return [
+            'suppliers' => PharmacySupplier::query()->orderBy('name')->get(['id', 'name']),
+            'medicines' => PharmacyMedicine::query()->orderBy('name')->get(['id', 'name']),
+            'companies' => PharmacyCompany::query()->orderBy('name')->get(['id', 'name']),
+            'potencies' => PharmacyPotency::query()->orderBy('name')->get(['id', 'name']),
+            'packings' => PharmacyPacking::query()->orderBy('name')->get(['id', 'name']),
+            'groups' => PharmacyGroup::query()->orderBy('name')->get(['id', 'name']),
+        ];
     }
 }

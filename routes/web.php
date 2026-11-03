@@ -124,6 +124,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/stock/rack-details', [StockEntryController::class, 'rackDetails'])->name('stock.rack-details');
     Route::get('/stock/medicine-details', [StockEntryController::class, 'medicineDetails'])->name('stock.medicine-details');
     Route::get('/stock/purchase-sales', [PurchaseSalesDetailsController::class, 'index'])->name('stock.purchase-sales');
+    Route::get('/stock/purchase-sales/create', [PurchaseSalesDetailsController::class, 'create'])->name('stock.purchase-sales.create');
     Route::redirect('/stock/create-order', '/purchase-orders/create')->name('stock.create-order');
     Route::resource('stock/stock-ins', StockInController::class)
         ->parameters(['stock-ins' => 'stock_in'])
@@ -240,6 +241,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/purchase-tax', [GstTaxReportController::class, 'purchase'])->name('reports.purchase-tax');
     Route::get('/reports/sales', [SalesReportController::class, 'index'])->name('reports.sales');
     Route::get('/reports/sales/excel', [SalesReportController::class, 'excel'])->name('reports.sales.excel');
+    Route::get('/reports/sales/pdf', [SalesReportController::class, 'pdf'])->name('reports.sales.pdf');
+    Route::get('/reports/sales/csv', [SalesReportController::class, 'csv'])->name('reports.sales.csv');
     Route::get('/reports/expense-book', [ReportController::class, 'expenseBook'])->name('reports.expense-book');
     Route::get('/reports/expense-types', [ReportController::class, 'expenseTypes'])->name('reports.expense-types');
     Route::get('/reports/customer-invoices', [ReportController::class, 'customerInvoices'])->name('reports.customer-invoices');

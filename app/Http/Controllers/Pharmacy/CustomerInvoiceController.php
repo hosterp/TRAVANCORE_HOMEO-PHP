@@ -35,6 +35,8 @@ class CustomerInvoiceController extends Controller
 
     public function index(): View
     {
+        $search = trim((string) request()->string('q'));
+
         return view('pharmacy.customer-invoices.index', [
             'title' => 'Customer Invoices',
             'invoices' => CustomerInvoice::with(['customer', 'billedByUser'])
@@ -52,11 +54,22 @@ class CustomerInvoiceController extends Controller
                     $query->whereNull('pharmacy_customer_id')
                         ->orWhereHas('customer', fn ($customer) => $customer->where('is_b2b', false));
                 })
+                ->when($search !== '', function ($query) use ($search) {
+                    $like = '%'.$search.'%';
+                    $query->where(function ($q) use ($like) {
+                        $q->where('invoice_number', 'like', $like)
+                            ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', $like));
+                    });
+                })
                 ->orderByRaw("COALESCE(NULLIF(regexp_replace(invoice_number, '[^0-9]', '', 'g'), '')::bigint, id) DESC")
                 ->orderByDesc('id')
-                ->paginate(20),
+                ->paginate(20)
+                ->withQueryString(),
             'createRoute' => 'customer-invoices.create',
             'showRoute' => 'customer-invoices.show',
+            'showSearch' => true,
+            'showBackToHome' => true,
+            'searchTerm' => $search,
         ]);
     }
 

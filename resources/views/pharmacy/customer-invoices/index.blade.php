@@ -16,6 +16,10 @@
             <h1 class="list-page-title">{{ $title }}</h1>
             <p class="list-page-subtitle">{{ $invoices->total() }} record{{ $invoices->total() === 1 ? '' : 's' }}</p>
         </div>
+        <div class="list-page-header-actions" style="display:flex;gap:0.5rem;align-items:center;">
+        @if (! empty($showBackToHome))
+            <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
+        @endif
         <a class="btn-primary btn-new" href="{{ route($createRoute) }}">
             <i class="fa fa-plus"></i>
             @if ($isCreditNoteList)
@@ -32,10 +36,29 @@
                 New Invoice
             @endif
         </a>
+        </div>
     </div>
 
     @if (session('status') || session('success'))
         <div class="flash flash-success">{{ session('status') ?? session('success') }}</div>
+    @endif
+
+    @if (! empty($showSearch))
+        <form method="get" class="odoo-search invoice-history-search" role="search">
+            <i class="fa fa-search" aria-hidden="true"></i>
+            <input type="search" name="q" value="{{ $searchTerm ?? '' }}" placeholder="Search invoice number or customer..." autocomplete="off">
+            @if (($searchTerm ?? '') !== '')
+                <a class="btn-ghost" href="{{ route('customer-invoices.index') }}">Clear</a>
+            @endif
+        </form>
+
+        <div class="odoo-list-legend invoice-status-reference">
+            <span class="odoo-legend-label">Color &amp; Status Reference:</span>
+            <span class="odoo-legend-item"><span class="dot dot-green"></span> Paid / Posted</span>
+            <span class="odoo-legend-item"><span class="dot dot-orange"></span> Draft / Open</span>
+            <span class="odoo-legend-item"><span class="dot dot-red"></span> Cancelled</span>
+            <span class="odoo-legend-item"><span class="dot dot-blue"></span> Moved</span>
+        </div>
     @endif
 
     <div class="list-panel">

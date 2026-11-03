@@ -37,12 +37,12 @@ class PurchaseSalesDetailsPageTest extends TestCase
         $response->assertSee('Search');
         $response->assertSee('+ New', false);
         $response->assertDontSee('Batch Details');
+        $response->assertDontSee('Classification');
         $response->assertSee('Draft');
         $response->assertSee('Order');
         $response->assertSee('Purchased');
         $response->assertSee('Supplier');
         $response->assertSee('Product');
-        $response->assertSee('Classification');
         $response->assertSee('Company');
         $response->assertSee('Potency');
         $response->assertSee('Packing');
@@ -54,8 +54,25 @@ class PurchaseSalesDetailsPageTest extends TestCase
         $response->assertSee('Purchase Details');
         $response->assertSee('Sales Details');
         $response->assertSee('Set filters and click Search.');
-        $response->assertSee(route('purchase-orders.create'), false);
-        $response->assertSee(route('stock.entries.index'), false);
+        $response->assertSee(route('stock.purchase-sales.create'), false);
+        $response->assertDontSee(route('purchase-orders.create'), false);
+    }
+
+    public function test_purchase_sales_new_form_opens_without_po_link(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $response = $this->get(route('stock.purchase-sales.create'));
+
+        $response->assertOk();
+        $response->assertSee('New Purchase &amp; Sales Details', false);
+        $response->assertSee('Draft');
+        $response->assertDontSee('Classification');
+        $response->assertDontSee(route('purchase-orders.create'), false);
+        $response->assertSee(route('stock.purchase-sales'), false);
     }
 
     public function test_purchase_details_search_lists_supplier_invoice_lines(): void
@@ -121,7 +138,8 @@ class PurchaseSalesDetailsPageTest extends TestCase
         $response->assertSee('10.00');
         $response->assertSee('9.00');
         $response->assertSee((string) $stock->id);
-        $response->assertSee(route('supplier-invoices.show', $invoice), false);
+        $response->assertSee(route('supplier-invoices.edit', $invoice), false);
+        $response->assertSee('Open supplier invoice', false);
         $response->assertSee('highlight_line='.$purchaseLineId, false);
         $response->assertSee('highlight_stock='.$stock->id, false);
     }
@@ -249,6 +267,8 @@ class PurchaseSalesDetailsPageTest extends TestCase
         $response->assertSee($medicine->name);
         $response->assertSee('LINK BAT');
         $response->assertSee((string) $stock->id);
+        $response->assertSee(route('customer-invoices.edit', $saleInvoice), false);
+        $response->assertSee('Open customer invoice', false);
         $response->assertSee('highlight_line='.$saleLineId, false);
         $response->assertSee('highlight_stock='.$stock->id, false);
         $response->assertDontSee($otherSale->invoice_number);

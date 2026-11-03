@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Illuminate\Support\Facades\Process;
 use Tests\TestCase;
 
 class ReportsMenuNavTest extends TestCase
@@ -194,5 +195,44 @@ class ReportsMenuNavTest extends TestCase
         $excel->assertOk();
         $excel->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         $this->assertStringStartsWith('PK', $excel->getContent());
+    }
+
+    public function test_print_routes_fall_back_to_html_instead_of_server_error_when_wkhtmltopdf_fails(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+        Process::fake(['*' => Process::result(errorOutput: 'boom', exitCode: 1)]);
+
+        $expected = [
+            'reports.customer-invoices.print' => 'Customer Invoice Report',
+            'reports.supplier-invoices.print' => 'Supplier Invoice',
+            'reports.customer-pending-invoices.print' => 'Customer Pending Payment Report',
+            'reports.purchase.print' => 'Purchase Report',
+        ];
+
+        foreach ($expected as $routeName => $heading) {
+            $response = $this->get(route($routeName));
+            $response->assertOk();
+            $response->assertSee($heading);
+        }
+    }
+
+    public function test_wkhtmltopdf_accepts_non_zero_exit_when_pdf_was_written(): void
+    {
+        $this->actingAs(User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']));
+
+        Process::fake(function ($process) {
+            $command = $process->command;
+            file_put_contents(end($command), "%PDF-1.4\nfake");
+
+            return Process::result(errorOutput: 'ContentNotFoundError', exitCode: 1);
+        });
+
+        $response = $this->get(route('reports.purchase.print'));
+        $response->assertOk();
+        $response->assertHeader('content-type', 'application/pdf');
     }
 }

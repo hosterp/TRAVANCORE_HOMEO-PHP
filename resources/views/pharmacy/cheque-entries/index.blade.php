@@ -18,6 +18,9 @@
 
     <div class="odoo-control-panel odoo-list-cp">
         <div class="odoo-cp-left">
+            @if (($filters['filter'] ?? '') === 'today_clearance')
+                <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
+            @endif
             <a class="odoo-btn-new" href="{{ route('cheque-entries.create') }}">New</a>
             <span class="odoo-list-title">PDC Details</span>
         </div>

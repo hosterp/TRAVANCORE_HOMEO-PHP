@@ -15,6 +15,7 @@ use App\Models\SupplierInvoice;
 use App\Models\SupplierInvoiceLine;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Process;
 use Tests\TestCase;
 
 class GstTaxReportPageTest extends TestCase
@@ -227,6 +228,7 @@ class GstTaxReportPageTest extends TestCase
         $this->assertStringContainsString('BTOC BILL BY DATE WISE', $workbook);
 
         $pdf = $this->get(route('reports.tax.pdf', [
+            'html' => 1,
             'date_from' => now()->toDateString(),
             'date_to' => now()->toDateString(),
             'report_type' => 'sales',
@@ -329,6 +331,7 @@ class GstTaxReportPageTest extends TestCase
         $this->assertStringContainsString('BTOB TAX BY BILL', $workbook);
 
         $pdf = $this->get(route('reports.tax.pdf', [
+            'html' => 1,
             'date_from' => now()->toDateString(),
             'date_to' => now()->toDateString(),
             'report_type' => 'sales',
@@ -390,6 +393,7 @@ class GstTaxReportPageTest extends TestCase
         ]);
 
         $pdf = $this->get(route('reports.tax.pdf', [
+            'html' => 1,
             'date_from' => now()->toDateString(),
             'date_to' => now()->toDateString(),
             'report_type' => 'sales',
@@ -492,6 +496,7 @@ class GstTaxReportPageTest extends TestCase
         $this->assertStringContainsString('B2C HSN', $workbook);
 
         $pdf = $this->get(route('reports.tax.pdf', [
+            'html' => 1,
             'date_from' => now()->toDateString(),
             'date_to' => now()->toDateString(),
             'report_type' => 'sales',
@@ -582,6 +587,7 @@ class GstTaxReportPageTest extends TestCase
         $this->assertStringContainsString('B2B HSN', $workbook);
 
         $pdf = $this->get(route('reports.tax.pdf', [
+            'html' => 1,
             'date_from' => now()->toDateString(),
             'date_to' => now()->toDateString(),
             'report_type' => 'sales',
@@ -637,6 +643,7 @@ class GstTaxReportPageTest extends TestCase
         ]);
 
         $pdf = $this->get(route('reports.tax.pdf', [
+            'html' => 1,
             'date_from' => $billDate,
             'date_to' => $billDate,
             'report_type' => 'purchase',
@@ -730,6 +737,7 @@ class GstTaxReportPageTest extends TestCase
         ]);
 
         $pdf = $this->get(route('reports.tax.pdf', [
+            'html' => 1,
             'date_from' => now()->toDateString(),
             'date_to' => now()->toDateString(),
             'report_type' => 'purchase',
@@ -868,6 +876,7 @@ class GstTaxReportPageTest extends TestCase
         ]);
 
         $pdf = $this->get(route('reports.tax.pdf', [
+            'html' => 1,
             'date_from' => now()->toDateString(),
             'date_to' => now()->toDateString(),
             'report_type' => 'purchase',
@@ -920,5 +929,55 @@ class GstTaxReportPageTest extends TestCase
         $this->assertStringContainsString('TotalTaxAmt', $sheet);
         $this->assertStringContainsString('30049011', $sheet);
         $this->assertStringContainsString('PURCHASE BTOB HSN', $workbook);
+    }
+
+    public function test_tax_pdf_route_returns_real_pdf_and_html_preview_has_no_print_script(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $query = [
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+            'report_type' => 'sales',
+            'type' => 'all',
+            'section' => 'b2c',
+        ];
+
+        $pdf = $this->get(route('reports.tax.pdf', $query));
+        $pdf->assertOk();
+        $pdf->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+
+        $html = $this->get(route('reports.tax.pdf', ['html' => 1, ...$query]));
+        $html->assertOk();
+        $html->assertDontSee('window.print', false);
+        $html->assertDontSee('<script', false);
+        $html->assertDontSee('onclick', false);
+        $html->assertSee('Print');
+        $html->assertSee(e(route('reports.tax.pdf', $query)), false);
+    }
+
+    public function test_tax_pdf_falls_back_to_html_when_wkhtmltopdf_fails(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+        Process::fake(['*' => Process::result(errorOutput: 'boom', exitCode: 1)]);
+
+        $response = $this->get(route('reports.tax.pdf', [
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+            'report_type' => 'sales',
+            'type' => 'all',
+            'section' => 'b2c',
+        ]));
+
+        $response->assertOk();
+        $response->assertSee('ATHURASRAMAM BTOC TAX REPORT');
+        $response->assertDontSee('window.print', false);
     }
 }

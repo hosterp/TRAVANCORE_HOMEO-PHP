@@ -4,10 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\CustomerInvoice;
 use App\Models\EntryStock;
+use App\Services\Pharmacy\FlutterApiService;
 use Illuminate\View\View;
 
 class StockAlertController extends Controller
 {
+    public function __construct(private readonly FlutterApiService $flutterApi) {}
+
     public function expired(): View
     {
         $items = EntryStock::query()
@@ -85,7 +88,7 @@ class StockAlertController extends Controller
     public function employeePerformance(): View
     {
         $invoices = CustomerInvoice::query()
-            ->with('customer')
+            ->with(['customer', 'responsiblePerson'])
             ->where('is_holding_invoice', false)
             ->where('is_packing_invoice', false)
             ->where('is_quotation_invoice', false)
@@ -94,8 +97,16 @@ class StockAlertController extends Controller
             ->orderByDesc('id')
             ->paginate(50);
 
+        $performance = $this->flutterApi->getEmployeePerformance([
+            'section' => 'all',
+            'get_all' => true,
+        ]);
+
         return view('pharmacy.employee-performance', [
             'invoices' => $invoices,
+            'kpi' => $performance['kpi'],
+            'employees' => $performance['employees'],
+            'reportDate' => $performance['report_date'],
         ]);
     }
 }

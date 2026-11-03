@@ -3436,3 +3436,50 @@ body.pay-modal-open { overflow: hidden; }
         grid-template-columns: 1fr;
     }
 }
+
+.cpay-history-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.25rem;
+    margin-bottom: 0.75rem;
+}
+.cpay-history-tools .odoo-list-legend { margin: 0; }
+.cpay-history-tools .odoo-legend-item .badge { font-size: 0.72rem; }
+
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 0.85rem;
+    margin-bottom: 1rem;
+}
+.kpi-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 1rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+.kpi-card .kpi-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #64748b;
+}
+.kpi-card .kpi-value {
+    font-size: 1.75rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.15;
+}
+.kpi-card.kpi-highlight { border-color: #c4b5fd; background: #f5f3ff; }
+.kpi-section-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #334155;
+    margin: 1rem 0 0.5rem;
+}

@@ -18,6 +18,7 @@
 
     <div class="odoo-control-panel odoo-list-cp">
         <div class="odoo-cp-left">
+            <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
             <a class="odoo-btn-new" href="{{ route('partner-payments.create') }}">New</a>
             <span class="odoo-list-title">Customer Payments</span>
         </div>
@@ -27,6 +28,9 @@
             @endif
             @if (! empty($filters['pharmacy_customer_id']))
                 <input type="hidden" name="pharmacy_customer_id" value="{{ $filters['pharmacy_customer_id'] }}">
+            @endif
+            @if (! empty($filters['credit_only']))
+                <input type="hidden" name="credit_only" value="1">
             @endif
             <i class="fa fa-search" aria-hidden="true"></i>
             <input type="search" name="q" value="{{ $q ?? '' }}" placeholder="Search..." autocomplete="off">
@@ -47,6 +51,33 @@
             </div>
         </div>
     </div>
+
+    <form method="get" class="odoo-list-legend payment-credit-filter" id="payment-credit-filter">
+        @if (! empty($filters['state']))
+            <input type="hidden" name="state" value="{{ $filters['state'] }}">
+        @endif
+        @if (($q ?? '') !== '')
+            <input type="hidden" name="q" value="{{ $q }}">
+        @endif
+        <label class="odoo-legend-item">
+            <input type="checkbox" name="credit_only" value="1" @checked(! empty($filters['credit_only'])) onchange="this.form.submit()">
+            Credit customers only
+        </label>
+        <label class="odoo-legend-item">
+            Customer
+            <select name="pharmacy_customer_id" onchange="this.form.submit()">
+                <option value="">{{ ! empty($filters['credit_only']) ? 'All credit customers' : 'All customers' }}</option>
+                @foreach ($customers as $customerOption)
+                    <option value="{{ $customerOption->id }}" @selected(($filters['pharmacy_customer_id'] ?? null) == $customerOption->id)>
+                        {{ $customerOption->name }}{{ $customerOption->place ? ', '.$customerOption->place : '' }}
+                    </option>
+                @endforeach
+            </select>
+        </label>
+        @if (! empty($filters['credit_only']) || ! empty($filters['pharmacy_customer_id']))
+            <a class="btn-ghost" href="{{ route('partner-payments.index', array_filter(['state' => $filters['state'] ?? null, 'q' => ($q ?? '') !== '' ? $q : null])) }}">Clear</a>
+        @endif
+    </form>
 
     <div class="odoo-list-legend">
         <span class="odoo-legend-label">Color &amp; Status Reference:</span>

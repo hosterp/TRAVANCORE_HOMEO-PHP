@@ -14,24 +14,38 @@
             <h1 class="list-page-title">Payment Book</h1>
             <p class="list-page-subtitle">{{ $rows->count() }} invoices · Balance ₹ {{ number_format($totalBalance, 2) }}</p>
         </div>
+        <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
     </div>
 
     <form method="post" action="{{ route('payment-book.search') }}" class="toolbar">
         @csrf
         <label>From <input type="date" name="date_from" value="{{ $filters['date_from'] }}"></label>
         <label>To <input type="date" name="date_to" value="{{ $filters['date_to'] }}"></label>
-        <label>Customer
-            <select name="pharmacy_customer_id">
-                <option value="">All</option>
-                @foreach ($customers as $c)
-                    <option value="{{ $c->id }}" @selected($filters['pharmacy_customer_id'] == $c->id)>{{ $c->name }}</option>
+        <label>Type
+            <select name="customer_type" id="payment-book-customer-type">
+                @foreach (['all' => 'All', 'normal' => 'Normal', 'credit' => 'Credit'] as $val => $label)
+                    <option value="{{ $val }}" @selected($filters['customer_type'] === $val)>{{ $label }}</option>
                 @endforeach
             </select>
         </label>
-        <label>Type
-            <select name="customer_type">
-                @foreach (['all' => 'All', 'normal' => 'Normal', 'credit' => 'Credit'] as $val => $label)
-                    <option value="{{ $val }}" @selected($filters['customer_type'] === $val)>{{ $label }}</option>
+        <label>Customer
+            <select name="pharmacy_customer_id" id="payment-book-customer">
+                <option value="">All</option>
+                @foreach ($customers as $c)
+                    @php
+                        $isSelectedCustomer = $filters['pharmacy_customer_id'] == $c->id;
+                        $matchesType = match ($filters['customer_type']) {
+                            'credit' => (bool) $c->is_credit_customer,
+                            'normal' => ! $c->is_credit_customer,
+                            default => true,
+                        };
+                    @endphp
+                    <option
+                        value="{{ $c->id }}"
+                        data-credit="{{ $c->is_credit_customer ? '1' : '0' }}"
+                        @selected($isSelectedCustomer)
+                        @if (! $matchesType && ! $isSelectedCustomer) hidden disabled @endif
+                    >{{ $c->name }}</option>
                 @endforeach
             </select>
         </label>
@@ -95,3 +109,35 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    var typeSelect = document.getElementById('payment-book-customer-type');
+    var customerSelect = document.getElementById('payment-book-customer');
+    if (!typeSelect || !customerSelect) {
+        return;
+    }
+
+    function syncCustomerOptions() {
+        var type = typeSelect.value;
+        Array.prototype.forEach.call(customerSelect.options, function (option) {
+            if (!option.value) {
+                return;
+            }
+            var isCredit = option.getAttribute('data-credit') === '1';
+            var matches = type === 'all' || (type === 'credit' ? isCredit : !isCredit);
+            option.hidden = !matches;
+            option.disabled = !matches;
+        });
+        var selected = customerSelect.options[customerSelect.selectedIndex];
+        if (selected && selected.value && selected.disabled) {
+            customerSelect.value = '';
+        }
+    }
+
+    typeSelect.addEventListener('change', syncCustomerOptions);
+    syncCustomerOptions();
+})();
+</script>
+@endpush

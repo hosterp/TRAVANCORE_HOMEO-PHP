@@ -245,7 +245,7 @@
             <input type="hidden" name="date" value="{{ $date }}">
             <button type="submit" class="att-btn-secondary">Load Employees</button>
         </form>
-        <button type="submit" class="att-btn-approve" form="attendance-form" name="_action" value="approve_all">Approve All</button>
+        <button type="submit" class="att-btn-approve" form="attendance-form" name="_action" value="approve_all" id="att-approve-all">Approve All</button>
 
         <div class="att-statusbar" aria-label="Status">
             <span class="{{ $sheetState === 'pending' ? 'is-active' : '' }}">Pending</span>
@@ -396,22 +396,47 @@
     var approveIdInput = document.getElementById('att-approve-id');
     var nextIndex = {{ $lines->count() }};
 
+    function setAction(action, approveId) {
+        if (actionInput) {
+            actionInput.value = action || 'save';
+        }
+        if (approveIdInput) {
+            approveIdInput.value = approveId || '';
+        }
+    }
+
+    document.getElementById('att-approve-all')?.addEventListener('click', function () {
+        setAction('approve_all', '');
+    });
+
     form?.addEventListener('click', function (e) {
         var approveBtn = e.target.closest('.js-approve-line');
         if (approveBtn) {
-            actionInput.value = 'approve_line';
-            approveIdInput.value = approveBtn.getAttribute('data-approve-id') || '';
+            setAction('approve_line', approveBtn.getAttribute('data-approve-id') || '');
             return;
         }
         if (e.target.closest('[name="_action"][value="approve_all"]')) {
-            actionInput.value = 'approve_all';
-            approveIdInput.value = '';
+            setAction('approve_all', '');
             return;
         }
         if (e.target.closest('[name="_action"][value="save"]')) {
-            actionInput.value = 'save';
-            approveIdInput.value = '';
+            setAction('save', '');
         }
+    });
+
+    form?.addEventListener('submit', function () {
+        // Ensure checkbox marks are mirrored into hidden status fields before POST.
+        tbody.querySelectorAll('tr[data-row]').forEach(function (row) {
+            if (row.style.display === 'none') {
+                return;
+            }
+            var statusInput = row.querySelector('.js-status');
+            if (!statusInput) {
+                return;
+            }
+            var checked = row.querySelector('.js-mark:checked');
+            statusInput.value = checked ? (checked.getAttribute('data-status') || '') : (statusInput.value || '');
+        });
     });
 
     function refreshCounts() {

@@ -9,10 +9,33 @@
         : '—';
 @endphp
 <div class="invoice-payment-history" id="invoice-payment-history">
+    <div class="cpay-history-tools">
+        <div class="odoo-search cpay-history-search" role="search">
+            <i class="fa fa-search" aria-hidden="true"></i>
+            <input
+                type="search"
+                id="cpay-history-search-input"
+                placeholder="Search receipt, invoice, status, amount..."
+                autocomplete="off"
+                aria-label="Search payment history"
+            >
+        </div>
+        <div class="odoo-list-legend cpay-status-reference">
+            <span class="odoo-legend-label">Status Reference:</span>
+            <span class="odoo-legend-item"><span class="badge badge-draft">Draft</span></span>
+            <span class="odoo-legend-item"><span class="badge badge-paid">Paid</span></span>
+            <span class="odoo-legend-item"><span class="badge badge-confirmed">Confirmed</span></span>
+            <span class="odoo-legend-item"><span class="badge badge-partially-paid">Partially Paid</span></span>
+            <span class="odoo-legend-item"><span class="badge badge-not-paid">Not Paid</span></span>
+            <span class="odoo-legend-item"><span class="badge badge-cancelled">Cancelled</span></span>
+            <span class="odoo-legend-item"><span class="badge badge-bounced">Bounced</span></span>
+        </div>
+    </div>
+
     <div class="cpay-invoices list-panel">
         <div class="cpay-tab">Previous Receipt History</div>
         <div class="table-scroll">
-            <table class="pro-table cpay-table">
+            <table class="pro-table cpay-table cpay-history-table">
                 <thead>
                 <tr>
                     <th>Receipt No</th>
@@ -52,7 +75,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="9" class="empty-row">
+                        <td colspan="9" class="empty-row cpay-empty-static">
                             {{ $customer ? 'No previous receipts for this customer.' : 'Select a customer to view payment history.' }}
                         </td>
                     </tr>
@@ -65,7 +88,7 @@
     <div class="cpay-invoices list-panel" style="margin-top: 1rem;">
         <div class="cpay-tab">Invoice Line Payment History</div>
         <div class="table-scroll">
-            <table class="pro-table cpay-table">
+            <table class="pro-table cpay-table cpay-history-table">
                 <thead>
                 <tr>
                     <th>Receipt No</th>
@@ -106,7 +129,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="empty-row">
+                        <td colspan="7" class="empty-row cpay-empty-static">
                             {{ $customer ? 'No invoice payment lines for this customer.' : 'Select a customer to view payment history.' }}
                         </td>
                     </tr>
@@ -121,3 +144,21 @@
         <div><span>Balance Amount</span><strong>₹ {{ number_format($balanceAmount, 2) }}</strong></div>
     </aside>
 </div>
+<script>
+(function () {
+    var input = document.getElementById('cpay-history-search-input');
+    if (!input) {
+        return;
+    }
+    var root = document.getElementById('invoice-payment-history');
+    input.addEventListener('input', function () {
+        var term = input.value.trim().toLowerCase();
+        root.querySelectorAll('.cpay-history-table tbody tr').forEach(function (row) {
+            if (row.querySelector('.cpay-empty-static')) {
+                return;
+            }
+            row.hidden = term !== '' && row.textContent.toLowerCase().indexOf(term) === -1;
+        });
+    });
+})();
+</script>

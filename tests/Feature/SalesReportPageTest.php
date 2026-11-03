@@ -55,6 +55,9 @@ class SalesReportPageTest extends TestCase
         $response->assertSee('Due Days');
         $response->assertSee('sr-filters', false);
         $response->assertSee('Set filters and click Get Sales.');
+        $response->assertSee('formaction="'.route('reports.sales.excel').'"', false);
+        $response->assertSee('formaction="'.route('reports.sales.pdf').'"', false);
+        $response->assertDontSee('window.print', false);
     }
 
     public function test_get_sales_lists_matching_invoices_and_excel_exports(): void
@@ -127,15 +130,58 @@ class SalesReportPageTest extends TestCase
         $response->assertSee('30 Days');
         $response->assertSee('TOTAL');
 
-        $excel = $this->get(route('reports.sales.excel', [
+        $query = [
             'date_from' => now()->toDateString(),
             'date_to' => now()->toDateString(),
             'pharmacy_customer_id' => $customer->id,
-        ]));
+        ];
+
+        $excel = $this->get(route('reports.sales.excel', $query));
         $excel->assertOk();
-        $this->assertStringContainsString('text/csv', (string) $excel->headers->get('content-type'));
-        $csv = $excel->streamedContent();
-        $this->assertStringContainsString('TRAVANCORE HOMEO MEDICALS', $csv);
-        $this->assertStringContainsString($customer->name, $csv);
+        $this->assertStringContainsString(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            (string) $excel->headers->get('content-type')
+        );
+        $this->assertStringContainsString(
+            'Sales_Report_'.now()->format('Y-m-d').'.xlsx',
+            (string) $excel->headers->get('content-disposition')
+        );
+
+        $tmp = tempnam(sys_get_temp_dir(), 'sales_report_test_');
+        $this->assertNotFalse($tmp);
+        file_put_contents($tmp, $excel->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($tmp) === true);
+        $sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $workbook = $zip->getFromName('xl/workbook.xml');
+        $zip->close();
+        @unlink($tmp);
+
+        $this->assertIsString($sheet);
+        $this->assertIsString($workbook);
+        $this->assertStringContainsString('SALES REPORT', $sheet);
+        $this->assertStringContainsString('Responsible Person', $sheet);
+        $this->assertStringContainsString($customer->name, $sheet);
+        $this->assertStringContainsString($invoice->displayNumber(), $sheet);
+        $this->assertStringContainsString('TOTAL', $sheet);
+        $this->assertStringContainsString('<v>250.00</v>', $sheet);
+        $this->assertStringContainsString('Sales Report', $workbook);
+
+        $pdf = $this->get(route('reports.sales.pdf', $query));
+        $pdf->assertOk();
+        $pdf->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+
+        $html = $this->get(route('reports.sales.pdf', ['html' => 1, ...$query]));
+        $html->assertOk();
+        $html->assertSee($customer->name);
+        $html->assertSee($invoice->displayNumber());
+        $html->assertSee('TOTAL');
+        $html->assertDontSee('window.print', false);
+
+        $csv = $this->get(route('reports.sales.csv', $query));
+        $csv->assertOk();
+        $this->assertStringContainsString('text/csv', (string) $csv->headers->get('content-type'));
+        $this->assertStringContainsString($customer->name, $csv->streamedContent());
     }
 }

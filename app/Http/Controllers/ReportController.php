@@ -23,6 +23,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
+use RuntimeException;
 
 class ReportController extends Controller
 {
@@ -61,13 +62,10 @@ class ReportController extends Controller
             ]);
         }
 
-        $html = view('pharmacy.reports.customer-invoice-print', [
+        return $this->pdfReportResponse('pharmacy.reports.customer-invoice-print', [
             'filters' => $filters,
             'rows' => $rows,
-            'pdfMode' => true,
-        ])->render();
-
-        $pdf = $this->wkhtmlToPdf->fromHtml($html, [
+        ], [
             'page_size' => 'A4',
             'orientation' => 'Landscape',
             'margin_top' => '8mm',
@@ -77,12 +75,7 @@ class ReportController extends Controller
             'smart_shrinking' => true,
             // A4 landscape at ~96dpi so the table scales onto one page width.
             'viewport_size' => '1123x794',
-        ]);
-
-        return response($pdf, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="Customer Invoice Detailed Report.pdf"',
-        ]);
+        ], 'Customer Invoice Detailed Report.pdf');
     }
 
     public function supplierInvoices(Request $request): View
@@ -106,13 +99,10 @@ class ReportController extends Controller
             ]);
         }
 
-        $html = view('pharmacy.reports.supplier-invoice-print', [
+        return $this->pdfReportResponse('pharmacy.reports.supplier-invoice-print', [
             'filters' => $filters,
             'rows' => $rows,
-            'pdfMode' => true,
-        ])->render();
-
-        $pdf = $this->wkhtmlToPdf->fromHtml($html, [
+        ], [
             'page_size' => 'A4',
             'orientation' => 'Portrait',
             'margin_top' => '12mm',
@@ -122,12 +112,7 @@ class ReportController extends Controller
             'smart_shrinking' => true,
             // A4 portrait at ~96dpi.
             'viewport_size' => '794x1123',
-        ]);
-
-        return response($pdf, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="Supplier Invoice Detailed Report.pdf"',
-        ]);
+        ], 'Supplier Invoice Detailed Report.pdf');
     }
 
     public function customerPendingInvoices(Request $request): View
@@ -162,13 +147,10 @@ class ReportController extends Controller
             ]);
         }
 
-        $html = view('pharmacy.reports.customer-pending-invoice-print', [
+        return $this->pdfReportResponse('pharmacy.reports.customer-pending-invoice-print', [
             'filters' => $filters,
             'rows' => $rows,
-            'pdfMode' => true,
-        ])->render();
-
-        $pdf = $this->wkhtmlToPdf->fromHtml($html, [
+        ], [
             'page_size' => 'A4',
             'orientation' => 'Portrait',
             'margin_top' => '12mm',
@@ -177,12 +159,7 @@ class ReportController extends Controller
             'margin_right' => '10mm',
             'smart_shrinking' => true,
             'viewport_size' => '794x1123',
-        ]);
-
-        return response($pdf, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="Customer Pending Invoice Report.pdf"',
-        ]);
+        ], 'Customer Pending Invoice Report.pdf');
     }
 
     public function purchase(Request $request): View
@@ -217,13 +194,10 @@ class ReportController extends Controller
             ]);
         }
 
-        $html = view('pharmacy.reports.purchase-print', [
+        return $this->pdfReportResponse('pharmacy.reports.purchase-print', [
             'filters' => $filters,
             'rows' => $rows,
-            'pdfMode' => true,
-        ])->render();
-
-        $pdf = $this->wkhtmlToPdf->fromHtml($html, [
+        ], [
             'page_size' => 'A4',
             'orientation' => 'Landscape',
             'margin_top' => '10mm',
@@ -232,12 +206,7 @@ class ReportController extends Controller
             'margin_right' => '8mm',
             'smart_shrinking' => true,
             'viewport_size' => '1123x794',
-        ]);
-
-        return response($pdf, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="Purchase Report.pdf"',
-        ]);
+        ], 'Purchase Report.pdf');
     }
 
     public function purchaseExcel(Request $request): Response
@@ -250,6 +219,30 @@ class ReportController extends Controller
         return response($binary, 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+        ]);
+    }
+
+    /**
+     * Render a report blade to PDF; falls back to the printable HTML view when wkhtmltopdf fails.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $pdfOptions
+     */
+    protected function pdfReportResponse(string $view, array $data, array $pdfOptions, string $filename): View|Response
+    {
+        $html = view($view, [...$data, 'pdfMode' => true])->render();
+
+        try {
+            $pdf = $this->wkhtmlToPdf->fromHtml($html, $pdfOptions);
+        } catch (RuntimeException $e) {
+            report($e);
+
+            return view($view, [...$data, 'pdfMode' => false]);
+        }
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
         ]);
     }
 

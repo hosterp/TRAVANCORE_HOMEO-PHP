@@ -39,6 +39,13 @@ class PartnerPaymentController extends Controller
         if ($request->filled('pharmacy_customer_id')) {
             $query->where('pharmacy_customer_id', $request->integer('pharmacy_customer_id'));
         }
+        $creditOnly = $request->boolean('credit_only');
+        if ($creditOnly) {
+            $query->where(function ($q): void {
+                $q->where('payment_mode', 'credit')
+                    ->orWhereHas('customer', fn ($c) => $c->where('is_credit_customer', true));
+            });
+        }
         if ($request->filled('q')) {
             $term = '%'.trim((string) $request->string('q')).'%';
             $query->where(function ($q) use ($term): void {
@@ -51,8 +58,14 @@ class PartnerPaymentController extends Controller
 
         return view('pharmacy.partner-payments.index', [
             'payments' => $query->paginate(80)->withQueryString(),
-            'customers' => PharmacyCustomer::orderBy('name')->get(),
-            'filters' => $request->only(['state', 'pharmacy_customer_id', 'q']),
+            'customers' => PharmacyCustomer::query()
+                ->when($creditOnly, fn ($q) => $q->where('is_credit_customer', true))
+                ->orderBy('name')
+                ->get(),
+            'filters' => array_merge(
+                $request->only(['state', 'pharmacy_customer_id', 'q']),
+                ['credit_only' => $creditOnly],
+            ),
             'q' => (string) $request->string('q'),
         ]);
     }

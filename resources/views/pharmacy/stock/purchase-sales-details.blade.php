@@ -196,7 +196,6 @@
     $tabQuery = array_filter([
         'pharmacy_supplier_id' => $f['pharmacy_supplier_id'] ?? null,
         'medicine_id' => $f['medicine_id'] ?? null,
-        'classification' => $f['classification'] ?? null,
         'company_id' => $f['company_id'] ?? null,
         'potency_id' => $f['potency_id'] ?? null,
         'packing_id' => $f['packing_id'] ?? null,
@@ -219,7 +218,7 @@
         <h1 class="psd-title">Purchase &amp; Sales Details</h1>
         <div class="psd-actions">
             <button type="submit" form="psd-search-form" class="btn-primary btn-sm">Search</button>
-            <a class="btn-ghost btn-sm" href="{{ route('purchase-orders.create') }}">+ New</a>
+            <a class="btn-ghost btn-sm" href="{{ route('stock.purchase-sales.create') }}">+ New</a>
         </div>
     </div>
 
@@ -247,15 +246,6 @@
                     <option value="">SELECT</option>
                     @foreach ($medicines as $medicine)
                         <option value="{{ $medicine->id }}" @selected((int) ($f['medicine_id'] ?? 0) === (int) $medicine->id)>{{ $medicine->name }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="psd-field">
-                <label for="psd-classification">Classification</label>
-                <select id="psd-classification" name="classification">
-                    <option value="">Select Type</option>
-                    @foreach ($classifications as $classification)
-                        <option value="{{ $classification }}" @selected(($f['classification'] ?? '') === $classification)>{{ $classification }}</option>
                     @endforeach
                 </select>
             </div>
@@ -360,11 +350,12 @@
                     <th class="num">Qty</th>
                     <th class="num">Stock</th>
                     <th>Del. Date</th>
+                    <th>Open</th>
                 </tr>
                 </thead>
                 <tbody>
                 @if (! $search)
-                    <tr><td colspan="13" class="psd-empty">Set filters and click Search.</td></tr>
+                    <tr><td colspan="14" class="psd-empty">Set filters and click Search.</td></tr>
                 @else
                     @forelse ($purchaseRows as $row)
                         <tr>
@@ -380,19 +371,19 @@
                             <td>{{ $row['company'] }}</td>
                             <td class="num">{{ number_format($row['qty'], 2) }}</td>
                             <td class="num">{{ number_format($row['stock'], 2) }}</td>
+                            <td>{{ $row['delivery_date'] ?: '—' }}</td>
                             <td>
                                 @if ($row['open_url'])
-                                    <a class="psd-open-link" href="{{ $row['open_url'] }}">
-                                        {{ $row['delivery_date'] ?: 'Open' }}
-                                        <i class="fa fa-external-link" aria-hidden="true"></i>
+                                    <a class="psd-open-link" href="{{ $row['open_url'] }}" title="Open supplier invoice">
+                                        Open <i class="fa fa-external-link" aria-hidden="true"></i>
                                     </a>
                                 @else
-                                    {{ $row['delivery_date'] ?: '—' }}
+                                    —
                                 @endif
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="13" class="psd-empty">No purchase details found.</td></tr>
+                        <tr><td colspan="14" class="psd-empty">No purchase details found.</td></tr>
                     @endforelse
                 @endif
                 </tbody>
@@ -401,7 +392,7 @@
                     <tr>
                         <td colspan="10"></td>
                         <td class="num">{{ number_format($purchaseQtyTotal, 2) }}</td>
-                        <td colspan="2"></td>
+                        <td colspan="3"></td>
                     </tr>
                     </tfoot>
                 @endif
@@ -426,7 +417,7 @@
                     <th>Company</th>
                     <th class="num">Qty</th>
                     <th class="num">Stock</th>
-                    <th></th>
+                    <th>Open</th>
                 </tr>
                 </thead>
                 <tbody>
@@ -449,9 +440,11 @@
                             <td class="num">{{ number_format($row['stock'], 2) }}</td>
                             <td>
                                 @if ($row['open_url'])
-                                    <a class="psd-open-link" href="{{ $row['open_url'] }}">
+                                    <a class="psd-open-link" href="{{ $row['open_url'] }}" title="Open customer invoice">
                                         Open <i class="fa fa-external-link" aria-hidden="true"></i>
                                     </a>
+                                @else
+                                    —
                                 @endif
                             </td>
                         </tr>

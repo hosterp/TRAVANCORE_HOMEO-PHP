@@ -15,6 +15,16 @@
                         <h2 class="premium-card-title">{{ strtoupper($card['name']) }}</h2>
                     </div>
                     <p class="premium-card-count">{{ $card['count_display'] }}</p>
+                    @if (! empty($card['secondary_lines']))
+                        <dl class="premium-card-breakdown">
+                            @foreach ($card['secondary_lines'] as $line)
+                                <div class="premium-card-breakdown-row">
+                                    <dt>{{ $line['label'] }}</dt>
+                                    <dd>{{ $line['value'] }}</dd>
+                                </div>
+                            @endforeach
+                        </dl>
+                    @endif
                     @if ($card['detail_route'])
                         <a class="premium-card-btn" href="{{ $card['detail_route'] }}">View Details</a>
                     @else

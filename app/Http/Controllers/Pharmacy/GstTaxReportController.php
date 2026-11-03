@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pharmacy;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerInvoice;
 use App\Models\SupplierInvoice;
+use App\Services\Pharmacy\WkhtmlToPdf;
 use App\Support\Exports\B2cHsnTaxReportXlsxWriter;
 use App\Support\Exports\BtobHsnTaxReportXlsxWriter;
 use App\Support\Exports\BtobTaxReportXlsxWriter;
@@ -15,10 +16,15 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class GstTaxReportController extends Controller
 {
+    public function __construct(
+        private readonly WkhtmlToPdf $wkhtmlToPdf,
+    ) {}
+
     public function index(Request $request): View
     {
         $filters = $this->validatedFilters($request);
@@ -38,7 +44,7 @@ class GstTaxReportController extends Controller
         return $this->index($request);
     }
 
-    public function pdf(Request $request): View
+    public function pdf(Request $request): View|Response
     {
         $filters = $this->validatedFilters($request);
         $mode = $this->activeMode($filters);
@@ -75,7 +81,7 @@ class GstTaxReportController extends Controller
             $dateRangeLabel = $this->purchaseBtocDateRangeLabel($filters);
         }
 
-        return view('pharmacy.reports.gst-tax-print', [
+        $viewData = [
             'filters' => $filters,
             'rows' => $rows,
             'mode' => $mode,
@@ -84,6 +90,48 @@ class GstTaxReportController extends Controller
             'hsnDateRangeLabel' => $this->hsnDateRangeLabel($filters),
             'companyName' => 'ATHURASRAMAM HOMOEO MEDICALS',
             'companyGstin' => '32AGKPJ1493Q1ZX',
+        ];
+
+        if ($request->boolean('html') || $request->boolean('noprint')) {
+            return view('pharmacy.reports.gst-tax-print', [
+                ...$viewData,
+                'pdfMode' => false,
+                'pdfUrl' => route('reports.tax.pdf', $request->except(['html', 'noprint'])),
+            ]);
+        }
+
+        $isLandscape = ! $isPurchase
+            ? in_array($mode, ['b2c', 'b2b', 'b2b_hsn_bill'], true)
+            : in_array($mode, ['b2b', 'b2c'], true);
+        $pdfOptions = [
+            'page_size' => 'A4',
+            'orientation' => $isLandscape ? 'Landscape' : 'Portrait',
+            'margin_top' => '8mm',
+            'margin_bottom' => '8mm',
+            'margin_left' => '8mm',
+            'margin_right' => '8mm',
+            'smart_shrinking' => true,
+            'viewport_size' => $isLandscape ? '1123x794' : '794x1123',
+        ];
+
+        try {
+            $pdf = $this->wkhtmlToPdf->fromHtml(
+                view('pharmacy.reports.gst-tax-print', [...$viewData, 'pdfMode' => true, 'pdfUrl' => null])->render(),
+                $pdfOptions,
+            );
+        } catch (RuntimeException $e) {
+            report($e);
+
+            return view('pharmacy.reports.gst-tax-print', [
+                ...$viewData,
+                'pdfMode' => false,
+                'pdfUrl' => null,
+            ]);
+        }
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.str($title)->slug('_').'_'.now()->format('Y-m-d').'.pdf"',
         ]);
     }
 

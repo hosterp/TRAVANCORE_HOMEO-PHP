@@ -163,11 +163,8 @@
             <a class="btn-primary btn-sm" href="{{ route('reports.sales') }}">New</a>
         </div>
         <div class="sr-actions">
-            <a
-                class="btn-primary btn-sm sr-btn-excel"
-                href="{{ route('reports.sales.excel', request()->query()) }}"
-            >Excel</a>
-            <button type="submit" class="btn-primary btn-sm sr-btn-primary" form="sales-report-form" name="print" value="1" formtarget="_blank">Print</button>
+            <button type="submit" class="btn-primary btn-sm sr-btn-excel" form="sales-report-form" formaction="{{ route('reports.sales.excel') }}">Excel</button>
+            <button type="submit" class="btn-primary btn-sm sr-btn-primary" form="sales-report-form" formaction="{{ route('reports.sales.pdf') }}" formtarget="_blank">Print</button>
             <button type="submit" class="btn-primary btn-sm sr-btn-primary" form="sales-report-form" name="get_sales" value="1">Get Sales</button>
         </div>
     </div>
@@ -345,9 +342,3 @@
     </div>
 </div>
 @endsection
-
-@if (! empty($print))
-@push('scripts')
-<script>window.addEventListener('load', function () { window.print(); });</script>
-@endpush
-@endif
