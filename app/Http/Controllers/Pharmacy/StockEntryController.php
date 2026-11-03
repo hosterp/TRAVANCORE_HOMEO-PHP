@@ -136,6 +136,7 @@ class StockEntryController extends Controller
     {
         $search = trim((string) $request->input('q', $request->input('search', '')));
         $rackFilter = trim((string) $request->input('rack', ''));
+        $perRackLimit = 100;
 
         $query = $this->baseStockQuery($search);
 
@@ -145,35 +146,77 @@ class StockEntryController extends Controller
             });
         }
 
-        $stocks = $query
-            ->orderByDesc('id')
+        // Totals per rack come from ONE aggregate query (no stock rows loaded).
+        $totals = (clone $query)
+            ->setEagerLoads([])
+            ->reorder()
+            ->selectRaw('rack_id, COUNT(*) as line_count, SUM(item_qty) as sum_item_qty, SUM(stock) as sum_stock, SUM(mrp) as sum_mrp, SUM(gst_percent) as sum_gst')
+            ->groupBy('rack_id')
             ->get()
-            ->sortBy([
-                fn (EntryStock $stock): string => (string) ($stock->rack?->name ?: '—'),
-                fn (EntryStock $stock): int => -1 * (int) $stock->id,
+            ->keyBy(fn ($row): string => (string) ($row->rack_id ?? ''));
+
+        $rackNames = PharmacyRack::query()
+            ->whereIn('id', $totals->keys()->filter()->all())
+            ->pluck('name', 'id');
+
+        $rackList = $totals
+            ->map(fn ($row, $key): array => [
+                'id' => $row->rack_id,
+                'name' => (string) $key === '' ? '—' : (string) ($rackNames[(int) $key] ?? '—'),
             ])
+            ->sortBy('name')
             ->values();
 
-        $groups = $stocks
-            ->groupBy(fn (EntryStock $stock): string => (string) ($stock->rack?->name ?: '—'))
-            ->map(function (Collection $lines, string $rackName): array {
-                return [
-                    'rack' => $rackName,
-                    'count' => $lines->count(),
-                    'item_qty' => (float) $lines->sum('item_qty'),
-                    'stock' => (float) $lines->sum('stock'),
-                    'mrp' => (float) $lines->sum('mrp'),
-                    'gst' => (float) $lines->sum('gst_percent'),
-                    'lines' => $lines->values(),
-                ];
-            })
-            ->values();
+        $totalCount = (int) $totals->sum('line_count');
+        $rackTotal = $rackList->count();
+
+        $lineRows = function (array $rack) use ($query, $perRackLimit) {
+            $q = (clone $query)->orderByDesc('id');
+            $rack['id'] === null ? $q->whereNull('rack_id') : $q->where('rack_id', $rack['id']);
+
+            return $q->limit($perRackLimit)->get();
+        };
+
+        if ($rackFilter !== '') {
+            // One rack selected: show ALL its lines, 100 per page.
+            $pager = (clone $query)->orderByDesc('id')->paginate(100)->withQueryString();
+            $pageRacks = $rackList;
+            $linesFor = fn (array $rack) => $pager->getCollection()->values();
+        } else {
+            // All racks: 25 racks per page, latest 100 lines shown per rack.
+            $page = max(1, (int) $request->input('page', 1));
+            $pager = new \Illuminate\Pagination\LengthAwarePaginator(
+                $rackList->forPage($page, 25)->values(),
+                $rackTotal,
+                25,
+                $page,
+                ['path' => $request->url(), 'query' => $request->query()]
+            );
+            $pageRacks = $pager->getCollection();
+            $linesFor = $lineRows;
+        }
+
+        $groups = $pageRacks->map(function (array $rack) use ($totals, $linesFor): array {
+            $row = $totals->get((string) ($rack['id'] ?? ''));
+
+            return [
+                'rack' => $rack['name'],
+                'count' => (int) ($row->line_count ?? 0),
+                'item_qty' => (float) ($row->sum_item_qty ?? 0),
+                'stock' => (float) ($row->sum_stock ?? 0),
+                'mrp' => (float) ($row->sum_mrp ?? 0),
+                'gst' => (float) ($row->sum_gst ?? 0),
+                'lines' => $linesFor($rack),
+            ];
+        })->values();
 
         return view('pharmacy.stock.rack-details', [
             'groups' => $groups,
+            'pager' => $pager,
+            'rackTotal' => $rackTotal,
             'q' => $search,
             'rackFilter' => $rackFilter,
-            'totalCount' => $stocks->count(),
+            'totalCount' => $totalCount,
             'racks' => PharmacyRack::query()->orderBy('name')->get(['id', 'name']),
         ]);
     }
@@ -189,35 +232,46 @@ class StockEntryController extends Controller
             $query->where('medicine_id', $medicineId);
         }
 
-        $stocks = $query
+        // Paginate by MEDICINE (25 per page) so only a few hundred stock rows are loaded,
+        // instead of every stock row in the database.
+        $totalCount = (clone $query)->setEagerLoads([])->count();
+        $medicineIds = (clone $query)->setEagerLoads([])->distinct()->pluck('medicine_id');
+
+        $medicinePage = PharmacyMedicine::query()
+            ->whereIn('id', $medicineIds)
+            ->orderBy('name')
+            ->paginate(25)
+            ->withQueryString();
+
+        $pageIds = $medicinePage->getCollection()->pluck('id');
+        $byMedicine = (clone $query)
+            ->whereIn('medicine_id', $pageIds)
             ->orderByDesc('id')
             ->get()
-            ->sortBy([
-                fn (EntryStock $stock): string => mb_strtoupper((string) ($stock->medicine?->name ?: '—')),
-                fn (EntryStock $stock): int => -1 * (int) $stock->id,
-            ])
-            ->values();
+            ->groupBy('medicine_id');
 
-        $groups = $stocks
-            ->groupBy(fn (EntryStock $stock): string => (string) ($stock->medicine?->name ?: '—'))
-            ->map(function (Collection $lines, string $medicineName): array {
+        $groups = $medicinePage->getCollection()
+            ->map(function (PharmacyMedicine $medicine) use ($byMedicine): array {
+                $lines = $byMedicine->get($medicine->id, collect())->values();
+
                 return [
-                    'medicine' => $medicineName,
+                    'medicine' => (string) ($medicine->name ?: '—'),
                     'count' => $lines->count(),
                     'item_qty' => (float) $lines->sum('item_qty'),
                     'stock' => (float) $lines->sum('stock'),
                     'mrp' => (float) $lines->sum('mrp'),
                     'gst' => (float) $lines->sum('gst_percent'),
-                    'lines' => $lines->values(),
+                    'lines' => $lines,
                 ];
             })
             ->values();
 
         return view('pharmacy.stock.medicine-details', [
             'groups' => $groups,
+            'medicinePage' => $medicinePage,
             'q' => $search,
             'medicineId' => $medicineId,
-            'totalCount' => $stocks->count(),
+            'totalCount' => $totalCount,
             'medicines' => PharmacyMedicine::query()->orderBy('name')->get(['id', 'name']),
         ]);
     }

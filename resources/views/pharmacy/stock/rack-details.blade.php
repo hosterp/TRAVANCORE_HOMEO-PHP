@@ -107,7 +107,7 @@
             <p class="list-page-subtitle">Stock entries grouped rack-wise</p>
         </div>
         <div class="stock-entry-count" aria-live="polite">
-            {{ number_format($totalCount) }} records · {{ number_format($groups->count()) }} racks
+            {{ number_format($totalCount) }} records · {{ number_format($rackTotal) }} racks
         </div>
     </div>
 
@@ -228,6 +228,14 @@
                             <td class="num">{{ number_format((float) $s->gst_percent, 2) }}</td>
                         </tr>
                     @endforeach
+                    @if ($rackFilter === '' && $group['count'] > $group['lines']->count())
+                        <tr class="rack-line-row" data-rack-group="{{ $groupKey }}" @if (! $expanded) hidden @endif>
+                            <td colspan="16" class="empty-row">
+                                Showing latest {{ $group['lines']->count() }} of {{ number_format($group['count']) }} lines.
+                                Choose "{{ $group['rack'] }}" in the Rack filter to see all of them.
+                            </td>
+                        </tr>
+                    @endif
                 @empty
                     <tr>
                         <td colspan="18" class="empty-row">
@@ -242,6 +250,7 @@
                 </tbody>
             </table>
         </div>
+        <div class="list-pagination">{{ $pager->links() }}</div>
     </div>
 </div>
 @endsection

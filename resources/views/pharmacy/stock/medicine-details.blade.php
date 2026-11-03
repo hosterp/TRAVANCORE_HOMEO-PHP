@@ -107,7 +107,7 @@
             <p class="list-page-subtitle">Stock entries grouped medicine-wise</p>
         </div>
         <div class="stock-entry-count" aria-live="polite">
-            {{ number_format($totalCount) }} records · {{ number_format($groups->count()) }} medicines
+            {{ number_format($totalCount) }} records · {{ number_format($medicinePage->total()) }} medicines
         </div>
     </div>
 
@@ -245,6 +245,7 @@
                 </tbody>
             </table>
         </div>
+        <div class="list-pagination">{{ $medicinePage->links() }}</div>
     </div>
 </div>
 @endsection
