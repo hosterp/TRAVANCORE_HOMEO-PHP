@@ -172,6 +172,21 @@ class CustomerInvoiceService
         }
     }
 
+    /**
+     * Rebuild customer Credit Used / Remaining after invoice create, edit, hold, post, pay, or cancel.
+     */
+    public function syncCustomerCreditFromInvoice(CustomerInvoice $invoice, ?int $previousCustomerId = null): void
+    {
+        $customerIds = array_values(array_unique(array_filter([
+            $invoice->pharmacy_customer_id ? (int) $invoice->pharmacy_customer_id : null,
+            $previousCustomerId,
+        ])));
+
+        foreach ($customerIds as $customerId) {
+            PharmacyCustomer::query()->find($customerId)?->syncCreditCountersFromInvoices();
+        }
+    }
+
     public function saveAsHolding(CustomerInvoice $invoice, User $user, string $password): CustomerInvoice
     {
         $this->assertStaffPassword($user, $password);
@@ -206,7 +221,13 @@ class CustomerInvoiceService
             $invoice->status = 'moved_to_holding';
             $invoice->save();
 
-            return $invoice->fresh('lines');
+            $held = $invoice->fresh('lines') ?? $invoice;
+            if ($held->payment_mode === 'credit' && $held->pharmacy_customer_id) {
+                PharmacyCustomer::query()->lockForUpdate()->find($held->pharmacy_customer_id)
+                    ?->syncCreditCountersFromInvoices();
+            }
+
+            return $held;
         });
     }
 

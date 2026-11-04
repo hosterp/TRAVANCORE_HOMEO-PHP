@@ -54,6 +54,7 @@ class B2bInvoiceController extends CustomerInvoiceController
         ]);
         $this->syncLines($invoice, $lines);
         $this->service->recalculate($invoice);
+        $this->service->syncCustomerCreditFromInvoice($invoice->fresh() ?? $invoice);
         $this->service->allocateStockForInvoice($invoice->fresh('lines'));
 
         return redirect()->route('b2b-invoices.edit', $invoice)->with('status', 'B2B invoice created.');
@@ -85,6 +86,9 @@ class B2bInvoiceController extends CustomerInvoiceController
         $lines = $this->validatedLines($request);
         $b2b_invoice->loadMissing('lines');
         $previousAllocations = $this->service->stockAllocationSnapshot($b2b_invoice);
+        $previousCustomerId = $b2b_invoice->pharmacy_customer_id
+            ? (int) $b2b_invoice->pharmacy_customer_id
+            : null;
 
         $b2b_invoice->update($this->validatedHeader($request) + [
             'is_b2b_invoice' => true,
@@ -96,6 +100,10 @@ class B2bInvoiceController extends CustomerInvoiceController
         $b2b_invoice->unsetRelation('lines');
         $this->syncLines($b2b_invoice, $lines);
         $this->service->recalculate($b2b_invoice->fresh('lines'));
+        $this->service->syncCustomerCreditFromInvoice(
+            $b2b_invoice->fresh() ?? $b2b_invoice,
+            $previousCustomerId
+        );
         $this->service->resyncStockAllocations($b2b_invoice->fresh('lines'), $previousAllocations);
 
         return redirect()->route('b2b-invoices.edit', $b2b_invoice)->with('status', 'Invoice saved.');

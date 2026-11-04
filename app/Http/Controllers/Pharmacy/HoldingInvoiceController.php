@@ -51,6 +51,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
         ]);
         $this->syncLines($invoice, $lines);
         $this->service->recalculate($invoice);
+        $this->service->syncCustomerCreditFromInvoice($invoice->fresh() ?? $invoice);
         $this->service->allocateStockForInvoice($invoice->fresh('lines'));
 
         return redirect()->route('holding-invoices.edit', $invoice)->with('status', 'Holding invoice created.');
@@ -78,6 +79,9 @@ class HoldingInvoiceController extends CustomerInvoiceController
         $lines = $this->validatedLines($request);
         $customerInvoice->loadMissing('lines');
         $previousAllocations = $this->service->stockAllocationSnapshot($customerInvoice);
+        $previousCustomerId = $customerInvoice->pharmacy_customer_id
+            ? (int) $customerInvoice->pharmacy_customer_id
+            : null;
 
         $customerInvoice->update($this->validatedHeader($request) + [
             'is_holding_invoice' => true,
@@ -87,6 +91,10 @@ class HoldingInvoiceController extends CustomerInvoiceController
         $customerInvoice->unsetRelation('lines');
         $this->syncLines($customerInvoice, $lines);
         $this->service->recalculate($customerInvoice->fresh('lines'));
+        $this->service->syncCustomerCreditFromInvoice(
+            $customerInvoice->fresh() ?? $customerInvoice,
+            $previousCustomerId
+        );
         $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
 
         $redirect = redirect()->route('holding-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');

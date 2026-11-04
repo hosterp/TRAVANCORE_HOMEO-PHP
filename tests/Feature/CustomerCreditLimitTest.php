@@ -323,8 +323,12 @@ class CustomerCreditLimitTest extends TestCase
             'balance' => 1000,
         ]);
 
+        $customer->syncCreditCountersFromInvoices();
+
         $this->assertSame(1000.0, $customer->fresh()->effectiveCreditUsed());
         $this->assertSame(100.0, $customer->fresh()->effectiveCreditRemaining());
+        $this->assertSame(1000.0, (float) $customer->fresh()->credit_used_amount);
+        $this->assertSame(100.0, (float) $customer->fresh()->credit_remaining_amount);
 
         $response = $this->get(route('masters.customers.edit', $customer));
         $response->assertOk();
@@ -336,6 +340,153 @@ class CustomerCreditLimitTest extends TestCase
         $snapshot->assertOk();
         $snapshot->assertJsonPath('credit_used', 1000);
         $snapshot->assertJsonPath('credit_remaining', 100);
+    }
+
+    public function test_saving_credit_invoice_deducts_and_stacks_on_customer_credit_line(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Stack Credit Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit' => 2000,
+            'credit_limit_amount' => 2000,
+            'credit_remaining_amount' => 2000,
+            'credit_used_amount' => 0,
+        ]);
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'Stack Credit Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Stack Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Stack Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'Stack Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Stack Medicine '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_sold' => true,
+        ]);
+        $responsible = PharmacyResponsible::query()->create([
+            'name' => 'Stack Resp '.uniqid(),
+        ]);
+
+        $line = static fn (float $mrp, float $qty): array => [
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'company_id' => $company->id,
+            'packing_id' => $packing->id,
+            'group_id' => $group->id,
+            'qty' => $qty,
+            'mrp' => $mrp,
+            'discount_percent' => 0,
+            'tax_percent' => 0,
+            'unit_p' => $mrp,
+            'unit_tp' => $mrp,
+            'tax_amt' => 0,
+            'total' => $mrp * $qty,
+        ];
+
+        $first = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $this->put(route('customer-invoices.update', $first), [
+            'pharmacy_customer_id' => $customer->id,
+            'responsible_person_id' => $responsible->id,
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'discount_total' => 0,
+            'expense' => 0,
+            'expense_amt' => 0,
+            'lines' => [$line(100, 5)],
+        ])->assertRedirect(route('customer-invoices.edit', $first));
+
+        $customer->refresh();
+        $this->assertSame(500.0, (float) $customer->credit_used_amount);
+        $this->assertSame(1500.0, (float) $customer->credit_remaining_amount);
+
+        $second = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $this->put(route('customer-invoices.update', $second), [
+            'pharmacy_customer_id' => $customer->id,
+            'responsible_person_id' => $responsible->id,
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'discount_total' => 0,
+            'expense' => 0,
+            'expense_amt' => 0,
+            'lines' => [$line(100, 3)],
+        ])->assertRedirect(route('customer-invoices.edit', $second));
+
+        $customer->refresh();
+        $this->assertSame(800.0, (float) $customer->credit_used_amount);
+        $this->assertSame(1200.0, (float) $customer->credit_remaining_amount);
+
+        $edit = $this->get(route('masters.customers.edit', $customer));
+        $edit->assertOk();
+        $edit->assertSee('value="800.00"', false);
+        $edit->assertSee('value="1200.00"', false);
+    }
+
+    public function test_moved_to_holding_credit_invoice_still_reserves_credit_line(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Holding Credit Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit' => 1000,
+            'credit_limit_amount' => 1000,
+            'credit_remaining_amount' => 1000,
+            'credit_used_amount' => 0,
+        ]);
+
+        CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'HOLD-CR-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'moved_to_holding',
+            'status' => 'moved_to_holding',
+            'is_holding_invoice' => true,
+            'holding_is_open' => true,
+            'total' => 400,
+            'balance' => 400,
+        ]);
+
+        $customer->syncCreditCountersFromInvoices();
+
+        $this->assertSame(400.0, $customer->fresh()->effectiveCreditUsed());
+        $this->assertSame(600.0, $customer->fresh()->effectiveCreditRemaining());
+        $this->assertSame(400.0, (float) $customer->fresh()->credit_used_amount);
+        $this->assertSame(600.0, (float) $customer->fresh()->credit_remaining_amount);
     }
 
     public function test_payment_confirm_updates_customer_remaining_exactly(): void

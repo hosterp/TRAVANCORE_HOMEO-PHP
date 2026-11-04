@@ -126,12 +126,17 @@ class CustomerInvoiceController extends Controller
 
         try {
             $this->service->recalculate($invoice);
+            $this->service->syncCustomerCreditFromInvoice($invoice->fresh() ?? $invoice);
             $this->service->assertCreditLimit($invoice->fresh());
             $this->service->allocateStockForInvoice($invoice->fresh('lines'));
         } catch (ValidationException $e) {
+            $this->service->syncCustomerCreditFromInvoice($invoice->fresh() ?? $invoice);
+
             return redirect()->route('customer-invoices.edit', $invoice)
                 ->withErrors($e->errors());
         } catch (\InvalidArgumentException $e) {
+            $this->service->syncCustomerCreditFromInvoice($invoice->fresh() ?? $invoice);
+
             return redirect()->route('customer-invoices.edit', $invoice)
                 ->withErrors(['credit' => $e->getMessage()]);
         }
@@ -171,6 +176,9 @@ class CustomerInvoiceController extends Controller
         $lines = $this->validatedLines($request);
         $customerInvoice->loadMissing('lines');
         $previousAllocations = $this->service->stockAllocationSnapshot($customerInvoice);
+        $previousCustomerId = $customerInvoice->pharmacy_customer_id
+            ? (int) $customerInvoice->pharmacy_customer_id
+            : null;
 
         $customerInvoice->update($this->validatedHeader($request));
         $customerInvoice->lines()->delete();
@@ -179,12 +187,26 @@ class CustomerInvoiceController extends Controller
 
         try {
             $this->service->recalculate($customerInvoice->fresh('lines'));
+            $this->service->syncCustomerCreditFromInvoice(
+                $customerInvoice->fresh() ?? $customerInvoice,
+                $previousCustomerId
+            );
             $this->service->assertCreditLimit($customerInvoice->fresh());
             // Deleted lines return qty; new/updated lines reduce stock again.
             $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
         } catch (ValidationException $e) {
+            $this->service->syncCustomerCreditFromInvoice(
+                $customerInvoice->fresh() ?? $customerInvoice,
+                $previousCustomerId
+            );
+
             return back()->withInput()->withErrors($e->errors());
         } catch (\InvalidArgumentException $e) {
+            $this->service->syncCustomerCreditFromInvoice(
+                $customerInvoice->fresh() ?? $customerInvoice,
+                $previousCustomerId
+            );
+
             return back()->withInput()->withErrors(['credit' => $e->getMessage()]);
         }
 

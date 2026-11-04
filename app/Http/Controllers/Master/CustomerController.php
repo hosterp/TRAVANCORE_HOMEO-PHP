@@ -243,7 +243,8 @@ class CustomerController extends Controller
 
         $data['credit_limit_amount'] = $limit;
         $data['credit_limit'] = $limit;
-        $data['credit_used_amount'] = $existing ? $existing->postedCreditOutstanding() : 0.0;
+        // Used mirrors Credit Used on the form (posted + open draft/holding).
+        $data['credit_used_amount'] = $used;
         $data['credit_remaining_amount'] = max(0.0, round($limit - $used, 2));
 
         $days = (int) ($data['credit_limit_days'] ?? 0);

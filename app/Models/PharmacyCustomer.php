@@ -98,8 +98,8 @@ class PharmacyCustomer extends Model
             'invoices as open_credit_total' => function ($q): void {
                 $q->where('payment_mode', 'credit')
                     ->where(function ($inner): void {
-                        $inner->whereIn('state', ['draft', 'holding'])
-                            ->orWhereIn('status', ['draft', 'holding']);
+                        $inner->whereIn('state', ['draft', 'holding', 'moved_to_holding'])
+                            ->orWhereIn('status', ['draft', 'holding', 'moved_to_holding']);
                     });
             },
         ], 'total');
@@ -170,8 +170,8 @@ class PharmacyCustomer extends Model
                 ->whereKey($exceptInvoiceId)
                 ->where('payment_mode', 'credit')
                 ->where(function ($q): void {
-                    $q->whereIn('state', ['draft', 'holding'])
-                        ->orWhereIn('status', ['draft', 'holding']);
+                    $q->whereIn('state', ['draft', 'holding', 'moved_to_holding'])
+                        ->orWhereIn('status', ['draft', 'holding', 'moved_to_holding']);
                 })
                 ->value('total');
 
@@ -181,8 +181,8 @@ class PharmacyCustomer extends Model
         $query = $this->invoices()
             ->where('payment_mode', 'credit')
             ->where(function ($q): void {
-                $q->whereIn('state', ['draft', 'holding'])
-                    ->orWhereIn('status', ['draft', 'holding']);
+                $q->whereIn('state', ['draft', 'holding', 'moved_to_holding'])
+                    ->orWhereIn('status', ['draft', 'holding', 'moved_to_holding']);
             });
 
         if ($exceptInvoiceId !== null) {
@@ -232,12 +232,13 @@ class PharmacyCustomer extends Model
 
     /**
      * Keep denormalized credit_used / credit_remaining columns aligned with invoices.
+     * Used = posted unpaid balances + open draft/holding credit commitments.
      */
     public function syncCreditCountersFromInvoices(): self
     {
-        $used = $this->postedCreditOutstanding();
+        $used = $this->effectiveCreditUsed();
         $this->credit_used_amount = $used;
-        $this->credit_remaining_amount = max(0.0, round($this->creditLimitValue() - $used - $this->openCreditCommitment(), 2));
+        $this->credit_remaining_amount = max(0.0, round($this->creditLimitValue() - $used, 2));
         $this->save();
 
         return $this->fresh() ?? $this;

@@ -690,7 +690,9 @@ class FlutterApiService
             $locked->stock = round((float) $locked->stock - $quantity, 2);
             $locked->save();
 
-            $this->customerInvoices->recalculate($invoice->fresh('lines'));
+            $freshInvoice = $invoice->fresh('lines') ?? $invoice;
+            $this->customerInvoices->recalculate($freshInvoice);
+            $this->customerInvoices->syncCustomerCreditFromInvoice($freshInvoice->fresh() ?? $freshInvoice);
 
             $creditWarning = null;
             try {
