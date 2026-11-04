@@ -23,15 +23,24 @@ class SupplierInvoiceIndexUiTest extends TestCase
         $response->assertOk();
         $response->assertSee('Supplier Invoices');
         $response->assertDontSee('Color &amp; Status Reference', false);
-        $response->assertSee('>Supplier</th>', false);
+        $response->assertSee('si-th-label', false);
+        $response->assertSee('>Supplier</span>', false);
         $response->assertDontSee('Invoice Paid?');
         $response->assertDontSee('si-paid-col', false);
         $response->assertSee('Invoice Date');
-        $response->assertSee('>Number</th>', false);
-        $response->assertSee('>Balance</th>', false);
-        $response->assertSee('>Subtotal</th>', false);
-        $response->assertSee('>Total</th>', false);
-        $response->assertSee('>Status</th>', false);
+        $response->assertSee('>Number</span>', false);
+        $response->assertSee('>Balance</span>', false);
+        $response->assertSee('>Subtotal</span>', false);
+        $response->assertSee('>Total</span>', false);
+        $response->assertSee('>Status</span>', false);
+        $response->assertSee('si-col-filters', false);
+        $response->assertSee('name="supplier"', false);
+        $response->assertSee('name="invoice_date"', false);
+        $response->assertSee('name="number"', false);
+        $response->assertSee('name="balance"', false);
+        $response->assertSee('name="subtotal"', false);
+        $response->assertSee('name="total"', false);
+        $response->assertSee('name="status"', false);
         $response->assertSee('si-tree-page', false);
         $response->assertSee('si-clickable-row', false);
         $response->assertSee('data-href', false);
@@ -39,6 +48,62 @@ class SupplierInvoiceIndexUiTest extends TestCase
         $response->assertSee('Unpaid Bills');
         $response->assertSee('Paid Bills');
         $response->assertSee('Cancelled Bills');
+    }
+
+    public function test_column_heading_filters_narrow_supplier_number_and_status(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $alpha = PharmacySupplier::query()->create(['name' => 'Alpha ColFilter '.uniqid()]);
+        $beta = PharmacySupplier::query()->create(['name' => 'Beta ColFilter '.uniqid()]);
+
+        $alphaInv = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $alpha->id,
+            'supplier_invoice_no' => 'ALPHA-NO-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'state' => 'paid',
+            'total' => 111,
+            'balance' => 0,
+            'subtotal' => 100,
+        ]);
+        $betaInv = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $beta->id,
+            'supplier_invoice_no' => 'BETA-NO-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+            'total' => 222,
+            'balance' => 222,
+            'subtotal' => 200,
+        ]);
+
+        $alphaNo = $alphaInv->fresh()->displayNumber();
+        $betaNo = $betaInv->fresh()->displayNumber();
+
+        $bySupplier = $this->get(route('supplier-invoices.index', [
+            'supplier' => 'Alpha ColFilter',
+        ]));
+        $bySupplier->assertOk();
+        $bySupplier->assertSee($alphaNo);
+        $bySupplier->assertDontSee($betaNo);
+        $bySupplier->assertSee('Clear column filters');
+
+        $byNumber = $this->get(route('supplier-invoices.index', [
+            'number' => $betaInv->supplier_invoice_no,
+        ]));
+        $byNumber->assertOk();
+        $byNumber->assertSee($betaNo);
+        $byNumber->assertDontSee($alphaNo);
+
+        $byStatus = $this->get(route('supplier-invoices.index', [
+            'status' => 'paid',
+            'supplier' => 'ColFilter',
+        ]));
+        $byStatus->assertOk();
+        $byStatus->assertSee($alphaNo);
+        $byStatus->assertDontSee($betaNo);
     }
 
     public function test_window_views_filter_paid_unpaid_and_cancelled_bills(): void

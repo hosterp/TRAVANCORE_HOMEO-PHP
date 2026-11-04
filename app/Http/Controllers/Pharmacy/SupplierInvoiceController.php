@@ -44,6 +44,16 @@ class SupplierInvoiceController extends Controller
             $view = 'all';
         }
 
+        $filters = [
+            'supplier' => trim((string) $request->input('supplier', '')),
+            'invoice_date' => trim((string) $request->input('invoice_date', '')),
+            'number' => trim((string) $request->input('number', '')),
+            'balance' => trim((string) $request->input('balance', '')),
+            'subtotal' => trim((string) $request->input('subtotal', '')),
+            'total' => trim((string) $request->input('total', '')),
+            'status' => trim((string) $request->input('status', '')),
+        ];
+
         $query = SupplierInvoice::query()->with('supplier');
 
         match ($view) {
@@ -53,6 +63,8 @@ class SupplierInvoiceController extends Controller
             'cancelled' => $query->where('state', 'cancelled'),
             default => null,
         };
+
+        $this->applyIndexColumnFilters($query, $filters);
 
         $titles = [
             'unpaid' => 'Unpaid Bills',
@@ -65,6 +77,7 @@ class SupplierInvoiceController extends Controller
             'invoices' => $query->orderByDesc('id')->paginate(20)->withQueryString(),
             'activeView' => $view,
             'title' => $titles[$view],
+            'filters' => $filters,
             'windowViews' => [
                 'all' => 'All Bills',
                 'unpaid' => 'Unpaid Bills',
@@ -72,6 +85,72 @@ class SupplierInvoiceController extends Controller
                 'cancelled' => 'Cancelled Bills',
             ],
         ]);
+    }
+
+    /**
+     * Heading-wise column search on the supplier invoice tree.
+     *
+     * @param  Builder<SupplierInvoice>  $query
+     * @param  array{supplier:string,invoice_date:string,number:string,balance:string,subtotal:string,total:string,status:string}  $filters
+     */
+    private function applyIndexColumnFilters(Builder $query, array $filters): void
+    {
+        if ($filters['supplier'] !== '') {
+            $like = '%'.$filters['supplier'].'%';
+            $query->whereHas('supplier', fn (Builder $supplier) => $supplier->where('name', 'ilike', $like));
+        }
+
+        if ($filters['invoice_date'] !== '') {
+            $raw = $filters['invoice_date'];
+            $parsed = null;
+            if (preg_match('/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/', $raw, $m)) {
+                $parsed = sprintf('%04d-%02d-%02d', (int) $m[3], (int) $m[2], (int) $m[1]);
+            } elseif (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) {
+                $parsed = $raw;
+            }
+
+            if ($parsed !== null) {
+                $query->whereDate('invoice_date', $parsed);
+            } else {
+                $query->whereRaw("to_char(invoice_date, 'DD/MM/YYYY') ILIKE ?", ['%'.$raw.'%']);
+            }
+        }
+
+        if ($filters['number'] !== '') {
+            $like = '%'.$filters['number'].'%';
+            $query->where(function (Builder $inner) use ($like): void {
+                $inner->where('pharmacy_inv_no', 'ilike', $like)
+                    ->orWhere('supplier_invoice_no', 'ilike', $like)
+                    ->orWhereRaw('CAST(id AS TEXT) ILIKE ?', [$like]);
+            });
+        }
+
+        foreach (['balance', 'subtotal', 'total'] as $amountField) {
+            if ($filters[$amountField] === '') {
+                continue;
+            }
+            $digits = preg_replace('/[^\d.]/', '', $filters[$amountField]) ?? '';
+            if ($digits === '') {
+                continue;
+            }
+            $query->whereRaw('CAST('.$amountField.' AS TEXT) ILIKE ?', ['%'.$digits.'%']);
+        }
+
+        if ($filters['status'] !== '') {
+            $status = strtolower($filters['status']);
+            $state = match ($status) {
+                'open', 'posted' => 'posted',
+                'paid' => 'paid',
+                'cancelled', 'canceled' => 'cancelled',
+                'draft' => 'draft',
+                default => null,
+            };
+            if ($state !== null) {
+                $query->where('state', $state);
+            } else {
+                $query->where('state', 'ilike', '%'.$filters['status'].'%');
+            }
+        }
     }
 
     /**
@@ -151,15 +230,11 @@ class SupplierInvoiceController extends Controller
 
         $redirect = redirect()->route('supplier-invoices.edit', $invoice);
 
-        // create() always redirects to edit — reflash so pay→create→edit keeps print overlay data.
-        foreach (['status', 'success', 'print_after_pay_id'] as $flashKey) {
+        // Reflash status only — do not revive the old pay→create print-preview overlay.
+        foreach (['status', 'success'] as $flashKey) {
             if (session()->has($flashKey)) {
                 $redirect->with($flashKey, session($flashKey));
             }
-        }
-
-        if ($request->filled('print_paid')) {
-            $redirect->with('print_after_pay_id', (int) $request->query('print_paid'));
         }
 
         return $redirect;
@@ -335,12 +410,11 @@ class SupplierInvoiceController extends Controller
             return back()->withErrors(['pay' => $e->getMessage()]);
         }
 
-        // Stay on the paid bill (Odoo 17 style) — no new-invoice + print-preview overlay.
-        // The form opens the Print action in a new tab once.
+        // Stay on the paid bill. No print-preview overlay / Close·New Invoice chrome (FTC-205/206).
+        // Users print via Print Invoice (F10) when they want it.
         return redirect()
             ->route('supplier-invoices.edit', $supplierInvoice)
-            ->with('status', 'Payment registered.')
-            ->with('open_print_after_pay', true);
+            ->with('status', 'Payment registered.');
     }
 
     public function cancel(SupplierInvoice $supplierInvoice): RedirectResponse

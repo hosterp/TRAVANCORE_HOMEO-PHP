@@ -679,17 +679,6 @@
         <form id="group-discount-form" method="post" action="{{ route('supplier-invoices.group-discount', $invoice) }}" style="display:none">@csrf</form>
     @endif
 
-    {{-- Odoo 17-style print after pay: open Print in a new tab; stay on the paid form (no preview overlay). --}}
-    @if (session('open_print_after_pay') && $invoice->exists)
-        <script>
-        (function () {
-            var printUrl = @json(route('supplier-invoices.print', $invoice));
-            window.setTimeout(function () {
-                window.open(printUrl, '_blank', 'noopener');
-            }, 50);
-        })();
-        </script>
-    @endif
 </div>
 
 @php

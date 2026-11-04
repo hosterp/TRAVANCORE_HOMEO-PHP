@@ -143,7 +143,7 @@ class SupplierInvoiceSupplierRequiredTest extends TestCase
         ]);
 
         $response->assertRedirect(route('supplier-invoices.edit', $invoice));
-        $response->assertSessionHas('open_print_after_pay', true);
+        $response->assertSessionMissing('open_print_after_pay');
         $this->assertSame('paid', $invoice->fresh()->state);
     }
 }
