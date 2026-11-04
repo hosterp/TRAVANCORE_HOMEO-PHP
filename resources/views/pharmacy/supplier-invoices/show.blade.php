@@ -56,10 +56,12 @@
         <div class="summary-card highlight">
             <span class="summary-label">Total</span>
             <strong>₹ {{ number_format($invoice->total, 2) }}</strong>
+            <input type="hidden" id="summary-total" value="{{ number_format((float) ($invoice->total ?? 0), 2, '.', '') }}">
         </div>
         <div class="summary-card">
             <span class="summary-label">Balance</span>
             <strong>₹ {{ number_format($invoice->balance ?? $invoice->total, 2) }}</strong>
+            <input type="hidden" id="summary-balance" value="{{ number_format((float) ($invoice->balance ?? $invoice->total ?? 0), 2, '.', '') }}">
         </div>
     </div>
 

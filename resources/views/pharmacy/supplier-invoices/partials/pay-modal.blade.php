@@ -6,7 +6,13 @@
     $payDate = now()->format('Y-m-d');
     $payRef = $invoice->displayNumber();
     $hasSavedSupplier = filled($invoice->pharmacy_supplier_id);
+    $openPayPending = (bool) session('open_pay', false) || $errors->has('staff_password');
 @endphp
+{{-- Early flag so the invoice form can skip supplier autofocus before scripts run. --}}
+<script>
+window.pharmacySupplierPayPasswordPending = @json($openPayPending)
+    || new URLSearchParams(window.location.search).get('open_pay') === '1';
+</script>
 {{-- Pay fields stay hidden; Pay goes straight to the password wizard (no Register Payment). --}}
 <form method="post" action="{{ route('supplier-invoices.pay', $invoice) }}" id="pay-modal-form" hidden aria-hidden="true">
     @csrf
@@ -62,6 +68,7 @@
     </div>
 </div>
 
+@push('scripts')
 <script>
 (function () {
     var passwordWizard = document.getElementById('pay-password-wizard');
@@ -78,11 +85,8 @@
     var remarksHidden = document.getElementById('pay-remarks-hidden');
     var passwordErrorEl = document.getElementById('pay-staff-password-error');
     var hasSavedSupplier = @json($hasSavedSupplier);
-    var openPayPending = @json((bool) session('open_pay', false))
-        || new URLSearchParams(window.location.search).get('open_pay') === '1'
-        || @json($errors->has('staff_password'));
-    // Let the invoice form skip supplier autofocus while the password wizard is pending.
-    window.pharmacySupplierPayPasswordPending = openPayPending;
+    var openPayPending = !!window.pharmacySupplierPayPasswordPending;
+    var openedOnce = false;
 
     function money(n) {
         var v = parseFloat(n);
@@ -130,6 +134,14 @@
         if (supplierSearch && document.activeElement === supplierSearch) {
             supplierSearch.blur();
         }
+        var active = document.activeElement;
+        if (active && active !== staffPasswordEl && active.closest && !passwordWizard.contains(active)) {
+            try {
+                active.blur();
+            } catch (err) {
+                // Ignore elements that cannot blur.
+            }
+        }
     }
 
     function focusStaffPassword() {
@@ -156,13 +168,14 @@
         if (typeof window.requestAnimationFrame === 'function') {
             window.requestAnimationFrame(focusStaffPassword);
         }
-        // Retry after the invoice form's initial supplier focus / combobox bind.
-        window.setTimeout(focusStaffPassword, 50);
-        window.setTimeout(focusStaffPassword, 150);
-        window.setTimeout(focusStaffPassword, 300);
+        // Retry after invoice form init / combobox bind / browser autofocus.
+        [50, 100, 200, 400].forEach(function (ms) {
+            window.setTimeout(focusStaffPassword, ms);
+        });
     }
 
-    function openPasswordWizard() {
+    function openPasswordWizard(options) {
+        options = options || {};
         if (!supplierIsSelected()) {
             window.alert('Select a supplier before paying this bill.');
             var supplierField = document.getElementById('invoice-supplier');
@@ -172,24 +185,26 @@
             } else if (supplierField) {
                 supplierField.focus();
             }
-            return;
+            return false;
         }
         var amount = syncPayAmountFromInvoice();
         if (amount < 0.01) {
             window.alert('Add products and save before paying this bill.');
-            return;
+            return false;
         }
         clearCompetingAutofocus();
         passwordWizard.hidden = false;
         passwordWizard.setAttribute('aria-hidden', 'false');
         document.body.classList.add('pay-modal-open');
-        if (staffPasswordEl) {
+        if (staffPasswordEl && !options.keepPassword) {
             staffPasswordEl.value = '';
         }
-        if (remarksEl) {
+        if (remarksEl && !options.keepRemarks) {
             remarksEl.value = '';
         }
         focusStaffPasswordSoon();
+        openedOnce = true;
+        return true;
     }
 
     function closePasswordWizard() {
@@ -244,12 +259,12 @@
         focusStaffPassword: focusStaffPassword
     };
 
-    // After Pay saves the invoice, open password wizard only (no register-payment page).
-    if (openPayPending) {
-        window.setTimeout(function () {
+    document.querySelectorAll('.js-open-pay-modal').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+            e.preventDefault();
             openPasswordWizard();
-        }, 30);
-    }
+        });
+    });
 
     document.querySelectorAll('.js-close-password-wizard').forEach(function (el) {
         el.addEventListener('click', function (e) {
@@ -276,7 +291,7 @@
         });
     }
 
-    // Keep keyboard focus inside the password wizard while it is open.
+    // Keep focus inside the wizard, but allow Tab between password / remarks / buttons.
     document.addEventListener('focusin', function (e) {
         if (passwordWizard.hidden) {
             return;
@@ -292,5 +307,17 @@
             closePasswordWizard();
         }
     });
+
+    // Fallback open when no invoice-form script will call us (e.g. show page).
+    if (openPayPending) {
+        window.setTimeout(function () {
+            if (!openedOnce) {
+                openPasswordWizard({ keepPassword: false });
+            } else {
+                focusStaffPasswordSoon();
+            }
+        }, 80);
+    }
 })();
 </script>
+@endpush

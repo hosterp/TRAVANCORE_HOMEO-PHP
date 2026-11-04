@@ -50,6 +50,33 @@ class SupplierInvoicePayModalTest extends TestCase
         $response->assertSee('openPasswordWizard();', false);
         $response->assertSee('focusStaffPasswordSoon', false);
         $response->assertSee('pharmacySupplierPayPasswordPending', false);
+        $response->assertSee('js-open-pay-modal', false);
+        $response->assertSee(route('supplier-invoices.pay', $invoice), false);
+    }
+
+    public function test_show_page_pay_button_opens_password_wizard(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $this->supplierId(),
+            'invoice_date' => now()->toDateString(),
+            'state' => 'posted',
+            'total' => 500,
+            'balance' => 500,
+        ]);
+
+        $response = $this->get(route('supplier-invoices.show', $invoice));
+        $response->assertOk();
+        $response->assertSee('js-open-pay-modal', false);
+        $response->assertSee('Invoice Password Wizard');
+        $response->assertSee('Staff Password');
+        $response->assertSee("querySelectorAll('.js-open-pay-modal')", false);
+        $response->assertSee('id="summary-total"', false);
+        $response->assertSee('id="summary-balance"', false);
         $response->assertSee(route('supplier-invoices.pay', $invoice), false);
     }
 

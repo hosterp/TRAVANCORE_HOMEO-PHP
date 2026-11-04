@@ -2491,6 +2491,15 @@
     }
 
     recalcInvoice();
+
+    // Open staff-password wizard only after form/combobox init so supplier autofocus cannot win.
+    if (
+        window.pharmacySupplierPayPasswordPending
+        && window.pharmacyPayFlow
+        && typeof window.pharmacyPayFlow.openPasswordWizard === 'function'
+    ) {
+        window.pharmacyPayFlow.openPasswordWizard();
+    }
 })();
 </script>
 @endpush
