@@ -117,17 +117,9 @@
         text-transform: uppercase;
         color: #334155;
     }
-    .po-form-page .po-field select,
-    .po-form-page .po-field input {
-        height: 36px;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        padding: 0 0.55rem;
-        background: #fff;
-        font: inherit;
-        width: 100%;
-        box-sizing: border-box;
-    }
+    /* Style only real inputs / non-combobox selects — never the hidden master <select>. */
+    .po-form-page .po-field select:not(.invoice-master-select-sr),
+    .po-form-page .po-field > input,
     .po-form-page .po-field .invoice-master-combobox .js-master-combobox-search {
         height: 36px;
         border: 1px solid #cbd5e1;
@@ -138,22 +130,38 @@
         width: 100%;
         box-sizing: border-box;
     }
-    .po-form-page .po-field-accent select,
-    .po-form-page .po-field-accent input,
+    .po-form-page .po-field-accent select:not(.invoice-master-select-sr),
+    .po-form-page .po-field-accent > input,
     .po-form-page .po-field-accent .invoice-master-combobox .js-master-combobox-search {
         background: #f3e8ff;
         border-color: #c4b5fd;
     }
-    .po-form-page .po-field.is-locked select,
-    .po-form-page .po-field.is-locked input,
+    .po-form-page .po-field.is-locked select:not(.invoice-master-select-sr),
+    .po-form-page .po-field.is-locked > input,
     .po-form-page .po-field.is-locked .invoice-master-combobox .js-master-combobox-search {
         pointer-events: none;
         background: #f8fafc;
     }
-    .po-form-page .po-field-accent.is-locked select,
-    .po-form-page .po-field-accent.is-locked input,
+    .po-form-page .po-field-accent.is-locked select:not(.invoice-master-select-sr),
+    .po-form-page .po-field-accent.is-locked > input,
     .po-form-page .po-field-accent.is-locked .invoice-master-combobox .js-master-combobox-search {
         background: #f3e8ff;
+    }
+    /* FTC-210: force-hide combobox backing selects so fields look/type like editable inputs. */
+    .po-form-page .invoice-master-combobox > select.invoice-master-select-sr {
+        position: absolute !important;
+        width: 1px !important;
+        height: 1px !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        padding: 0 !important;
+        margin: -1px !important;
+        overflow: hidden !important;
+        clip: rect(0, 0, 0, 0) !important;
+        clip-path: inset(50%) !important;
+        border: 0 !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
     }
     .po-form-page .po-filter-grid .invoice-master-combobox,
     .po-form-page #po-orders-body td:has(.invoice-master-combobox) {
@@ -214,7 +222,7 @@
         text-align: right;
         font: inherit;
     }
-    .po-form-page .po-line-select {
+    .po-form-page select.po-line-select:not(.invoice-master-select-sr) {
         width: 100%;
         min-width: 6.5rem;
         max-width: 12rem;
@@ -1053,7 +1061,7 @@
 
     function lineCombobox(field, selectClass, createUrl, options, selectedId, inputName) {
         var label = labelForOption(options, selectedId);
-        var attrs = ' class="po-line-select ' + escapeHtml(selectClass) + ' invoice-master-select-sr" data-field="' + escapeHtml(field) + '" tabindex="-1" aria-hidden="true"';
+        var attrs = ' class="' + escapeHtml(selectClass) + ' invoice-master-select-sr" data-field="' + escapeHtml(field) + '" tabindex="-1" aria-hidden="true"';
         if (inputName) {
             attrs += ' name="' + escapeHtml(inputName) + '" form="po-create-form"';
         }

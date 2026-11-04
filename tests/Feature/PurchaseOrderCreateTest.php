@@ -247,5 +247,9 @@ class PurchaseOrderCreateTest extends TestCase
         $response->assertSee(route('masters.medicines.quick-store'), false);
         $response->assertSee('lineCombobox', false);
         $response->assertSee('class="invoice-master-select-sr"', false);
+        // Backing selects must stay visually hidden (no native dropdown chrome).
+        $response->assertSee('clip-path: inset(50%)', false);
+        $response->assertSee('min-width: 0 !important', false);
+        $response->assertSee('select:not(.invoice-master-select-sr)', false);
     }
 }
