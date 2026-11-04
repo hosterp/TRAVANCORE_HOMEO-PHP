@@ -222,4 +222,30 @@ class PurchaseOrderCreateTest extends TestCase
         $this->assertSame(1, $order->lines()->count());
         $this->assertSame(3.0, (float) $order->lines()->first()->qty);
     }
+
+    public function test_create_form_uses_editable_master_combobox_fields(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $response = $this->get(route('purchase-orders.create'));
+        $response->assertOk();
+        // FTC-210: PO filter masters are typeable comboboxes, not locked dropdowns.
+        $response->assertSee('invoice-master-combobox', false);
+        $response->assertSee('js-master-combobox-search', false);
+        $response->assertSee('invoice-master-combobox.js', false);
+        $response->assertSee('Type to filter or create…', false);
+        $response->assertSee('id="po-supplier-search"', false);
+        $response->assertSee('id="po-medicine-search"', false);
+        $response->assertSee('id="po-potency-search"', false);
+        $response->assertSee('id="po-company-search"', false);
+        $response->assertSee('id="po-packing-search"', false);
+        $response->assertSee('id="po-group-search"', false);
+        $response->assertSee(route('masters.suppliers.quick-store'), false);
+        $response->assertSee(route('masters.medicines.quick-store'), false);
+        $response->assertSee('lineCombobox', false);
+        $response->assertSee('class="invoice-master-select-sr"', false);
+    }
 }

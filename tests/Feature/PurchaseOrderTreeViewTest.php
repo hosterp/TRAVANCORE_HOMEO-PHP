@@ -96,8 +96,10 @@ class PurchaseOrderTreeViewTest extends TestCase
             ->assertSee('id="po-history-open"', false)
             ->assertSee('id="po-orders-add-line"', false)
             ->assertSee('appendManualOrderLine', false)
-            ->assertSee('data-field="medicine_id"', false)
-            ->assertSee('data-field="potency_id"', false)
-            ->assertSee('data-field="packing_id"', false);
+            ->assertSee('lineCombobox', false)
+            ->assertSee('js-line-medicine', false)
+            ->assertSee('js-line-potency', false)
+            ->assertSee('js-line-packing', false)
+            ->assertSee('invoice-master-combobox', false);
     }
 }

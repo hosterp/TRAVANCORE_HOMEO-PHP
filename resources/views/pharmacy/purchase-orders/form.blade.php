@@ -128,19 +128,50 @@
         width: 100%;
         box-sizing: border-box;
     }
+    .po-form-page .po-field .invoice-master-combobox .js-master-combobox-search {
+        height: 36px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 0 0.55rem;
+        background: #fff;
+        font: inherit;
+        width: 100%;
+        box-sizing: border-box;
+    }
     .po-form-page .po-field-accent select,
-    .po-form-page .po-field-accent input {
+    .po-form-page .po-field-accent input,
+    .po-form-page .po-field-accent .invoice-master-combobox .js-master-combobox-search {
         background: #f3e8ff;
         border-color: #c4b5fd;
     }
     .po-form-page .po-field.is-locked select,
-    .po-form-page .po-field.is-locked input {
+    .po-form-page .po-field.is-locked input,
+    .po-form-page .po-field.is-locked .invoice-master-combobox .js-master-combobox-search {
         pointer-events: none;
         background: #f8fafc;
     }
     .po-form-page .po-field-accent.is-locked select,
-    .po-form-page .po-field-accent.is-locked input {
+    .po-form-page .po-field-accent.is-locked input,
+    .po-form-page .po-field-accent.is-locked .invoice-master-combobox .js-master-combobox-search {
         background: #f3e8ff;
+    }
+    .po-form-page .po-filter-grid .invoice-master-combobox,
+    .po-form-page #po-orders-body td:has(.invoice-master-combobox) {
+        overflow: visible;
+    }
+    .po-form-page .po-line-select-wrap {
+        min-width: 6.5rem;
+        max-width: 12rem;
+    }
+    .po-form-page .po-line-select-wrap .js-master-combobox-search {
+        height: 32px;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        padding: 0 0.35rem;
+        font: inherit;
+        background: #fff;
+        width: 100%;
+        box-sizing: border-box;
     }
     .po-form-page .po-tabs {
         display: flex;
@@ -318,6 +349,12 @@
     $isConfirmed = $purchaseOrder !== null;
     $state = $purchaseOrder?->state ?? 'draft';
     $filtersLocked = $isConfirmed;
+    $filterSupplierLabel = optional($suppliers->firstWhere('id', $filters['pharmacy_supplier_id'] ?? null))->name ?? '';
+    $filterMedicineLabel = optional($medicines->firstWhere('id', $filters['medicine_id'] ?? null))->name ?? '';
+    $filterPotencyLabel = optional($potencies->firstWhere('id', $filters['potency_id'] ?? null))->name ?? '';
+    $filterCompanyLabel = optional($companies->firstWhere('id', $filters['company_id'] ?? null))->name ?? '';
+    $filterPackingLabel = optional($packings->firstWhere('id', $filters['packing_id'] ?? null))->name ?? '';
+    $filterGroupLabel = optional($groups->firstWhere('id', $filters['group_id'] ?? null))->name ?? '';
 @endphp
 <div class="list-page invoice-page po-form-page">
     @if (session('status'))
@@ -384,71 +421,113 @@
 
         <div class="po-filter-grid">
             <div class="po-field po-field-accent {{ $filtersLocked ? 'is-locked' : '' }}">
-                <label for="po-supplier">Supplier</label>
-                <select id="po-supplier" name="pharmacy_supplier_id" @disabled($filtersLocked) @unless($filtersLocked) required @endunless>
-                    <option value="">—</option>
-                    @foreach ($suppliers as $supplier)
-                        <option value="{{ $supplier->id }}" @selected((string) ($filters['pharmacy_supplier_id'] ?? '') === (string) $supplier->id)>
-                            {{ $supplier->name }}
-                        </option>
-                    @endforeach
-                </select>
+                <label for="po-supplier-search">Supplier</label>
+                <div class="invoice-master-combobox" data-create-url="{{ route('masters.suppliers.quick-store') }}">
+                    <select
+                        id="po-supplier"
+                        name="pharmacy_supplier_id"
+                        class="invoice-master-select-sr"
+                        @disabled($filtersLocked)
+                        @unless($filtersLocked) required @endunless
+                        tabindex="-1"
+                        aria-hidden="true"
+                    >
+                        <option value="">—</option>
+                        @foreach ($suppliers as $supplier)
+                            <option value="{{ $supplier->id }}" @selected((string) ($filters['pharmacy_supplier_id'] ?? '') === (string) $supplier->id)>
+                                {{ $supplier->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <input
+                        type="text"
+                        id="po-supplier-search"
+                        class="js-master-combobox-search"
+                        value="{{ $filterSupplierLabel }}"
+                        placeholder="Type to filter or create…"
+                        autocomplete="off"
+                        aria-autocomplete="list"
+                        aria-expanded="false"
+                        @disabled($filtersLocked)
+                    >
+                    <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+                </div>
             </div>
             <div class="po-field {{ $filtersLocked ? 'is-locked' : '' }}">
-                <label for="po-medicine">Medicine</label>
-                <select id="po-medicine" name="medicine_id" @disabled($filtersLocked)>
-                    <option value="">—</option>
-                    @foreach ($medicines as $medicine)
-                        <option value="{{ $medicine->id }}" @selected((string) ($filters['medicine_id'] ?? '') === (string) $medicine->id)>
-                            {{ $medicine->name }}
-                        </option>
-                    @endforeach
-                </select>
+                <label for="po-medicine-search">Medicine</label>
+                <div class="invoice-master-combobox" data-create-url="{{ route('masters.medicines.quick-store') }}">
+                    <select id="po-medicine" name="medicine_id" class="invoice-master-select-sr" @disabled($filtersLocked) tabindex="-1" aria-hidden="true">
+                        <option value="">—</option>
+                        @foreach ($medicines as $medicine)
+                            <option value="{{ $medicine->id }}" @selected((string) ($filters['medicine_id'] ?? '') === (string) $medicine->id)>
+                                {{ $medicine->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <input type="text" id="po-medicine-search" class="js-master-combobox-search" value="{{ $filterMedicineLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false" @disabled($filtersLocked)>
+                    <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+                </div>
             </div>
             <div class="po-field {{ $filtersLocked ? 'is-locked' : '' }}">
-                <label for="po-potency">Potency</label>
-                <select id="po-potency" name="potency_id" @disabled($filtersLocked)>
-                    <option value="">—</option>
-                    @foreach ($potencies as $potency)
-                        <option value="{{ $potency->id }}" @selected((string) ($filters['potency_id'] ?? '') === (string) $potency->id)>
-                            {{ $potency->name }}
-                        </option>
-                    @endforeach
-                </select>
+                <label for="po-potency-search">Potency</label>
+                <div class="invoice-master-combobox" data-create-url="{{ route('masters.potencies.quick-store') }}">
+                    <select id="po-potency" name="potency_id" class="invoice-master-select-sr" @disabled($filtersLocked) tabindex="-1" aria-hidden="true">
+                        <option value="">—</option>
+                        @foreach ($potencies as $potency)
+                            <option value="{{ $potency->id }}" @selected((string) ($filters['potency_id'] ?? '') === (string) $potency->id)>
+                                {{ $potency->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <input type="text" id="po-potency-search" class="js-master-combobox-search" value="{{ $filterPotencyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false" @disabled($filtersLocked)>
+                    <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+                </div>
             </div>
 
             <div class="po-field {{ $filtersLocked ? 'is-locked' : '' }}">
-                <label for="po-company">Company</label>
-                <select id="po-company" name="company_id" @disabled($filtersLocked)>
-                    <option value="">—</option>
-                    @foreach ($companies as $company)
-                        <option value="{{ $company->id }}" @selected((string) ($filters['company_id'] ?? '') === (string) $company->id)>
-                            {{ $company->name }}
-                        </option>
-                    @endforeach
-                </select>
+                <label for="po-company-search">Company</label>
+                <div class="invoice-master-combobox" data-create-url="{{ route('masters.companies.quick-store') }}">
+                    <select id="po-company" name="company_id" class="invoice-master-select-sr" @disabled($filtersLocked) tabindex="-1" aria-hidden="true">
+                        <option value="">—</option>
+                        @foreach ($companies as $company)
+                            <option value="{{ $company->id }}" @selected((string) ($filters['company_id'] ?? '') === (string) $company->id)>
+                                {{ $company->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <input type="text" id="po-company-search" class="js-master-combobox-search" value="{{ $filterCompanyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false" @disabled($filtersLocked)>
+                    <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+                </div>
             </div>
             <div class="po-field {{ $filtersLocked ? 'is-locked' : '' }}">
-                <label for="po-packing">Packing</label>
-                <select id="po-packing" name="packing_id" @disabled($filtersLocked)>
-                    <option value="">—</option>
-                    @foreach ($packings as $packing)
-                        <option value="{{ $packing->id }}" @selected((string) ($filters['packing_id'] ?? '') === (string) $packing->id)>
-                            {{ $packing->name }}
-                        </option>
-                    @endforeach
-                </select>
+                <label for="po-packing-search">Packing</label>
+                <div class="invoice-master-combobox" data-create-url="{{ route('masters.packings.quick-store') }}">
+                    <select id="po-packing" name="packing_id" class="invoice-master-select-sr" @disabled($filtersLocked) tabindex="-1" aria-hidden="true">
+                        <option value="">—</option>
+                        @foreach ($packings as $packing)
+                            <option value="{{ $packing->id }}" @selected((string) ($filters['packing_id'] ?? '') === (string) $packing->id)>
+                                {{ $packing->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <input type="text" id="po-packing-search" class="js-master-combobox-search" value="{{ $filterPackingLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false" @disabled($filtersLocked)>
+                    <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+                </div>
             </div>
             <div class="po-field {{ $filtersLocked ? 'is-locked' : '' }}">
-                <label for="po-group">Group</label>
-                <select id="po-group" name="group_id" @disabled($filtersLocked)>
-                    <option value="">—</option>
-                    @foreach ($groups as $group)
-                        <option value="{{ $group->id }}" @selected((string) ($filters['group_id'] ?? '') === (string) $group->id)>
-                            {{ $group->name }}
-                        </option>
-                    @endforeach
-                </select>
+                <label for="po-group-search">Group</label>
+                <div class="invoice-master-combobox" data-create-url="{{ route('masters.groups.quick-store') }}">
+                    <select id="po-group" name="group_id" class="invoice-master-select-sr" @disabled($filtersLocked) tabindex="-1" aria-hidden="true">
+                        <option value="">—</option>
+                        @foreach ($groups as $group)
+                            <option value="{{ $group->id }}" @selected((string) ($filters['group_id'] ?? '') === (string) $group->id)>
+                                {{ $group->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <input type="text" id="po-group-search" class="js-master-combobox-search" value="{{ $filterGroupLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false" @disabled($filtersLocked)>
+                    <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+                </div>
             </div>
 
             <div class="po-field {{ $filtersLocked ? 'is-locked' : '' }}">
@@ -689,6 +768,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}?v={{ @filemtime(public_path('js/pharmacy/invoice-master-combobox.js')) ?: time() }}"></script>
 <script>
 (function () {
     var isConfirmed = @json($isConfirmed);
@@ -704,6 +784,14 @@
     var historyBody = document.getElementById('po-history-body');
     var ordersBody = document.getElementById('po-orders-body');
     var historyIndex = 0;
+    var masterCreateUrls = {
+        medicines: @json(route('masters.medicines.quick-store')),
+        potencies: @json(route('masters.potencies.quick-store')),
+        packings: @json(route('masters.packings.quick-store')),
+        companies: @json(route('masters.companies.quick-store')),
+        groups: @json(route('masters.groups.quick-store')),
+        racks: @json(route('masters.racks.quick-store'))
+    };
     var masterOptions = {
         medicines: @json($medicines->map(fn ($m) => ['id' => $m->id, 'name' => $m->name])->values()),
         potencies: @json($potencies->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values()),
@@ -712,6 +800,24 @@
         groups: @json($groups->map(fn ($g) => ['id' => $g->id, 'name' => $g->name])->values()),
         racks: @json(($racks ?? collect())->map(fn ($r) => ['id' => $r->id, 'name' => $r->name])->values())
     };
+
+    if (window.PharmacyInvoiceMasterCombobox) {
+        window.PharmacyInvoiceMasterCombobox.bindAll(document);
+    }
+
+    function focusComboboxSearch(selectOrId) {
+        var select = typeof selectOrId === 'string' ? document.getElementById(selectOrId) : selectOrId;
+        if (!select) {
+            return;
+        }
+        var wrap = select.closest('.invoice-master-combobox');
+        var search = wrap ? wrap.querySelector('.js-master-combobox-search') : null;
+        if (search) {
+            search.focus();
+            return;
+        }
+        select.focus();
+    }
 
     function activateOrdersTab() {
         document.querySelectorAll('[data-po-tab]').forEach(function (el) {
@@ -782,10 +888,7 @@
         var supplier = selectedSupplier();
         if (!supplier) {
             alert('Select a supplier first.');
-            var field = document.getElementById('po-supplier');
-            if (field) {
-                field.focus();
-            }
+            focusComboboxSearch('po-supplier');
             return;
         }
         var nameEl = document.getElementById('po-history-supplier-name');
@@ -920,6 +1023,47 @@
         return html;
     }
 
+    function optionsFromFilterSelect(selectId, fallbackList) {
+        var select = document.getElementById(selectId);
+        if (!select) {
+            return fallbackList || [];
+        }
+        var list = [];
+        Array.prototype.forEach.call(select.options, function (opt) {
+            if (!opt.value) {
+                return;
+            }
+            list.push({ id: opt.value, name: String(opt.textContent || '').trim() });
+        });
+        return list.length ? list : (fallbackList || []);
+    }
+
+    function labelForOption(list, selectedId) {
+        var id = String(selectedId || '');
+        if (!id) {
+            return '';
+        }
+        for (var i = 0; i < (list || []).length; i += 1) {
+            if (String(list[i].id) === id) {
+                return list[i].name || '';
+            }
+        }
+        return '';
+    }
+
+    function lineCombobox(field, selectClass, createUrl, options, selectedId, inputName) {
+        var label = labelForOption(options, selectedId);
+        var attrs = ' class="po-line-select ' + escapeHtml(selectClass) + ' invoice-master-select-sr" data-field="' + escapeHtml(field) + '" tabindex="-1" aria-hidden="true"';
+        if (inputName) {
+            attrs += ' name="' + escapeHtml(inputName) + '" form="po-create-form"';
+        }
+        return '<div class="invoice-master-combobox po-line-select-wrap" data-create-url="' + escapeHtml(createUrl) + '">'
+            + '<select' + attrs + '>' + optionHtml(options, selectedId) + '</select>'
+            + '<input type="text" class="js-master-combobox-search" value="' + escapeHtml(label) + '" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">'
+            + '<ul class="invoice-master-suggestions" role="listbox" hidden></ul>'
+            + '</div>';
+    }
+
     function restoreOrdersEmptyRow() {
         if (!ordersBody || ordersBody.querySelector('tr')) {
             return;
@@ -956,28 +1100,28 @@
         }
         var tr = document.createElement('tr');
         tr.className = 'po-manual-draft-line';
-        var medicineSelect = '<select class="po-line-select" data-field="medicine_id" ' + (isConfirmed ? '' : 'name="history_lines[' + idx + '][medicine_id]" form="po-create-form"') + '>'
-            + optionHtml(masterOptions.medicines, prefill.medicine_id) + '</select>';
-        var potencySelect = '<select class="po-line-select" data-field="potency_id" ' + (isConfirmed ? '' : 'name="history_lines[' + idx + '][potency_id]" form="po-create-form"') + '>'
-            + optionHtml(masterOptions.potencies, prefill.potency_id) + '</select>';
-        var packingSelect = '<select class="po-line-select" data-field="packing_id" ' + (isConfirmed ? '' : 'name="history_lines[' + idx + '][packing_id]" form="po-create-form"') + '>'
-            + optionHtml(masterOptions.packings, prefill.packing_id) + '</select>';
-        var companySelect = '<select class="po-line-select" data-field="company_id" ' + (isConfirmed ? '' : 'name="history_lines[' + idx + '][company_id]" form="po-create-form"') + '>'
-            + optionHtml(masterOptions.companies, prefill.company_id) + '</select>';
-        var groupSelect = '<select class="po-line-select" data-field="group_id" ' + (isConfirmed ? '' : 'name="history_lines[' + idx + '][group_id]" form="po-create-form"') + '>'
-            + optionHtml(masterOptions.groups, prefill.group_id) + '</select>';
-        var rackSelect = '<select class="po-line-select" data-field="rack_id" ' + (isConfirmed ? '' : 'name="history_lines[' + idx + '][rack_id]" form="po-create-form"') + '>'
-            + optionHtml(masterOptions.racks, prefill.rack_id) + '</select>';
+        var medicineOpts = optionsFromFilterSelect('po-medicine', masterOptions.medicines);
+        var potencyOpts = optionsFromFilterSelect('po-potency', masterOptions.potencies);
+        var packingOpts = optionsFromFilterSelect('po-packing', masterOptions.packings);
+        var companyOpts = optionsFromFilterSelect('po-company', masterOptions.companies);
+        var groupOpts = optionsFromFilterSelect('po-group', masterOptions.groups);
+        var prefix = isConfirmed ? null : 'history_lines[' + idx + ']';
+        var medicineHtml = lineCombobox('medicine_id', 'js-line-medicine', masterCreateUrls.medicines, medicineOpts, prefill.medicine_id, prefix ? prefix + '[medicine_id]' : null);
+        var potencyHtml = lineCombobox('potency_id', 'js-line-potency', masterCreateUrls.potencies, potencyOpts, prefill.potency_id, prefix ? prefix + '[potency_id]' : null);
+        var packingHtml = lineCombobox('packing_id', 'js-line-packing', masterCreateUrls.packings, packingOpts, prefill.packing_id, prefix ? prefix + '[packing_id]' : null);
+        var companyHtml = lineCombobox('company_id', 'js-line-company', masterCreateUrls.companies, companyOpts, prefill.company_id, prefix ? prefix + '[company_id]' : null);
+        var groupHtml = lineCombobox('group_id', 'js-line-group', masterCreateUrls.groups, groupOpts, prefill.group_id, prefix ? prefix + '[group_id]' : null);
+        var rackHtml = lineCombobox('rack_id', 'js-line-rack', masterCreateUrls.racks, masterOptions.racks, prefill.rack_id, prefix ? prefix + '[rack_id]' : null);
         var qtyInput = '<input type="number" step="0.01" min="0.01" class="po-new-order" data-field="qty" '
             + (isConfirmed ? '' : 'name="history_lines[' + idx + '][qty]" form="po-create-form" ')
             + 'value="' + qty.toFixed(2) + '">';
         tr.innerHTML =
-            '<td>' + medicineSelect + '</td>'
-            + '<td>' + potencySelect + '</td>'
-            + '<td>' + packingSelect + '</td>'
-            + '<td>' + companySelect + '</td>'
-            + '<td>' + groupSelect + '</td>'
-            + '<td>' + rackSelect + '</td>'
+            '<td>' + medicineHtml + '</td>'
+            + '<td>' + potencyHtml + '</td>'
+            + '<td>' + packingHtml + '</td>'
+            + '<td>' + companyHtml + '</td>'
+            + '<td>' + groupHtml + '</td>'
+            + '<td>' + rackHtml + '</td>'
             + '<td class="num">' + qtyInput + '</td>'
             + '<td class="po-line-actions">'
             + (isConfirmed ? '<button type="button" class="po-line-save" title="Save line">Add</button>' : '')
@@ -1000,10 +1144,10 @@
         }
 
         ordersBody.appendChild(tr);
-        var medicineField = tr.querySelector('[data-field="medicine_id"]');
-        if (medicineField) {
-            medicineField.focus();
+        if (window.PharmacyInvoiceMasterCombobox) {
+            window.PharmacyInvoiceMasterCombobox.bindAll(tr);
         }
+        focusComboboxSearch(tr.querySelector('[data-field="medicine_id"]'));
     }
 
     function readManualLine(tr) {
@@ -1021,10 +1165,7 @@
         var fields = readManualLine(tr);
         if (!fields.medicine_id) {
             alert('Select a product (medicine) before adding the line.');
-            var medicineField = tr.querySelector('[data-field="medicine_id"]');
-            if (medicineField) {
-                medicineField.focus();
-            }
+            focusComboboxSearch(tr.querySelector('[data-field="medicine_id"]'));
             return;
         }
         var qty = Number(fields.qty || 0);
@@ -1131,7 +1272,7 @@
             var supplier = document.getElementById('po-supplier');
             if (supplier && !supplier.value) {
                 event.preventDefault();
-                supplier.focus();
+                focusComboboxSearch(supplier);
                 if (supplier.reportValidity) {
                     supplier.reportValidity();
                 }
