@@ -87,6 +87,8 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
     var hasSavedSupplier = @json($hasSavedSupplier);
     var openPayPending = !!window.pharmacySupplierPayPasswordPending;
     var openedOnce = false;
+    var passwordHasFocus = false;
+    var focusRetryTimers = [];
 
     function money(n) {
         var v = parseFloat(n);
@@ -134,19 +136,23 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
         if (supplierSearch && document.activeElement === supplierSearch) {
             supplierSearch.blur();
         }
-        var active = document.activeElement;
-        if (active && active !== staffPasswordEl && active.closest && !passwordWizard.contains(active)) {
-            try {
-                active.blur();
-            } catch (err) {
-                // Ignore elements that cannot blur.
-            }
-        }
     }
 
-    function focusStaffPassword() {
+    function clearFocusRetries() {
+        focusRetryTimers.forEach(function (id) {
+            window.clearTimeout(id);
+        });
+        focusRetryTimers = [];
+    }
+
+    function focusStaffPassword(options) {
+        options = options || {};
         if (!staffPasswordEl || passwordWizard.hidden) {
-            return;
+            return false;
+        }
+        // Do not disturb typing — retries / focus traps must not re-select the field.
+        if (document.activeElement === staffPasswordEl || passwordHasFocus) {
+            return true;
         }
         clearCompetingAutofocus();
         try {
@@ -154,23 +160,41 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
         } catch (err) {
             staffPasswordEl.focus();
         }
-        if (typeof staffPasswordEl.select === 'function') {
-            try {
-                staffPasswordEl.select();
-            } catch (selectErr) {
-                // Password inputs may not support select() in every browser.
+        if (document.activeElement === staffPasswordEl) {
+            passwordHasFocus = true;
+            clearFocusRetries();
+            // Select only on the first empty open so caret is ready; never while typing.
+            if (options.select && !staffPasswordEl.value) {
+                try {
+                    staffPasswordEl.select();
+                } catch (selectErr) {
+                    // Password inputs may not support select() in every browser.
+                }
             }
+            return true;
         }
+        return false;
     }
 
     function focusStaffPasswordSoon() {
-        focusStaffPassword();
-        if (typeof window.requestAnimationFrame === 'function') {
-            window.requestAnimationFrame(focusStaffPassword);
+        clearFocusRetries();
+        passwordHasFocus = false;
+        if (focusStaffPassword({ select: true })) {
+            return;
         }
-        // Retry after invoice form init / combobox bind / browser autofocus.
-        [50, 100, 200, 400].forEach(function (ms) {
-            window.setTimeout(focusStaffPassword, ms);
+        if (typeof window.requestAnimationFrame === 'function') {
+            window.requestAnimationFrame(function () {
+                focusStaffPassword({ select: true });
+            });
+        }
+        // Retry only until the password field actually has focus, then stop.
+        [50, 100, 200, 400, 700].forEach(function (ms) {
+            focusRetryTimers.push(window.setTimeout(function () {
+                if (passwordWizard.hidden || passwordHasFocus) {
+                    return;
+                }
+                focusStaffPassword({ select: true });
+            }, ms));
         });
     }
 
@@ -202,12 +226,15 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
         if (remarksEl && !options.keepRemarks) {
             remarksEl.value = '';
         }
+        passwordHasFocus = false;
         focusStaffPasswordSoon();
         openedOnce = true;
         return true;
     }
 
     function closePasswordWizard() {
+        clearFocusRetries();
+        passwordHasFocus = false;
         passwordWizard.hidden = true;
         passwordWizard.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('pay-modal-open');
@@ -221,7 +248,8 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
                 passwordErrorEl.hidden = false;
                 passwordErrorEl.textContent = 'Staff password is required.';
             }
-            focusStaffPassword();
+            passwordHasFocus = false;
+            focusStaffPassword({ select: true });
             if (staffPasswordEl && typeof staffPasswordEl.setCustomValidity === 'function') {
                 staffPasswordEl.setCustomValidity('Staff password is required.');
                 staffPasswordEl.reportValidity();
@@ -282,7 +310,17 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
     }
 
     if (staffPasswordEl) {
+        staffPasswordEl.addEventListener('focus', function () {
+            passwordHasFocus = true;
+            clearFocusRetries();
+        });
+        staffPasswordEl.addEventListener('input', function () {
+            passwordHasFocus = true;
+            clearFocusRetries();
+        });
         staffPasswordEl.addEventListener('keydown', function (e) {
+            passwordHasFocus = true;
+            clearFocusRetries();
             if (e.key === 'Enter') {
                 e.preventDefault();
                 e.stopPropagation();
@@ -291,7 +329,7 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
         });
     }
 
-    // Keep focus inside the wizard, but allow Tab between password / remarks / buttons.
+    // Restore focus if something outside the wizard steals it — without selecting typed text.
     document.addEventListener('focusin', function (e) {
         if (passwordWizard.hidden) {
             return;
@@ -299,7 +337,8 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
         if (passwordWizard.contains(e.target)) {
             return;
         }
-        focusStaffPassword();
+        passwordHasFocus = false;
+        focusStaffPassword({ select: false });
     });
 
     document.addEventListener('keydown', function (e) {
@@ -313,7 +352,7 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
         window.setTimeout(function () {
             if (!openedOnce) {
                 openPasswordWizard({ keepPassword: false });
-            } else {
+            } else if (!passwordHasFocus) {
                 focusStaffPasswordSoon();
             }
         }, 80);

@@ -49,6 +49,8 @@ class SupplierInvoicePayModalTest extends TestCase
         $response->assertSee('name="payment_amount"', false);
         $response->assertSee('openPasswordWizard();', false);
         $response->assertSee('focusStaffPasswordSoon', false);
+        $response->assertSee('passwordHasFocus', false);
+        $response->assertSee('clearFocusRetries', false);
         $response->assertSee('pharmacySupplierPayPasswordPending', false);
         $response->assertSee('js-open-pay-modal', false);
         $response->assertSee(route('supplier-invoices.pay', $invoice), false);
