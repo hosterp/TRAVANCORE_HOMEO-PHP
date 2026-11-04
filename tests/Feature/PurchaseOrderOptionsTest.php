@@ -125,12 +125,15 @@ class PurchaseOrderOptionsTest extends TestCase
 
         $this->get(route('supplier-invoices.edit', $invoice))
             ->assertOk()
-            ->assertSee('— Select PO —')
+            ->assertSee('list="po-number-suggestions"', false)
+            ->assertSee('id="po-number-suggestions"', false)
+            ->assertDontSee('<select id="po-number"', false)
             ->assertSee($order->name)
             ->assertSee($draft->name)
             ->assertSee($otherOrder->name)
             ->assertSee($other->name)
             ->assertSee('refreshPurchaseOrders', false)
+            ->assertSee('lookupPurchaseOrderMeta', false)
             ->assertDontSee('id="po-number-open"', false);
     }
 
@@ -155,7 +158,7 @@ class PurchaseOrderOptionsTest extends TestCase
 
         $this->get(route('supplier-invoices.edit', $invoice))
             ->assertOk()
-            ->assertSee('— Select PO —')
+            ->assertSee('list="po-number-suggestions"', false)
             ->assertSee($order->name);
     }
 
@@ -188,6 +191,34 @@ class PurchaseOrderOptionsTest extends TestCase
         ])->assertRedirect(route('supplier-invoices.edit', $invoice));
 
         $this->assertSame($order->name, $invoice->fresh()->po_number);
+    }
+
+    public function test_supplier_invoice_can_save_free_typed_po_number(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'Free PO Supplier '.uniqid()]);
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $typed = 'MANUAL-PO-'.uniqid();
+
+        $this->put(route('supplier-invoices.update', $invoice), [
+            'pharmacy_supplier_id' => $supplier->id,
+            'supplier_invoice_no' => 'BILL-FREE-PO-1',
+            'po_number' => $typed,
+            'invoice_date' => now()->toDateString(),
+            'lines' => [],
+        ])->assertRedirect(route('supplier-invoices.edit', $invoice));
+
+        // ForceUppercaseInput stores free-typed PO references in uppercase.
+        $this->assertSame(strtoupper($typed), $invoice->fresh()->po_number);
     }
 
     public function test_copy_lines_returns_purchase_order_lines_for_invoice(): void

@@ -71,7 +71,11 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('PO Number');
         $response->assertSee('id="po-number"', false);
         $response->assertSee('name="po_number"', false);
-        $response->assertSee('— Select PO —');
+        $response->assertSee('list="po-number-suggestions"', false);
+        $response->assertSee('id="po-number-suggestions"', false);
+        $response->assertSee('placeholder="Type PO number or pick from list"', false);
+        $response->assertDontSee('<select id="po-number"', false);
+        $response->assertDontSee('— Select PO —');
         $response->assertDontSee('id="po-number-open"', false);
         $response->assertSee('purchase-orders', false);
         $response->assertSee('purchaseOrderOptionsUrl', false);

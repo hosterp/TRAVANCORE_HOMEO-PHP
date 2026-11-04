@@ -773,7 +773,8 @@ class SupplierInvoiceController extends Controller
         return $request->validate([
             'pharmacy_supplier_id' => ['required', 'exists:pharmacy_suppliers,id'],
             'supplier_invoice_no' => ['required', 'string', 'max:100'],
-            'po_number' => ['nullable', 'string', 'max:100', 'exists:purchase_orders,name'],
+            // Free-typed PO reference is allowed (FTC-210); known names still link / copy lines.
+            'po_number' => ['nullable', 'string', 'max:100'],
             'invoice_date' => ['nullable', 'date'],
             'delivery_date' => ['nullable', 'date'],
             'invoice_amount' => ['nullable', 'numeric', 'min:0'],
@@ -786,7 +787,6 @@ class SupplierInvoiceController extends Controller
             'pharmacy_supplier_id.required' => 'Supplier is required.',
             'pharmacy_supplier_id.exists' => 'Select a valid supplier.',
             'supplier_invoice_no.required' => 'Invoice No is required.',
-            'po_number.exists' => 'Select a valid purchase order.',
         ]);
     }
 

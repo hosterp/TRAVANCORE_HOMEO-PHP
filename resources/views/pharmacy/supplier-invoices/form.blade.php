@@ -438,17 +438,25 @@
                             $selectedPo = old('po_number', $invoice->po_number);
                             $purchaseOrders = $purchaseOrders ?? collect();
                         @endphp
-                        <select id="po-number" name="po_number" title="Select a purchase order">
-                            <option value="">— Select PO —</option>
+                        {{-- Editable text + suggestions (FTC-210): not a locked dropdown. --}}
+                        <input
+                            type="text"
+                            id="po-number"
+                            name="po_number"
+                            value="{{ $selectedPo }}"
+                            list="po-number-suggestions"
+                            placeholder="Type PO number or pick from list"
+                            autocomplete="off"
+                            title="Type a PO number or choose an existing purchase order"
+                        >
+                        <datalist id="po-number-suggestions">
                             @foreach ($purchaseOrders as $po)
                                 <option
                                     value="{{ $po->name }}"
-                                    data-id="{{ $po->id }}"
-                                    data-supplier-id="{{ $po->pharmacy_supplier_id }}"
-                                    @selected((string) $selectedPo === (string) $po->name)
-                                >{{ collect([$po->name, $po->state ? ucfirst((string) $po->state) : null, $po->supplier?->name])->filter()->implode(' · ') }}</option>
+                                    label="{{ collect([$po->name, $po->state ? ucfirst((string) $po->state) : null, $po->supplier?->name])->filter()->implode(' · ') }}"
+                                ></option>
                             @endforeach
-                        </select>
+                        </datalist>
                     </div>
                 </div>
 
@@ -715,11 +723,20 @@
     var addressField = document.getElementById('invoice-address');
     var previousInvoiceField = document.getElementById('previous-invoice');
     var poNumberField = document.getElementById('po-number');
+    var poNumberSuggestions = document.getElementById('po-number-suggestions');
     var previousOptionsUrl = @json(route('supplier-invoices.previous-options'));
     var purchaseOrderOptionsUrl = @json(route('purchase-orders.options'));
     var purchaseOrderCopyLinesUrlTpl = @json(route('purchase-orders.copy-lines', ['purchase_order' => '__ID__']));
     var copyLinesUrlTpl = @json(route('supplier-invoices.copy-lines', ['supplier_invoice' => '__ID__']));
     var currentInvoiceId = @json($invoice->id);
+    // name → { id, pharmacy_supplier_id } for editable PO text + known-order copy.
+    var poOrderMeta = {};
+    @foreach (($purchaseOrders ?? collect()) as $po)
+        poOrderMeta[@json($po->name)] = {
+            id: @json($po->id),
+            pharmacy_supplier_id: @json($po->pharmacy_supplier_id)
+        };
+    @endforeach
 
     function selectedPreviousInvoiceId() {
         if (!previousInvoiceField) {
@@ -774,12 +791,33 @@
             });
     }
 
+    function lookupPurchaseOrderMeta(name) {
+        var key = String(name || '').trim();
+        if (!key) {
+            return null;
+        }
+        if (poOrderMeta[key]) {
+            return poOrderMeta[key];
+        }
+        var upper = key.toUpperCase();
+        var found = null;
+        Object.keys(poOrderMeta).some(function (metaKey) {
+            if (String(metaKey).toUpperCase() === upper) {
+                found = poOrderMeta[metaKey];
+                return true;
+            }
+            return false;
+        });
+        return found;
+    }
+
     function refreshPurchaseOrders(preserveValue) {
         if (!poNumberField) {
             return;
         }
-        var keep = preserveValue || poNumberField.value || '';
-        poNumberField.innerHTML = '<option value="">— Select PO —</option>';
+        // Explicit arg (including '') replaces the field; omit arg to keep typed value.
+        var hasPreserve = arguments.length > 0;
+        var keep = hasPreserve ? String(preserveValue || '') : String(poNumberField.value || '');
         var url = purchaseOrderOptionsUrl;
         if (supplierField && supplierField.value) {
             url += '?pharmacy_supplier_id=' + encodeURIComponent(supplierField.value);
@@ -787,19 +825,30 @@
         fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (res) { return res.json(); })
             .then(function (data) {
+                poOrderMeta = {};
+                if (poNumberSuggestions) {
+                    poNumberSuggestions.innerHTML = '';
+                }
                 (data.orders || []).forEach(function (order) {
-                    var opt = document.createElement('option');
-                    opt.value = order.name;
-                    opt.setAttribute('data-id', String(order.id));
-                    if (order.pharmacy_supplier_id) {
-                        opt.setAttribute('data-supplier-id', String(order.pharmacy_supplier_id));
+                    if (!order || !order.name) {
+                        return;
                     }
-                    opt.textContent = order.label || order.name;
-                    if (keep && keep === order.name) {
-                        opt.selected = true;
+                    poOrderMeta[order.name] = {
+                        id: order.id,
+                        pharmacy_supplier_id: order.pharmacy_supplier_id || null
+                    };
+                    if (poNumberSuggestions) {
+                        var opt = document.createElement('option');
+                        opt.value = order.name;
+                        if (order.label) {
+                            opt.setAttribute('label', order.label);
+                        }
+                        poNumberSuggestions.appendChild(opt);
                     }
-                    poNumberField.appendChild(opt);
                 });
+                if (hasPreserve) {
+                    poNumberField.value = keep;
+                }
             })
             .catch(function () { /* ignore */ });
     }
@@ -808,11 +857,8 @@
         if (!poNumberField) {
             return null;
         }
-        var option = poNumberField.options[poNumberField.selectedIndex];
-        if (!option || !option.value) {
-            return null;
-        }
-        return option.getAttribute('data-id');
+        var meta = lookupPurchaseOrderMeta(poNumberField.value);
+        return meta && meta.id ? String(meta.id) : null;
     }
 
     function loadPurchaseOrderLines() {
@@ -880,14 +926,18 @@
 
     if (poNumberField) {
         poNumberField.addEventListener('change', function () {
-            if (!poNumberField.value) {
+            if (!String(poNumberField.value || '').trim()) {
                 return;
             }
-            var selected = poNumberField.options[poNumberField.selectedIndex];
-            var poSupplierId = selected ? selected.getAttribute('data-supplier-id') : null;
+            var meta = lookupPurchaseOrderMeta(poNumberField.value);
+            if (!meta || !meta.id) {
+                // Free-typed reference with no matching purchase order — keep as-is.
+                return;
+            }
+            var poSupplierId = meta.pharmacy_supplier_id ? String(meta.pharmacy_supplier_id) : null;
             // Keep supplier invoice linked to the purchase order's supplier.
-            if (poSupplierId && supplierField && supplierField.value !== String(poSupplierId)) {
-                supplierField.value = String(poSupplierId);
+            if (poSupplierId && supplierField && supplierField.value !== poSupplierId) {
+                supplierField.value = poSupplierId;
                 if (window.PharmacyInvoiceMasterCombobox) {
                     window.PharmacyInvoiceMasterCombobox.syncSearchFromSelect(
                         supplierField.closest('.invoice-master-combobox')
@@ -901,7 +951,7 @@
             }
             loadPurchaseOrderLines();
         });
-        // Ensure PO numbers are listed even when supplier was pre-selected.
+        // Ensure PO suggestions stay current even when supplier was pre-selected.
         refreshPurchaseOrders(@json(old('po_number', $invoice->po_number)));
     }
 
