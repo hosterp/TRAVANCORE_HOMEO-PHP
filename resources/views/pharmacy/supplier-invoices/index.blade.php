@@ -1,6 +1,6 @@
 @extends('layouts.pharmacy')
 
-@section('title', 'Supplier Invoices')
+@section('title', $title ?? 'Supplier Invoices')
 
 @push('styles')
 <style>
@@ -66,11 +66,63 @@
     .si-tree-page tr.si-clickable-row:hover td {
         background: #eff6ff;
     }
+    /* Odoo-style window view / search filter facets */
+    .si-tree-page .si-window-views {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+        align-items: center;
+        margin: 0 0 0.85rem;
+    }
+    .si-tree-page .si-window-views-label {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #64748b;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        margin-right: 0.15rem;
+    }
+    .si-tree-page .si-window-view {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.35rem 0.75rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 999px;
+        background: #fff;
+        color: #0f172a;
+        font-size: 0.82rem;
+        font-weight: 600;
+        text-decoration: none;
+        line-height: 1.2;
+    }
+    .si-tree-page .si-window-view:hover {
+        border-color: #94a3b8;
+        background: #f8fafc;
+    }
+    .si-tree-page .si-window-view.is-active {
+        border-color: #1d4ed8;
+        background: #eff6ff;
+        color: #1d4ed8;
+        box-shadow: inset 0 0 0 1px #1d4ed8;
+    }
+    .si-tree-page .si-window-view .si-dot {
+        width: 0.5rem;
+        height: 0.5rem;
+    }
 </style>
 @endpush
 
 @section('content')
 @php
+    $activeView = $activeView ?? 'all';
+    $title = $title ?? 'Supplier Invoices';
+    $windowViews = $windowViews ?? [
+        'all' => 'All Bills',
+        'unpaid' => 'Unpaid Bills',
+        'paid' => 'Paid Bills',
+        'cancelled' => 'Cancelled Bills',
+    ];
     $statusLabel = static function (?string $state): string {
         $state = strtolower((string) $state);
 
@@ -91,11 +143,19 @@
             default => 'si-status-draft',
         };
     };
+    $viewDotClass = static function (string $view): string {
+        return match ($view) {
+            'paid' => 'si-dot-paid',
+            'cancelled' => 'si-dot-cancelled',
+            'unpaid' => 'si-dot-open',
+            default => 'si-dot-draft',
+        };
+    };
 @endphp
 <div class="list-page invoice-page si-tree-page">
     <div class="list-page-header">
         <div>
-            <h1 class="list-page-title">Supplier Invoices</h1>
+            <h1 class="list-page-title">{{ $title }}</h1>
             <p class="list-page-subtitle">{{ $invoices->total() }} record{{ $invoices->total() === 1 ? '' : 's' }}</p>
         </div>
         <a class="btn-new" href="{{ route('supplier-invoices.create') }}"><i class="fa fa-plus"></i> New</a>
@@ -104,6 +164,20 @@
     @if (session('status') || session('success'))
         <div class="flash flash-success">{{ session('status') ?? session('success') }}</div>
     @endif
+
+    <nav class="si-window-views" aria-label="Supplier invoice window views">
+        <span class="si-window-views-label">Views</span>
+        @foreach ($windowViews as $viewKey => $viewLabel)
+            <a
+                class="si-window-view {{ $activeView === $viewKey ? 'is-active' : '' }}"
+                href="{{ route('supplier-invoices.index', $viewKey === 'all' ? [] : ['view' => $viewKey]) }}"
+                @if ($activeView === $viewKey) aria-current="page" @endif
+            >
+                <span class="si-dot {{ $viewDotClass($viewKey) }}" aria-hidden="true"></span>
+                {{ $viewLabel }}
+            </a>
+        @endforeach
+    </nav>
 
     <div class="list-panel">
         <div class="table-scroll">

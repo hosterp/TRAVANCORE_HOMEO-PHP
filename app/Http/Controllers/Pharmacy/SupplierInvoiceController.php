@@ -34,10 +34,43 @@ class SupplierInvoiceController extends Controller
         private readonly GroupWiseLinkResolver $groupWiseLinks,
     ) {}
 
-    public function index(): View
+    /**
+     * Supplier invoice tree — Odoo-style window views via ?view=unpaid|paid|cancelled.
+     */
+    public function index(Request $request): View
     {
+        $view = strtolower(trim((string) $request->input('view', 'all')));
+        if (! in_array($view, ['all', 'unpaid', 'paid', 'cancelled'], true)) {
+            $view = 'all';
+        }
+
+        $query = SupplierInvoice::query()->with('supplier');
+
+        match ($view) {
+            // Posted bills awaiting payment (Odoo "Unpaid" / Bills to Pay).
+            'unpaid' => $query->where('state', 'posted'),
+            'paid' => $query->where('state', 'paid'),
+            'cancelled' => $query->where('state', 'cancelled'),
+            default => null,
+        };
+
+        $titles = [
+            'unpaid' => 'Unpaid Bills',
+            'paid' => 'Paid Bills',
+            'cancelled' => 'Cancelled Bills',
+            'all' => 'Supplier Invoices',
+        ];
+
         return view('pharmacy.supplier-invoices.index', [
-            'invoices' => SupplierInvoice::with('supplier')->orderByDesc('id')->paginate(20),
+            'invoices' => $query->orderByDesc('id')->paginate(20)->withQueryString(),
+            'activeView' => $view,
+            'title' => $titles[$view],
+            'windowViews' => [
+                'all' => 'All Bills',
+                'unpaid' => 'Unpaid Bills',
+                'paid' => 'Paid Bills',
+                'cancelled' => 'Cancelled Bills',
+            ],
         ]);
     }
 

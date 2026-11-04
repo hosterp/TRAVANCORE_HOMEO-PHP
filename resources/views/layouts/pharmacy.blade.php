@@ -27,6 +27,9 @@
 
                 <div class="master-menu-section">Supplier and Invoice</div>
                 <a href="{{ route('supplier-invoices.index') }}">Supplier Invoices</a>
+                <a href="{{ route('supplier-invoices.index', ['view' => 'unpaid']) }}">Unpaid Bills</a>
+                <a href="{{ route('supplier-invoices.index', ['view' => 'paid']) }}">Paid Bills</a>
+                <a href="{{ route('supplier-invoices.index', ['view' => 'cancelled']) }}">Cancelled Bills</a>
                 <a href="{{ route('purchase-orders.index') }}">Purchase Order</a>
 
                 <div class="master-menu-section">Customer and Invoices</div>
@@ -50,6 +53,9 @@
             <button type="button" class="nav-dropdown-toggle">Supplier Invoices ▾</button>
             <div class="nav-dropdown-menu">
                 <a href="{{ route('supplier-invoices.index') }}">Supplier Invoices</a>
+                <a href="{{ route('supplier-invoices.index', ['view' => 'unpaid']) }}">Unpaid Bills</a>
+                <a href="{{ route('supplier-invoices.index', ['view' => 'paid']) }}">Paid Bills</a>
+                <a href="{{ route('supplier-invoices.index', ['view' => 'cancelled']) }}">Cancelled Bills</a>
                 <a href="{{ route('supplier-invoices.bill-details') }}">Supplier Bill Details</a>
                 <a href="{{ route('purchase-orders.index') }}">Purchase Order</a>
             </div>
