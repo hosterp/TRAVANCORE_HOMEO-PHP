@@ -97,7 +97,8 @@ class SupplierInvoiceSupplierRequiredTest extends TestCase
 
         $response = $this->get(route('supplier-invoices.edit', $invoice));
         $response->assertOk();
-        $response->assertSee('id="invoice-supplier" autofocus required', false);
+        $response->assertSee('id="invoice-supplier"', false);
+        $response->assertSee('id="invoice-supplier-search"', false);
         $response->assertSee('requireSupplierSelected', false);
         $response->assertSee('Select a supplier before paying this bill.', false);
         $response->assertSee('supplierIsSelected', false);
@@ -141,7 +142,8 @@ class SupplierInvoiceSupplierRequiredTest extends TestCase
             'staff_password' => 'staff123',
         ]);
 
-        $response->assertRedirect(route('supplier-invoices.show', $invoice));
+        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
+        $response->assertSessionHas('open_print_after_pay', true);
         $this->assertSame('paid', $invoice->fresh()->state);
     }
 }

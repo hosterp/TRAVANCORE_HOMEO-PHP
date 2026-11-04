@@ -679,103 +679,14 @@
         <form id="group-discount-form" method="post" action="{{ route('supplier-invoices.group-discount', $invoice) }}" style="display:none">@csrf</form>
     @endif
 
-    @if (session('print_after_pay_id'))
-        @php
-            $printAfterPayPath = rtrim((string) parse_url(
-                route('supplier-invoices.print', (int) session('print_after_pay_id')),
-                PHP_URL_PATH
-            ), '/').'?html=1';
-            $newSupplierInvoicePath = parse_url(route('supplier-invoices.create'), PHP_URL_PATH)
-                ?: '/supplier-invoices/create';
-        @endphp
-        <div
-            id="pay-print-overlay"
-            data-new-invoice-url="{{ $newSupplierInvoicePath }}"
-            style="position:fixed;inset:0;z-index:100000;background:#fff;display:flex;flex-direction:column;"
-            aria-label="Print invoice"
-        >
-            <div style="flex:0 0 auto;display:flex;justify-content:flex-end;gap:0.5rem;padding:0.5rem 0.75rem;background:#0f172a;">
-                <button type="button" id="pay-print-overlay-print" class="btn-primary" style="margin:0;">
-                    Print
-                </button>
-                <button type="button" id="pay-print-overlay-close" class="btn-primary" style="margin:0;">
-                    Close / New Invoice
-                </button>
-            </div>
-            <iframe
-                id="pay-print-frame"
-                title="Print invoice"
-                src="{{ $printAfterPayPath }}"
-                style="flex:1 1 auto;width:100%;height:100%;border:0;background:#fff;"
-            ></iframe>
-        </div>
+    {{-- Odoo 17-style print after pay: open Print in a new tab; stay on the paid form (no preview overlay). --}}
+    @if (session('open_print_after_pay') && $invoice->exists)
         <script>
         (function () {
-            var overlay = document.getElementById('pay-print-overlay');
-            var frame = document.getElementById('pay-print-frame');
-            var closingToNew = false;
-
-            function closePrintOverlayAndOpenNewInvoice() {
-                if (closingToNew) {
-                    return;
-                }
-                closingToNew = true;
-                var newUrl = overlay
-                    ? String(overlay.getAttribute('data-new-invoice-url') || '/supplier-invoices/create')
-                    : '/supplier-invoices/create';
-                if (overlay) {
-                    overlay.remove();
-                }
-                window.location.replace(newUrl);
-            }
-
-            window.closePharmacyPrintOverlay = closePrintOverlayAndOpenNewInvoice;
-
-            var closeBtn = document.getElementById('pay-print-overlay-close');
-            if (closeBtn) {
-                closeBtn.addEventListener('click', function (e) {
-                    e.preventDefault();
-                    closePrintOverlayAndOpenNewInvoice();
-                });
-            }
-
-            var printBtn = document.getElementById('pay-print-overlay-print');
-            if (printBtn) {
-                printBtn.addEventListener('click', function (e) {
-                    e.preventDefault();
-                    try {
-                        if (frame && frame.contentWindow) {
-                            frame.contentWindow.focus();
-                            frame.contentWindow.print();
-                            return;
-                        }
-                    } catch (err) {}
-                    if (frame && frame.src) {
-                        window.open(frame.src, '_blank');
-                    }
-                });
-            }
-
-            if (frame) {
-                frame.addEventListener('load', function () {
-                    try {
-                        frame.contentWindow.addEventListener('afterprint', closePrintOverlayAndOpenNewInvoice);
-                    } catch (err) {}
-                });
-            }
-
-            window.addEventListener('message', function (event) {
-                var data = event.data || {};
-                if (data.type === 'pharmacy-print-done') {
-                    closePrintOverlayAndOpenNewInvoice();
-                }
-            });
-
-            document.addEventListener('keydown', function (e) {
-                if (e.key === 'Escape' && document.getElementById('pay-print-overlay')) {
-                    closePrintOverlayAndOpenNewInvoice();
-                }
-            });
+            var printUrl = @json(route('supplier-invoices.print', $invoice));
+            window.setTimeout(function () {
+                window.open(printUrl, '_blank', 'noopener');
+            }, 50);
         })();
         </script>
     @endif

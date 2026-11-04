@@ -335,11 +335,12 @@ class SupplierInvoiceController extends Controller
             return back()->withErrors(['pay' => $e->getMessage()]);
         }
 
-        // New invoice first, then print overlay on that page (same as customer pay flow).
+        // Stay on the paid bill (Odoo 17 style) — no new-invoice + print-preview overlay.
+        // The form opens the Print action in a new tab once.
         return redirect()
-            ->route('supplier-invoices.create', ['print_paid' => $supplierInvoice->id])
+            ->route('supplier-invoices.edit', $supplierInvoice)
             ->with('status', 'Payment registered.')
-            ->with('print_after_pay_id', $supplierInvoice->id);
+            ->with('open_print_after_pay', true);
     }
 
     public function cancel(SupplierInvoice $supplierInvoice): RedirectResponse

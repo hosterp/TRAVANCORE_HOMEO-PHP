@@ -329,12 +329,14 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
         });
     }
 
-    // Restore focus if something outside the wizard steals it — without selecting typed text.
+    // After invalid password (or while the wizard is open), keep focus on the password
+    // field only — do not let supplier/search autofocus win.
     document.addEventListener('focusin', function (e) {
         if (passwordWizard.hidden) {
             return;
         }
         if (passwordWizard.contains(e.target)) {
+            // Allow remarks / buttons inside the wizard; only reclaim from outside.
             return;
         }
         passwordHasFocus = false;

@@ -210,8 +210,9 @@ class SupplierInvoicePayModalTest extends TestCase
         $this->assertSame('draft', $invoice->fresh()->state);
 
         $ok = $this->post(route('supplier-invoices.pay', $invoice), $payload + ['staff_password' => 'staff123']);
-        $ok->assertRedirect(route('supplier-invoices.create', ['print_paid' => $invoice->id]));
-        $ok->assertSessionHas('print_after_pay_id', $invoice->id);
+        $ok->assertRedirect(route('supplier-invoices.edit', $invoice));
+        $ok->assertSessionHas('open_print_after_pay', true);
+        $ok->assertSessionMissing('print_after_pay_id');
 
         $invoice->refresh();
         $this->assertSame('paid', $invoice->state);
@@ -223,8 +224,11 @@ class SupplierInvoicePayModalTest extends TestCase
 
         $after = $this->followRedirects($ok);
         $after->assertOk();
-        $after->assertSee('pay-print-overlay', false);
-        $after->assertSee('/supplier-invoices/'.$invoice->id.'/print', false);
+        // Paid form view — no new-invoice print preview overlay (Odoo 17 print workflow).
+        $after->assertDontSee('pay-print-overlay');
+        $after->assertDontSee('Close / New Invoice');
+        $after->assertSee(route('supplier-invoices.print', $invoice), false);
+        $after->assertSee('window.open(printUrl', false);
     }
 
     public function test_pay_succeeds_when_entry_stock_already_exists_for_line_uid(): void
@@ -281,9 +285,34 @@ class SupplierInvoicePayModalTest extends TestCase
             'remarks' => 'Retry after stock already created',
         ]);
 
-        $response->assertRedirect(route('supplier-invoices.create', ['print_paid' => $invoice->id]));
-        $response->assertSessionHas('print_after_pay_id', $invoice->id);
+        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
+        $response->assertSessionHas('open_print_after_pay', true);
         $this->assertSame('paid', $invoice->fresh()->state);
         $this->assertSame(1, EntryStock::query()->where('line_uid', $lineUid)->count());
+    }
+
+    public function test_edit_form_has_no_pay_print_preview_overlay(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $this->supplierId(),
+            'invoice_date' => now()->toDateString(),
+            'state' => 'paid',
+            'total' => 100,
+            'balance' => 0,
+        ]);
+
+        $response = $this->withSession(['open_print_after_pay' => true])
+            ->get(route('supplier-invoices.edit', $invoice));
+
+        $response->assertOk();
+        $response->assertDontSee('id="pay-print-overlay"', false);
+        $response->assertDontSee('Close / New Invoice');
+        $response->assertSee('window.open(printUrl', false);
+        $response->assertSee(route('supplier-invoices.print', $invoice), false);
     }
 }
