@@ -821,7 +821,8 @@ class CustomerInvoiceController extends Controller
                 filled($line['group_id'] ?? null) ? (int) $line['group_id'] : null,
             );
 
-            if (! filled($line['group_id'] ?? null) && $resolved['group_id']) {
+            // Link resolution is source of truth for Group / Tax / HSN autofill.
+            if ($resolved['group_id']) {
                 $lines[$index]['group_id'] = $resolved['group_id'];
             }
 

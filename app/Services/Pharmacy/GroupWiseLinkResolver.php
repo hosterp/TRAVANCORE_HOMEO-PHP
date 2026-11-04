@@ -80,13 +80,10 @@ class GroupWiseLinkResolver
                 ->first();
         }
 
+        // No Group Link row → do not invent group from medicine master alone.
+        // Potency Link resolution must be free to set the correct group (FTC-522).
         if ($link === null) {
-            return [
-                'group_id' => $preferredGroupId,
-                'potency_id' => null,
-                'packing_id' => null,
-                'company_id' => null,
-            ];
+            return $empty;
         }
 
         return [
@@ -123,6 +120,12 @@ class GroupWiseLinkResolver
             $potencyId,
             $scoringGroupId ?: ($productMatch['group_id'] ?? null)
         );
+
+        // Potency-wise (FTC-522): when the selected potency has a Potency Link and the
+        // product link is absent or left tax/HSN blank, prefer the potency link group + rates.
+        if ($potencyMatch !== null && $this->shouldPreferPotencyLink($productMatch, $potencyMatch)) {
+            return $this->valuesFromPotencyLink($potencyMatch);
+        }
 
         if ($productMatch !== null) {
             return $this->valuesFromProductLink($productMatch, $potencyMatch);
@@ -330,6 +333,29 @@ class GroupWiseLinkResolver
             'link' => $link,
             'group_id' => (int) $link->pharmacy_group_id,
         ];
+    }
+
+    /**
+     * @param  array{link: PharmacyGroupProductLink, group_id: int}|null  $productMatch
+     * @param  array{link: PharmacyGroupPotencyLink, group_id: int}  $potencyMatch
+     */
+    private function shouldPreferPotencyLink(?array $productMatch, array $potencyMatch): bool
+    {
+        if ($productMatch === null) {
+            return true;
+        }
+
+        $productLink = $productMatch['link'];
+        $productTax = (float) ($productLink->tax ?? 0);
+        $productHasHsn = filled($productLink->hsn ?? null);
+
+        // Product link explicitly set tax/HSN → product-wise wins.
+        if ($productTax > 0 || $productHasHsn) {
+            return false;
+        }
+
+        // Blank product-link tax/HSN: prefer potency-wise when it points at the same group.
+        return (int) $potencyMatch['group_id'] === (int) $productMatch['group_id'];
     }
 
     /**

@@ -312,6 +312,72 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
         $this->assertSame('3041', $resolved['hsn']);
     }
 
+    public function test_ftc_522_potency_link_without_tax_hsn_uses_group_defaults_on_supplier_invoice(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $this->actingAs($user);
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'FTC522 SI '.uniqid(),
+            'hsn' => '30049022',
+            'type' => 'rate',
+            'tax' => 12,
+        ]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'FTC522 SI Med '.uniqid(),
+            'pharmacy_group_id' => null,
+            'can_be_purchased' => true,
+            'is_available' => true,
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'FTC522 SI Pot '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'FTC522 SI Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'FTC522 SI Co '.uniqid()]);
+
+        PharmacyGroupPotencyLink::query()->create([
+            'pharmacy_group_id' => $group->id,
+            'potency_id' => $potency->id,
+            'tax' => 0,
+            'hsn' => null,
+        ]);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'FTC522 SI Sup '.uniqid()]);
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $response = $this->put(route('supplier-invoices.update', $invoice), [
+            'pharmacy_supplier_id' => $supplier->id,
+            'supplier_invoice_no' => 'FTC522-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'lines' => [[
+                'medicine_id' => $medicine->id,
+                'potency_id' => $potency->id,
+                'packing_id' => $packing->id,
+                'company_id' => $company->id,
+                'group_id' => '',
+                'tax_percent' => '',
+                'hsn' => '',
+                'mrp' => 100,
+                'received_qty' => 1,
+                'ordered_qty' => 1,
+                'free_qty' => 0,
+                'discount_percent' => 0,
+            ]],
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionDoesntHaveErrors();
+
+        $line = $invoice->fresh('lines')->lines->first();
+        $this->assertNotNull($line);
+        $this->assertSame($group->id, (int) $line->group_id);
+        $this->assertEqualsWithDelta(12.0, (float) $line->tax_percent, 0.01);
+        $this->assertSame('30049022', $line->hsn);
+    }
+
     public function test_supplier_invoice_save_auto_fills_from_potency_link(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()

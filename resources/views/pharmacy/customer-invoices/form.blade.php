@@ -3730,18 +3730,24 @@
             preferredGroupId
         );
 
-        if (match && match.link) {
-            // Matching Group Link combination → Group; tax/HSN from link or group header defaults.
-            setSelectValue(groupSelect, match.groupId);
-            applyResolvedTaxHsn(taxInput, hsnInput, match.groupId, match.link.tax, match.link.hsn, potencyId);
-            return;
-        }
-
         var potencyMatch = findBestPotencyLinkMatch(
             potencyId,
             preferredGroupId || groupSelect.value || ''
         );
-        if (potencyMatch && potencyMatch.link) {
+
+        // FTC-522 potency-wise: prefer Potency Link when present and product link tax/HSN are blank
+        // (same group), or when there is no product link match.
+        var preferPotency = !!(potencyMatch && potencyMatch.link) && (
+            !match
+            || !match.link
+            || (
+                sameId(match.groupId, potencyMatch.groupId)
+                && (match.link.tax == null || match.link.tax === '' || Number(match.link.tax) <= 0)
+                && (match.link.hsn == null || match.link.hsn === '')
+            )
+        );
+
+        if (preferPotency) {
             setSelectValue(groupSelect, potencyMatch.groupId);
             applyResolvedTaxHsn(
                 taxInput,
@@ -3751,6 +3757,13 @@
                 potencyMatch.link.hsn,
                 potencyId
             );
+            return;
+        }
+
+        if (match && match.link) {
+            // Matching Group Link combination → Group; tax/HSN from link or group header defaults.
+            setSelectValue(groupSelect, match.groupId);
+            applyResolvedTaxHsn(taxInput, hsnInput, match.groupId, match.link.tax, match.link.hsn, potencyId);
             return;
         }
 
@@ -3950,6 +3963,38 @@
     if (window.PharmacyInvoiceMasterCombobox) {
         window.PharmacyInvoiceMasterCombobox.bindAll(form);
     }
+
+    // Event delegation so Potency Link autofill still runs if a row bind was missed (FTC-522).
+    form.addEventListener('change', function (e) {
+        var target = e.target;
+        if (!target || !target.classList) {
+            return;
+        }
+        if (
+            !target.classList.contains('js-line-potency')
+            && !target.classList.contains('js-line-packing')
+            && !target.classList.contains('js-line-company')
+            && !target.classList.contains('js-line-group')
+            && !target.classList.contains('js-line-medicine')
+        ) {
+            return;
+        }
+        var row = target.closest('.invoice-line-row');
+        if (!row) {
+            return;
+        }
+        if (target.classList.contains('js-line-medicine')) {
+            applyMedicineMasterDefaults(row);
+        } else if (target.classList.contains('js-line-group')) {
+            applyGroupProductLink(row, { seedFromMedicine: true });
+        } else {
+            resolveLineGroupTaxAndHsn(row);
+        }
+        syncLineRequiredFlags(row);
+        if (typeof recalcInvoice === 'function') {
+            recalcInvoice();
+        }
+    });
 
     // ArrowDown on a focused line select opens the dropdown list.
     form.addEventListener('keydown', function (e) {
