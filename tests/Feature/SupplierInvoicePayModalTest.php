@@ -221,6 +221,7 @@ class SupplierInvoicePayModalTest extends TestCase
         $this->assertSame(1050.0, (float) $invoice->payment_amount);
         // ForceUppercaseInput stores remarks in uppercase.
         $this->assertSame('PAID AT COUNTER', $invoice->remarks);
+        $this->assertSame($user->name, $invoice->validated_by);
 
         $after = $this->followRedirects($ok);
         $after->assertOk();
@@ -230,6 +231,47 @@ class SupplierInvoicePayModalTest extends TestCase
         $after->assertDontSee('pay-print-overlay-close');
         $after->assertDontSee('Close / New Invoice');
         $after->assertDontSee('window.open(printUrl');
+        $after->assertSee('name="validated_by"', false);
+        $after->assertSee('value="'.$user->name.'"', false);
+    }
+
+    public function test_pay_sets_validated_by_to_logged_in_user_name(): void
+    {
+        $user = User::factory()->create([
+            'name' => 'SI Validator '.uniqid(),
+            'email' => 'si-validator-'.uniqid().'@homeo.local',
+        ]);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $this->supplierId(),
+            'invoice_date' => now()->toDateString(),
+            'state' => 'posted',
+            'subtotal' => 100,
+            'tax' => 0,
+            'total' => 100,
+            'balance' => 100,
+        ]);
+
+        $response = $this->post(route('supplier-invoices.pay', $invoice), [
+            'payment_amount' => 100,
+            'payment_mode' => 'cash',
+            'cash_given' => 100,
+            'payment_date' => now()->toDateString(),
+            'payment_ref' => $invoice->displayNumber(),
+            'staff_password' => 'staff123',
+        ]);
+
+        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
+        $this->assertSame('paid', $invoice->fresh()->state);
+        $this->assertSame($user->name, $invoice->fresh()->validated_by);
+
+        $edit = $this->get(route('supplier-invoices.edit', $invoice));
+        $edit->assertOk();
+        $edit->assertSee('Validated By');
+        $edit->assertSee('value="'.$user->name.'"', false);
     }
 
     public function test_pay_succeeds_when_entry_stock_already_exists_for_line_uid(): void

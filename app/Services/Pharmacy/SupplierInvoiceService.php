@@ -100,7 +100,8 @@ class SupplierInvoiceService
      *     cash_given?: float|int|string|null,
      *     payment_date?: string|null,
      *     payment_ref?: string|null,
-     *     remarks?: string|null
+     *     remarks?: string|null,
+     *     validated_by?: string|null
      * }  $payment
      */
     public function pay(SupplierInvoice $invoice, array $payment = []): void
@@ -125,6 +126,13 @@ class SupplierInvoiceService
         $invoice->payment_ref = $payment['payment_ref'] ?? $invoice->displayNumber();
         if (array_key_exists('remarks', $payment) && filled($payment['remarks'])) {
             $invoice->remarks = (string) $payment['remarks'];
+        }
+        // Stamp the logged-in payer on Validated By (same pattern as partner payments).
+        $validatedBy = filled($payment['validated_by'] ?? null)
+            ? (string) $payment['validated_by']
+            : (auth()->user()?->name);
+        if (filled($validatedBy)) {
+            $invoice->validated_by = $validatedBy;
         }
         $invoice->state = 'paid';
         $invoice->balance = 0;
