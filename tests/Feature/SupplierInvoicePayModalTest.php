@@ -48,6 +48,8 @@ class SupplierInvoicePayModalTest extends TestCase
         $response->assertSee('name="staff_password"', false);
         $response->assertSee('name="payment_amount"', false);
         $response->assertSee('openPasswordWizard();', false);
+        $response->assertSee('focusStaffPasswordSoon', false);
+        $response->assertSee('pharmacySupplierPayPasswordPending', false);
         $response->assertSee(route('supplier-invoices.pay', $invoice), false);
     }
 
@@ -82,6 +84,55 @@ class SupplierInvoicePayModalTest extends TestCase
         $edit->assertDontSee('Register Payment');
         $edit->assertSee('Invoice Password Wizard');
         $edit->assertSee('openPasswordWizard();', false);
+        $edit->assertSee('pharmacySupplierPayPasswordPending', false);
+        $edit->assertSee('skipSupplierAutofocus', false);
+        $edit->assertSee('focusStaffPasswordSoon', false);
+        // Supplier search must not steal focus from the staff-password field.
+        $this->assertStringNotContainsString(
+            'id="invoice-supplier-search" autofocus',
+            $edit->getContent()
+        );
+    }
+
+    public function test_invalid_staff_password_reopens_wizard_without_supplier_autofocus(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $this->supplierId(),
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+            'subtotal' => 100,
+            'tax' => 0,
+            'total' => 100,
+            'balance' => 100,
+        ]);
+
+        $response = $this->from(route('supplier-invoices.edit', $invoice))
+            ->post(route('supplier-invoices.pay', $invoice), [
+                'payment_amount' => 100,
+                'payment_mode' => 'cash',
+                'cash_given' => 100,
+                'payment_date' => now()->toDateString(),
+                'staff_password' => 'wrong',
+            ]);
+
+        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
+        $response->assertSessionHasErrors(['staff_password']);
+
+        $edit = $this->followRedirects($response);
+        $edit->assertOk();
+        $edit->assertSee('Invalid Staff Password');
+        $edit->assertSee('pay-staff-password-error', false);
+        $edit->assertSee('focusStaffPasswordSoon', false);
+        $this->assertStringNotContainsString(
+            'id="invoice-supplier-search" autofocus',
+            $edit->getContent()
+        );
     }
 
     public function test_register_payment_requires_correct_staff_password_then_opens_print(): void
@@ -138,7 +189,8 @@ class SupplierInvoicePayModalTest extends TestCase
         $this->assertSame(0.0, (float) $invoice->balance);
         $this->assertSame('cash', $invoice->payment_mode);
         $this->assertSame(1050.0, (float) $invoice->payment_amount);
-        $this->assertSame('Paid at counter', $invoice->remarks);
+        // ForceUppercaseInput stores remarks in uppercase.
+        $this->assertSame('PAID AT COUNTER', $invoice->remarks);
 
         $after = $this->followRedirects($ok);
         $after->assertOk();

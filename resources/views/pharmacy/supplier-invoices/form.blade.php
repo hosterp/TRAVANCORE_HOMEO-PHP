@@ -421,7 +421,7 @@
                                 value="{{ $selectedSupplier?->name ?? '' }}"
                                 placeholder="Type to filter or create…"
                                 autocomplete="off"
-                                autofocus
+                                @if (! session('open_pay') && ! $errors->has('staff_password')) autofocus @endif
                                 aria-autocomplete="list"
                                 aria-expanded="false"
                             >
@@ -1009,10 +1009,18 @@
         window.PharmacyInvoiceMasterCombobox.bindAll(form);
     }
 
-    if (supplierSearchField) {
-        supplierSearchField.focus();
-    } else if (supplierField) {
-        supplierField.focus();
+    // Do not steal focus from the staff-password wizard after Pay / invalid password.
+    var skipSupplierAutofocus = !!window.pharmacySupplierPayPasswordPending
+        || @json((bool) session('open_pay', false))
+        || @json($errors->has('staff_password'));
+    if (! skipSupplierAutofocus) {
+        if (supplierSearchField) {
+            supplierSearchField.focus();
+        } else if (supplierField) {
+            supplierField.focus();
+        }
+    } else if (supplierSearchField) {
+        supplierSearchField.removeAttribute('autofocus');
     }
 
     if (supplierField) {

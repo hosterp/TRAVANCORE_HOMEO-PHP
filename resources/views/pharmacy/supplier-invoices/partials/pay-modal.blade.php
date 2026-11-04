@@ -27,6 +27,13 @@
             <button type="button" class="pay-modal-close js-close-password-wizard" aria-label="Close">&times;</button>
         </div>
         <div class="pay-modal-body">
+            @if ($errors->has('staff_password'))
+                <div class="pay-modal-error" id="pay-staff-password-error" role="alert">
+                    {{ $errors->first('staff_password') }}
+                </div>
+            @else
+                <div class="pay-modal-error" id="pay-staff-password-error" role="alert" hidden></div>
+            @endif
             <div class="pay-modal-field">
                 <label for="pay-staff-password">Staff Password</label>
                 <input
@@ -35,6 +42,7 @@
                     class="pay-modal-input"
                     placeholder="Enter password"
                     autocomplete="current-password"
+                    data-no-uppercase
                 >
             </div>
             <div class="pay-modal-field">
@@ -68,7 +76,13 @@
     var remarksEl = document.getElementById('pay-remarks');
     var staffPasswordHidden = document.getElementById('pay-staff-password-hidden');
     var remarksHidden = document.getElementById('pay-remarks-hidden');
+    var passwordErrorEl = document.getElementById('pay-staff-password-error');
     var hasSavedSupplier = @json($hasSavedSupplier);
+    var openPayPending = @json((bool) session('open_pay', false))
+        || new URLSearchParams(window.location.search).get('open_pay') === '1'
+        || @json($errors->has('staff_password'));
+    // Let the invoice form skip supplier autofocus while the password wizard is pending.
+    window.pharmacySupplierPayPasswordPending = openPayPending;
 
     function money(n) {
         var v = parseFloat(n);
@@ -108,11 +122,54 @@
         return amount;
     }
 
+    function clearCompetingAutofocus() {
+        document.querySelectorAll('#invoice-supplier-search[autofocus], #invoice-supplier[autofocus]').forEach(function (el) {
+            el.removeAttribute('autofocus');
+        });
+        var supplierSearch = document.getElementById('invoice-supplier-search');
+        if (supplierSearch && document.activeElement === supplierSearch) {
+            supplierSearch.blur();
+        }
+    }
+
+    function focusStaffPassword() {
+        if (!staffPasswordEl || passwordWizard.hidden) {
+            return;
+        }
+        clearCompetingAutofocus();
+        try {
+            staffPasswordEl.focus({ preventScroll: true });
+        } catch (err) {
+            staffPasswordEl.focus();
+        }
+        if (typeof staffPasswordEl.select === 'function') {
+            try {
+                staffPasswordEl.select();
+            } catch (selectErr) {
+                // Password inputs may not support select() in every browser.
+            }
+        }
+    }
+
+    function focusStaffPasswordSoon() {
+        focusStaffPassword();
+        if (typeof window.requestAnimationFrame === 'function') {
+            window.requestAnimationFrame(focusStaffPassword);
+        }
+        // Retry after the invoice form's initial supplier focus / combobox bind.
+        window.setTimeout(focusStaffPassword, 50);
+        window.setTimeout(focusStaffPassword, 150);
+        window.setTimeout(focusStaffPassword, 300);
+    }
+
     function openPasswordWizard() {
         if (!supplierIsSelected()) {
             window.alert('Select a supplier before paying this bill.');
             var supplierField = document.getElementById('invoice-supplier');
-            if (supplierField) {
+            var supplierSearch = document.getElementById('invoice-supplier-search');
+            if (supplierSearch) {
+                supplierSearch.focus();
+            } else if (supplierField) {
                 supplierField.focus();
             }
             return;
@@ -122,36 +179,44 @@
             window.alert('Add products and save before paying this bill.');
             return;
         }
+        clearCompetingAutofocus();
         passwordWizard.hidden = false;
         passwordWizard.setAttribute('aria-hidden', 'false');
         document.body.classList.add('pay-modal-open');
         if (staffPasswordEl) {
             staffPasswordEl.value = '';
-            staffPasswordEl.focus();
         }
         if (remarksEl) {
             remarksEl.value = '';
         }
+        focusStaffPasswordSoon();
     }
 
     function closePasswordWizard() {
         passwordWizard.hidden = true;
         passwordWizard.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('pay-modal-open');
+        window.pharmacySupplierPayPasswordPending = false;
     }
 
     function submitWithPassword() {
         var password = staffPasswordEl ? String(staffPasswordEl.value || '').trim() : '';
         if (!password) {
-            if (staffPasswordEl) {
-                staffPasswordEl.focus();
-                if (typeof staffPasswordEl.setCustomValidity === 'function') {
-                    staffPasswordEl.setCustomValidity('Staff password is required.');
-                    staffPasswordEl.reportValidity();
-                    staffPasswordEl.setCustomValidity('');
-                }
+            if (passwordErrorEl) {
+                passwordErrorEl.hidden = false;
+                passwordErrorEl.textContent = 'Staff password is required.';
+            }
+            focusStaffPassword();
+            if (staffPasswordEl && typeof staffPasswordEl.setCustomValidity === 'function') {
+                staffPasswordEl.setCustomValidity('Staff password is required.');
+                staffPasswordEl.reportValidity();
+                staffPasswordEl.setCustomValidity('');
             }
             return;
+        }
+        if (passwordErrorEl) {
+            passwordErrorEl.hidden = true;
+            passwordErrorEl.textContent = '';
         }
         syncPayAmountFromInvoice();
         if (staffPasswordHidden) {
@@ -175,23 +240,15 @@
     window.pharmacyPayFlow = {
         openPayModal: openPasswordWizard,
         openPasswordWizard: openPasswordWizard,
-        openPrintWizard: openPrintWizard
+        openPrintWizard: openPrintWizard,
+        focusStaffPassword: focusStaffPassword
     };
 
     // After Pay saves the invoice, open password wizard only (no register-payment page).
-    if (@json(session('open_pay', false)) || new URLSearchParams(window.location.search).get('open_pay') === '1') {
+    if (openPayPending) {
         window.setTimeout(function () {
             openPasswordWizard();
-        }, 50);
-    }
-
-    if (@json($errors->has('staff_password'))) {
-        window.setTimeout(function () {
-            openPasswordWizard();
-            if (staffPasswordEl) {
-                staffPasswordEl.focus();
-            }
-        }, 50);
+        }, 30);
     }
 
     document.querySelectorAll('.js-close-password-wizard').forEach(function (el) {
@@ -213,10 +270,22 @@
         staffPasswordEl.addEventListener('keydown', function (e) {
             if (e.key === 'Enter') {
                 e.preventDefault();
+                e.stopPropagation();
                 submitWithPassword();
             }
         });
     }
+
+    // Keep keyboard focus inside the password wizard while it is open.
+    document.addEventListener('focusin', function (e) {
+        if (passwordWizard.hidden) {
+            return;
+        }
+        if (passwordWizard.contains(e.target)) {
+            return;
+        }
+        focusStaffPassword();
+    });
 
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && !passwordWizard.hidden) {
