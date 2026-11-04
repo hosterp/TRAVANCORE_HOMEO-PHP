@@ -1940,6 +1940,13 @@
             return -1;
         }
 
+        var linkHasCombination = !!(link.potency_id || link.packing_id || link.company_id);
+        var lineHasCombination = !!(potencyId && packingId && companyId);
+        // Medicine-only Group Link rows wait until the line combination is complete.
+        if (!linkHasCombination && !lineHasCombination) {
+            return -1;
+        }
+
         var score = 1;
         if (link.potency_id) {
             score += 1;
@@ -2014,38 +2021,6 @@
                 }
             }
         }
-        return null;
-    }
-
-    function findMedicineSeedLink(medicineId, preferredGroupId) {
-        if (!medicineId) {
-            return null;
-        }
-        if (preferredGroupId) {
-            var preferredLinks = groupLinksFor(preferredGroupId);
-            for (var i = 0; i < preferredLinks.length; i += 1) {
-                if (sameId(preferredLinks[i].medicine_id, medicineId)) {
-                    return {
-                        link: preferredLinks[i],
-                        groupId: String(preferredLinks[i].pharmacy_group_id || preferredGroupId),
-                    };
-                }
-            }
-        }
-
-        var groupIds = Object.keys(groupProductLinks || {});
-        for (var g = 0; g < groupIds.length; g += 1) {
-            var links = groupLinksFor(groupIds[g]);
-            for (var j = 0; j < links.length; j += 1) {
-                if (sameId(links[j].medicine_id, medicineId)) {
-                    return {
-                        link: links[j],
-                        groupId: String(links[j].pharmacy_group_id || groupIds[g]),
-                    };
-                }
-            }
-        }
-
         return null;
     }
 
@@ -2131,12 +2106,8 @@
             return;
         }
 
+        // Prefer already-selected Group for scoring; do not auto-pick Group from medicine.
         var preferredGroupId = groupSelect.value || '';
-        if (!preferredGroupId) {
-            var medicineOption = medicineSelect.options[medicineSelect.selectedIndex];
-            preferredGroupId = medicineOption ? (medicineOption.getAttribute('data-group-id') || '') : '';
-        }
-
         var potencyId = potencySelect ? potencySelect.value : '';
         var match = findBestGroupProductMatch(
             medicineSelect.value,
@@ -2147,7 +2118,7 @@
         );
 
         if (match && match.link) {
-            // Matching Group Link → Group + Tax + HSN (Potency Link fills blank tax/HSN).
+            // Matching field combination → add that Group Link's Group + Tax + HSN.
             setSelectValue(groupSelect, match.groupId);
             applyResolvedTaxHsn(taxInput, hsnInput, match.groupId, match.link.tax, match.link.hsn, potencyId);
             return;
@@ -2170,66 +2141,17 @@
             return;
         }
 
-        // No link match → still apply Group master header Tax + HSN when Group is known.
-        var groupId = groupSelect.value || preferredGroupId;
+        // No link combination → only apply header tax/HSN when Group was already chosen.
+        var groupId = groupSelect.value || '';
         if (!groupId) {
             return;
-        }
-        if (!groupSelect.value) {
-            setSelectValue(groupSelect, groupId);
         }
         applyResolvedTaxHsn(taxInput, hsnInput, groupId, null, null, potencyId);
     }
 
-    function applyGroupProductLink(row, options) {
-        options = options || {};
-        if (!row) {
-            return;
-        }
-        var medicineSelect = row.querySelector('.js-line-medicine');
-        var groupSelect = row.querySelector('.js-line-group');
-        if (!medicineSelect || !groupSelect || !medicineSelect.value) {
-            resolveLineGroupTaxAndHsn(row);
-            return;
-        }
-
-        // On product/group pick, seed potency/pack/company from the medicine's Group Link row.
-        if (options.seedFromMedicine) {
-            var preferredGroupId = groupSelect.value || '';
-            if (!preferredGroupId) {
-                var medicineOption = medicineSelect.options[medicineSelect.selectedIndex];
-                preferredGroupId = medicineOption ? (medicineOption.getAttribute('data-group-id') || '') : '';
-            }
-            var seed = findMedicineSeedLink(medicineSelect.value, preferredGroupId);
-            if (seed && seed.link) {
-                setSelectValue(groupSelect, seed.groupId);
-                setSelectValue(row.querySelector('.js-line-potency'), seed.link.potency_id);
-                setSelectValue(row.querySelector('.js-line-packing'), seed.link.packing_id);
-                setSelectValue(row.querySelector('.js-line-company'), seed.link.company_id);
-            } else if (preferredGroupId) {
-                setSelectValue(groupSelect, preferredGroupId);
-            }
-        }
-
-        // Combination match → Group + Tax + HSN from link / group header.
-        resolveLineGroupTaxAndHsn(row);
-    }
-
     function applyMedicineMasterDefaults(row) {
-        if (!row) {
-            return;
-        }
-        var medicineSelect = row.querySelector('.js-line-medicine');
-        var groupSelect = row.querySelector('.js-line-group');
-        if (!medicineSelect || !groupSelect) {
-            return;
-        }
-        var option = medicineSelect.options[medicineSelect.selectedIndex];
-        var groupId = option ? (option.getAttribute('data-group-id') || '') : '';
-        if (groupId) {
-            setSelectValue(groupSelect, groupId);
-        }
-        applyGroupProductLink(row, { seedFromMedicine: true });
+        // No auto-select of potency/pack/company/group — only resolve when combination matches.
+        resolveLineGroupTaxAndHsn(row);
     }
 
     function bindMedicineMasterLink(row) {
@@ -2260,7 +2182,7 @@
         }
         groupSelect.dataset.groupLinkBound = '1';
         groupSelect.addEventListener('change', function () {
-            applyGroupProductLink(row, { seedFromMedicine: true });
+            resolveLineGroupTaxAndHsn(row);
             syncLineRequiredFlags(row);
             if (typeof recalcInvoice === 'function') {
                 recalcInvoice();

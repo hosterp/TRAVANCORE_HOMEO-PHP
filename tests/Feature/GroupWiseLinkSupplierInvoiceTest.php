@@ -97,6 +97,70 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
         $this->assertSame('3006', $resolved['hsn']);
     }
 
+    public function test_resolver_does_not_auto_assign_group_from_medicine_without_link_match(): void
+    {
+        $group = PharmacyGroup::query()->create([
+            'name' => 'GWL No Auto '.uniqid(),
+            'hsn' => '3025',
+            'type' => 'rate',
+            'tax' => 12,
+        ]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'GWL No Auto Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_purchased' => true,
+            'is_available' => true,
+        ]);
+
+        $resolved = app(GroupWiseLinkResolver::class)->resolve($medicine->id);
+
+        $this->assertNull($resolved['group_id']);
+        $this->assertNull($resolved['tax']);
+        $this->assertNull($resolved['hsn']);
+    }
+
+    public function test_resolver_waits_for_line_combination_on_medicine_only_product_link(): void
+    {
+        $group = PharmacyGroup::query()->create([
+            'name' => 'GWL Combo Wait '.uniqid(),
+            'hsn' => '3026',
+            'type' => 'rate',
+            'tax' => 12,
+        ]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'GWL Combo Wait Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_purchased' => true,
+            'is_available' => true,
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'GWL Combo Wait Pot '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'GWL Combo Wait Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'GWL Combo Wait Co '.uniqid()]);
+
+        PharmacyGroupProductLink::query()->create([
+            'pharmacy_group_id' => $group->id,
+            'medicine_id' => $medicine->id,
+            'potency_id' => null,
+            'packing_id' => null,
+            'company_id' => null,
+            'tax' => 18,
+            'hsn' => '3027',
+        ]);
+
+        $incomplete = app(GroupWiseLinkResolver::class)->resolve($medicine->id);
+        $this->assertNull($incomplete['group_id']);
+
+        $complete = app(GroupWiseLinkResolver::class)->resolve(
+            $medicine->id,
+            $potency->id,
+            $packing->id,
+            $company->id,
+        );
+        $this->assertSame($group->id, $complete['group_id']);
+        $this->assertSame(18.0, $complete['tax']);
+        $this->assertSame('3027', $complete['hsn']);
+    }
+
     public function test_resolver_fills_from_potency_link_when_no_product_link(): void
     {
         $group = PharmacyGroup::query()->create([

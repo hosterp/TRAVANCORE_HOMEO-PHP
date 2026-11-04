@@ -64,8 +64,9 @@ class MasterInvoiceLineLinkTest extends TestCase
         $customerForm->assertSee($rack->name);
         $customerForm->assertSee('data-group-id="'.$group->id.'"', false);
         $customerForm->assertSee('applyMedicineMasterDefaults', false);
-        $customerForm->assertSee('applyGroupProductLink', false);
         $customerForm->assertSee('resolveLineGroupTaxAndHsn', false);
+        $customerForm->assertDontSee('seedFromMedicine', false);
+        $customerForm->assertDontSee('findMedicineSeedLink', false);
         $customerForm->assertSee('groupProductLinks', false);
         $customerForm->assertSee('groupPotencyLinks', false);
         $customerForm->assertSee('groupHsns', false);
@@ -84,8 +85,9 @@ class MasterInvoiceLineLinkTest extends TestCase
         $supplierForm->assertSee($rack->name);
         $supplierForm->assertSee('data-group-id="'.$group->id.'"', false);
         $supplierForm->assertSee('applyMedicineMasterDefaults', false);
-        $supplierForm->assertSee('applyGroupProductLink', false);
         $supplierForm->assertSee('resolveLineGroupTaxAndHsn', false);
+        $supplierForm->assertDontSee('seedFromMedicine', false);
+        $supplierForm->assertDontSee('findMedicineSeedLink', false);
         $supplierForm->assertSee('groupProductLinks', false);
         $supplierForm->assertSee('groupPotencyLinks', false);
         $supplierForm->assertSee('groupHsns', false);

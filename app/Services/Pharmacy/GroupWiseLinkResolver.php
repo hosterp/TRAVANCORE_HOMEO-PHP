@@ -12,7 +12,8 @@ use Illuminate\Support\Collection;
  * Resolves Group / Tax / HSN for supplier and customer invoice lines from Group master
  * "Group Link" (product-wise) and "Potency Link" rows — same rules as the SI/CI form JS.
  *
- * Priority: product link → potency link → group header.
+ * Does not auto-seed potency/pack/company. Group is set only when a link combination matches.
+ * Priority: product link combination → potency link → group header (only if Group already chosen).
  * When a product link matches but leaves tax/HSN blank, potency link fills those gaps
  * before falling back to the group header.
  */
@@ -50,20 +51,21 @@ class GroupWiseLinkResolver
         ?int $companyId = null,
         ?int $preferredGroupId = null
     ): array {
-        $preferredGroupId = $preferredGroupId
-            ?: $this->medicineGroupId($medicineId);
+        // Preferred group from the line is explicit; medicine master group is only a scoring tie-break.
+        $explicitGroupId = $preferredGroupId;
+        $scoringGroupId = $explicitGroupId ?: $this->medicineGroupId($medicineId);
 
         $productMatch = $this->bestProductLink(
             $medicineId,
             $potencyId,
             $packingId,
             $companyId,
-            $preferredGroupId
+            $scoringGroupId
         );
 
         $potencyMatch = $this->bestPotencyLink(
             $potencyId,
-            $preferredGroupId ?: ($productMatch['group_id'] ?? null)
+            $scoringGroupId ?: ($productMatch['group_id'] ?? null)
         );
 
         if ($productMatch !== null) {
@@ -74,11 +76,12 @@ class GroupWiseLinkResolver
             return $this->valuesFromPotencyLink($potencyMatch);
         }
 
-        if ($preferredGroupId) {
-            $group = PharmacyGroup::query()->find($preferredGroupId);
+        // No link combination matched — only apply header tax/HSN when Group was already chosen.
+        if ($explicitGroupId) {
+            $group = PharmacyGroup::query()->find($explicitGroupId);
 
             return [
-                'group_id' => $preferredGroupId,
+                'group_id' => $explicitGroupId,
                 'tax' => $group !== null ? (float) $group->tax : null,
                 'hsn' => $group?->hsn,
             ];
@@ -207,6 +210,13 @@ class GroupWiseLinkResolver
             return -1;
         }
         if (! $this->fieldMatches($link->company_id, $companyId)) {
+            return -1;
+        }
+
+        $linkHasCombination = filled($link->potency_id) || filled($link->packing_id) || filled($link->company_id);
+        $lineHasCombination = $potencyId && $packingId && $companyId;
+        // Medicine-only Group Link rows must wait until the line combination is complete.
+        if (! $linkHasCombination && ! $lineHasCombination) {
             return -1;
         }
 
