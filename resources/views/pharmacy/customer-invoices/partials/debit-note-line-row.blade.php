@@ -84,8 +84,19 @@
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
-    <td><input name="lines[{{ $i }}][mfg]" class="js-line-mfg" placeholder="MM/YYYY" value="{{ $line->mfg ?? '' }}"></td>
-    <td><input type="date" name="lines[{{ $i }}][exp]" class="js-line-exp" value="{{ optional($line->exp ?? null)->toDateString() }}"></td>
+    @php
+        $mfgValue = $line->mfg ?? '';
+        $expRaw = $line->exp ?? null;
+        if (is_object($expRaw) && method_exists($expRaw, 'format')) {
+            $expValue = $expRaw->format('m/Y');
+        } elseif (is_string($expRaw) && preg_match('/^(\d{4})-(\d{2})(?:-\d{2})?$/', $expRaw, $expMatch)) {
+            $expValue = $expMatch[2].'/'.$expMatch[1];
+        } else {
+            $expValue = is_string($expRaw) ? $expRaw : '';
+        }
+    @endphp
+    <td><input name="lines[{{ $i }}][mfg]" class="js-line-mfg js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $mfgValue }}"></td>
+    <td><input name="lines[{{ $i }}][exp]" class="js-line-exp js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $expValue }}"></td>
     <td><input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][mrp]" class="js-line-mrp js-line-required" data-required-label="MRP" value="{{ $line->mrp ?? '' }}"></td>
     <td><input type="number" step="0.01" name="lines[{{ $i }}][ordered_qty]" class="js-line-ordered" value="{{ $line->ordered_qty ?? '0' }}"></td>
     <td>

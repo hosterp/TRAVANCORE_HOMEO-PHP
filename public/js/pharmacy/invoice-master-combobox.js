@@ -139,13 +139,17 @@
         if (!select || !search) {
             return;
         }
+        // Never overwrite while the user is typing a filter query.
+        if (document.activeElement === search) {
+            return;
+        }
         var opt = selectedOption(select);
         if (opt && opt.value) {
             search.value = optionLabel(opt);
             if (snapshot) {
                 snapshot.value = search.value;
             }
-        } else if (document.activeElement !== search) {
+        } else {
             // Keep orphaned labels when the master FK was cleared after a delete.
             // Do not wipe an in-progress A-wise filter query still sitting in the input.
             var typed = String(search.value || '').trim();
@@ -649,9 +653,15 @@
             var pendingTyped = String(search.value || '').trim();
             var pendingActive = wrap._masterActiveIndex;
             var pendingFiltered = (wrap._masterFiltered || []).slice();
+            var listWasOpen = !!(list && !list.hidden);
             window.setTimeout(function () {
                 if (wrap._masterIgnoreBlur) {
                     wrap._masterIgnoreBlur = false;
+                    return;
+                }
+                // Focus briefly left the field (e.g. suggestion mousedown / OS chrome).
+                // Keep filtering if focus returned or the user is still mid-query.
+                if (document.activeElement === search) {
                     return;
                 }
                 if (pendingTyped && !String(search.value || '').trim()) {
@@ -664,6 +674,16 @@
                     wrap._masterActiveIndex = pendingActive >= 0
                         ? pendingActive
                         : (wrap._masterFiltered.length ? 0 : -1);
+                }
+                var selectedLabel = '';
+                var opt = selectedOption(select);
+                if (opt && opt.value) {
+                    selectedLabel = optionLabel(opt);
+                }
+                // While filtering with an open list and a query that is not yet the
+                // selected label, do not auto-commit — that steals focus mid-type.
+                if (listWasOpen && pendingTyped && pendingTyped !== selectedLabel) {
+                    return;
                 }
                 resolveInput(wrap, { preferMatch: true, allowCreate: false });
             }, 150);

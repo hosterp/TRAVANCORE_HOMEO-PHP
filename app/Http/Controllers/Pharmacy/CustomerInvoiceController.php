@@ -23,6 +23,7 @@ use App\Services\Pharmacy\WkhtmlToPdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -172,6 +173,12 @@ class CustomerInvoiceController extends Controller
     {
         if (strtolower((string) $customerInvoice->state) === 'cancelled') {
             return back()->withErrors(['state' => 'Cancelled invoices cannot be edited.']);
+        }
+        if (
+            strtolower((string) ($customerInvoice->payment_state ?? '')) === 'paid'
+            || strtolower((string) $customerInvoice->state) === 'paid'
+        ) {
+            return back()->withErrors(['state' => 'Paid invoices are read-only.']);
         }
         $lines = $this->validatedLines($request);
         $customerInvoice->loadMissing('lines');
@@ -765,6 +772,19 @@ class CustomerInvoiceController extends Controller
                 }
             }
 
+            // Seed group from medicine when stock/batch left it blank.
+            if (empty($line['group_id']) && ! empty($line['medicine_id'])) {
+                $medicineGroupId = PharmacyMedicine::query()
+                    ->whereKey($line['medicine_id'])
+                    ->value('pharmacy_group_id');
+                if ($medicineGroupId) {
+                    $line['group_id'] = $medicineGroupId;
+                }
+            }
+
+            $line['mfg'] = $this->normalizeMonthYearString($line['mfg'] ?? null);
+            $line['exp'] = $this->normalizeExpiryDate($line['exp'] ?? null);
+
             $lines[$index] = $line;
         }
 
@@ -791,7 +811,7 @@ class CustomerInvoiceController extends Controller
                 'lines.*.rack_id' => ['nullable', 'exists:pharmacy_racks,id'],
                 'lines.*.entry_stock_id' => ['nullable', 'exists:entry_stocks,id'],
                 'lines.*.batch' => ['nullable', 'string', 'max:100'],
-                'lines.*.mfg' => ['nullable', 'string', 'max:20'],
+                'lines.*.mfg' => ['nullable', 'string', 'max:20', 'regex:/^\d{2}\/\d{4}$/'],
                 'lines.*.exp' => ['nullable', 'date'],
                 'lines.*.discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
                 'lines.*.tax_percent' => ['nullable', 'numeric', 'min:0'],
@@ -934,6 +954,75 @@ class CustomerInvoiceController extends Controller
         return $qty <= 0 && $mrp <= 0 && ! $hasMasters;
     }
 
+    /**
+     * Normalize typed values like 1222 or 12/22 into MM/YYYY.
+     */
+    private function normalizeMonthYearString(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+        if ($value === '') {
+            return null;
+        }
+
+        if (preg_match('/^(\d{4})-(\d{2})(?:-\d{2})?$/', $value, $iso)) {
+            return $iso[2].'/'.$iso[1];
+        }
+
+        if (preg_match('/^(\d{4})$/', $value, $digits)) {
+            $month = (int) substr($digits[1], 0, 2);
+            $year = (int) substr($digits[1], 2, 2);
+            if ($month >= 1 && $month <= 12) {
+                return sprintf('%02d/20%02d', $month, $year);
+            }
+        }
+
+        if (preg_match('/^(\d{1,2})\/(\d{2})$/', $value, $short)) {
+            $month = (int) $short[1];
+            if ($month >= 1 && $month <= 12) {
+                return sprintf('%02d/20%s', $month, $short[2]);
+            }
+        }
+
+        if (preg_match('/^(\d{1,2})\/(\d{4})$/', $value, $full)) {
+            $month = (int) $full[1];
+            if ($month >= 1 && $month <= 12) {
+                return sprintf('%02d/%04d', $month, (int) $full[2]);
+            }
+        }
+
+        return $value;
+    }
+
+    /**
+     * Accept MM/YYYY (or ISO date) and store expiry as the last day of that month.
+     */
+    private function normalizeExpiryDate(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+        if ($value === '') {
+            return null;
+        }
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            return $value;
+        }
+
+        $monthYear = $this->normalizeMonthYearString($value);
+        if (is_string($monthYear) && preg_match('/^(\d{2})\/(\d{4})$/', $monthYear, $match)) {
+            return Carbon::create((int) $match[2], (int) $match[1], 1)->endOfMonth()->toDateString();
+        }
+
+        return $value;
+    }
+
     protected function syncLines(CustomerInvoice $invoice, array $lines): void
     {
         foreach ($lines as $line) {
@@ -973,6 +1062,14 @@ class CustomerInvoiceController extends Controller
 
             $receivedQty = $line['received_qty'] ?? $line['qty'] ?? 0;
             $qty = $line['qty'] ?? $receivedQty;
+            $mfg = $line['mfg'] ?? $stock?->mfd_date;
+            if (is_string($mfg) && $mfg !== '') {
+                $mfg = $this->normalizeMonthYearString($mfg) ?? $mfg;
+            }
+            $exp = $line['exp'] ?? $stock?->exp_date;
+            if ($exp !== null && $exp !== '') {
+                $exp = $this->normalizeExpiryDate($exp) ?? $exp;
+            }
 
             $invoice->lines()->create([
                 'medicine_id' => $medicineId,
@@ -984,8 +1081,8 @@ class CustomerInvoiceController extends Controller
                 'entry_stock_id' => $stock?->id,
                 'stock_in_hand' => $stockInHand,
                 'batch' => $line['batch'] ?? $stock?->batch,
-                'mfg' => $line['mfg'] ?? $stock?->mfd_date,
-                'exp' => $line['exp'] ?? $stock?->exp_date,
+                'mfg' => $mfg,
+                'exp' => $exp,
                 'mrp' => $mrp,
                 'qty' => $qty,
                 'ordered_qty' => $line['ordered_qty'] ?? 0,

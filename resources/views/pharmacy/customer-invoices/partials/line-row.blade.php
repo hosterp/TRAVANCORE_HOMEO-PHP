@@ -59,8 +59,19 @@
         </div>
     </td>
     <td><input name="lines[{{ $i }}][batch]" class="js-line-batch" value="{{ $line->batch ?? '' }}"></td>
-    <td><input name="lines[{{ $i }}][mfg]" class="js-line-mfg" placeholder="MM/YYYY" value="{{ $line->mfg ?? '' }}"></td>
-    <td><input type="date" name="lines[{{ $i }}][exp]" class="js-line-exp" value="{{ optional($line->exp ?? null)->toDateString() }}"></td>
+    @php
+        $mfgValue = $line->mfg ?? '';
+        $expRaw = $line->exp ?? null;
+        if (is_object($expRaw) && method_exists($expRaw, 'format')) {
+            $expValue = $expRaw->format('m/Y');
+        } elseif (is_string($expRaw) && preg_match('/^(\d{4})-(\d{2})(?:-\d{2})?$/', $expRaw, $expMatch)) {
+            $expValue = $expMatch[2].'/'.$expMatch[1];
+        } else {
+            $expValue = is_string($expRaw) ? $expRaw : '';
+        }
+    @endphp
+    <td><input name="lines[{{ $i }}][mfg]" class="js-line-mfg js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $mfgValue }}"></td>
+    <td><input name="lines[{{ $i }}][exp]" class="js-line-exp js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $expValue }}"></td>
     <td>
         <div class="invoice-master-combobox" data-create-url="{{ route('masters.packings.quick-store') }}" data-edit-url="{{ route('masters.packings.quick-update', ['packing' => '__ID__']) }}">
             <select name="lines[{{ $i }}][packing_id]" class="js-line-packing js-line-required invoice-master-select-sr" data-required-label="Pack" tabindex="-1" aria-hidden="true">

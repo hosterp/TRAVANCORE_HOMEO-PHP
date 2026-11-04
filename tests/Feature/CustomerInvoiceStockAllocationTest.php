@@ -216,6 +216,72 @@ class CustomerInvoiceStockAllocationTest extends TestCase
         $this->assertSame(1.0, (float) $line->qty);
     }
 
+    public function test_stock_pick_without_group_seeds_group_from_medicine(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'Seed Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Seed Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Seed Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'Seed Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Seed Medicine '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_sold' => true,
+        ]);
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'group_id' => null,
+            'stock' => 20,
+            'item_qty' => 20,
+            'hold_qty' => 0,
+            'mrp' => 15,
+            'batch' => 'SEED-1',
+            'gst_percent' => 5,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $this->put(route('customer-invoices.update', $invoice), [
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'lines' => [[
+                'entry_stock_id' => $stock->id,
+                'medicine_id' => $medicine->id,
+                'potency_id' => $potency->id,
+                'company_id' => $company->id,
+                'packing_id' => $packing->id,
+                'group_id' => '',
+                'mfg' => '1222',
+                'exp' => '12/2025',
+                'qty' => 2,
+                'mrp' => 15,
+            ]],
+        ])->assertRedirect(route('customer-invoices.edit', $invoice));
+
+        $line = $invoice->fresh('lines')->lines->first();
+        $this->assertNotNull($line);
+        $this->assertSame($group->id, (int) $line->group_id);
+        $this->assertSame('12/2022', $line->mfg);
+        $this->assertSame('2025-12-31', optional($line->exp)->toDateString());
+        $this->assertSame(18.0, (float) $stock->fresh()->stock);
+    }
+
     public function test_cancel_draft_invoice_returns_stock_qty(): void
     {
         $user = $this->staffUser();

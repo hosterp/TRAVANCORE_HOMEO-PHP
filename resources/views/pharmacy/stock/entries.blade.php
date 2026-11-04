@@ -207,6 +207,22 @@
         });
     }
 
+    function previewStockQty(row) {
+        if (!row) {
+            return;
+        }
+        var available = Number(row.getAttribute('data-available') || 0);
+        var qtyInput = row.querySelector('.js-stock-pick-qty');
+        var entered = qtyInput ? Number(qtyInput.value || 0) : 0;
+        if (!isFinite(entered) || entered < 0) {
+            entered = 0;
+        }
+        var stockCell = row.querySelector('[class*="stock-qty-"]');
+        if (stockCell) {
+            stockCell.textContent = Math.max(0, available - entered).toFixed(2);
+        }
+    }
+
     function applyLocalStockDeduction(row, qty) {
         var available = Number(row.getAttribute('data-available') || 0);
         var nextAvailable = Math.max(0, available - qty);
@@ -214,11 +230,7 @@
 
         var stockCell = row.querySelector('[class*="stock-qty-"]');
         if (stockCell) {
-            var shown = Number(String(stockCell.textContent || '').replace(/,/g, ''));
-            if (!isFinite(shown)) {
-                shown = available;
-            }
-            stockCell.textContent = (Math.max(0, shown - qty)).toFixed(2);
+            stockCell.textContent = nextAvailable.toFixed(2);
         }
 
         var qtyInput = row.querySelector('.js-stock-pick-qty');
@@ -362,6 +374,25 @@
         }
         return false;
     }
+
+    tbody.addEventListener('input', function (e) {
+        var qtyInput = e.target && e.target.classList && e.target.classList.contains('js-stock-pick-qty')
+            ? e.target
+            : null;
+        if (!qtyInput) {
+            return;
+        }
+        previewStockQty(qtyInput.closest('tr.stock-entry-row'));
+    });
+    tbody.addEventListener('change', function (e) {
+        var qtyInput = e.target && e.target.classList && e.target.classList.contains('js-stock-pick-qty')
+            ? e.target
+            : null;
+        if (!qtyInput) {
+            return;
+        }
+        previewStockQty(qtyInput.closest('tr.stock-entry-row'));
+    });
 
     tbody.addEventListener('click', function (e) {
         var btn = e.target && e.target.closest ? e.target.closest('.js-stock-pick-add') : null;

@@ -6,6 +6,7 @@ use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceLine;
 use App\Models\EntryStock;
 use App\Models\PharmacyCustomer;
+use App\Models\PharmacyDoctor;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyResponsible;
 use App\Models\User;
@@ -334,10 +335,12 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $response->assertSee('(Goods and services tax invoice rule)');
         $response->assertSee('Odoo 17', false);
         $response->assertSee('--odoo-primary', false);
-        $response->assertSee('Customer Name');
+        $response->assertSee('Party');
+        $response->assertDontSee('Customer Name');
         $response->assertSee('Invoice No');
         $response->assertSee('PRODUCT NAME');
-        $response->assertSee('RATE');
+        $response->assertDontSee('>RATE</th>', false);
+        $response->assertSee('line-email', false);
         $response->assertSee('GST%', false);
         $response->assertSee('GROSS AMT');
         $response->assertSee('BANK DETAILS');
@@ -360,6 +363,65 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $pdf->assertOk();
         $pdf->assertHeader('content-type', 'application/pdf');
         $this->assertStringStartsWith('%PDF', $pdf->getContent());
+    }
+
+    public function test_print_shows_doctor_and_equal_cgst_sgst_split(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $doctor = PharmacyDoctor::query()->firstOrCreate(['name' => 'Dr Harikrishnan']);
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'posted',
+            'status' => 'posted',
+            'pharmacy_doctor_id' => $doctor->id,
+            'tax_total' => 0.05,
+            'subtotal' => 1.00,
+            'total' => 1.05,
+        ]);
+
+        $response = $this->get(route('customer-invoices.print', ['customer_invoice' => $invoice, 'html' => 1]));
+        $response->assertOk();
+        $response->assertSee('Doctor');
+        $response->assertSee('DR HARIKRISHNAN');
+        // Odd tax cents must still split so CGST + SGST equals tax with no 0.01 drift on totals.
+        $response->assertSee('>0.03</td>', false);
+        $response->assertSee('>0.02</td>', false);
+    }
+
+    public function test_paid_invoice_edit_is_readonly_and_open_status_is_not_active(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'paid',
+            'total' => 50,
+        ]);
+
+        $response = $this->get(route('customer-invoices.edit', $invoice));
+        $response->assertOk();
+        $response->assertSee('is-paid-readonly', false);
+        $response->assertSee('data-paid-readonly="1"', false);
+        $response->assertDontSee('id="btn-save-invoice"', false);
+        // Open pill must not be active when Paid is.
+        $response->assertDontSee('cci-status-pill is-active">Open</span>', false);
+        $response->assertSee('cci-status-pill is-active">Paid</span>', false);
+
+        $this->put(route('customer-invoices.update', $invoice), [
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'lines' => [],
+        ])->assertSessionHasErrors('state');
     }
 
     public function test_cancel_posted_invoice_restores_stock_with_staff_password(): void

@@ -557,6 +557,25 @@
         color: #e5e7eb;
         font-size: 0.9rem;
     }
+    .invoice-form.is-paid-readonly .cash-credit-invoice input:not([type="hidden"]),
+    .invoice-form.is-paid-readonly .cash-credit-invoice select,
+    .invoice-form.is-paid-readonly .cash-credit-invoice textarea,
+    .invoice-form.is-paid-readonly .cash-credit-invoice button:not(.js-open-cancel-wizard):not(#btn-print-invoice):not(.cci-back-btn),
+    .invoice-form.is-paid-readonly .cash-credit-invoice .cci-add-line,
+    .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-stock-wizard,
+    .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-qr-scan,
+    .invoice-form.is-paid-readonly .cash-credit-invoice #delete-selected-line,
+    .invoice-form.is-paid-readonly .cash-credit-invoice #add-invoice-line {
+        pointer-events: none !important;
+        opacity: 0.72;
+    }
+    .invoice-form.is-paid-readonly .cash-credit-invoice .cci-back-btn,
+    .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-cancel-wizard,
+    .invoice-form.is-paid-readonly .cash-credit-invoice #btn-print-invoice,
+    .invoice-form.is-paid-readonly .cash-credit-invoice a.btn-primary[href] {
+        pointer-events: auto !important;
+        opacity: 1;
+    }
 </style>
 @endpush
 
@@ -587,6 +606,8 @@
     $debitNoteSourceInvoices = $sourceCustomerInvoices ?? collect();
     $packingIsOpen = (bool) ($invoice->packing_is_open ?? ($invoiceState !== 'draft'));
     $quotationIsOpen = (bool) ($invoice->quotation_is_open ?? ($invoiceState !== 'draft'));
+    $isPaidInvoice = strtolower((string) ($invoice->payment_state ?? '')) === 'paid'
+        || $invoiceState === 'paid';
     $customersCatalog = ($customers ?? collect())->map(function ($c) use ($invoice) {
         // Exclude the invoice being edited so the banner can project its total once.
         $exceptId = ((int) $c->id === (int) $invoice->pharmacy_customer_id && $invoice->exists)
@@ -632,11 +653,12 @@
         method="post"
         action="{{ $invoice->exists ? route($prefix.'.update', $invoice) : route($prefix.'.store') }}"
         id="invoice-form"
-        class="invoice-form"
+        class="invoice-form{{ $isPaidInvoice ? ' is-paid-readonly' : '' }}"
         data-invoice-id="{{ $invoice->exists ? $invoice->id : '' }}"
         data-is-credit-note="{{ $isCreditNoteForm ? '1' : '0' }}"
         data-is-debit-note="{{ $isDebitNoteForm ? '1' : '0' }}"
         data-payment-state="{{ $invoice->payment_state ?? '' }}"
+        data-paid-readonly="{{ $isPaidInvoice ? '1' : '0' }}"
     >
         @csrf
         @if ($invoice->exists) @method('PUT') @endif
@@ -679,11 +701,11 @@
                     @else
                         <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
                         <span class="cci-status-pill {{ $invoiceState === 'holding' ? 'is-active' : '' }}">Hold</span>
-                        <span class="cci-status-pill {{ in_array($invoiceState, ['open', 'posted'], true) ? 'is-active' : '' }}">Open</span>
+                        <span class="cci-status-pill {{ in_array($invoiceState, ['open', 'posted'], true) && ! $isPaidInvoice ? 'is-active' : '' }}">Open</span>
                         @if ($invoiceState === 'moved_to_holding')
                             <span class="cci-status-pill is-active">Move to Holding Invoice</span>
                         @endif
-                        <span class="cci-status-pill {{ in_array($invoiceState, ['paid'], true) || ($invoice->payment_state ?? '') === 'paid' ? 'is-active' : '' }}">Paid</span>
+                        <span class="cci-status-pill {{ $isPaidInvoice ? 'is-active' : '' }}">Paid</span>
                         <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
                     @endif
                 </div>
@@ -733,7 +755,7 @@
                     @if ($invoice->exists && $invoiceState !== 'cancelled')
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
                     @endif
-                    @if ($invoiceState !== 'cancelled')
+                    @if ($invoiceState !== 'cancelled' && ! $isPaidInvoice)
                         <button class="btn-primary" type="submit" id="btn-save-invoice">Save</button>
                     @endif
                     @if (
@@ -1053,11 +1075,13 @@
                     <div class="cci-lines-tools"></div>
                 @endunless
                 <div class="cci-lines-actions">
-                    <button type="button" class="cci-action-btn cci-action-danger" id="delete-selected-line" title="Delete one invoice line per click — no checkbox needed">Delete Line</button>
-                    <button type="button" class="cci-action-btn cci-action-primary js-open-qr-scan" id="btn-scan-qr" title="Scan product QR to add a line">Scan QR</button>
-                    <button type="button" class="cci-action-btn cci-action-primary js-open-stock-wizard">
-                        {{ $isQuotationForm ? 'Search Stock' : 'Search Stock (F3)' }}
-                    </button>
+                    @unless ($isPaidInvoice)
+                        <button type="button" class="cci-action-btn cci-action-danger" id="delete-selected-line" title="Delete one invoice line per click — no checkbox needed">Delete Line</button>
+                        <button type="button" class="cci-action-btn cci-action-primary js-open-qr-scan" id="btn-scan-qr" title="Scan product QR to add a line">Scan QR</button>
+                        <button type="button" class="cci-action-btn cci-action-primary js-open-stock-wizard">
+                            {{ $isQuotationForm ? 'Search Stock' : 'Search Stock (F3)' }}
+                        </button>
+                    @endunless
                 </div>
             </div>
 
@@ -1132,7 +1156,9 @@
                     </tbody>
                 </table>
             </div>
-            <button type="button" class="cci-add-line" id="add-invoice-line">Add a line</button>
+            @unless ($isPaidInvoice)
+                <button type="button" class="cci-add-line" id="add-invoice-line">Add a line</button>
+            @endunless
 
             <div class="cci-mid-nav">
                 <div>
@@ -1905,11 +1931,11 @@
         }
         var mfg = row.querySelector('.js-line-mfg');
         if (mfg) {
-            mfg.value = line.mfg || '';
+            mfg.value = formatMonthYearValue(line.mfg || '');
         }
         var exp = row.querySelector('.js-line-exp');
         if (exp) {
-            exp.value = line.exp || '';
+            exp.value = formatMonthYearValue(line.exp || '');
         }
         var qty = row.querySelector('.js-line-qty');
         if (qty) {
@@ -3924,12 +3950,94 @@
         });
     }
 
+    /**
+     * Turn 1222 / 12/22 / 2022-12-01 into MM/YYYY (e.g. 12/2022).
+     */
+    function formatMonthYearValue(value) {
+        var raw = String(value || '').trim();
+        if (!raw) {
+            return '';
+        }
+
+        var iso = raw.match(/^(\d{4})-(\d{2})(?:-\d{2})?$/);
+        if (iso) {
+            return iso[2] + '/' + iso[1];
+        }
+
+        var full = raw.match(/^(\d{1,2})\/(\d{4})$/);
+        if (full) {
+            var fullMonth = parseInt(full[1], 10);
+            if (fullMonth >= 1 && fullMonth <= 12) {
+                return String(fullMonth).padStart(2, '0') + '/' + full[2];
+            }
+            return raw;
+        }
+
+        var short = raw.match(/^(\d{1,2})\/(\d{2})$/);
+        if (short) {
+            var shortMonth = parseInt(short[1], 10);
+            if (shortMonth >= 1 && shortMonth <= 12) {
+                return String(shortMonth).padStart(2, '0') + '/20' + short[2];
+            }
+            return raw;
+        }
+
+        var digits = raw.replace(/\D/g, '');
+        if (digits.length === 4) {
+            var month = parseInt(digits.slice(0, 2), 10);
+            var year = digits.slice(2, 4);
+            if (month >= 1 && month <= 12) {
+                return String(month).padStart(2, '0') + '/20' + year;
+            }
+        }
+
+        return raw;
+    }
+
+    function applyMonthYearFormat(el) {
+        if (!el) {
+            return;
+        }
+        var formatted = formatMonthYearValue(el.value);
+        if (formatted !== el.value) {
+            el.value = formatted;
+        }
+    }
+
+    function bindMonthYearFields(row) {
+        if (!row) {
+            return;
+        }
+        row.querySelectorAll('.js-month-year').forEach(function (el) {
+            if (el.dataset.monthYearBound === '1') {
+                return;
+            }
+            el.dataset.monthYearBound = '1';
+            el.addEventListener('blur', function () {
+                applyMonthYearFormat(el);
+            });
+            el.addEventListener('input', function () {
+                var digits = String(el.value || '').replace(/\D/g, '');
+                // Auto-format as soon as MMYY is typed (e.g. 1222 → 12/2022).
+                if (digits.length === 4 && String(el.value || '').indexOf('/') === -1) {
+                    applyMonthYearFormat(el);
+                }
+            });
+            el.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    applyMonthYearFormat(el);
+                }
+            });
+        });
+    }
+
     function bindLineRow(row) {
         bindRemoveLine(row);
         bindLineSelectCarets(row);
         bindMedicineMasterLink(row);
         bindGroupMasterLink(row);
         bindGroupTaxResolvers(row);
+        bindMonthYearFields(row);
         syncLineRequiredFlags(row);
         row.querySelectorAll('.js-line-qty, .js-line-mrp, .js-line-disc, .js-line-tax').forEach(function (el) {
             el.addEventListener('input', recalcInvoice);
@@ -3970,6 +4078,15 @@
     form.querySelectorAll('.invoice-line-row').forEach(bindLineRow);
     if (window.PharmacyInvoiceMasterCombobox) {
         window.PharmacyInvoiceMasterCombobox.bindAll(form);
+    }
+
+    if (form.getAttribute('data-paid-readonly') === '1') {
+        form.querySelectorAll('input:not([type="hidden"]), select, textarea').forEach(function (el) {
+            el.setAttribute('readonly', 'readonly');
+            if (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio' || el.type === 'date') {
+                el.setAttribute('disabled', 'disabled');
+            }
+        });
     }
 
     // Event delegation so Potency Link / Customer Group Discount autofill still runs if a row bind was missed.
@@ -5301,7 +5418,23 @@
                         productSearchState.selectedStockId = stock.entry_stock_id;
                         highlightProductSearchStockCell(tr, 0);
                     });
+                    qtyInput.addEventListener('input', function () {
+                        var stockTd = tr.children[1];
+                        if (!stockTd) {
+                            return;
+                        }
+                        var available = Number(stock.stock || 0);
+                        var entered = Number(qtyInput.value || 0);
+                        if (!isFinite(entered) || entered < 0) {
+                            entered = 0;
+                        }
+                        stockTd.textContent = Math.max(0, available - entered).toFixed(2);
+                    });
                     td.appendChild(qtyInput);
+                } else if (colIdx === 1) {
+                    // Show remaining after default qty of 1.
+                    var availableStock = Number(stock.stock || 0);
+                    td.textContent = Math.max(0, availableStock - 1).toFixed(2);
                 } else {
                     td.textContent = text;
                 }
@@ -5917,7 +6050,18 @@
         setSelectValue(row.querySelector('.js-line-potency'), stock.potency_id, stock.potency_name);
         setSelectValue(row.querySelector('.js-line-company'), stock.company_id, stock.company_name);
         setSelectValue(row.querySelector('.js-line-packing'), stock.packing_id, stock.packing_name);
-        setSelectValue(row.querySelector('.js-line-group'), stock.group_id, stock.group_name);
+        var groupId = stock.group_id || '';
+        var groupName = stock.group_name || null;
+        if (!groupId) {
+            var medicineSelect = row.querySelector('.js-line-medicine');
+            var medicineOpt = medicineSelect && medicineSelect.selectedIndex >= 0
+                ? medicineSelect.options[medicineSelect.selectedIndex]
+                : null;
+            if (medicineOpt && medicineOpt.getAttribute('data-group-id')) {
+                groupId = medicineOpt.getAttribute('data-group-id');
+            }
+        }
+        setSelectValue(row.querySelector('.js-line-group'), groupId, groupName);
         setSelectValue(row.querySelector('.js-line-rack'), stock.rack_id, stock.rack_name);
 
         var batchEl = row.querySelector('.js-line-batch');
@@ -5926,11 +6070,11 @@
         }
         var mfgEl = row.querySelector('.js-line-mfg');
         if (mfgEl) {
-            mfgEl.value = stock.mfg || '';
+            mfgEl.value = formatMonthYearValue(stock.mfg || '');
         }
         var expEl = row.querySelector('.js-line-exp');
         if (expEl) {
-            expEl.value = stock.exp || '';
+            expEl.value = formatMonthYearValue(stock.exp || '');
         }
         var qtyEl = row.querySelector('.js-line-qty');
         if (qtyEl) {
@@ -5962,6 +6106,27 @@
         // Persist once so stock qty is reduced for every picked line.
         var saveBtn = document.getElementById('btn-save-invoice');
         if (!saveBtn || saveBtn.disabled) {
+            return false;
+        }
+        // Stock-picked rows must still have Group (and other required masters) before save.
+        // Submitting without them fails server validation and the form reloads without old()
+        // lines — which looks like every stock product was wiped.
+        var incompleteStockRow = null;
+        var incompleteStockField = null;
+        form.querySelectorAll('#invoice-lines-body .invoice-line-row').forEach(function (row) {
+            if (!lineHasStockAllocation(row)) {
+                return;
+            }
+            var missing = firstIncompleteRequiredInRow(row);
+            if (missing && !incompleteStockRow) {
+                incompleteStockRow = row;
+                incompleteStockField = missing;
+            }
+        });
+        if (incompleteStockRow) {
+            window.alert((incompleteStockField.getAttribute('data-required-label') || 'Required field')
+                + ' is required on stock lines before saving.');
+            focusField(incompleteStockField);
             return false;
         }
         // Avoid HTML5/required blocks from half-filled other lines after a stock pick.
@@ -6914,6 +7079,9 @@
         }
         if (e.key === 'F3') {
             e.preventDefault();
+            if (form.getAttribute('data-paid-readonly') === '1') {
+                return;
+            }
             if (stockWizard && !stockWizard.hidden) {
                 return;
             }
@@ -6940,8 +7108,16 @@
             }
             return;
         }
-        if (e.key === 'F12') {
+        if (e.key === 'F12' || e.keyCode === 123) {
+            // Capture-phase block so DevTools does not open; password wizard / Pay runs instead.
             e.preventDefault();
+            e.stopPropagation();
+            if (typeof e.stopImmediatePropagation === 'function') {
+                e.stopImmediatePropagation();
+            }
+            if (form.getAttribute('data-paid-readonly') === '1') {
+                return;
+            }
             if (window.pharmacyPayFlow && typeof window.pharmacyPayFlow.handleF12 === 'function') {
                 window.pharmacyPayFlow.handleF12();
                 return;
@@ -6966,6 +7142,17 @@
             var holdBtn = document.querySelector('.js-open-hold-wizard');
             if (holdBtn && !holdBtn.disabled) {
                 holdBtn.click();
+            }
+        }
+    }, true);
+
+    // Also block F12 on keyup — some browsers open DevTools on keyup if keydown was missed.
+    document.addEventListener('keyup', function (e) {
+        if (e.key === 'F12' || e.keyCode === 123) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof e.stopImmediatePropagation === 'function') {
+                e.stopImmediatePropagation();
             }
         }
     }, true);

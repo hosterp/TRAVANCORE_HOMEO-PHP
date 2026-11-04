@@ -7,12 +7,9 @@
     if ($taxTotal <= 0) {
         $taxTotal = (float) $invoice->lines->sum('tax_amt');
     }
-    $cgst = round((float) ($invoice->cgst ?? 0), 2);
-    $sgst = round((float) ($invoice->sgst ?? 0), 2);
-    if ($cgst <= 0 && $sgst <= 0 && $taxTotal > 0) {
-        $cgst = round($taxTotal / 2, 2);
-        $sgst = round($taxTotal - $cgst, 2);
-    }
+    // Split once so CGST and SGST always sum exactly to tax (no 0.01 drift).
+    $cgst = round($taxTotal / 2, 2);
+    $sgst = round($taxTotal - $cgst, 2);
 
     $grossAmount = (float) ($invoice->subtotal ?? 0);
     if ($grossAmount <= 0) {
@@ -30,15 +27,22 @@
         '18' => ['cgst' => 0.0, 'sgst' => 0.0],
         '28' => ['cgst' => 0.0, 'sgst' => 0.0],
     ];
+    $taxBucketTotals = [];
     foreach ($invoice->lines as $line) {
         $rateKey = (string) (int) round((float) $line->tax_percent);
         $lineTax = (float) ($line->tax_amt ?? 0);
+        if (! isset($taxBucketTotals[$rateKey])) {
+            $taxBucketTotals[$rateKey] = 0.0;
+        }
+        $taxBucketTotals[$rateKey] += $lineTax;
+    }
+    foreach ($taxBucketTotals as $rateKey => $bucketTax) {
         if (! isset($taxBuckets[$rateKey])) {
             $taxBuckets[$rateKey] = ['cgst' => 0.0, 'sgst' => 0.0];
         }
-        $half = round($lineTax / 2, 2);
-        $taxBuckets[$rateKey]['cgst'] += $half;
-        $taxBuckets[$rateKey]['sgst'] += round($lineTax - $half, 2);
+        $half = round($bucketTax / 2, 2);
+        $taxBuckets[$rateKey]['cgst'] = $half;
+        $taxBuckets[$rateKey]['sgst'] = round($bucketTax - $half, 2);
     }
 
     if (class_exists(\NumberFormatter::class)) {
@@ -58,6 +62,7 @@
     $customerName = strtoupper((string) ($invoice->customer?->name ?: 'Walk-in'));
     $customerAddress = strtoupper((string) ($invoice->address ?: ($invoice->customer?->address ?: ($invoice->customer?->place ?: ''))));
     $customerGst = (string) ($invoice->customer?->gst_no ?: '');
+    $doctorName = trim((string) ($invoice->doctor?->name ?? ''));
     $invNo = $invoice->displayNumber();
     $invDate = optional($invoice->invoice_date)->format('d/m/y');
 
@@ -170,6 +175,9 @@
             line-height: 1.3;
             padding: 0 64px;
             text-transform: uppercase;
+        }
+        .header .line-email {
+            text-transform: none;
         }
         .header .gst {
             font-size: 10px;
@@ -442,7 +450,7 @@
         <img src="{{ $logoSrc }}" alt="Logo">
         <h1>ATHURASRAMAM HOMOEO MEDICALS</h1>
         <div class="line">SACHIVOTHAMAPURAM PO ,KERALA-32</div>
-        <div class="line">KOTTAYAM - 686532 , EMAIL : athurasramammedicals@gmail.com</div>
+        <div class="line line-email">KOTTAYAM - 686532 , EMAIL : athurasramammedicals@gmail.com</div>
         <div class="line">MOB : 9446201433,9446570243,8086304533</div>
         <div class="gst">GSTNO :32AGKPJ1493Q1ZX , DLNO:4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ</div>
     </div>
@@ -455,9 +463,12 @@
     <table class="party">
         <tr>
             <td class="l">
-                <div class="row"><span class="lab">Customer Name :</span> {{ $customerName }}</div>
+                <div class="row"><span class="lab">Party :</span> {{ $customerName }}</div>
                 <div class="row"><span class="lab">Address :</span> {{ $customerAddress }}</div>
                 <div class="row"><span class="lab">GST No :</span> {{ $customerGst }}</div>
+                @if ($doctorName !== '')
+                    <div class="row"><span class="lab">Doctor :</span> {{ strtoupper($doctorName) }}</div>
+                @endif
             </td>
             <td class="r">
                 <div class="row"><span class="lab">Invoice No :</span> {{ $invNo }}</div>
@@ -469,17 +480,16 @@
     <table class="items">
         <colgroup>
             <col style="width:3.5%">
-            <col style="width:22%">
+            <col style="width:24%">
+            <col style="width:8%">
+            <col style="width:8%">
             <col style="width:7%">
-            <col style="width:7%">
-            <col style="width:6.5%">
+            <col style="width:6%">
+            <col style="width:8%">
+            <col style="width:6%">
             <col style="width:5.5%">
-            <col style="width:6.5%">
-            <col style="width:6.5%">
-            <col style="width:5.5%">
-            <col style="width:5%">
-            <col style="width:7%">
-            <col style="width:9%">
+            <col style="width:8%">
+            <col style="width:10%">
         </colgroup>
         <thead>
         <tr>
@@ -490,7 +500,6 @@
             <th>EXPIRY</th>
             <th>QTY</th>
             <th>MRP</th>
-            <th>RATE</th>
             <th>DISC%</th>
             <th>GST%</th>
             <th>GST</th>
@@ -525,7 +534,6 @@
                 <td class="c"><div class="cell">{{ $expiry }}</div></td>
                 <td class="n"><div class="cell">{{ $line ? number_format((float) $qty, 2) : '' }}</div></td>
                 <td class="n"><div class="cell">{{ $line ? number_format((float) $line->mrp, 2) : '' }}</div></td>
-                <td class="n"><div class="cell">{{ $line ? number_format((float) $rate, 2) : '' }}</div></td>
                 <td class="n"><div class="cell">{{ $line ? number_format((float) $line->discount_percent, 2) : '' }}</div></td>
                 <td class="c"><div class="cell">{{ $line ? number_format((float) $line->tax_percent, 0) : '' }}</div></td>
                 <td class="n"><div class="cell">{{ $line ? number_format((float) $taxAmt, 2) : '' }}</div></td>

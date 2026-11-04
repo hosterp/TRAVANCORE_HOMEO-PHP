@@ -72,6 +72,13 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('>BATCH</th>', false);
         $response->assertSee('>MFG</th>', false);
         $response->assertSee('>EXP</th>', false);
+        $response->assertSee('js-month-year', false);
+        $response->assertSee('formatMonthYearValue', false);
+        $response->assertSee('bindMonthYearFields', false);
+        $response->assertSee('placeholder="MM/YYYY"', false);
+        $response->assertDontSee('type="date" name="lines[0][exp]"', false);
+        $response->assertSee('data-paid-readonly', false);
+        $response->assertSee('stopImmediatePropagation', false);
         $response->assertSee('>Pack</th>', false);
         $response->assertSee('>Group</th>', false);
         $response->assertSee('>Unit TP</th>', false);
