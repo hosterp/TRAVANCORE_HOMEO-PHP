@@ -68,20 +68,19 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('id="supplier-invoice-no"', false);
         $response->assertSee('name="supplier_invoice_no"', false);
         $response->assertSee('placeholder="Supplier bill no" required', false);
+        // FTC-210: PO Number stays as plain editable text (no dropdown / copy-from-PO).
         $response->assertSee('PO Number');
         $response->assertSee('id="po-number"', false);
         $response->assertSee('name="po_number"', false);
-        $response->assertSee('list="po-number-suggestions"', false);
-        $response->assertSee('id="po-number-suggestions"', false);
-        $response->assertSee('placeholder="Type PO number or pick from list"', false);
+        $response->assertSee('type="text"', false);
         $response->assertDontSee('<select id="po-number"', false);
+        $response->assertDontSee('po-number-suggestions', false);
+        $response->assertDontSee('list="po-number-suggestions"', false);
         $response->assertDontSee('— Select PO —');
-        $response->assertDontSee('id="po-number-open"', false);
-        $response->assertSee('purchase-orders', false);
-        $response->assertSee('purchaseOrderOptionsUrl', false);
-        $response->assertSee('refreshPurchaseOrders', false);
-        $response->assertSee('loadPurchaseOrderLines', false);
-        $response->assertSee('purchaseOrderCopyLinesUrlTpl', false);
+        $response->assertDontSee('purchaseOrderOptionsUrl', false);
+        $response->assertDontSee('refreshPurchaseOrders', false);
+        $response->assertDontSee('loadPurchaseOrderLines', false);
+        $response->assertDontSee('purchaseOrderCopyLinesUrlTpl', false);
         $response->assertSee('Address');
         $response->assertSee('name="address"', false);
         $response->assertSee('<textarea id="invoice-address"', false);
