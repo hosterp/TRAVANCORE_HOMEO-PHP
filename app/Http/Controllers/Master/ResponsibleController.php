@@ -8,6 +8,8 @@ use App\Models\PharmacyResponsible;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ResponsibleController extends Controller
@@ -66,7 +68,7 @@ class ResponsibleController extends Controller
 
     public function update(Request $request, PharmacyResponsible $responsible): RedirectResponse
     {
-        $responsible->update($this->validated($request));
+        $responsible->update($this->validated($request, $responsible->id));
 
         return redirect()
             ->route('masters.responsibles.edit', $responsible)
@@ -102,13 +104,32 @@ class ResponsibleController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function validated(Request $request): array
+    private function validated(Request $request, ?int $ignoreId = null): array
     {
-        return $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+        $data = $request->validate([
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('pharmacy_responsibles', 'name')->ignore($ignoreId),
+            ],
             'mobile' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string'],
         ]);
+
+        $data['name'] = trim((string) $data['name']);
+        $exists = PharmacyResponsible::query()
+            ->when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId))
+            ->whereRaw('LOWER(name) = ?', [strtolower($data['name'])])
+            ->exists();
+
+        if ($exists) {
+            throw ValidationException::withMessages([
+                'name' => 'The responsible person name has already been taken.',
+            ]);
+        }
+
+        return $data;
     }
 }

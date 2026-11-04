@@ -133,6 +133,92 @@ class ResponsiblePersonMasterTest extends TestCase
         );
     }
 
+    public function test_duplicate_responsible_person_name_is_rejected_on_save(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        PharmacyResponsible::query()->create([
+            'name' => 'sasikumar',
+            'mobile' => '9000000001',
+        ]);
+
+        $exact = $this->from(route('masters.responsibles.create'))
+            ->post(route('masters.responsibles.store'), [
+                'name' => 'sasikumar',
+                'mobile' => '9000000002',
+            ]);
+        $exact->assertRedirect(route('masters.responsibles.create'));
+        $exact->assertSessionHasErrors(['name']);
+
+        $caseVariant = $this->from(route('masters.responsibles.create'))
+            ->post(route('masters.responsibles.store'), [
+                'name' => 'SasiKumar',
+                'mobile' => '9000000003',
+            ]);
+        $caseVariant->assertRedirect(route('masters.responsibles.create'));
+        $caseVariant->assertSessionHasErrors(['name']);
+
+        $this->assertSame(
+            1,
+            PharmacyResponsible::query()->whereRaw('LOWER(name) = ?', ['sasikumar'])->count()
+        );
+    }
+
+    public function test_updating_responsible_person_allows_same_name_on_same_record(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $person = PharmacyResponsible::query()->create([
+            'name' => 'sasikumar',
+            'mobile' => '9000000010',
+            'address' => 'Desk A',
+        ]);
+
+        $other = PharmacyResponsible::query()->create([
+            'name' => 'Other Resp '.uniqid(),
+        ]);
+
+        $ok = $this->from(route('masters.responsibles.edit', $person))
+            ->put(route('masters.responsibles.update', $person), [
+                'name' => 'sasikumar',
+                'mobile' => '9000000011',
+                'address' => 'Desk B',
+            ]);
+        $ok->assertRedirect(route('masters.responsibles.edit', $person));
+        $ok->assertSessionHasNoErrors();
+        // ForceUppercaseInput middleware stores master text fields in uppercase.
+        $this->assertSame('DESK B', $person->fresh()->address);
+
+        $dup = $this->from(route('masters.responsibles.edit', $other))
+            ->put(route('masters.responsibles.update', $other), [
+                'name' => 'SASIKUMAR',
+            ]);
+        $dup->assertRedirect(route('masters.responsibles.edit', $other));
+        $dup->assertSessionHasErrors(['name']);
+    }
+
+    public function test_quick_store_rejects_duplicate_responsible_person_name(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        PharmacyResponsible::query()->create(['name' => 'sasikumar']);
+
+        $response = $this->postJson(route('masters.responsibles.quick-store'), [
+            'name' => 'SasiKumar',
+        ]);
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['name']);
+    }
+
     public function test_credit_note_form_hides_responsible_add_icon(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
