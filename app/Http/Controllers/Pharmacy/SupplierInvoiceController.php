@@ -763,6 +763,18 @@ class SupplierInvoiceController extends Controller
                 continue;
             }
 
+            // Seed empty masters from Group Link (product / potency / pack / company / group).
+            $seed = $this->groupWiseLinks->seedFromMedicine(
+                $medicineId,
+                filled($line['group_id'] ?? null) ? (int) $line['group_id'] : null,
+            );
+            foreach (['group_id', 'potency_id', 'packing_id', 'company_id'] as $field) {
+                if (! filled($line[$field] ?? null) && filled($seed[$field] ?? null)) {
+                    $lines[$index][$field] = $seed[$field];
+                    $line[$field] = $seed[$field];
+                }
+            }
+
             $resolved = $this->groupWiseLinks->resolve(
                 $medicineId,
                 filled($line['potency_id'] ?? null) ? (int) $line['potency_id'] : null,

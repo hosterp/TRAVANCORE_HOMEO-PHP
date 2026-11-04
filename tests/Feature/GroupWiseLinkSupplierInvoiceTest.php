@@ -97,16 +97,16 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
         $this->assertSame('3006', $resolved['hsn']);
     }
 
-    public function test_resolver_does_not_auto_assign_group_from_medicine_without_link_match(): void
+    public function test_resolver_uses_group_header_when_medicine_has_group_but_no_link(): void
     {
         $group = PharmacyGroup::query()->create([
-            'name' => 'GWL No Auto '.uniqid(),
+            'name' => 'GWL Header Only '.uniqid(),
             'hsn' => '3025',
             'type' => 'rate',
             'tax' => 12,
         ]);
         $medicine = PharmacyMedicine::query()->create([
-            'name' => 'GWL No Auto Med '.uniqid(),
+            'name' => 'GWL Header Only Med '.uniqid(),
             'pharmacy_group_id' => $group->id,
             'can_be_purchased' => true,
             'is_available' => true,
@@ -114,12 +114,12 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
 
         $resolved = app(GroupWiseLinkResolver::class)->resolve($medicine->id);
 
-        $this->assertNull($resolved['group_id']);
-        $this->assertNull($resolved['tax']);
-        $this->assertNull($resolved['hsn']);
+        $this->assertSame($group->id, $resolved['group_id']);
+        $this->assertSame(12.0, $resolved['tax']);
+        $this->assertSame('3025', $resolved['hsn']);
     }
 
-    public function test_resolver_waits_for_line_combination_on_medicine_only_product_link(): void
+    public function test_resolver_uses_header_until_medicine_only_link_combination_complete(): void
     {
         $group = PharmacyGroup::query()->create([
             'name' => 'GWL Combo Wait '.uniqid(),
@@ -147,8 +147,11 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
             'hsn' => '3027',
         ]);
 
+        // Incomplete line → group header defaults (not the link tax/HSN yet).
         $incomplete = app(GroupWiseLinkResolver::class)->resolve($medicine->id);
-        $this->assertNull($incomplete['group_id']);
+        $this->assertSame($group->id, $incomplete['group_id']);
+        $this->assertSame(12.0, $incomplete['tax']);
+        $this->assertSame('3026', $incomplete['hsn']);
 
         $complete = app(GroupWiseLinkResolver::class)->resolve(
             $medicine->id,
@@ -159,6 +162,81 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
         $this->assertSame($group->id, $complete['group_id']);
         $this->assertSame(18.0, $complete['tax']);
         $this->assertSame('3027', $complete['hsn']);
+    }
+
+    public function test_ftc_177_1_blank_link_tax_hsn_uses_group_defaults_on_supplier_invoice(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $this->actingAs($user);
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'FTC177.1 '.uniqid(),
+            'hsn' => '30049099',
+            'type' => 'rate',
+            'tax' => 12,
+        ]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'FTC177.1 Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_purchased' => true,
+            'is_available' => true,
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'FTC177.1 Pot '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'FTC177.1 Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'FTC177.1 Co '.uniqid()]);
+
+        // Group wise linking without tax/HSN on the add-a-line row.
+        PharmacyGroupProductLink::query()->create([
+            'pharmacy_group_id' => $group->id,
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'tax' => 0,
+            'hsn' => null,
+        ]);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'FTC177.1 Sup '.uniqid()]);
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        // Product only — server seeds potency/pack/company/group from Group Link,
+        // then tax/HSN from group header defaults (not blank link cells).
+        $response = $this->put(route('supplier-invoices.update', $invoice), [
+            'pharmacy_supplier_id' => $supplier->id,
+            'supplier_invoice_no' => 'FTC177-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'lines' => [[
+                'medicine_id' => $medicine->id,
+                'potency_id' => '',
+                'packing_id' => '',
+                'company_id' => '',
+                'group_id' => '',
+                'tax_percent' => '',
+                'hsn' => '',
+                'mrp' => 100,
+                'received_qty' => 1,
+                'ordered_qty' => 1,
+                'free_qty' => 0,
+                'discount_percent' => 0,
+            ]],
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionDoesntHaveErrors();
+
+        $line = $invoice->fresh('lines')->lines->first();
+        $this->assertNotNull($line);
+        $this->assertSame($group->id, (int) $line->group_id);
+        $this->assertSame($potency->id, (int) $line->potency_id);
+        $this->assertSame($packing->id, (int) $line->packing_id);
+        $this->assertSame($company->id, (int) $line->company_id);
+        $this->assertEqualsWithDelta(12.0, (float) $line->tax_percent, 0.01);
+        $this->assertSame('30049099', $line->hsn);
     }
 
     public function test_resolver_fills_from_potency_link_when_no_product_link(): void

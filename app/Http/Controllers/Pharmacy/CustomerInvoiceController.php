@@ -800,6 +800,18 @@ class CustomerInvoiceController extends Controller
                 continue;
             }
 
+            // Seed empty masters from Group Link when the line was not stock-picked complete.
+            $seed = $this->groupWiseLinks->seedFromMedicine(
+                $medicineId,
+                filled($line['group_id'] ?? null) ? (int) $line['group_id'] : null,
+            );
+            foreach (['group_id', 'potency_id', 'packing_id', 'company_id'] as $field) {
+                if (! filled($line[$field] ?? null) && filled($seed[$field] ?? null)) {
+                    $lines[$index][$field] = $seed[$field];
+                    $line[$field] = $seed[$field];
+                }
+            }
+
             // Stock-picked lines already carry batch gst/hsn — only fill gaps.
             $resolved = $this->groupWiseLinks->resolve(
                 $medicineId,

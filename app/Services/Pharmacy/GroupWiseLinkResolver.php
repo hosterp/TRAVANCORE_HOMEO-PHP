@@ -12,10 +12,9 @@ use Illuminate\Support\Collection;
  * Resolves Group / Tax / HSN for supplier and customer invoice lines from Group master
  * "Group Link" (product-wise) and "Potency Link" rows — same rules as the SI/CI form JS.
  *
- * Does not auto-seed potency/pack/company. Group is set only when a link combination matches.
- * Priority: product link combination → potency link → group header (only if Group already chosen).
- * When a product link matches but leaves tax/HSN blank, potency link fills those gaps
- * before falling back to the group header.
+ * On product pick, seed potency/pack/company/group from the Group Link row. Tax/HSN come from
+ * the link when set; blank link tax/HSN (FTC-177.1) fall back to Potency Link then group header.
+ * Priority: product link combination → potency link → group header (when Group is known).
  */
 class GroupWiseLinkResolver
 {
@@ -42,6 +41,63 @@ class GroupWiseLinkResolver
     }
 
     /**
+     * Seed empty potency/pack/company/group from the medicine's Group Link row
+     * (does not copy blank link tax/HSN — those come from resolve()).
+     *
+     * @return array{
+     *     group_id: int|null,
+     *     potency_id: int|null,
+     *     packing_id: int|null,
+     *     company_id: int|null
+     * }
+     */
+    public function seedFromMedicine(?int $medicineId, ?int $preferredGroupId = null): array
+    {
+        $empty = [
+            'group_id' => null,
+            'potency_id' => null,
+            'packing_id' => null,
+            'company_id' => null,
+        ];
+
+        if (! $medicineId) {
+            return $empty;
+        }
+
+        $preferredGroupId = $preferredGroupId ?: $this->medicineGroupId($medicineId);
+        $link = null;
+
+        if ($preferredGroupId) {
+            $link = PharmacyGroupProductLink::query()
+                ->where('medicine_id', $medicineId)
+                ->where('pharmacy_group_id', $preferredGroupId)
+                ->first();
+        }
+
+        if ($link === null) {
+            $link = PharmacyGroupProductLink::query()
+                ->where('medicine_id', $medicineId)
+                ->first();
+        }
+
+        if ($link === null) {
+            return [
+                'group_id' => $preferredGroupId,
+                'potency_id' => null,
+                'packing_id' => null,
+                'company_id' => null,
+            ];
+        }
+
+        return [
+            'group_id' => (int) $link->pharmacy_group_id,
+            'potency_id' => $link->potency_id ? (int) $link->potency_id : null,
+            'packing_id' => $link->packing_id ? (int) $link->packing_id : null,
+            'company_id' => $link->company_id ? (int) $link->company_id : null,
+        ];
+    }
+
+    /**
      * @return array{group_id: int|null, tax: float|null, hsn: string|null}
      */
     public function resolve(
@@ -51,7 +107,7 @@ class GroupWiseLinkResolver
         ?int $companyId = null,
         ?int $preferredGroupId = null
     ): array {
-        // Preferred group from the line is explicit; medicine master group is only a scoring tie-break.
+        // Preferred group from the line is explicit; medicine master group is a scoring tie-break / header fallback.
         $explicitGroupId = $preferredGroupId;
         $scoringGroupId = $explicitGroupId ?: $this->medicineGroupId($medicineId);
 
@@ -76,12 +132,14 @@ class GroupWiseLinkResolver
             return $this->valuesFromPotencyLink($potencyMatch);
         }
 
-        // No link combination matched — only apply header tax/HSN when Group was already chosen.
-        if ($explicitGroupId) {
-            $group = PharmacyGroup::query()->find($explicitGroupId);
+        // No combination match — still apply group header tax/HSN when Group is known
+        // (seeded from Group Link or chosen on the line / medicine master).
+        $headerGroupId = $explicitGroupId ?: $scoringGroupId;
+        if ($headerGroupId) {
+            $group = PharmacyGroup::query()->find($headerGroupId);
 
             return [
-                'group_id' => $explicitGroupId,
+                'group_id' => $headerGroupId,
                 'tax' => $group !== null ? (float) $group->tax : null,
                 'hsn' => $group?->hsn,
             ];
