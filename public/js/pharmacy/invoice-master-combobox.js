@@ -67,6 +67,20 @@
         return starts.concat(wordStarts).slice(0, 50);
     }
 
+    /** First real master option in an A-wise list (skip Create / Rename rows). */
+    function firstSelectableMatch(items) {
+        if (!items || !items.length) {
+            return null;
+        }
+        for (var i = 0; i < items.length; i += 1) {
+            var item = items[i];
+            if (item && item.value && !item.__create && !item.__edit) {
+                return item;
+            }
+        }
+        return null;
+    }
+
     function ensureOption(select, id, name, extraAttrs) {
         if (!select || !id) {
             return null;
@@ -133,8 +147,12 @@
             }
         } else if (document.activeElement !== search) {
             // Keep orphaned labels when the master FK was cleared after a delete.
+            // Do not wipe an in-progress A-wise filter query still sitting in the input.
+            var typed = String(search.value || '').trim();
             var kept = snapshot ? String(snapshot.value || '').trim() : '';
-            search.value = kept;
+            if (!typed) {
+                search.value = kept;
+            }
         }
     }
 
@@ -433,28 +451,42 @@
                 return finish();
             }
             if (options.allowCreate === false) {
-                // Blur / Tab: commit the highlighted A-wise row while the list is open.
-                // Unique prefix still wins if the list was dismissed (e.g. Escape).
-                // Never auto-create on focus loss.
-                var activeIdx = wrap._masterActiveIndex;
-                var activeItem = (activeIdx >= 0 && wrap._masterFiltered)
-                    ? wrap._masterFiltered[activeIdx]
+                // Blur / Tab: commit the highlighted or top A-wise row. Never auto-create.
+                var blurPick = null;
+                var blurActiveIdx = wrap._masterActiveIndex;
+                var blurActive = (blurActiveIdx >= 0 && wrap._masterFiltered)
+                    ? wrap._masterFiltered[blurActiveIdx]
                     : null;
-                if (activeItem && activeItem.value && !activeItem.__create && !activeItem.__edit) {
-                    applySelection(wrap, activeItem, advanceOpts);
-                } else if (prefixMatches.length === 1) {
-                    applySelection(wrap, prefixMatches[0], advanceOpts);
-                } else if (prefixMatches.length > 1 && !(current && current.value)) {
-                    applySelection(wrap, prefixMatches[0], advanceOpts);
+                if (blurActive && blurActive.value && !blurActive.__create && !blurActive.__edit) {
+                    blurPick = blurActive;
+                } else {
+                    blurPick = firstSelectableMatch(wrap._masterFiltered) || firstSelectableMatch(prefixMatches);
+                }
+                if (blurPick) {
+                    applySelection(wrap, blurPick, advanceOpts);
                 } else if (current && current.value) {
                     search.value = optionLabel(current);
                 }
                 hideSuggestions(wrap);
                 return finish();
             }
-            if (options.preferMatch !== false && prefixMatches.length === 1) {
-                applySelection(wrap, prefixMatches[0], advanceOpts);
-                return finish();
+            // Enter / explicit preferMatch: commit unique or highlighted/top A-wise hit
+            // so leaving the field (Enter advances) actually keeps the filtered value.
+            if (options.preferMatch !== false && prefixMatches.length >= 1) {
+                var enterActiveIdx = wrap._masterActiveIndex;
+                var enterActive = (enterActiveIdx >= 0 && wrap._masterFiltered)
+                    ? wrap._masterFiltered[enterActiveIdx]
+                    : null;
+                var enterPick = null;
+                if (enterActive && enterActive.value && !enterActive.__create && !enterActive.__edit) {
+                    enterPick = enterActive;
+                } else {
+                    enterPick = firstSelectableMatch(wrap._masterFiltered) || firstSelectableMatch(prefixMatches);
+                }
+                if (enterPick) {
+                    applySelection(wrap, enterPick, advanceOpts);
+                    return finish();
+                }
             }
             if (prefixMatches.length > 0) {
                 renderSuggestions(wrap, typed);
@@ -612,10 +644,26 @@
         });
 
         search.addEventListener('blur', function () {
+            // Capture A-wise state immediately — the 150ms delay can clear the list
+            // or wipe the query via syncSearchFromSelect before resolve runs.
+            var pendingTyped = String(search.value || '').trim();
+            var pendingActive = wrap._masterActiveIndex;
+            var pendingFiltered = (wrap._masterFiltered || []).slice();
             window.setTimeout(function () {
                 if (wrap._masterIgnoreBlur) {
                     wrap._masterIgnoreBlur = false;
                     return;
+                }
+                if (pendingTyped && !String(search.value || '').trim()) {
+                    search.value = pendingTyped;
+                }
+                if (pendingTyped && (!wrap._masterFiltered || !wrap._masterFiltered.length)) {
+                    wrap._masterFiltered = pendingFiltered.length
+                        ? pendingFiltered
+                        : filterOptions(select, pendingTyped);
+                    wrap._masterActiveIndex = pendingActive >= 0
+                        ? pendingActive
+                        : (wrap._masterFiltered.length ? 0 : -1);
                 }
                 resolveInput(wrap, { preferMatch: true, allowCreate: false });
             }, 150);

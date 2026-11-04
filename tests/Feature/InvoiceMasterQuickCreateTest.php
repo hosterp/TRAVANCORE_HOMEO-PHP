@@ -103,15 +103,18 @@ class InvoiceMasterQuickCreateTest extends TestCase
         $this->assertStringContainsString('alreadyMatched', $comboboxJs);
     }
 
-    public function test_combobox_blur_commits_a_wise_filtered_match(): void
+    public function test_combobox_blur_and_enter_commit_a_wise_filtered_match(): void
     {
         $comboboxJs = (string) file_get_contents(public_path('js/pharmacy/invoice-master-combobox.js'));
 
-        // Blur must resolve against the same starts-with filter order as the open list.
+        // Blur/Enter must resolve against the same starts-with filter order as the open list.
         $this->assertStringContainsString('var prefixMatches = filterOptions(select, typed);', $comboboxJs);
         $this->assertStringContainsString('allowCreate: false', $comboboxJs);
-        $this->assertStringContainsString('activeItem && activeItem.value', $comboboxJs);
-        $this->assertStringContainsString('prefixMatches.length > 1', $comboboxJs);
+        $this->assertStringContainsString('function firstSelectableMatch', $comboboxJs);
+        $this->assertStringContainsString('pendingTyped', $comboboxJs);
+        $this->assertStringContainsString('prefixMatches.length >= 1', $comboboxJs);
+        // Do not wipe an in-progress filter query when syncing an empty select.
+        $this->assertStringContainsString('Do not wipe an in-progress A-wise filter query', $comboboxJs);
     }
 
     public function test_quick_store_requires_name(): void
