@@ -607,6 +607,7 @@
             'is_credit_customer' => (bool) $c->is_credit_customer,
             'is_b2b' => (bool) $c->is_b2b,
             'is_b2c' => (bool) $c->is_b2c,
+            'discount_category_id' => $c->discount_category_id ? (int) $c->discount_category_id : null,
         ];
     })->values();
     $selectedCustomerName = '';
@@ -1819,6 +1820,7 @@
     var groupPotencyLinks = @json($groupPotencyLinks ?? []);
     var groupHsns = @json($groupHsns ?? []);
     var groupTaxes = @json($groupTaxes ?? []);
+    var customerGroupDiscountLines = @json($customerGroupDiscountLines ?? []);
     if (!form) {
         return;
     }
@@ -2331,7 +2333,8 @@
             credit_remaining: Number(raw.credit_remaining || 0),
             is_credit_customer: !!raw.is_credit_customer,
             is_b2b: !!raw.is_b2b,
-            is_b2c: !!raw.is_b2c
+            is_b2c: !!raw.is_b2c,
+            discount_category_id: raw.discount_category_id ? String(raw.discount_category_id) : ''
         };
     }
 
@@ -2381,6 +2384,7 @@
             existing.is_credit_customer = rec.is_credit_customer;
             existing.is_b2b = rec.is_b2b;
             existing.is_b2c = rec.is_b2c;
+            existing.discount_category_id = rec.discount_category_id;
             return existing;
         }
         customerCatalog.push(rec);
@@ -3757,6 +3761,7 @@
                 potencyMatch.link.hsn,
                 potencyId
             );
+            applyCustomerGroupDiscountToRow(row);
             return;
         }
 
@@ -3764,18 +3769,21 @@
             // Matching Group Link combination → Group; tax/HSN from link or group header defaults.
             setSelectValue(groupSelect, match.groupId);
             applyResolvedTaxHsn(taxInput, hsnInput, match.groupId, match.link.tax, match.link.hsn, potencyId);
+            applyCustomerGroupDiscountToRow(row);
             return;
         }
 
         // No combination match → if Group is known (seeded / chosen), use header tax/HSN.
         var groupId = groupSelect.value || preferredGroupId;
-        if (!groupId) {
-            return;
+        if (groupId) {
+            if (!groupSelect.value) {
+                setSelectValue(groupSelect, groupId);
+            }
+            applyResolvedTaxHsn(taxInput, hsnInput, groupId, null, null, potencyId);
         }
-        if (!groupSelect.value) {
-            setSelectValue(groupSelect, groupId);
-        }
-        applyResolvedTaxHsn(taxInput, hsnInput, groupId, null, null, potencyId);
+
+        // FTC-181: Customer Group Discount for matching company/group/potency/packing.
+        applyCustomerGroupDiscountToRow(row);
     }
 
     function applyGroupProductLink(row, options) {
@@ -3964,10 +3972,14 @@
         window.PharmacyInvoiceMasterCombobox.bindAll(form);
     }
 
-    // Event delegation so Potency Link autofill still runs if a row bind was missed (FTC-522).
+    // Event delegation so Potency Link / Customer Group Discount autofill still runs if a row bind was missed.
     form.addEventListener('change', function (e) {
         var target = e.target;
         if (!target || !target.classList) {
+            return;
+        }
+        if (target.name === 'discount_category_id') {
+            applyCustomerGroupDiscountsToAllLines();
             return;
         }
         if (
@@ -3990,6 +4002,7 @@
         } else {
             resolveLineGroupTaxAndHsn(row);
         }
+        applyCustomerGroupDiscountToRow(row);
         syncLineRequiredFlags(row);
         if (typeof recalcInvoice === 'function') {
             recalcInvoice();
@@ -4122,6 +4135,8 @@
             setOldBalanceDisplay(0);
             syncPaymentModeForCustomer(false);
             refreshLiveCredit();
+            syncDiscountCategoryFromCustomer(null);
+            applyCustomerGroupDiscountsToAllLines();
             return;
         }
 
@@ -4138,8 +4153,139 @@
         setOldBalanceDisplay(stored.old_balance);
         syncPaymentModeForCustomer(!!stored.is_credit_customer);
         refreshLiveCredit();
+        syncDiscountCategoryFromCustomer(stored);
+        applyCustomerGroupDiscountsToAllLines();
         if (typeof customerField.dispatchEvent === 'function') {
             customerField.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }
+
+    function syncDiscountCategoryFromCustomer(rec) {
+        var categorySelect = form.querySelector('select[name="discount_category_id"]');
+        if (!categorySelect) {
+            return;
+        }
+        var categoryId = rec && rec.discount_category_id ? String(rec.discount_category_id) : '';
+        if (categoryId) {
+            categorySelect.value = categoryId;
+        }
+    }
+
+    function currentDiscountCategoryId() {
+        var categorySelect = form.querySelector('select[name="discount_category_id"]');
+        if (categorySelect && categorySelect.value) {
+            return String(categorySelect.value);
+        }
+        var customerId = customerField ? customerField.value : '';
+        var rec = customerId ? findCustomerRec(customerId) : null;
+        return rec && rec.discount_category_id ? String(rec.discount_category_id) : '';
+    }
+
+    function customerGroupDiscountRulesFor(categoryId) {
+        if (!categoryId) {
+            return [];
+        }
+        return customerGroupDiscountLines[String(categoryId)]
+            || customerGroupDiscountLines[categoryId]
+            || [];
+    }
+
+    function cgdFieldMatches(linkValue, selectedValue) {
+        if (linkValue == null || linkValue === '') {
+            return true;
+        }
+        if (selectedValue == null || selectedValue === '') {
+            return false;
+        }
+        return String(linkValue) === String(selectedValue);
+    }
+
+    function scoreCustomerGroupDiscountRule(rule, companyId, groupId, potencyId, packingId) {
+        if (!cgdFieldMatches(rule.company_id, companyId)) {
+            return -1;
+        }
+        if (!cgdFieldMatches(rule.group_id, groupId)) {
+            return -1;
+        }
+        if (!cgdFieldMatches(rule.potency_id, potencyId)) {
+            return -1;
+        }
+        if (!cgdFieldMatches(rule.packing_id, packingId)) {
+            return -1;
+        }
+
+        var score = 0;
+        if (rule.company_id) {
+            score += 1;
+        }
+        if (rule.group_id) {
+            score += 1;
+        }
+        if (rule.potency_id) {
+            score += 1;
+        }
+        if (rule.packing_id) {
+            score += 1;
+        }
+        return score;
+    }
+
+    function resolveCustomerGroupDiscountPercent(companyId, groupId, potencyId, packingId) {
+        var rules = customerGroupDiscountRulesFor(currentDiscountCategoryId());
+        var best = null;
+        var bestScore = -1;
+        for (var i = 0; i < rules.length; i += 1) {
+            var score = scoreCustomerGroupDiscountRule(
+                rules[i],
+                companyId,
+                groupId,
+                potencyId,
+                packingId
+            );
+            if (score < 0) {
+                continue;
+            }
+            if (score > bestScore) {
+                best = rules[i];
+                bestScore = score;
+            }
+        }
+        if (!best) {
+            return null;
+        }
+        return best.discount_percent;
+    }
+
+    function applyCustomerGroupDiscountToRow(row) {
+        if (!row) {
+            return;
+        }
+        var discInput = row.querySelector('.js-line-disc');
+        if (!discInput) {
+            return;
+        }
+        var companySelect = row.querySelector('.js-line-company');
+        var groupSelect = row.querySelector('.js-line-group');
+        var potencySelect = row.querySelector('.js-line-potency');
+        var packingSelect = row.querySelector('.js-line-packing');
+        var percent = resolveCustomerGroupDiscountPercent(
+            companySelect ? companySelect.value : '',
+            groupSelect ? groupSelect.value : '',
+            potencySelect ? potencySelect.value : '',
+            packingSelect ? packingSelect.value : ''
+        );
+        if (percent == null || percent === '') {
+            return;
+        }
+        discInput.value = percent;
+    }
+
+    function applyCustomerGroupDiscountsToAllLines() {
+        form.querySelectorAll('#invoice-lines-body .invoice-line-row').forEach(function (row) {
+            applyCustomerGroupDiscountToRow(row);
+        });
+        if (typeof recalcInvoice === 'function') {
+            recalcInvoice();
         }
     }
 
@@ -4369,6 +4515,7 @@
             setCustomerHint('');
             return;
         }
+        var catalogRec = findCustomerRec(opt.value);
         applyCustomerRecord({
             id: opt.value,
             name: customerOptionName(opt),
@@ -4377,7 +4524,10 @@
             credit_limit: Number(opt.getAttribute('data-credit-limit') || 0),
             credit_used: Number(opt.getAttribute('data-credit-used') || 0),
             credit_remaining: Number(opt.getAttribute('data-credit-remaining') || 0),
-            is_credit_customer: opt.getAttribute('data-is-credit') === '1'
+            is_credit_customer: opt.getAttribute('data-is-credit') === '1',
+            discount_category_id: catalogRec && catalogRec.discount_category_id
+                ? catalogRec.discount_category_id
+                : (opt.getAttribute('data-discount-category-id') || '')
         });
         hideCustomerSuggestions();
         setCustomerHint('');

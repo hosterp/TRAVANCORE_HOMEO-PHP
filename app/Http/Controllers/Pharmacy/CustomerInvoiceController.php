@@ -16,6 +16,7 @@ use App\Models\PharmacyPotency;
 use App\Models\PharmacyRack;
 use App\Models\PharmacyResponsible;
 use App\Services\Pharmacy\CashCreditTimerLogService;
+use App\Services\Pharmacy\CustomerGroupDiscountResolver;
 use App\Services\Pharmacy\CustomerInvoiceService;
 use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\WkhtmlToPdf;
@@ -33,6 +34,7 @@ class CustomerInvoiceController extends Controller
         protected readonly CashCreditTimerLogService $timerLogService,
         protected readonly WkhtmlToPdf $wkhtmlToPdf,
         protected readonly GroupWiseLinkResolver $groupWiseLinks,
+        protected readonly CustomerGroupDiscountResolver $customerGroupDiscounts,
     ) {}
 
     public function index(): View
@@ -583,6 +585,8 @@ class CustomerInvoiceController extends Controller
             'racks' => PharmacyRack::orderBy('name')->get(),
             // Group master → Group Link / Potency Link for CI autofill of Group, Tax, HSN.
             ...$this->groupWiseLinks->formPayload(),
+            // Customer Group Discount (Price Category) → line discount % autofill.
+            ...$this->customerGroupDiscounts->formPayload(),
             'stocks' => EntryStock::with(['medicine', 'rack'])->whereRaw('(stock - hold_qty) > 0')->limit(200)->get(),
             'holdBills' => CustomerInvoice::query()
                 ->where('is_holding_invoice', true)
@@ -748,6 +752,8 @@ class CustomerInvoiceController extends Controller
 
         // Group wise linking: fill Group / Tax / HSN when the form left them blank/default.
         $lines = $this->applyGroupWiseLinkDefaults($lines);
+        // Customer Group Discount: autofill line discount % for the customer's price category.
+        $lines = $this->applyCustomerGroupDiscountDefaults($request, $lines);
 
         return validator(
             ['lines' => $lines],
@@ -833,6 +839,49 @@ class CustomerInvoiceController extends Controller
 
             if (! filled($line['hsn'] ?? null) && filled($resolved['hsn'] ?? null)) {
                 $lines[$index]['hsn'] = $resolved['hsn'];
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $lines
+     * @return array<int, array<string, mixed>>
+     */
+    protected function applyCustomerGroupDiscountDefaults(Request $request, array $lines): array
+    {
+        $categoryId = filled($request->input('discount_category_id'))
+            ? (int) $request->input('discount_category_id')
+            : null;
+
+        if (! $categoryId && filled($request->input('pharmacy_customer_id'))) {
+            $categoryId = PharmacyCustomer::query()
+                ->whereKey((int) $request->input('pharmacy_customer_id'))
+                ->value('discount_category_id');
+            $categoryId = $categoryId ? (int) $categoryId : null;
+        }
+
+        if (! $categoryId) {
+            return $lines;
+        }
+
+        foreach ($lines as $index => $line) {
+            $resolved = $this->customerGroupDiscounts->resolve(
+                $categoryId,
+                filled($line['company_id'] ?? null) ? (int) $line['company_id'] : null,
+                filled($line['group_id'] ?? null) ? (int) $line['group_id'] : null,
+                filled($line['potency_id'] ?? null) ? (int) $line['potency_id'] : null,
+                filled($line['packing_id'] ?? null) ? (int) $line['packing_id'] : null,
+            );
+
+            if ($resolved === null) {
+                continue;
+            }
+
+            $current = $line['discount_percent'] ?? null;
+            if ($current === null || $current === '' || (float) $current <= 0) {
+                $lines[$index]['discount_percent'] = $resolved;
             }
         }
 
