@@ -91,7 +91,7 @@ class PurchaseOrderOptionsTest extends TestCase
         $this->assertNotEmpty($response->json('orders'));
     }
 
-    public function test_supplier_invoice_form_does_not_show_po_number_field(): void
+    public function test_supplier_invoice_form_lists_supplier_purchase_orders(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -99,9 +99,20 @@ class PurchaseOrderOptionsTest extends TestCase
         $this->actingAs($user);
 
         $supplier = PharmacySupplier::query()->create(['name' => 'Inv PO Supplier '.uniqid()]);
+        $other = PharmacySupplier::query()->create(['name' => 'Other Inv PO Supplier '.uniqid()]);
         $order = PurchaseOrder::query()->create([
             'name' => PurchaseOrder::nextName(),
             'pharmacy_supplier_id' => $supplier->id,
+            'state' => 'order',
+        ]);
+        $draft = PurchaseOrder::query()->create([
+            'name' => PurchaseOrder::nextName(),
+            'pharmacy_supplier_id' => $supplier->id,
+            'state' => 'draft',
+        ]);
+        $otherOrder = PurchaseOrder::query()->create([
+            'name' => PurchaseOrder::nextName(),
+            'pharmacy_supplier_id' => $other->id,
             'state' => 'order',
         ]);
 
@@ -110,23 +121,48 @@ class PurchaseOrderOptionsTest extends TestCase
             'supplier_invoice_no' => 'INV-PO-'.uniqid(),
             'invoice_date' => now()->toDateString(),
             'state' => 'draft',
-            'po_number' => $order->name,
         ]);
 
         $this->get(route('supplier-invoices.edit', $invoice))
             ->assertOk()
-            ->assertDontSee('PO Number')
-            ->assertDontSee('id="po-number"', false)
-            ->assertDontSee('name="po_number"', false)
-            ->assertDontSee('po-number-suggestions', false)
-            ->assertDontSee('purchaseOrderOptionsUrl', false)
-            ->assertDontSee('purchaseOrderCopyLinesUrlTpl', false)
-            ->assertDontSee('refreshPurchaseOrders', false)
-            ->assertDontSee('loadPurchaseOrderLines', false)
-            ->assertDontSee('lookupPurchaseOrderMeta', false);
+            ->assertSee('list="po-number-suggestions"', false)
+            ->assertSee('id="po-number-suggestions"', false)
+            ->assertDontSee('<select id="po-number"', false)
+            ->assertSee($order->name)
+            ->assertSee($draft->name)
+            ->assertSee($otherOrder->name)
+            ->assertSee($other->name)
+            ->assertSee('refreshPurchaseOrders', false)
+            ->assertSee('lookupPurchaseOrderMeta', false)
+            ->assertDontSee('id="po-number-open"', false);
     }
 
-    public function test_supplier_invoice_update_ignores_posted_po_number(): void
+    public function test_supplier_invoice_form_lists_purchase_order_numbers_without_supplier(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'Loose PO Supplier '.uniqid()]);
+        $order = PurchaseOrder::query()->create([
+            'name' => PurchaseOrder::nextName(),
+            'pharmacy_supplier_id' => $supplier->id,
+            'state' => 'purchased',
+        ]);
+
+        $invoice = SupplierInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $this->get(route('supplier-invoices.edit', $invoice))
+            ->assertOk()
+            ->assertSee('list="po-number-suggestions"', false)
+            ->assertSee($order->name);
+    }
+
+    public function test_supplier_invoice_can_save_selected_purchase_order(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -144,7 +180,6 @@ class PurchaseOrderOptionsTest extends TestCase
             'pharmacy_supplier_id' => $supplier->id,
             'invoice_date' => now()->toDateString(),
             'state' => 'draft',
-            'po_number' => 'KEEP-ME',
         ]);
 
         $this->put(route('supplier-invoices.update', $invoice), [
@@ -155,7 +190,35 @@ class PurchaseOrderOptionsTest extends TestCase
             'lines' => [],
         ])->assertRedirect(route('supplier-invoices.edit', $invoice));
 
-        $this->assertSame('KEEP-ME', $invoice->fresh()->po_number);
+        $this->assertSame($order->name, $invoice->fresh()->po_number);
+    }
+
+    public function test_supplier_invoice_can_save_free_typed_po_number(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'Free PO Supplier '.uniqid()]);
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $typed = 'MANUAL-PO-'.uniqid();
+
+        $this->put(route('supplier-invoices.update', $invoice), [
+            'pharmacy_supplier_id' => $supplier->id,
+            'supplier_invoice_no' => 'BILL-FREE-PO-1',
+            'po_number' => $typed,
+            'invoice_date' => now()->toDateString(),
+            'lines' => [],
+        ])->assertRedirect(route('supplier-invoices.edit', $invoice));
+
+        // ForceUppercaseInput stores free-typed PO references in uppercase.
+        $this->assertSame(strtoupper($typed), $invoice->fresh()->po_number);
     }
 
     public function test_copy_lines_returns_purchase_order_lines_for_invoice(): void
@@ -209,5 +272,25 @@ class PurchaseOrderOptionsTest extends TestCase
         $response->assertJsonPath('lines.0.rack_id', $rack->id);
         $response->assertJsonPath('lines.0.ordered_qty', 100);
         $response->assertJsonPath('lines.0.received_qty', 100);
+    }
+
+    public function test_supplier_invoice_form_loads_po_lines_on_select(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = SupplierInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $this->get(route('supplier-invoices.edit', $invoice))
+            ->assertOk()
+            ->assertSee('loadPurchaseOrderLines', false)
+            ->assertSee('purchaseOrderCopyLinesUrlTpl', false)
+            ->assertSee('purchase-orders', false)
+            ->assertSee('copy-lines', false);
     }
 }

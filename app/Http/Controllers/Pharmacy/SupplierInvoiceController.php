@@ -10,6 +10,7 @@ use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
 use App\Models\PharmacyRack;
 use App\Models\PharmacySupplier;
+use App\Models\PurchaseOrder;
 use App\Models\SupplierInvoice;
 use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\SupplierInvoiceService;
@@ -669,7 +670,35 @@ class SupplierInvoiceController extends Controller
             'previousInvoices' => $supplierId > 0
                 ? $this->previousInvoicesForSupplier($supplierId, $invoice->id)
                 : collect(),
+            'purchaseOrders' => $this->purchaseOrdersForSupplier(
+                $supplierId > 0 ? $supplierId : null,
+                old('po_number', $invoice->po_number)
+            ),
         ]);
+    }
+
+    /**
+     * Purchase orders available for the PO Number dropdown (linked to purchase_orders).
+     * Prefer the selected supplier's POs first; always include other open POs so the
+     * number stays selectable and selecting a PO can sync the supplier.
+     *
+     * @return Collection<int, PurchaseOrder>
+     */
+    private function purchaseOrdersForSupplier(?int $supplierId, ?string $selectedName = null): Collection
+    {
+        return PurchaseOrder::query()
+            ->with('supplier')
+            ->whereIn('state', ['draft', 'order', 'purchased'])
+            ->when(
+                $supplierId,
+                fn ($query) => $query->orderByRaw(
+                    'case when pharmacy_supplier_id = ? then 0 else 1 end',
+                    [$supplierId]
+                )
+            )
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get();
     }
 
     /**
@@ -744,6 +773,8 @@ class SupplierInvoiceController extends Controller
         return $request->validate([
             'pharmacy_supplier_id' => ['required', 'exists:pharmacy_suppliers,id'],
             'supplier_invoice_no' => ['required', 'string', 'max:100'],
+            // Free-typed PO reference is allowed (FTC-210); known names still link / copy lines.
+            'po_number' => ['nullable', 'string', 'max:100'],
             'invoice_date' => ['nullable', 'date'],
             'delivery_date' => ['nullable', 'date'],
             'invoice_amount' => ['nullable', 'numeric', 'min:0'],
