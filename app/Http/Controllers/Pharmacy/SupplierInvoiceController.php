@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Pharmacy;
 use App\Http\Controllers\Controller;
 use App\Models\PharmacyCompany;
 use App\Models\PharmacyGroup;
-use App\Models\PharmacyGroupProductLink;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
@@ -13,6 +12,7 @@ use App\Models\PharmacyRack;
 use App\Models\PharmacySupplier;
 use App\Models\PurchaseOrder;
 use App\Models\SupplierInvoice;
+use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\SupplierInvoiceService;
 use App\Services\Pharmacy\WkhtmlToPdf;
 use Carbon\Carbon;
@@ -31,6 +31,7 @@ class SupplierInvoiceController extends Controller
     public function __construct(
         private readonly SupplierInvoiceService $service,
         private readonly WkhtmlToPdf $wkhtmlToPdf,
+        private readonly GroupWiseLinkResolver $groupWiseLinks,
     ) {}
 
     public function index(): View
@@ -554,31 +555,9 @@ class SupplierInvoiceController extends Controller
             'packings' => PharmacyPacking::orderBy('name')->get(),
             'companies' => PharmacyCompany::orderBy('name')->get(),
             'groups' => PharmacyGroup::orderBy('name')->get(),
-            'groupHsns' => PharmacyGroup::query()->pluck('hsn', 'id')->all(),
             'racks' => PharmacyRack::orderBy('name')->get(),
-            // Group master → Group Link rows used to auto-fill supplier invoice lines.
-            'groupProductLinks' => PharmacyGroupProductLink::query()
-                ->whereNotNull('medicine_id')
-                ->get([
-                    'pharmacy_group_id',
-                    'medicine_id',
-                    'potency_id',
-                    'packing_id',
-                    'company_id',
-                    'tax',
-                    'hsn',
-                ])
-                ->groupBy('pharmacy_group_id')
-                ->map(fn (Collection $links) => $links->map(fn (PharmacyGroupProductLink $link) => [
-                    'pharmacy_group_id' => $link->pharmacy_group_id,
-                    'medicine_id' => $link->medicine_id,
-                    'potency_id' => $link->potency_id,
-                    'packing_id' => $link->packing_id,
-                    'company_id' => $link->company_id,
-                    'tax' => $link->tax,
-                    'hsn' => $link->hsn,
-                ])->values())
-                ->all(),
+            // Group master → Group Link / Potency Link rows for SI autofill of Group, Tax, HSN.
+            ...$this->groupWiseLinks->formPayload(),
             'previousInvoices' => $supplierId > 0
                 ? $this->previousInvoicesForSupplier($supplierId, $invoice->id)
                 : collect(),
@@ -731,6 +710,8 @@ class SupplierInvoiceController extends Controller
         // Drop stale master ids (deleted after the form was opened) so users get
         // "Group is required" instead of a cryptic "selected ... is invalid".
         $lines = $this->clearMissingLineMasterIds($lines);
+        // Group wise linking: fill Group / Tax / HSN from Group Link when the form did not.
+        $lines = $this->applyGroupWiseLinkDefaults($lines);
 
         return validator(
             ['lines' => $lines],
@@ -768,6 +749,43 @@ class SupplierInvoiceController extends Controller
                 'lines.*.received_qty.gt' => 'Received qty must be greater than zero.',
             ]
         )->validate()['lines'];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $lines
+     * @return array<int, array<string, mixed>>
+     */
+    private function applyGroupWiseLinkDefaults(array $lines): array
+    {
+        foreach ($lines as $index => $line) {
+            $medicineId = filled($line['medicine_id'] ?? null) ? (int) $line['medicine_id'] : null;
+            if (! $medicineId) {
+                continue;
+            }
+
+            $resolved = $this->groupWiseLinks->resolve(
+                $medicineId,
+                filled($line['potency_id'] ?? null) ? (int) $line['potency_id'] : null,
+                filled($line['packing_id'] ?? null) ? (int) $line['packing_id'] : null,
+                filled($line['company_id'] ?? null) ? (int) $line['company_id'] : null,
+                filled($line['group_id'] ?? null) ? (int) $line['group_id'] : null,
+            );
+
+            if (! filled($line['group_id'] ?? null) && $resolved['group_id']) {
+                $lines[$index]['group_id'] = $resolved['group_id'];
+            }
+
+            $tax = $line['tax_percent'] ?? null;
+            if (($tax === null || $tax === '' || (float) $tax <= 0) && $resolved['tax'] !== null) {
+                $lines[$index]['tax_percent'] = $resolved['tax'];
+            }
+
+            if (! filled($line['hsn'] ?? null) && filled($resolved['hsn'] ?? null)) {
+                $lines[$index]['hsn'] = $resolved['hsn'];
+            }
+        }
+
+        return $lines;
     }
 
     /**

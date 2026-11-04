@@ -95,7 +95,7 @@
     <td><input type="number" step="0.01" name="lines[{{ $i }}][free_qty]" class="js-line-free" value="{{ $line->free_qty ?? '0' }}"></td>
     <td><input type="number" step="0.01" name="lines[{{ $i }}][discount_percent]" class="js-line-disc" value="{{ $line->discount_percent ?? '0' }}"></td>
     <td><input type="number" step="0.01" name="lines[{{ $i }}][unit_p]" class="js-line-unit-p" value="{{ $line->unit_p ?? ($line->mrp ?? '') }}"></td>
-    <td><input type="number" step="0.01" name="lines[{{ $i }}][tax_percent]" class="js-line-tax" value="{{ $line->tax_percent ?? '5' }}"></td>
+    <td><input type="number" step="0.01" name="lines[{{ $i }}][tax_percent]" class="js-line-tax" value="{{ $line->tax_percent ?? '' }}"></td>
     <td><input type="number" step="0.01" name="lines[{{ $i }}][total]" class="js-line-total" value="{{ $line->total ?? '' }}" readonly></td>
     <td>
         <div class="invoice-master-combobox" data-create-url="{{ route('masters.racks.quick-store') }}" data-edit-url="{{ route('masters.racks.quick-update', ['rack' => '__ID__']) }}">

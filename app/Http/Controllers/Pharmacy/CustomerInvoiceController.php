@@ -17,6 +17,7 @@ use App\Models\PharmacyRack;
 use App\Models\PharmacyResponsible;
 use App\Services\Pharmacy\CashCreditTimerLogService;
 use App\Services\Pharmacy\CustomerInvoiceService;
+use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\WkhtmlToPdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,6 +32,7 @@ class CustomerInvoiceController extends Controller
         protected readonly CustomerInvoiceService $service,
         protected readonly CashCreditTimerLogService $timerLogService,
         protected readonly WkhtmlToPdf $wkhtmlToPdf,
+        protected readonly GroupWiseLinkResolver $groupWiseLinks,
     ) {}
 
     public function index(): View
@@ -579,6 +581,8 @@ class CustomerInvoiceController extends Controller
             'companies' => PharmacyCompany::orderBy('name')->get(),
             'groups' => PharmacyGroup::orderBy('name')->get(),
             'racks' => PharmacyRack::orderBy('name')->get(),
+            // Group master → Group Link / Potency Link for CI autofill of Group, Tax, HSN.
+            ...$this->groupWiseLinks->formPayload(),
             'stocks' => EntryStock::with(['medicine', 'rack'])->whereRaw('(stock - hold_qty) > 0')->limit(200)->get(),
             'holdBills' => CustomerInvoice::query()
                 ->where('is_holding_invoice', true)
@@ -742,6 +746,9 @@ class CustomerInvoiceController extends Controller
             return [];
         }
 
+        // Group wise linking: fill Group / Tax / HSN when the form left them blank/default.
+        $lines = $this->applyGroupWiseLinkDefaults($lines);
+
         return validator(
             ['lines' => $lines],
             [
@@ -779,6 +786,44 @@ class CustomerInvoiceController extends Controller
                 'lines.*.mrp.gt' => 'MRP must be greater than zero.',
             ]
         )->validate()['lines'];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $lines
+     * @return array<int, array<string, mixed>>
+     */
+    protected function applyGroupWiseLinkDefaults(array $lines): array
+    {
+        foreach ($lines as $index => $line) {
+            $medicineId = filled($line['medicine_id'] ?? null) ? (int) $line['medicine_id'] : null;
+            if (! $medicineId) {
+                continue;
+            }
+
+            // Stock-picked lines already carry batch gst/hsn — only fill gaps.
+            $resolved = $this->groupWiseLinks->resolve(
+                $medicineId,
+                filled($line['potency_id'] ?? null) ? (int) $line['potency_id'] : null,
+                filled($line['packing_id'] ?? null) ? (int) $line['packing_id'] : null,
+                filled($line['company_id'] ?? null) ? (int) $line['company_id'] : null,
+                filled($line['group_id'] ?? null) ? (int) $line['group_id'] : null,
+            );
+
+            if (! filled($line['group_id'] ?? null) && $resolved['group_id']) {
+                $lines[$index]['group_id'] = $resolved['group_id'];
+            }
+
+            $tax = $line['tax_percent'] ?? null;
+            if (($tax === null || $tax === '' || (float) $tax <= 0) && $resolved['tax'] !== null) {
+                $lines[$index]['tax_percent'] = $resolved['tax'];
+            }
+
+            if (! filled($line['hsn'] ?? null) && filled($resolved['hsn'] ?? null)) {
+                $lines[$index]['hsn'] = $resolved['hsn'];
+            }
+        }
+
+        return $lines;
     }
 
     /**

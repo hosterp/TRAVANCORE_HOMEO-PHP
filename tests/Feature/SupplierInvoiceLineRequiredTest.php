@@ -29,6 +29,15 @@ class SupplierInvoiceLineRequiredTest extends TestCase
             'state' => 'draft',
         ]);
 
+        // Medicine with no master group / Group Link so Group stays required.
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'SI Req Med '.uniqid(),
+            'pharmacy_group_id' => null,
+            'can_be_purchased' => true,
+            'can_be_sold' => true,
+            'is_available' => true,
+        ]);
+
         $response = $this->from(route('supplier-invoices.edit', $invoice))->put(
             route('supplier-invoices.update', $invoice),
             [
@@ -39,7 +48,7 @@ class SupplierInvoiceLineRequiredTest extends TestCase
                 'bill_discount' => 0,
                 'lines' => [
                     0 => [
-                        'medicine_id' => PharmacyMedicine::query()->value('id'),
+                        'medicine_id' => $medicine->id,
                         'potency_id' => '',
                         'company_id' => '',
                         'packing_id' => '',

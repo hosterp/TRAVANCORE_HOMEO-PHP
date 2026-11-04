@@ -1,0 +1,355 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\PharmacyCompany;
+use App\Models\PharmacyGroup;
+use App\Models\PharmacyGroupPotencyLink;
+use App\Models\PharmacyGroupProductLink;
+use App\Models\PharmacyMedicine;
+use App\Models\PharmacyPacking;
+use App\Models\PharmacyPotency;
+use App\Models\PharmacySupplier;
+use App\Models\SupplierInvoice;
+use App\Models\User;
+use App\Services\Pharmacy\GroupWiseLinkResolver;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Tests\TestCase;
+
+class GroupWiseLinkSupplierInvoiceTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    public function test_resolver_fills_group_tax_and_hsn_from_product_link(): void
+    {
+        $group = PharmacyGroup::query()->create([
+            'name' => 'GWL Group '.uniqid(),
+            'hsn' => '3005',
+            'type' => 'rate',
+            'tax' => 12,
+        ]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'GWL Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_purchased' => true,
+            'can_be_sold' => true,
+            'is_available' => true,
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'GWL Pot '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'GWL Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'GWL Co '.uniqid()]);
+
+        PharmacyGroupProductLink::query()->create([
+            'pharmacy_group_id' => $group->id,
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'tax' => 18,
+            'hsn' => '3004',
+        ]);
+
+        $resolved = app(GroupWiseLinkResolver::class)->resolve(
+            $medicine->id,
+            $potency->id,
+            $packing->id,
+            $company->id,
+        );
+
+        $this->assertSame($group->id, $resolved['group_id']);
+        $this->assertSame(18.0, $resolved['tax']);
+        $this->assertSame('3004', $resolved['hsn']);
+    }
+
+    public function test_resolver_falls_back_to_group_header_when_link_tax_hsn_blank(): void
+    {
+        $group = PharmacyGroup::query()->create([
+            'name' => 'GWL Header '.uniqid(),
+            'hsn' => '3006',
+            'type' => 'rate',
+            'tax' => 5,
+        ]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'GWL Header Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_purchased' => true,
+            'is_available' => true,
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'GWL Header Pot '.uniqid()]);
+
+        PharmacyGroupProductLink::query()->create([
+            'pharmacy_group_id' => $group->id,
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => null,
+            'company_id' => null,
+            'tax' => 0,
+            'hsn' => null,
+        ]);
+
+        $resolved = app(GroupWiseLinkResolver::class)->resolve(
+            $medicine->id,
+            $potency->id,
+        );
+
+        $this->assertSame($group->id, $resolved['group_id']);
+        $this->assertSame(5.0, $resolved['tax']);
+        $this->assertSame('3006', $resolved['hsn']);
+    }
+
+    public function test_resolver_fills_from_potency_link_when_no_product_link(): void
+    {
+        $group = PharmacyGroup::query()->create([
+            'name' => 'GWL Pot Only '.uniqid(),
+            'hsn' => '3030',
+            'type' => 'rate',
+            'tax' => 5,
+        ]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'GWL Pot Only Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_purchased' => true,
+            'is_available' => true,
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'GWL Pot Only Pot '.uniqid()]);
+
+        PharmacyGroupPotencyLink::query()->create([
+            'pharmacy_group_id' => $group->id,
+            'potency_id' => $potency->id,
+            'tax' => 18,
+            'hsn' => '3031',
+        ]);
+
+        $resolved = app(GroupWiseLinkResolver::class)->resolve(
+            $medicine->id,
+            $potency->id,
+        );
+
+        $this->assertSame($group->id, $resolved['group_id']);
+        $this->assertSame(18.0, $resolved['tax']);
+        $this->assertSame('3031', $resolved['hsn']);
+    }
+
+    public function test_resolver_uses_potency_link_when_product_link_tax_hsn_blank(): void
+    {
+        $group = PharmacyGroup::query()->create([
+            'name' => 'GWL Pot Fallback '.uniqid(),
+            'hsn' => '3040',
+            'type' => 'rate',
+            'tax' => 5,
+        ]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'GWL Pot Fallback Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_purchased' => true,
+            'is_available' => true,
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'GWL Pot Fallback Pot '.uniqid()]);
+
+        PharmacyGroupProductLink::query()->create([
+            'pharmacy_group_id' => $group->id,
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'tax' => 0,
+            'hsn' => null,
+        ]);
+        PharmacyGroupPotencyLink::query()->create([
+            'pharmacy_group_id' => $group->id,
+            'potency_id' => $potency->id,
+            'tax' => 12,
+            'hsn' => '3041',
+        ]);
+
+        $resolved = app(GroupWiseLinkResolver::class)->resolve(
+            $medicine->id,
+            $potency->id,
+        );
+
+        $this->assertSame($group->id, $resolved['group_id']);
+        $this->assertSame(12.0, $resolved['tax']);
+        $this->assertSame('3041', $resolved['hsn']);
+    }
+
+    public function test_supplier_invoice_save_auto_fills_from_potency_link(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $this->actingAs($user);
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'GWL SI Pot Save '.uniqid(),
+            'hsn' => '3050',
+            'type' => 'rate',
+            'tax' => 5,
+        ]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'GWL SI Pot Save Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_purchased' => true,
+            'is_available' => true,
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'GWL SI Pot Save Pot '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'GWL SI Pot Save Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'GWL SI Pot Save Co '.uniqid()]);
+
+        PharmacyGroupPotencyLink::query()->create([
+            'pharmacy_group_id' => $group->id,
+            'potency_id' => $potency->id,
+            'tax' => 18,
+            'hsn' => '3051',
+        ]);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'GWL SI Pot Sup '.uniqid()]);
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $response = $this->put(route('supplier-invoices.update', $invoice), [
+            'pharmacy_supplier_id' => $supplier->id,
+            'supplier_invoice_no' => 'GWL-POT-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'lines' => [[
+                'medicine_id' => $medicine->id,
+                'potency_id' => $potency->id,
+                'packing_id' => $packing->id,
+                'company_id' => $company->id,
+                'group_id' => '',
+                'tax_percent' => '',
+                'hsn' => '',
+                'mrp' => 100,
+                'received_qty' => 2,
+                'ordered_qty' => 2,
+                'free_qty' => 0,
+                'discount_percent' => 0,
+            ]],
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionDoesntHaveErrors();
+
+        $line = $invoice->fresh('lines')->lines->first();
+        $this->assertNotNull($line);
+        $this->assertSame($group->id, (int) $line->group_id);
+        $this->assertEqualsWithDelta(18.0, (float) $line->tax_percent, 0.01);
+        $this->assertSame('3051', $line->hsn);
+    }
+
+    public function test_supplier_invoice_form_embeds_group_wise_link_payload(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $this->actingAs($user);
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'GWL Form '.uniqid(),
+            'hsn' => '3010',
+            'type' => 'rate',
+            'tax' => 12,
+        ]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'GWL Form Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_purchased' => true,
+            'is_available' => true,
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'GWL Form Pot '.uniqid()]);
+        PharmacyGroupProductLink::query()->create([
+            'pharmacy_group_id' => $group->id,
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'tax' => 18,
+            'hsn' => '3011',
+        ]);
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => PharmacySupplier::query()->create(['name' => 'GWL Sup '.uniqid()])->id,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $response = $this->get(route('supplier-invoices.edit', $invoice));
+        $response->assertOk();
+        $response->assertSee('groupProductLinks', false);
+        $response->assertSee('groupPotencyLinks', false);
+        $response->assertSee('groupTaxes', false);
+        $response->assertSee('groupHsns', false);
+        $response->assertSee('applyResolvedTaxHsn', false);
+        $response->assertSee('syncSelectCombobox', false);
+        $response->assertSee('"medicine_id":'.$medicine->id, false);
+        $response->assertSee('"tax":18', false);
+        $response->assertSee('"hsn":"3011"', false);
+        $response->assertSee('data-group-id="'.$group->id.'"', false);
+    }
+
+    public function test_supplier_invoice_save_auto_fills_group_tax_hsn_from_group_link(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $this->actingAs($user);
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'GWL Save '.uniqid(),
+            'hsn' => '3020',
+            'type' => 'rate',
+            'tax' => 12,
+        ]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'GWL Save Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_purchased' => true,
+            'is_available' => true,
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'GWL Save Pot '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'GWL Save Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'GWL Save Co '.uniqid()]);
+
+        PharmacyGroupProductLink::query()->create([
+            'pharmacy_group_id' => $group->id,
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'tax' => 18,
+            'hsn' => '3021',
+        ]);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'GWL Save Sup '.uniqid()]);
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $response = $this->put(route('supplier-invoices.update', $invoice), [
+            'pharmacy_supplier_id' => $supplier->id,
+            'supplier_invoice_no' => 'GWL-INV-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'lines' => [[
+                'medicine_id' => $medicine->id,
+                'potency_id' => $potency->id,
+                'packing_id' => $packing->id,
+                'company_id' => $company->id,
+                // Intentionally omit group / tax / hsn — server resolves from Group Link.
+                'group_id' => '',
+                'tax_percent' => '',
+                'hsn' => '',
+                'mrp' => 100,
+                'received_qty' => 2,
+                'ordered_qty' => 2,
+                'free_qty' => 0,
+                'discount_percent' => 0,
+            ]],
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionDoesntHaveErrors();
+
+        $line = $invoice->fresh('lines')->lines->first();
+        $this->assertNotNull($line);
+        $this->assertSame($group->id, (int) $line->group_id);
+        $this->assertEqualsWithDelta(18.0, (float) $line->tax_percent, 0.01);
+        $this->assertSame('3021', $line->hsn);
+    }
+}
