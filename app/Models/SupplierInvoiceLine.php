@@ -10,11 +10,17 @@ class SupplierInvoiceLine extends Model
     protected $fillable = [
         'supplier_invoice_id',
         'medicine_id',
+        'medicine_name',
         'potency_id',
+        'potency_name',
         'packing_id',
+        'packing_name',
         'company_id',
+        'company_name',
         'group_id',
+        'group_name',
         'rack_id',
+        'rack_name',
         'batch',
         'mfd',
         'exp',
@@ -80,5 +86,36 @@ class SupplierInvoiceLine extends Model
     public function rack(): BelongsTo
     {
         return $this->belongsTo(PharmacyRack::class, 'rack_id');
+    }
+
+    /** Live master name, or the snapshot kept after the master was deleted. */
+    public function displayMedicineName(): string
+    {
+        return (string) ($this->medicine?->name ?: $this->medicine_name ?: '');
+    }
+
+    public function displayPotencyName(): string
+    {
+        return (string) ($this->potency?->name ?: $this->potency_name ?: '');
+    }
+
+    public function displayPackingName(): string
+    {
+        return (string) ($this->packing?->name ?: $this->packing_name ?: '');
+    }
+
+    public function displayCompanyName(): string
+    {
+        return (string) ($this->company?->name ?: $this->company_name ?: '');
+    }
+
+    public function displayGroupName(): string
+    {
+        return (string) ($this->group?->name ?: $this->group_name ?: '');
+    }
+
+    public function displayRackName(): string
+    {
+        return (string) ($this->rack?->name ?: $this->rack_name ?: '');
     }
 }

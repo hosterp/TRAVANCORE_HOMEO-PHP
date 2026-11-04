@@ -112,12 +112,12 @@
                 <tbody>
                 @forelse ($invoice->lines as $line)
                     <tr data-line-id="{{ $line->id }}" data-line-uid="{{ $line->line_uid }}" data-entry-stock-id="{{ $line->entry_stock_id ?? '' }}">
-                        <td class="cell-strong">{{ $line->medicine?->name }}</td>
-                        <td>{{ $line->potency?->name }}</td>
-                        <td>{{ $line->company?->name }}</td>
+                        <td class="cell-strong">{{ $line->displayMedicineName() }}</td>
+                        <td>{{ $line->displayPotencyName() }}</td>
+                        <td>{{ $line->displayCompanyName() }}</td>
                         <td>{{ $line->batch }}</td>
-                        <td>{{ $line->packing?->name }}</td>
-                        <td>{{ $line->group?->name }}</td>
+                        <td>{{ $line->displayPackingName() }}</td>
+                        <td>{{ $line->displayGroupName() }}</td>
                         <td class="num">{{ number_format($line->ordered_qty ?? 0, 2) }}</td>
                         <td class="num">{{ number_format($line->received_qty ?? $line->qty, 2) }}</td>
                         <td class="num">{{ number_format($line->free_qty ?? 0, 2) }}</td>
@@ -125,7 +125,7 @@
                         <td class="num">{{ number_format($line->discount_percent, 2) }}</td>
                         <td class="num">{{ number_format($line->tax_amt, 2) }}</td>
                         <td class="num cell-strong">{{ number_format($line->grand_total, 2) }}</td>
-                        <td>{{ $line->rack?->name }}</td>
+                        <td>{{ $line->displayRackName() }}</td>
                         <td class="actions-col">
                             <a class="btn-primary btn-sm" href="{{ route('supplier-invoices.qr', [$invoice, $line->id]) }}" target="_blank" rel="noopener" title="Generate QR for this product">QR</a>
                         </td>

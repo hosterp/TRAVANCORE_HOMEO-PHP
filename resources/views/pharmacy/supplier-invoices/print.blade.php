@@ -406,9 +406,9 @@
                 $gross = $line ? round(((float) $line->u_price) * (float) $qty, 2) : null;
                 $taxAmt = $line ? (float) ($line->tax_amt ?? 0) : null;
                 $product = $line ? trim(implode(' ', array_filter([
-                    $line->medicine?->name,
-                    $line->potency?->name,
-                    $line->packing?->name,
+                    $line->displayMedicineName(),
+                    $line->displayPotencyName(),
+                    $line->displayPackingName(),
                 ]))) : '';
                 $expiry = ($line && $line->exp) ? $line->exp->format('m/y') : '';
             @endphp

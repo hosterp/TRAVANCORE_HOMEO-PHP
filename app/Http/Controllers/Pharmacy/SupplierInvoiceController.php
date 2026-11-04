@@ -276,7 +276,8 @@ class SupplierInvoiceController extends Controller
 
         // Validate before deleting lines — otherwise a failed save wipes the grid.
         $header = $this->validatedHeader($request);
-        $lines = $this->validatedLines($request);
+        $previousNameSnapshots = $this->lineMasterNameSnapshots($supplierInvoice);
+        $lines = $this->validatedLines($request, $previousNameSnapshots);
         $previousUids = $supplierInvoice->lines()->pluck('line_uid')->filter()->values();
 
         $supplierInvoice->update($header);
@@ -716,10 +717,12 @@ class SupplierInvoiceController extends Controller
 
     /**
      * Non-blank lines must include product, potency, company, pack, group, MRP, received qty.
+     * Master names alone are enough when the related master was deleted (FTC-202).
      *
+     * @param  array<string, array<string, string|null>>  $previousNameSnapshots
      * @return array<int, array<string, mixed>>
      */
-    private function validatedLines(Request $request): array
+    private function validatedLines(Request $request, array $previousNameSnapshots = []): array
     {
         $raw = $request->input('lines', []);
         if (! is_array($raw)) {
@@ -743,6 +746,8 @@ class SupplierInvoiceController extends Controller
         // Drop stale master ids (deleted after the form was opened) so users get
         // "Group is required" instead of a cryptic "selected ... is invalid".
         $lines = $this->clearMissingLineMasterIds($lines);
+        // Restore denormalized labels before validation when FKs were cleared.
+        $lines = $this->mergePreservedMasterNames($lines, $previousNameSnapshots);
         // Group wise linking: fill Group / Tax / HSN from Group Link when the form did not.
         $lines = $this->applyGroupWiseLinkDefaults($lines);
 
@@ -750,14 +755,20 @@ class SupplierInvoiceController extends Controller
             ['lines' => $lines],
             [
                 'lines' => ['array'],
-                'lines.*.medicine_id' => ['required', 'exists:pharmacy_medicines,id'],
-                'lines.*.potency_id' => ['required', 'exists:pharmacy_potencies,id'],
-                'lines.*.company_id' => ['required', 'exists:pharmacy_companies,id'],
-                'lines.*.packing_id' => ['required', 'exists:pharmacy_packings,id'],
-                'lines.*.group_id' => ['required', 'exists:pharmacy_groups,id'],
+                'lines.*.medicine_id' => ['required_without:lines.*.medicine_name', 'nullable', 'exists:pharmacy_medicines,id'],
+                'lines.*.medicine_name' => ['required_without:lines.*.medicine_id', 'nullable', 'string', 'max:255'],
+                'lines.*.potency_id' => ['required_without:lines.*.potency_name', 'nullable', 'exists:pharmacy_potencies,id'],
+                'lines.*.potency_name' => ['required_without:lines.*.potency_id', 'nullable', 'string', 'max:255'],
+                'lines.*.company_id' => ['required_without:lines.*.company_name', 'nullable', 'exists:pharmacy_companies,id'],
+                'lines.*.company_name' => ['required_without:lines.*.company_id', 'nullable', 'string', 'max:255'],
+                'lines.*.packing_id' => ['required_without:lines.*.packing_name', 'nullable', 'exists:pharmacy_packings,id'],
+                'lines.*.packing_name' => ['required_without:lines.*.packing_id', 'nullable', 'string', 'max:255'],
+                'lines.*.group_id' => ['required_without:lines.*.group_name', 'nullable', 'exists:pharmacy_groups,id'],
+                'lines.*.group_name' => ['required_without:lines.*.group_id', 'nullable', 'string', 'max:255'],
                 'lines.*.mrp' => ['required', 'numeric', 'gt:0'],
                 'lines.*.received_qty' => ['required', 'numeric', 'gt:0'],
                 'lines.*.rack_id' => ['nullable', 'exists:pharmacy_racks,id'],
+                'lines.*.rack_name' => ['nullable', 'string', 'max:255'],
                 'lines.*.line_uid' => ['nullable', 'string', 'max:64'],
                 'lines.*.batch' => ['nullable', 'string', 'max:100'],
                 'lines.*.mfd' => ['nullable', 'string', 'max:20', 'regex:/^\d{2}\/\d{4}$/'],
@@ -770,11 +781,16 @@ class SupplierInvoiceController extends Controller
                 'lines.*.hsn' => ['nullable', 'string', 'max:50'],
             ],
             [
-                'lines.*.medicine_id.required' => 'Product is required.',
-                'lines.*.potency_id.required' => 'Potency is required.',
-                'lines.*.company_id.required' => 'Company is required.',
-                'lines.*.packing_id.required' => 'Pack is required.',
-                'lines.*.group_id.required' => 'Group is required.',
+                'lines.*.medicine_id.required_without' => 'Product is required.',
+                'lines.*.medicine_name.required_without' => 'Product is required.',
+                'lines.*.potency_id.required_without' => 'Potency is required.',
+                'lines.*.potency_name.required_without' => 'Potency is required.',
+                'lines.*.company_id.required_without' => 'Company is required.',
+                'lines.*.company_name.required_without' => 'Company is required.',
+                'lines.*.packing_id.required_without' => 'Pack is required.',
+                'lines.*.packing_name.required_without' => 'Pack is required.',
+                'lines.*.group_id.required_without' => 'Group is required.',
+                'lines.*.group_name.required_without' => 'Group is required.',
                 'lines.*.group_id.exists' => 'Group is required.',
                 'lines.*.mrp.required' => 'MRP is required.',
                 'lines.*.mrp.gt' => 'MRP must be greater than zero.',
@@ -941,7 +957,7 @@ class SupplierInvoiceController extends Controller
      */
     private function isBlankLine(array $line): bool
     {
-        if (! empty($line['medicine_id'])) {
+        if (! empty($line['medicine_id']) || filled($line['medicine_name'] ?? null)) {
             return false;
         }
 
@@ -953,9 +969,109 @@ class SupplierInvoiceController extends Controller
             || ! empty($line['packing_id'])
             || ! empty($line['group_id'])
             || ! empty($line['rack_id'])
+            || filled($line['potency_name'] ?? null)
+            || filled($line['company_name'] ?? null)
+            || filled($line['packing_name'] ?? null)
+            || filled($line['group_name'] ?? null)
+            || filled($line['rack_name'] ?? null)
             || filled($line['batch'] ?? null);
 
         return $received <= 0 && $mrp <= 0 && $ordered <= 0 && ! $hasMasters;
+    }
+
+    /**
+     * @return array<string, array<string, string|null>>
+     */
+    private function lineMasterNameSnapshots(SupplierInvoice $invoice): array
+    {
+        $snapshots = [];
+        foreach ($invoice->lines()->get() as $line) {
+            $uid = (string) ($line->line_uid ?? '');
+            if ($uid === '') {
+                continue;
+            }
+            $snapshots[$uid] = [
+                'medicine_name' => $line->medicine_name,
+                'potency_name' => $line->potency_name,
+                'packing_name' => $line->packing_name,
+                'company_name' => $line->company_name,
+                'group_name' => $line->group_name,
+                'rack_name' => $line->rack_name,
+            ];
+        }
+
+        return $snapshots;
+    }
+
+    /**
+     * Keep stored master labels when the form posts empty names after a master delete.
+     *
+     * @param  array<int, array<string, mixed>>  $lines
+     * @param  array<string, array<string, string|null>>  $previousSnapshots
+     * @return array<int, array<string, mixed>>
+     */
+    private function mergePreservedMasterNames(array $lines, array $previousSnapshots): array
+    {
+        if ($previousSnapshots === []) {
+            return $lines;
+        }
+
+        $nameFields = [
+            'medicine_name',
+            'potency_name',
+            'packing_name',
+            'company_name',
+            'group_name',
+            'rack_name',
+        ];
+
+        foreach ($lines as $index => $line) {
+            $uid = filled($line['line_uid'] ?? null) ? (string) $line['line_uid'] : '';
+            $previous = $uid !== '' ? ($previousSnapshots[$uid] ?? null) : null;
+            if (! is_array($previous)) {
+                continue;
+            }
+            foreach ($nameFields as $field) {
+                if (! filled($line[$field] ?? null) && filled($previous[$field] ?? null)) {
+                    $lines[$index][$field] = $previous[$field];
+                }
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Resolve / keep denormalized master labels so SI grid stays readable after master delete.
+     *
+     * @param  array<string, mixed>  $line
+     * @return array{medicine_name:?string,potency_name:?string,packing_name:?string,company_name:?string,group_name:?string,rack_name:?string}
+     */
+    private function resolveLineMasterNames(array $line): array
+    {
+        $map = [
+            'medicine_name' => ['id' => 'medicine_id', 'model' => PharmacyMedicine::class],
+            'potency_name' => ['id' => 'potency_id', 'model' => PharmacyPotency::class],
+            'packing_name' => ['id' => 'packing_id', 'model' => PharmacyPacking::class],
+            'company_name' => ['id' => 'company_id', 'model' => PharmacyCompany::class],
+            'group_name' => ['id' => 'group_id', 'model' => PharmacyGroup::class],
+            'rack_name' => ['id' => 'rack_id', 'model' => PharmacyRack::class],
+        ];
+
+        $names = [];
+        foreach ($map as $nameField => $meta) {
+            $id = filled($line[$meta['id']] ?? null) ? (int) $line[$meta['id']] : null;
+            if ($id) {
+                $live = $meta['model']::query()->whereKey($id)->value('name');
+                $names[$nameField] = filled($live)
+                    ? (string) $live
+                    : (filled($line[$nameField] ?? null) ? (string) $line[$nameField] : null);
+            } else {
+                $names[$nameField] = filled($line[$nameField] ?? null) ? (string) $line[$nameField] : null;
+            }
+        }
+
+        return $names;
     }
 
     /**
@@ -972,14 +1088,21 @@ class SupplierInvoiceController extends Controller
             $lineUid = filled($line['line_uid'] ?? null)
                 ? (string) $line['line_uid']
                 : (string) Str::uuid();
+            $names = $this->resolveLineMasterNames($line);
 
             $invoice->lines()->create([
                 'medicine_id' => $line['medicine_id'] ?? null,
+                'medicine_name' => $names['medicine_name'],
                 'potency_id' => $line['potency_id'] ?? null,
+                'potency_name' => $names['potency_name'],
                 'packing_id' => $line['packing_id'] ?? null,
+                'packing_name' => $names['packing_name'],
                 'company_id' => $line['company_id'] ?? null,
+                'company_name' => $names['company_name'],
                 'group_id' => $line['group_id'] ?? null,
+                'group_name' => $names['group_name'],
                 'rack_id' => $line['rack_id'] ?? null,
+                'rack_name' => $names['rack_name'],
                 'batch' => $line['batch'] ?? null,
                 'mfd' => $line['mfd'] ?? null,
                 'exp' => $line['exp'] ?? null,

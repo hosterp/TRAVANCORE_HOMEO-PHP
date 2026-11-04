@@ -121,14 +121,20 @@
         }
         var select = wrap.querySelector('select');
         var search = wrap.querySelector('.js-master-combobox-search');
+        var snapshot = wrap.querySelector('.js-master-name-snapshot');
         if (!select || !search) {
             return;
         }
         var opt = selectedOption(select);
         if (opt && opt.value) {
             search.value = optionLabel(opt);
+            if (snapshot) {
+                snapshot.value = search.value;
+            }
         } else if (document.activeElement !== search) {
-            search.value = '';
+            // Keep orphaned labels when the master FK was cleared after a delete.
+            var kept = snapshot ? String(snapshot.value || '').trim() : '';
+            search.value = kept;
         }
     }
 
@@ -248,6 +254,7 @@
         options = options || {};
         var select = wrap.querySelector('select');
         var search = wrap.querySelector('.js-master-combobox-search');
+        var snapshot = wrap.querySelector('.js-master-name-snapshot');
         if (!select) {
             return;
         }
@@ -256,10 +263,16 @@
             if (search) {
                 search.value = '';
             }
+            if (snapshot) {
+                snapshot.value = '';
+            }
         } else {
             select.value = String(opt.value);
             if (search) {
                 search.value = optionLabel(opt);
+            }
+            if (snapshot) {
+                snapshot.value = optionLabel(opt);
             }
         }
         hideSuggestions(wrap);
@@ -403,17 +416,14 @@
 
         var lowered = typed.toLowerCase();
         var exact = null;
-        var prefixMatches = [];
+        // Same A-wise order as the suggestion list: name starts-with, then word starts-with.
+        var prefixMatches = filterOptions(select, typed);
         Array.prototype.forEach.call(select.options, function (opt) {
             if (!opt.value) {
                 return;
             }
-            var name = optionLabel(opt);
-            var nameLower = name.toLowerCase();
-            if (nameLower === lowered) {
+            if (optionLabel(opt).toLowerCase() === lowered) {
                 exact = opt;
-            } else if (nameMatchesQuery(name, typed)) {
-                prefixMatches.push(opt);
             }
         });
 
@@ -423,7 +433,18 @@
                 return finish();
             }
             if (options.allowCreate === false) {
-                if (prefixMatches.length === 1) {
+                // Blur / Tab: commit the highlighted A-wise row while the list is open.
+                // Unique prefix still wins if the list was dismissed (e.g. Escape).
+                // Never auto-create on focus loss.
+                var activeIdx = wrap._masterActiveIndex;
+                var activeItem = (activeIdx >= 0 && wrap._masterFiltered)
+                    ? wrap._masterFiltered[activeIdx]
+                    : null;
+                if (activeItem && activeItem.value && !activeItem.__create && !activeItem.__edit) {
+                    applySelection(wrap, activeItem, advanceOpts);
+                } else if (prefixMatches.length === 1) {
+                    applySelection(wrap, prefixMatches[0], advanceOpts);
+                } else if (prefixMatches.length > 1 && !(current && current.value)) {
                     applySelection(wrap, prefixMatches[0], advanceOpts);
                 } else if (current && current.value) {
                     search.value = optionLabel(current);

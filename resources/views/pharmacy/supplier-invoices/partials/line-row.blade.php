@@ -6,12 +6,18 @@
     $groups = $groups ?? collect();
     $racks = $racks ?? collect();
     $invoice = $invoice ?? null;
-    $medicineLabel = optional($medicines->firstWhere('id', $line->medicine_id ?? null))->name ?? '';
-    $potencyLabel = optional($potencies->firstWhere('id', $line->potency_id ?? null))->name ?? '';
-    $companyLabel = optional($companies->firstWhere('id', $line->company_id ?? null))->name ?? '';
-    $packingLabel = optional($packings->firstWhere('id', $line->packing_id ?? null))->name ?? '';
-    $groupLabel = optional($groups->firstWhere('id', $line->group_id ?? null))->name ?? '';
-    $rackLabel = optional($racks->firstWhere('id', $line->rack_id ?? null))->name ?? '';
+    $medicineLabel = optional($medicines->firstWhere('id', $line->medicine_id ?? null))->name
+        ?? ($line->medicine_name ?? '');
+    $potencyLabel = optional($potencies->firstWhere('id', $line->potency_id ?? null))->name
+        ?? ($line->potency_name ?? '');
+    $companyLabel = optional($companies->firstWhere('id', $line->company_id ?? null))->name
+        ?? ($line->company_name ?? '');
+    $packingLabel = optional($packings->firstWhere('id', $line->packing_id ?? null))->name
+        ?? ($line->packing_name ?? '');
+    $groupLabel = optional($groups->firstWhere('id', $line->group_id ?? null))->name
+        ?? ($line->group_name ?? '');
+    $rackLabel = optional($racks->firstWhere('id', $line->rack_id ?? null))->name
+        ?? ($line->rack_name ?? '');
 @endphp
 <tr
     class="invoice-line-row"
@@ -32,6 +38,7 @@
                     >{{ $m->name }}</option>
                 @endforeach
             </select>
+            <input type="hidden" name="lines[{{ $i }}][medicine_name]" class="js-master-name-snapshot" value="{{ $medicineLabel }}">
             <input type="text" class="js-master-combobox-search" value="{{ $medicineLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
@@ -44,6 +51,7 @@
                     <option value="{{ $p->id }}" @selected(($line->potency_id ?? null) == $p->id)>{{ $p->name }}</option>
                 @endforeach
             </select>
+            <input type="hidden" name="lines[{{ $i }}][potency_name]" class="js-master-name-snapshot" value="{{ $potencyLabel }}">
             <input type="text" class="js-master-combobox-search" value="{{ $potencyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
@@ -56,6 +64,7 @@
                     <option value="{{ $c->id }}" @selected(($line->company_id ?? null) == $c->id)>{{ $c->name }}</option>
                 @endforeach
             </select>
+            <input type="hidden" name="lines[{{ $i }}][company_name]" class="js-master-name-snapshot" value="{{ $companyLabel }}">
             <input type="text" class="js-master-combobox-search" value="{{ $companyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
@@ -69,6 +78,7 @@
                     <option value="{{ $p->id }}" @selected(($line->packing_id ?? null) == $p->id)>{{ $p->name }}</option>
                 @endforeach
             </select>
+            <input type="hidden" name="lines[{{ $i }}][packing_name]" class="js-master-name-snapshot" value="{{ $packingLabel }}">
             <input type="text" class="js-master-combobox-search" value="{{ $packingLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
@@ -81,6 +91,7 @@
                     <option value="{{ $g->id }}" @selected(($line->group_id ?? null) == $g->id)>{{ $g->name }}</option>
                 @endforeach
             </select>
+            <input type="hidden" name="lines[{{ $i }}][group_name]" class="js-master-name-snapshot" value="{{ $groupLabel }}">
             <input type="text" class="js-master-combobox-search" value="{{ $groupLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
@@ -115,6 +126,7 @@
                     <option value="{{ $rack->id }}" @selected(($line->rack_id ?? null) == $rack->id)>{{ $rack->name }}</option>
                 @endforeach
             </select>
+            <input type="hidden" name="lines[{{ $i }}][rack_name]" class="js-master-name-snapshot" value="{{ $rackLabel }}">
             <input type="text" class="js-master-combobox-search" value="{{ $rackLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>

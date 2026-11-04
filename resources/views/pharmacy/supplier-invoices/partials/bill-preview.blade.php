@@ -1,7 +1,7 @@
 @php
     $invoiceNo = $invoice->supplier_invoice_no ?: $invoice->displayNumber();
     $companies = $invoice->lines
-        ->map(fn ($line) => $line->company?->name)
+        ->map(fn ($line) => $line->displayCompanyName())
         ->filter()
         ->unique()
         ->values();

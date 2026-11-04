@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Product QR — {{ $line->medicine?->name ?: 'Line '.$line->id }}</title>
+    <title>Product QR — {{ $line->displayMedicineName() ?: 'Line '.$line->id }}</title>
     <style>
         * { box-sizing: border-box; }
         body {
@@ -102,11 +102,11 @@
 </head>
 <body>
 @php
-    $product = $line->medicine?->name ?: 'Product';
+    $product = $line->displayMedicineName() ?: 'Product';
     $details = collect([
-        $line->potency?->name,
-        $line->packing?->name,
-        $line->company?->name,
+        $line->displayPotencyName(),
+        $line->displayPackingName(),
+        $line->displayCompanyName(),
     ])->filter()->implode(' · ');
     $batch = filled($line->batch) ? 'Batch '.$line->batch : null;
     $qty = $line->received_qty ?: $line->qty;

@@ -6,7 +6,7 @@
 @php
     $invoiceNo = $invoice->supplier_invoice_no ?: $invoice->displayNumber();
     $companies = $invoice->lines
-        ->map(fn ($line) => $line->company?->name)
+        ->map(fn ($line) => $line->displayCompanyName())
         ->filter()
         ->unique()
         ->values();
@@ -110,10 +110,10 @@
                             <tbody>
                             @forelse ($invoice->lines as $line)
                                 <tr>
-                                    <td class="cell-strong">{{ $line->medicine?->name ?: '—' }}</td>
-                                    <td>{{ $line->potency?->name ?: '—' }}</td>
-                                    <td>{{ $line->packing?->name ?: '—' }}</td>
-                                    <td>{{ $line->company?->name ?: '—' }}</td>
+                                    <td class="cell-strong">{{ $line->displayMedicineName() ?: '—' }}</td>
+                                    <td>{{ $line->displayPotencyName() ?: '—' }}</td>
+                                    <td>{{ $line->displayPackingName() ?: '—' }}</td>
+                                    <td>{{ $line->displayCompanyName() ?: '—' }}</td>
                                     <td>{{ $line->batch ?: '—' }}</td>
                                     <td class="num">{{ number_format((float) ($line->received_qty ?: $line->qty ?: 0), 2) }}</td>
                                     <td class="num">{{ number_format((float) ($line->mrp ?? 0), 2) }}</td>
