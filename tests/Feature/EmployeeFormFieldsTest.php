@@ -89,10 +89,11 @@ class EmployeeFormFieldsTest extends TestCase
         $this->assertSame('admin1@example.com', $employee->work_email);
         $this->assertSame('admin1@example.com', $employee->email);
         $this->assertSame('9999999999', $employee->work_mobile);
-        $this->assertSame('Pharmacist', $employee->job_position);
+        // ForceUppercaseInput uppercases text masters; emails stay lowercase.
+        $this->assertSame('PHARMACIST', $employee->job_position);
         $this->assertSame($manager->id, $employee->manager_id);
         $this->assertSame('ATHURASRAMAM HOMOEO MEDICALS', $employee->company_name);
-        $this->assertSame('Kollam', $employee->private_city);
+        $this->assertSame('KOLLAM', $employee->private_city);
         $this->assertSame('BADGE-1', $employee->badge_id);
 
         $this->assertDatabaseHas('employee_experiences', [
@@ -101,14 +102,14 @@ class EmployeeFormFieldsTest extends TestCase
         ]);
         $this->assertDatabaseHas('employee_skills', [
             'employee_id' => $employee->id,
-            'name' => 'Dispensing',
-            'level' => 'Expert',
+            'name' => 'DISPENSING',
+            'level' => 'EXPERT',
         ]);
 
         $this->get(route('employees.edit', $employee))
             ->assertOk()
             ->assertSee('ADMIN1')
             ->assertSee('ATHURASRAMAM HOMOEO MEDICALS')
-            ->assertSee('Dispensing');
+            ->assertSee('DISPENSING');
     }
 }

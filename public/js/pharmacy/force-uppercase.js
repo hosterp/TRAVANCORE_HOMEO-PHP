@@ -20,14 +20,89 @@
 
         var tag = (el.tagName || '').toLowerCase();
         if (tag === 'textarea') {
-            return true;
+            return !isEmailField(el);
         }
         if (tag !== 'input') {
             return false;
         }
 
         var type = (el.getAttribute('type') || 'text').toLowerCase();
+        if (type === 'email' || isEmailField(el) || isSkippedNameField(el)) {
+            return false;
+        }
         return !!UPPER_TYPES[type];
+    }
+
+    function isEmailField(el) {
+        if (!el) {
+            return false;
+        }
+        var type = (el.getAttribute('type') || '').toLowerCase();
+        if (type === 'email') {
+            return true;
+        }
+        var name = String(el.getAttribute('name') || el.id || '').toLowerCase();
+        // Matches email, work_email, private_email, lines[0][email], etc.
+        return name === 'email'
+            || name.slice(-6) === '_email'
+            || /(^|\[)email]$/.test(name)
+            || /_email]$/.test(name);
+    }
+
+    /** Place / bank / code / date fields — keep original casing. */
+    var SKIP_NAME_EXACT = {
+        branch: true,
+        cheque_branch: true,
+        ifsc: true,
+        cheque_ifsc: true,
+        cheque_no: true,
+        phone: true,
+        phone_no: true,
+        mobile: true,
+        gst_no: true,
+        hsn: true,
+        hsn_code: true,
+        batch: true,
+        mfg: true,
+        exp: true,
+        mfd_date: true,
+        exp_date: true,
+    };
+
+    function isSkippedNameField(el) {
+        if (!el) {
+            return false;
+        }
+        var raw = String(el.getAttribute('name') || el.id || '').toLowerCase();
+        if (!raw) {
+            return false;
+        }
+        // lines[0][mfg] → mfg; cheque_branch → cheque_branch
+        var bracket = raw.match(/\[([^\[\]]+)\]$/);
+        var key = bracket ? bracket[1] : raw;
+        return !!SKIP_NAME_EXACT[key];
+    }
+
+    function forceEmailLowercase(el) {
+        if (!el || el.disabled || el.readOnly || !isEmailField(el)) {
+            return;
+        }
+        var value = el.value;
+        if (typeof value !== 'string' || value === '') {
+            return;
+        }
+        var lower = value.toLowerCase();
+        if (lower === value) {
+            return;
+        }
+        var start = el.selectionStart;
+        var end = el.selectionEnd;
+        el.value = lower;
+        if (typeof start === 'number' && typeof end === 'number' && el === document.activeElement) {
+            try {
+                el.setSelectionRange(start, end);
+            } catch (e) {}
+        }
     }
 
     function forceUppercase(el) {
@@ -59,6 +134,7 @@
     }
 
     function onEditableEvent(e) {
+        forceEmailLowercase(e.target);
         forceUppercase(e.target);
     }
 
@@ -71,11 +147,17 @@
         if (!form || !form.querySelectorAll) {
             return;
         }
-        form.querySelectorAll('input, textarea').forEach(forceUppercase);
+        form.querySelectorAll('input, textarea').forEach(function (el) {
+            forceEmailLowercase(el);
+            forceUppercase(el);
+        });
     }, true);
 
     function uppercaseAll() {
-        document.querySelectorAll('input, textarea').forEach(forceUppercase);
+        document.querySelectorAll('input, textarea').forEach(function (el) {
+            forceEmailLowercase(el);
+            forceUppercase(el);
+        });
     }
 
     if (document.readyState === 'loading') {

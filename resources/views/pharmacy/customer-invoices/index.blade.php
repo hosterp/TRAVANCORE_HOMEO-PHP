@@ -110,10 +110,15 @@
                                 default => $invoiceState !== '' ? $invoiceState : 'draft',
                             };
                         } elseif ($isDebitNoteList) {
-                            // Debit notes: Open / Cancelled (paid stays green when settled).
+                            // Debit notes: Open / Paid / Cancelled (Paid when payment_state=paid or balance cleared).
+                            $dnPaid = strtolower((string) ($inv->payment_state ?? '')) === 'paid'
+                                || (
+                                    in_array($invoiceState, ['posted', 'paid'], true)
+                                    && abs((float) ($inv->balance ?? 0)) <= 0.009
+                                );
                             $listState = match ($invoiceState) {
                                 'cancelled' => 'cancelled',
-                                default => strtolower((string) ($inv->payment_state ?? '')) === 'paid' ? 'paid' : 'open',
+                                default => $dnPaid ? 'paid' : 'open',
                             };
                         } elseif (
                             $useStatusTree
@@ -165,13 +170,15 @@
                             <td><span class="cell-strong">{{ $inv->displayNumber() }}</span></td>
                             <td>
                                 @if ($isCreditNoteList)
-                                    {{ $inv->supplier?->name ?? ($inv->customer?->name ?? '—') }}
+                                    {{ $inv->customer?->name ?? ($inv->supplier?->name ?? '—') }}
                                     @if ($inv->sourceSupplierInvoice)
                                         <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">Return of {{ $inv->sourceSupplierInvoice->displayNumber() }}</div>
                                     @endif
                                 @elseif ($isDebitNoteList)
-                                    {{ $inv->customer?->name ?? '—' }}
-                                    @if ($inv->sourceCustomerInvoice)
+                                    {{ $inv->supplier?->name ?? ($inv->customer?->name ?? '—') }}
+                                    @if ($inv->sourceSupplierInvoice)
+                                        <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">Return of {{ $inv->sourceSupplierInvoice->displayNumber() }}</div>
+                                    @elseif ($inv->sourceCustomerInvoice)
                                         <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">Return of {{ $inv->sourceCustomerInvoice->displayNumber() }}</div>
                                     @endif
                                 @else
@@ -191,13 +198,15 @@
                             </td>
                             <td>
                                 @if ($isCreditNoteList)
-                                    {{ $inv->supplier?->name ?? '—' }}
+                                    {{ $inv->customer?->name ?? ($inv->supplier?->name ?? '—') }}
                                     @if ($inv->sourceSupplierInvoice)
                                         <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">Return of {{ $inv->sourceSupplierInvoice->displayNumber() }}</div>
                                     @endif
                                 @elseif ($isDebitNoteList)
-                                    {{ $inv->customer?->name ?? '—' }}
-                                    @if ($inv->sourceCustomerInvoice)
+                                    {{ $inv->supplier?->name ?? ($inv->customer?->name ?? '—') }}
+                                    @if ($inv->sourceSupplierInvoice)
+                                        <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">Return of {{ $inv->sourceSupplierInvoice->displayNumber() }}</div>
+                                    @elseif ($inv->sourceCustomerInvoice)
                                         <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">Return of {{ $inv->sourceCustomerInvoice->displayNumber() }}</div>
                                     @endif
                                 @else

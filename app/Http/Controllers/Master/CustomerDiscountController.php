@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Master\Concerns\NamesSortedPager;
 use App\Models\CustomerDiscount;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -11,6 +12,8 @@ use Illuminate\View\View;
 
 class CustomerDiscountController extends Controller
 {
+    use NamesSortedPager;
+
     public function index(Request $request): View
     {
         $q = trim((string) $request->input('q', ''));
@@ -82,17 +85,7 @@ class CustomerDiscountController extends Controller
      */
     private function pagerFor(CustomerDiscount $item): array
     {
-        $ids = CustomerDiscount::query()->orderBy('name')->orderBy('id')->pluck('id')->all();
-        $total = count($ids);
-        $index = array_search($item->id, $ids, true);
-        $position = $index === false ? 0 : $index + 1;
-
-        return [
-            'position' => $position,
-            'total' => $total,
-            'prevId' => $index !== false && $index > 0 ? $ids[$index - 1] : null,
-            'nextId' => $index !== false && $index < $total - 1 ? $ids[$index + 1] : null,
-        ];
+        return $this->pagerForNamed($item);
     }
 
     private function validated(Request $request, ?int $ignoreId = null): array

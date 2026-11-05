@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Master\Concerns\NamesSortedPager;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -12,6 +13,8 @@ use Illuminate\View\View;
 
 class UserController extends Controller
 {
+    use NamesSortedPager;
+
     public function index(Request $request): View
     {
         $q = trim((string) $request->input('q', ''));
@@ -78,15 +81,14 @@ class UserController extends Controller
      */
     private function formData(User $item): array
     {
-        $ids = User::query()->orderBy('name')->orderBy('id')->pluck('id')->all();
-        $index = $item->exists ? array_search($item->id, $ids, true) : false;
+        $pager = $this->pagerForNamed($item);
 
         return [
             'item' => $item,
-            'position' => $index === false ? null : $index + 1,
-            'total' => count($ids),
-            'prevId' => ($index !== false && $index > 0) ? $ids[$index - 1] : null,
-            'nextId' => ($index !== false && $index < count($ids) - 1) ? $ids[$index + 1] : null,
+            'position' => $item->exists ? $pager['position'] : null,
+            'total' => $pager['total'],
+            'prevId' => $pager['prevId'],
+            'nextId' => $pager['nextId'],
         ];
     }
 

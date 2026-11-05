@@ -41,10 +41,25 @@
         return select.options[select.selectedIndex] || null;
     }
 
-    function filterOptions(select, query) {
+    function filterOptions(select, query, listAllWhenEmpty) {
         query = String(query || '').trim();
-        if (!query || !select) {
+        if (!select) {
             return [];
+        }
+        if (!query) {
+            if (!listAllWhenEmpty) {
+                return [];
+            }
+            var all = [];
+            Array.prototype.forEach.call(select.options, function (opt) {
+                if (!opt.value) {
+                    return;
+                }
+                if (optionLabel(opt)) {
+                    all.push(opt);
+                }
+            });
+            return all.slice(0, 100);
         }
         var starts = [];
         var wordStarts = [];
@@ -195,22 +210,31 @@
             return;
         }
         var typed = String(query || '').trim();
-        if (!typed) {
+        var listAllOnFocus = wrap.getAttribute('data-list-all-on-focus') === '1';
+        var canCreate = !!(wrap.getAttribute('data-create-url') || '');
+        if (!typed && !listAllOnFocus) {
             hideSuggestions(wrap);
             return;
         }
-        var filtered = filterOptions(select, typed);
+        var filtered = filterOptions(select, typed, listAllOnFocus && !typed);
         list.innerHTML = '';
         wrap._masterFiltered = [];
 
         if (!filtered.length) {
             var empty = document.createElement('li');
-            empty.className = 'invoice-master-suggestion is-create';
             empty.setAttribute('role', 'option');
-            empty.textContent = 'Create "' + typed + '"';
-            empty.dataset.create = '1';
+            if (canCreate && typed) {
+                empty.className = 'invoice-master-suggestion is-create';
+                empty.textContent = 'Create "' + typed + '"';
+                empty.dataset.create = '1';
+                wrap._masterFiltered = [{ __create: true, name: typed }];
+            } else {
+                empty.className = 'invoice-master-suggestion';
+                empty.textContent = typed ? 'No matches' : 'No suppliers';
+                empty.dataset.create = '0';
+                wrap._masterFiltered = [];
+            }
             list.appendChild(empty);
-            wrap._masterFiltered = [{ __create: true, name: typed }];
         } else {
             filtered.forEach(function (opt, index) {
                 var li = document.createElement('li');
@@ -224,7 +248,7 @@
             var hasExact = filtered.some(function (opt) {
                 return optionLabel(opt).toLowerCase() === typed.toLowerCase();
             });
-            if (!hasExact) {
+            if (typed && !hasExact) {
                 var selected = selectedOption(select);
                 var canEdit = !!(wrap.getAttribute('data-edit-url') || '')
                     && selected
@@ -240,14 +264,16 @@
                     list.appendChild(editLi);
                     wrap._masterFiltered.push({ __edit: true, name: typed, id: selected.value });
                 }
-                var createLi = document.createElement('li');
-                createLi.className = 'invoice-master-suggestion is-create';
-                createLi.setAttribute('role', 'option');
-                createLi.textContent = 'Create "' + typed + '"';
-                createLi.dataset.create = '1';
-                createLi.dataset.index = String(wrap._masterFiltered.length);
-                list.appendChild(createLi);
-                wrap._masterFiltered.push({ __create: true, name: typed });
+                if (canCreate) {
+                    var createLi = document.createElement('li');
+                    createLi.className = 'invoice-master-suggestion is-create';
+                    createLi.setAttribute('role', 'option');
+                    createLi.textContent = 'Create "' + typed + '"';
+                    createLi.dataset.create = '1';
+                    createLi.dataset.index = String(wrap._masterFiltered.length);
+                    list.appendChild(createLi);
+                    wrap._masterFiltered.push({ __create: true, name: typed });
+                }
             }
         }
         wrap._masterActiveIndex = wrap._masterFiltered.length ? 0 : -1;
@@ -563,7 +589,8 @@
         });
 
         search.addEventListener('focus', function () {
-            if (String(search.value || '').trim()) {
+            var typed = String(search.value || '').trim();
+            if (typed || wrap.getAttribute('data-list-all-on-focus') === '1') {
                 renderSuggestions(wrap, search.value);
             } else {
                 hideSuggestions(wrap);

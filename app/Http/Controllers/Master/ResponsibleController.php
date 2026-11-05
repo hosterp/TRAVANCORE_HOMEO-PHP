@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Master\Concerns\NamesSortedPager;
 use App\Http\Controllers\Master\Concerns\QuickStoresByName;
 use App\Models\PharmacyResponsible;
 use Illuminate\Http\JsonResponse;
@@ -14,6 +15,7 @@ use Illuminate\View\View;
 
 class ResponsibleController extends Controller
 {
+    use NamesSortedPager;
     use QuickStoresByName;
 
     /**
@@ -89,15 +91,14 @@ class ResponsibleController extends Controller
      */
     private function formData(PharmacyResponsible $item): array
     {
-        $ids = PharmacyResponsible::query()->orderBy('name')->orderBy('id')->pluck('id')->all();
-        $index = $item->exists ? array_search($item->id, $ids, true) : false;
+        $pager = $this->pagerForNamed($item);
 
         return [
             'item' => $item,
-            'position' => $index === false ? null : $index + 1,
-            'total' => count($ids),
-            'prevId' => ($index !== false && $index > 0) ? $ids[$index - 1] : null,
-            'nextId' => ($index !== false && $index < count($ids) - 1) ? $ids[$index + 1] : null,
+            'position' => $item->exists ? $pager['position'] : null,
+            'total' => $pager['total'],
+            'prevId' => $pager['prevId'],
+            'nextId' => $pager['nextId'],
         ];
     }
 

@@ -18,6 +18,8 @@ class ForceUppercaseInput
         '_method',
         '_action',
         'email',
+        'work_email',
+        'private_email',
         'password',
         'password_confirmation',
         'current_password',
@@ -27,6 +29,7 @@ class ForceUppercaseInput
         'discount_type',
         'state',
         'status',
+        'timer_status',
         'action',
         'after_action',
         'mode',
@@ -34,10 +37,31 @@ class ForceUppercaseInput
         'gst_type',
         'payment_mode',
         'customer_type',
+        // ISO timer stamps / JSON must keep original casing.
+        'timer_started_at',
+        'timer_ended_at',
+        'timer_breaks_json',
         // Product QR / barcode payloads keep UUID casing for stock lookup.
         'qr_data',
         'uid',
         'line_uid',
+        // Bank / code / date fields — not person/product names; keep user casing.
+        'branch',
+        'cheque_branch',
+        'ifsc',
+        'cheque_ifsc',
+        'cheque_no',
+        'phone',
+        'phone_no',
+        'mobile',
+        'gst_no',
+        'hsn',
+        'hsn_code',
+        'batch',
+        'mfg',
+        'exp',
+        'mfd_date',
+        'exp_date',
     ];
 
     /**
@@ -79,6 +103,11 @@ class ForceUppercaseInput
             return $value;
         }
 
+        if ($key !== null && $this->isEmailKey($key)) {
+            // Emails stay lowercase so login / mail delivery stay case-stable.
+            return mb_strtolower($value);
+        }
+
         if ($key !== null && $this->shouldSkip($key)) {
             return $value;
         }
@@ -94,6 +123,17 @@ class ForceUppercaseInput
             return true;
         }
 
+        if ($this->isEmailKey($key)) {
+            return true;
+        }
+
         return str_ends_with($normalized, '_password');
+    }
+
+    private function isEmailKey(string $key): bool
+    {
+        $normalized = strtolower($key);
+
+        return $normalized === 'email' || str_ends_with($normalized, '_email');
     }
 }

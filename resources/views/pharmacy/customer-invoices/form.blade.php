@@ -736,7 +736,7 @@
                 </div>
                 @php
                     $canPayInvoice = $invoice->exists
-                        && ! $isReturnNoteForm
+                        && ! $isCreditNoteForm
                         && ! $isQuotationForm
                         && ! $isPackingForm
                         && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding', 'posted'], true)
@@ -831,7 +831,10 @@
             </div>
 
             @if ($isDebitNoteForm)
-                @include('pharmacy.customer-invoices.partials.debit-note-header')
+                @include('pharmacy.customer-invoices.partials.debit-note-header', [
+                    'debitNoteSuppliers' => $suppliers ?? collect(),
+                    'debitNoteSourceInvoices' => $supplierInvoices ?? collect(),
+                ])
             @else
             {{-- Credit note: Customer (+ Doctor). Else: Customer / Doctor bill header. --}}
             <table class="invoice-header-table">
@@ -843,22 +846,6 @@
                 </colgroup>
                 <tbody>
                 <tr>
-                    @if ($isCreditNoteForm)
-                        <td class="invoice-header-label">Customer</td>
-                        <td class="invoice-header-value">
-                            <select name="pharmacy_supplier_id" id="invoice-supplier" autofocus required>
-                                <option value="">— Select customer —</option>
-                                @foreach ($creditNoteSuppliers as $supplier)
-                                    <option
-                                        value="{{ $supplier->id }}"
-                                        data-address="{{ $supplier->address ?? '' }}"
-                                        data-phone="{{ $supplier->mobile ?? '' }}"
-                                        @selected((string) $selectedSupplierId === (string) $supplier->id)
-                                    >{{ $supplier->name }}</option>
-                                @endforeach
-                            </select>
-                        </td>
-                    @else
                         <td class="invoice-header-label">Customer</td>
                         <td class="invoice-header-value">
                             <div class="invoice-customer-combobox" id="invoice-customer-combobox">
@@ -877,13 +864,14 @@
                                     name="pharmacy_customer_id"
                                     id="invoice-customer"
                                     value="{{ $selectedCustomerId ?: '' }}"
+                                    @if ($isCreditNoteForm) required @endif
                                 >
                                 <input
                                     type="text"
                                     id="invoice-customer-search"
                                     class="invoice-customer-search"
                                     value="{{ $selectedCustomerName }}"
-                                    placeholder="Type to filter or create…"
+                                    placeholder="{{ $isCreditNoteForm ? 'Type to filter customer…' : 'Type to filter or create…' }}"
                                     autocomplete="off"
                                     autofocus
                                     aria-autocomplete="list"
@@ -899,7 +887,6 @@
                                 <p class="invoice-customer-hint" id="invoice-customer-hint" hidden></p>
                             </div>
                         </td>
-                    @endif
                     <td class="invoice-header-label">Phone No</td>
                     <td class="invoice-header-value">
                         <input name="phone_no" id="invoice-phone" value="{{ old('phone_no', $invoice->phone_no) }}">
@@ -1459,7 +1446,7 @@
             'submitLabel' => 'Cancel Invoice',
         ])
     @endif
-    @if ($invoice->exists && ! $isReturnNoteForm && ! $isQuotationForm && ! $isPackingForm && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding', 'posted'], true) && ($invoice->payment_state ?? '') !== 'paid')
+    @if ($invoice->exists && ! $isCreditNoteForm && ! $isQuotationForm && ! $isPackingForm && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding', 'posted'], true) && ($invoice->payment_state ?? '') !== 'paid')
         @include('pharmacy.customer-invoices.partials.pay-modal', ['invoice' => $invoice])
     @endif
 
@@ -1887,12 +1874,20 @@
     var createCustomerUrl = @json(route('masters.customers.quick-store'));
     var isCreditNoteForm = form.getAttribute('data-is-credit-note') === '1';
     var isDebitNoteForm = form.getAttribute('data-is-debit-note') === '1';
+    // Credit notes list existing customers only (no quick-create).
+    var allowCustomerCreate = !isCreditNoteForm;
     var customerCatalog = @json($isDebitNoteForm ? [] : $customersCatalog);
-    var supplierInvoiceOptionsUrl = @json(route('credit-notes.supplier-invoice-options'));
-    var supplierInvoiceLinesUrl = @json(route('credit-notes.supplier-invoice-lines'));
-    var customerInvoiceOptionsUrl = @json(route('debit-notes.customer-invoice-options'));
-    var customerInvoiceLinesUrl = @json(route('debit-notes.customer-invoice-lines'));
-    var sourceCustomerInvoiceField = document.getElementById('source-customer-invoice');
+    var supplierInvoiceOptionsUrl = @json(
+        $isDebitNoteForm
+            ? route('debit-notes.supplier-invoice-options')
+            : route('credit-notes.supplier-invoice-options')
+    );
+    var supplierInvoiceLinesUrl = @json(
+        $isDebitNoteForm
+            ? route('debit-notes.supplier-invoice-lines')
+            : route('credit-notes.supplier-invoice-lines')
+    );
+    var sourceSupplierInvoiceSearchField = document.getElementById('source-supplier-invoice-search');
     var currentDebitNoteId = @json($invoice->id ?? null);
 
     var customerSearchField = document.getElementById('invoice-customer-search');
@@ -2122,7 +2117,7 @@
     }
 
     function debitPreviousInvoiceSearchField() {
-        return document.getElementById('source-customer-invoice-search');
+        return sourceSupplierInvoiceSearchField || document.getElementById('source-supplier-invoice-search');
     }
 
     function debitPreviousInvoiceDatalist() {
@@ -2130,8 +2125,8 @@
     }
 
     function applyDebitPreviousInvoiceSelection(id, label, number) {
-        if (sourceCustomerInvoiceField) {
-            sourceCustomerInvoiceField.value = id ? String(id) : '';
+        if (sourceSupplierInvoiceField) {
+            sourceSupplierInvoiceField.value = id ? String(id) : '';
         }
         var search = debitPreviousInvoiceSearchField();
         if (search) {
@@ -2146,7 +2141,7 @@
 
     function resolveDebitPreviousInvoiceFromSearch() {
         var search = debitPreviousInvoiceSearchField();
-        var id = resolveLookupId(search, 'debit-previous-invoice-options', sourceCustomerInvoiceField);
+        var id = resolveLookupId(search, 'debit-previous-invoice-options', sourceSupplierInvoiceField);
         if (!id || !search) {
             return '';
         }
@@ -2167,11 +2162,11 @@
         return id;
     }
 
-    function refreshCustomerInvoices(preserveValue) {
-        if (!sourceCustomerInvoiceField || !customerField) {
+    function refreshDebitSupplierInvoices(preserveValue) {
+        if (!sourceSupplierInvoiceField || !supplierField) {
             return;
         }
-        var keep = preserveValue != null ? String(preserveValue) : String(sourceCustomerInvoiceField.value || '');
+        var keep = preserveValue != null ? String(preserveValue) : String(sourceSupplierInvoiceField.value || '');
         var list = debitPreviousInvoiceDatalist();
         var search = debitPreviousInvoiceSearchField();
         if (list) {
@@ -2180,12 +2175,11 @@
         if (!keep) {
             applyDebitPreviousInvoiceSelection('', '', '');
         }
-        if (!customerField.value) {
+        if (!supplierField.value) {
             return;
         }
-        var url = customerInvoiceOptionsUrl
-            + '?pharmacy_customer_id=' + encodeURIComponent(customerField.value)
-            + '&exclude_id=' + encodeURIComponent(currentDebitNoteId || '');
+        var url = supplierInvoiceOptionsUrl
+            + '?pharmacy_supplier_id=' + encodeURIComponent(supplierField.value);
         fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (res) { return res.json(); })
             .then(function (data) {
@@ -2215,14 +2209,14 @@
             .catch(function () { /* ignore */ });
     }
 
-    function loadReturnLinesFromCustomerInvoice(options) {
+    function loadReturnLinesFromDebitSupplierInvoice(options) {
         options = options || {};
         resolveDebitPreviousInvoiceFromSearch();
-        if (!sourceCustomerInvoiceField || !sourceCustomerInvoiceField.value) {
+        if (!sourceSupplierInvoiceField || !sourceSupplierInvoiceField.value) {
             if (!options.silent) {
-                window.alert('Select a customer invoice to return products from.');
+                window.alert('Select a supplier invoice to return products from.');
             }
-            var focusEl = debitPreviousInvoiceSearchField() || sourceCustomerInvoiceField;
+            var focusEl = debitPreviousInvoiceSearchField() || sourceSupplierInvoiceField;
             if (focusEl) {
                 focusEl.focus();
             }
@@ -2236,32 +2230,29 @@
             }
         });
         if (hasFilled && options.confirmReplace !== false) {
-            if (!window.confirm('Replace current lines with returned products from the selected customer invoice?')) {
+            if (!window.confirm('Replace current lines with returned products from the selected supplier invoice?')) {
                 return;
             }
         }
 
-        var url = customerInvoiceLinesUrl
-            + '?customer_invoice_id=' + encodeURIComponent(sourceCustomerInvoiceField.value);
+        var url = supplierInvoiceLinesUrl
+            + '?supplier_invoice_id=' + encodeURIComponent(sourceSupplierInvoiceField.value);
         fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (res) {
                 if (!res.ok) {
-                    throw new Error('Could not load customer invoice lines.');
+                    throw new Error('Could not load supplier invoice lines.');
                 }
                 return res.json();
             })
             .then(function (data) {
                 var lines = data.lines || [];
                 if (!lines.length) {
-                    window.alert('That customer invoice has no product lines to return.');
+                    window.alert('That supplier invoice has no product lines to return.');
                     return;
                 }
                 if (data.invoice) {
-                    if (customerField && data.invoice.pharmacy_customer_id && !customerField.value) {
-                        customerField.value = String(data.invoice.pharmacy_customer_id);
-                    }
-                    if (phoneField && data.invoice.phone_no) {
-                        phoneField.value = data.invoice.phone_no;
+                    if (supplierField && data.invoice.pharmacy_supplier_id && !supplierField.value) {
+                        supplierField.value = String(data.invoice.pharmacy_supplier_id);
                     }
                     if (addressField && data.invoice.address) {
                         addressField.value = data.invoice.address;
@@ -2285,17 +2276,16 @@
             });
     }
 
-    if (isDebitNoteForm && customerField) {
-        customerField.addEventListener('change', function () {
-            var option = customerField.options[customerField.selectedIndex];
-            setOldBalanceDisplay(option ? option.getAttribute('data-old-balance') : 0);
+    if (isDebitNoteForm && supplierField) {
+        supplierField.addEventListener('change', function () {
+            var option = supplierField.options[supplierField.selectedIndex];
             if (addressField) {
                 addressField.value = option ? (option.getAttribute('data-address') || '') : '';
             }
             if (phoneField) {
                 phoneField.value = option ? (option.getAttribute('data-phone') || '') : '';
             }
-            refreshCustomerInvoices('');
+            refreshDebitSupplierInvoices('');
             updateDebitNoteSourceLabel('');
             var previousInvoiceField = document.getElementById('debit-previous-invoice');
             if (previousInvoiceField) {
@@ -2304,19 +2294,19 @@
         });
     }
 
-    if (isDebitNoteForm && sourceCustomerInvoiceField) {
+    if (isDebitNoteForm && sourceSupplierInvoiceField) {
         var debitPrevSearch = debitPreviousInvoiceSearchField();
         function onDebitPreviousInvoicePicked() {
             var id = resolveDebitPreviousInvoiceFromSearch();
             if (id) {
-                loadReturnLinesFromCustomerInvoice({ confirmReplace: true });
+                loadReturnLinesFromDebitSupplierInvoice({ confirmReplace: true });
             } else {
                 applyDebitPreviousInvoiceSelection('', '', '');
             }
         }
-        sourceCustomerInvoiceField.addEventListener('change', function () {
-            if (sourceCustomerInvoiceField.value) {
-                loadReturnLinesFromCustomerInvoice({ confirmReplace: true });
+        sourceSupplierInvoiceField.addEventListener('change', function () {
+            if (sourceSupplierInvoiceField.value) {
+                loadReturnLinesFromDebitSupplierInvoice({ confirmReplace: true });
             } else {
                 applyDebitPreviousInvoiceSelection('', '', '');
             }
@@ -2338,7 +2328,7 @@
     if (loadReturnLinesBtn) {
         loadReturnLinesBtn.addEventListener('click', function () {
             if (isDebitNoteForm) {
-                loadReturnLinesFromCustomerInvoice({ confirmReplace: true });
+                loadReturnLinesFromDebitSupplierInvoice({ confirmReplace: true });
             } else {
                 loadReturnLinesFromSupplierInvoice({ confirmReplace: true });
             }
@@ -3342,11 +3332,17 @@
 
         var expense = num(document.getElementById('invoice-expense-amt'));
         var total = round2(subtotal + taxTotal + expense);
+        // Credit notes reduce sales: show header amounts as negative.
+        if (isCreditNoteForm) {
+            subtotal = round2(-Math.abs(subtotal));
+            taxTotal = round2(-Math.abs(taxTotal));
+            total = round2(-Math.abs(total));
+        }
         var paymentState = String(form.getAttribute('data-payment-state') || '');
         var balance;
         if (paymentState === 'paid') {
             balance = 0;
-        } else if (paymentState === 'partially_paid' || paymentState === 'partial') {
+        } else if (!isCreditNoteForm && (paymentState === 'partially_paid' || paymentState === 'partial')) {
             // Keep server-rendered remaining balance while editing lines.
             balance = Math.min(num(document.getElementById('summary-balance')) || total, total);
             if (balance <= 0) {
@@ -4581,12 +4577,19 @@
         customerSuggestions.innerHTML = '';
         if (!customerFiltered.length) {
             var empty = document.createElement('li');
-            empty.className = 'invoice-customer-suggestion is-create';
             empty.setAttribute('role', 'option');
-            empty.textContent = 'Create "' + typed + '"';
-            empty.dataset.create = '1';
+            if (allowCustomerCreate) {
+                empty.className = 'invoice-customer-suggestion is-create';
+                empty.textContent = 'Create "' + typed + '"';
+                empty.dataset.create = '1';
+                customerFiltered = [{ __create: true, name: typed }];
+            } else {
+                empty.className = 'invoice-customer-suggestion';
+                empty.textContent = 'No customer found';
+                empty.dataset.create = '0';
+                customerFiltered = [];
+            }
             customerSuggestions.appendChild(empty);
-            customerFiltered = [{ __create: true, name: typed }];
         } else {
             customerFiltered.forEach(function (opt, index) {
                 var li = document.createElement('li');
@@ -4599,7 +4602,7 @@
             var hasExact = customerFiltered.some(function (opt) {
                 return customerOptionName(opt).toLowerCase() === typed.toLowerCase();
             });
-            if (!hasExact) {
+            if (allowCustomerCreate && !hasExact) {
                 var createLi = document.createElement('li');
                 createLi.className = 'invoice-customer-suggestion is-create';
                 createLi.setAttribute('role', 'option');
@@ -4733,9 +4736,17 @@
             // Enter with no unique match but some hits — keep list, don't create yet.
             if (prefixMatches.length > 0) {
                 renderCustomerSuggestions(typed);
-                setCustomerHint('Pick a customer from the list, or choose Create.');
+                setCustomerHint(allowCustomerCreate
+                    ? 'Pick a customer from the list, or choose Create.'
+                    : 'Pick a customer from the list.');
                 return finish();
             }
+        }
+
+        if (!allowCustomerCreate) {
+            hideCustomerSuggestions();
+            setCustomerHint('Select an existing customer.');
+            return finish();
         }
 
         setCustomerHint('Creating customer…');

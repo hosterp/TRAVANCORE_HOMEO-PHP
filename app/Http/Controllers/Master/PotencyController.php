@@ -8,7 +8,7 @@ use App\Models\PharmacyPotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class PotencyController extends Controller
@@ -51,11 +51,7 @@ class PotencyController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:pharmacy_potencies,name'],
-        ]);
-
-        PharmacyPotency::create($data);
+        PharmacyPotency::create($this->validatedName($request));
 
         return redirect()->route('masters.potencies.index')->with('success', 'Potency created.');
     }
@@ -67,11 +63,7 @@ class PotencyController extends Controller
 
     public function update(Request $request, PharmacyPotency $potency): RedirectResponse
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('pharmacy_potencies', 'name')->ignore($potency->id)],
-        ]);
-
-        $potency->update($data);
+        $potency->update($this->validatedName($request, $potency->id));
 
         return redirect()->route('masters.potencies.index')->with('success', 'Potency updated.');
     }
@@ -81,5 +73,35 @@ class PotencyController extends Controller
         $potency->delete();
 
         return redirect()->route('masters.potencies.index')->with('success', 'Potency deleted.');
+    }
+
+    /**
+     * @return array{name: string}
+     */
+    private function validatedName(Request $request, ?int $ignoreId = null): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+        ]);
+
+        $name = mb_strtoupper(trim((string) $data['name']));
+        if ($name === '') {
+            throw ValidationException::withMessages([
+                'name' => 'The name field is required.',
+            ]);
+        }
+
+        $exists = PharmacyPotency::query()
+            ->when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId))
+            ->where('name', $name)
+            ->exists();
+
+        if ($exists) {
+            throw ValidationException::withMessages([
+                'name' => 'The name has already been taken.',
+            ]);
+        }
+
+        return ['name' => $name];
     }
 }

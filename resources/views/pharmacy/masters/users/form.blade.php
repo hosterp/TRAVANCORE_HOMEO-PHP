@@ -85,7 +85,7 @@
 
         <div class="odoo-form-footer">
             <button class="btn-primary" type="submit">Save</button>
-            <a class="btn-ghost" href="{{ route('masters.users.index') }}">Discard</a>
+            <a class="btn-ghost" href="{{ route('masters.users.index') }}">Back</a>
         </div>
     </form>
 </div>

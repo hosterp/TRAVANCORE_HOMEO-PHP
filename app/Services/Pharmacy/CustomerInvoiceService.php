@@ -126,19 +126,22 @@ class CustomerInvoiceService
         $expense = (float) ($invoice->expense_amt ?: $invoice->expense);
         $invoice->expense = $expense;
         $invoice->expense_amt = $expense;
-        $invoice->subtotal = round($subtotal, 2);
-        $invoice->tax_total = round($taxTotal, 2);
-        $invoice->cgst = round($taxTotal / 2, 2);
-        $invoice->sgst = round($taxTotal / 2, 2);
-        $invoice->total = round($subtotal + $taxTotal + $expense, 2);
+        // Credit notes reduce sales: store header amounts as negative.
+        $sign = $invoice->is_credit_note ? -1.0 : 1.0;
+        $invoice->subtotal = round($subtotal * $sign, 2);
+        $invoice->tax_total = round($taxTotal * $sign, 2);
+        $invoice->cgst = round(($taxTotal / 2) * $sign, 2);
+        $invoice->sgst = round(($taxTotal / 2) * $sign, 2);
+        $invoice->total = round(($subtotal + $taxTotal + $expense) * $sign, 2);
         $paymentState = (string) ($invoice->payment_state ?? '');
         if ($paymentState === 'paid') {
             $invoice->balance = 0;
-        } elseif (in_array($paymentState, ['partially_paid', 'partial'], true)) {
+        } elseif (in_array($paymentState, ['partially_paid', 'partial'], true) && ! $invoice->is_credit_note) {
             // Keep remaining balance from prior payments; clamp if total shrank.
             $invoice->balance = max(0.0, min((float) $invoice->balance, (float) $invoice->total));
         } else {
             // Unpaid cash/credit/return notes show full bill amount until Pay.
+            // Credit notes keep the signed (negative) total as balance.
             $invoice->balance = $invoice->total;
         }
         $invoice->save();
@@ -459,7 +462,7 @@ class CustomerInvoiceService
     {
         $invoice = $invoice->fresh(['lines', 'customer']) ?? $invoice;
 
-        if ($invoice->is_packing_invoice || $invoice->is_quotation_invoice || $invoice->is_credit_note || $invoice->is_debit_note) {
+        if ($invoice->is_packing_invoice || $invoice->is_quotation_invoice || $invoice->is_credit_note) {
             throw ValidationException::withMessages([
                 'pay' => 'This document type cannot be paid from the invoice form.',
             ]);

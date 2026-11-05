@@ -214,7 +214,8 @@ class PartnerPaymentFieldsTest extends TestCase
         $this->assertSame('paid', $payment->state);
         $this->assertSame('CHQ-1001', $payment->cheque_no);
         $this->assertSame('SBI', $payment->cheque_bank);
-        $this->assertSame('MAIN', $payment->cheque_branch);
+        // Branch is a place/code field — ForceUppercaseInput preserves original casing.
+        $this->assertSame('Main', $payment->cheque_branch);
         $this->assertSame('SBIN0001234', $payment->cheque_ifsc);
         $this->assertNull($payment->deposit_date);
 

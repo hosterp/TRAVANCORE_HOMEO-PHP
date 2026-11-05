@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CustomerInvoice;
-use App\Models\PharmacySupplier;
+use App\Models\PharmacyCustomer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
@@ -22,12 +22,12 @@ class CreditNoteIndexUiTest extends TestCase
 
         $this->actingAs($user);
 
-        $supplier = PharmacySupplier::query()->create([
-            'name' => 'Credit Tree Supplier '.uniqid(),
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Credit Tree Customer '.uniqid(),
         ]);
 
         $open = CustomerInvoice::query()->create([
-            'pharmacy_supplier_id' => $supplier->id,
+            'pharmacy_customer_id' => $customer->id,
             'invoice_date' => '2026-11-02',
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
@@ -36,12 +36,12 @@ class CreditNoteIndexUiTest extends TestCase
             'is_credit_note' => true,
             'invoice_number' => 'CR/'.uniqid(),
             'billed_by' => $user->id,
-            'total' => 250,
-            'balance' => 250,
+            'total' => -250,
+            'balance' => -250,
         ]);
 
         $posted = CustomerInvoice::query()->create([
-            'pharmacy_supplier_id' => $supplier->id,
+            'pharmacy_customer_id' => $customer->id,
             'invoice_date' => '2026-11-01',
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
@@ -50,12 +50,12 @@ class CreditNoteIndexUiTest extends TestCase
             'is_credit_note' => true,
             'invoice_number' => 'CR/P'.uniqid(),
             'billed_by' => $user->id,
-            'total' => 180,
+            'total' => -180,
             'balance' => 0,
         ]);
 
         $cancelled = CustomerInvoice::query()->create([
-            'pharmacy_supplier_id' => $supplier->id,
+            'pharmacy_customer_id' => $customer->id,
             'invoice_date' => '2026-10-30',
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
@@ -65,12 +65,12 @@ class CreditNoteIndexUiTest extends TestCase
             'is_credit_note' => true,
             'invoice_number' => 'CR/C'.uniqid(),
             'billed_by' => $user->id,
-            'total' => 100,
+            'total' => -100,
             'balance' => 0,
         ]);
 
         $moved = CustomerInvoice::query()->create([
-            'pharmacy_supplier_id' => $supplier->id,
+            'pharmacy_customer_id' => $customer->id,
             'invoice_date' => '2026-10-28',
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
@@ -81,8 +81,8 @@ class CreditNoteIndexUiTest extends TestCase
             'holding_is_open' => true,
             'invoice_number' => 'HOLD/'.uniqid(),
             'billed_by' => $user->id,
-            'total' => 75,
-            'balance' => 75,
+            'total' => -75,
+            'balance' => -75,
         ]);
 
         $response = $this->get(route('credit-notes.index'));
@@ -113,7 +113,7 @@ class CreditNoteIndexUiTest extends TestCase
         $response->assertSee($posted->displayNumber(), false);
         $response->assertSee($cancelled->displayNumber(), false);
         $response->assertSee($moved->displayNumber(), false);
-        $response->assertSee($supplier->name);
+        $response->assertSee($customer->name);
         $response->assertSee($user->name);
         $response->assertSee(route('credit-notes.edit', $open), false);
         $response->assertSee(route('credit-notes.show', $cancelled), false);

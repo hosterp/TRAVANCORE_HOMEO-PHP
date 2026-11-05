@@ -174,8 +174,9 @@ class CustomerPaymentPageTest extends TestCase
             'is_credit_customer' => true,
             'credit_limit' => 5000,
             'credit_limit_amount' => 5000,
-            'credit_remaining_amount' => 3000,
-            'credit_used_amount' => 2000,
+            // Used/remaining match the single unpaid credit invoice below (sync source of truth).
+            'credit_remaining_amount' => 4000,
+            'credit_used_amount' => 1000,
             'old_balance' => 0,
         ]);
 
@@ -225,7 +226,7 @@ class CustomerPaymentPageTest extends TestCase
 
         $this->assertSame('cancelled', $payment->fresh()->state);
         $this->assertSame(1000.0, (float) $invoice->fresh()->balance);
-        $this->assertSame(2000.0, (float) $customer->fresh()->credit_used_amount);
+        $this->assertSame(1000.0, (float) $customer->fresh()->credit_used_amount);
     }
 
     public function test_customer_payment_history_page_lists_receipts_and_invoice_lines(): void

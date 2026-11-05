@@ -3,8 +3,9 @@
 namespace App\Http\Controllers\Pharmacy;
 
 use App\Models\CustomerInvoice;
-use App\Models\CustomerInvoiceLine;
-use App\Models\PharmacyCustomer;
+use App\Models\PharmacySupplier;
+use App\Models\SupplierInvoice;
+use App\Models\SupplierInvoiceLine;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ class DebitNoteController extends CustomerInvoiceController
     {
         return view('pharmacy.customer-invoices.index', [
             'title' => 'Debit Note',
-            'invoices' => CustomerInvoice::with(['customer', 'sourceCustomerInvoice', 'billedByUser'])
+            'invoices' => CustomerInvoice::with(['supplier', 'customer', 'sourceSupplierInvoice', 'billedByUser'])
                 ->where('is_debit_note', true)
                 ->orderByDesc('id')
                 ->paginate(20),
@@ -76,8 +77,9 @@ class DebitNoteController extends CustomerInvoiceController
     public function show(CustomerInvoice $debit_note): View
     {
         $debit_note->load([
+            'supplier',
             'customer',
-            'sourceCustomerInvoice',
+            'sourceSupplierInvoice',
             'doctor',
             'lines.medicine',
             'responsiblePerson',
@@ -95,17 +97,24 @@ class DebitNoteController extends CustomerInvoiceController
             return redirect()->route('customer-invoices.edit', $debit_note);
         }
 
-        if ($debit_note->state === 'posted') {
+        // Posted + paid debit notes are read-only; unpaid posted notes stay editable for Pay.
+        if (
+            $debit_note->state === 'posted'
+            && strtolower((string) ($debit_note->payment_state ?? '')) === 'paid'
+        ) {
             return redirect()->route('debit-notes.show', $debit_note);
         }
 
-        $debit_note->load(['lines', 'customer', 'sourceCustomerInvoice']);
+        $debit_note->load(['lines', 'supplier', 'sourceSupplierInvoice']);
+
+        $suppliers = PharmacySupplier::query()->orderBy('name')->get(['id', 'name', 'address', 'mobile']);
 
         return $this->form($debit_note)->with([
             'routePrefix' => 'debit-notes',
-            'sourceCustomerInvoices' => $this->customerInvoicesForDebitNote(
-                (int) (old('pharmacy_customer_id', $debit_note->pharmacy_customer_id) ?: 0),
-                (int) $debit_note->id
+            'suppliers' => $suppliers,
+            'debitNoteSuppliers' => $suppliers,
+            'supplierInvoices' => $this->supplierInvoicesForDebitNote(
+                (int) (old('pharmacy_supplier_id', $debit_note->pharmacy_supplier_id) ?: 0)
             ),
         ]);
     }
@@ -158,33 +167,40 @@ class DebitNoteController extends CustomerInvoiceController
         }
 
         $this->service->recalculate($debit_note->fresh('lines'));
+        $fresh = $debit_note->fresh();
+        $mode = strtolower((string) ($fresh->payment_mode ?: 'cash'));
+        // Cash/UPI/card/cheque settle on Post → list Status = Paid.
+        $settledNow = in_array($mode, ['cash', 'upi', 'card', 'cheque'], true);
+
         $debit_note->update([
             'state' => 'posted',
             'status' => 'posted',
-            'balance' => (float) $debit_note->fresh()->total,
+            'payment_state' => $settledNow ? 'paid' : 'not_paid',
+            'balance' => $settledNow ? 0.0 : (float) $fresh->total,
         ]);
 
         return redirect()->route('debit-notes.index')
-            ->with('status', 'Debit note posted.');
+            ->with('status', $settledNow ? 'Debit note posted and paid.' : 'Debit note posted.');
     }
 
     /**
-     * Return lines from a customer invoice for debit-note product returns.
+     * Return lines from a supplier invoice for debit-note product returns.
      */
-    public function customerInvoiceLines(Request $request): JsonResponse
+    public function supplierInvoiceLines(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'customer_invoice_id' => ['required', 'exists:customer_invoices,id'],
+            'supplier_invoice_id' => ['required', 'exists:supplier_invoices,id'],
         ]);
 
-        $invoice = CustomerInvoice::query()
-            ->salesBills()
-            ->with(['customer', 'lines.medicine', 'lines.potency', 'lines.company', 'lines.packing', 'lines.group', 'lines.rack'])
-            ->findOrFail((int) $data['customer_invoice_id']);
+        $invoice = SupplierInvoice::query()
+            ->with(['supplier', 'lines.medicine', 'lines.potency', 'lines.company', 'lines.packing', 'lines.group', 'lines.rack'])
+            ->findOrFail((int) $data['supplier_invoice_id']);
 
         $lines = $invoice->lines
-            ->filter(fn (CustomerInvoiceLine $line) => $line->medicine_id)
-            ->map(function (CustomerInvoiceLine $line) {
+            ->filter(fn (SupplierInvoiceLine $line) => $line->medicine_id)
+            ->map(function (SupplierInvoiceLine $line) {
+                $qty = (float) ($line->received_qty ?: $line->ordered_qty ?: $line->qty ?: 0);
+
                 return [
                     'medicine_id' => $line->medicine_id,
                     'potency_id' => $line->potency_id,
@@ -193,13 +209,13 @@ class DebitNoteController extends CustomerInvoiceController
                     'group_id' => $line->group_id,
                     'rack_id' => $line->rack_id,
                     'batch' => $line->batch,
-                    'mfg' => $line->mfg,
+                    'mfg' => $line->mfd,
                     'exp' => optional($line->exp)->toDateString(),
-                    'qty' => (float) ($line->qty ?? 0),
+                    'qty' => $qty,
                     'mrp' => (float) ($line->mrp ?? 0),
                     'discount_percent' => (float) ($line->discount_percent ?? 0),
                     'tax_percent' => (float) ($line->tax_percent ?? 5),
-                    'unit_p' => (float) ($line->unit_p ?? $line->mrp ?? 0),
+                    'unit_p' => (float) ($line->u_price ?? $line->mrp ?? 0),
                     'hsn' => $line->hsn,
                     'medicine' => $line->medicine?->name,
                     'potency' => $line->potency?->name,
@@ -215,27 +231,22 @@ class DebitNoteController extends CustomerInvoiceController
             'invoice' => [
                 'id' => $invoice->id,
                 'number' => $invoice->displayNumber(),
-                'pharmacy_customer_id' => $invoice->pharmacy_customer_id,
-                'customer_name' => $invoice->customer?->name,
-                'phone_no' => $invoice->phone_no ?: $invoice->customer?->phone,
+                'pharmacy_supplier_id' => $invoice->pharmacy_supplier_id,
+                'supplier_name' => $invoice->supplier?->name,
                 'address' => $invoice->address,
             ],
             'lines' => $lines,
         ]);
     }
 
-    public function customerInvoiceOptions(Request $request): JsonResponse
+    public function supplierInvoiceOptions(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'pharmacy_customer_id' => ['required', 'exists:pharmacy_customers,id'],
-            'exclude_id' => ['nullable', 'integer'],
+            'pharmacy_supplier_id' => ['required', 'exists:pharmacy_suppliers,id'],
         ]);
 
-        $invoices = $this->customerInvoicesForDebitNote(
-            (int) $data['pharmacy_customer_id'],
-            (int) ($data['exclude_id'] ?? 0)
-        )
-            ->map(fn (CustomerInvoice $invoice) => [
+        $invoices = $this->supplierInvoicesForDebitNote((int) $data['pharmacy_supplier_id'])
+            ->map(fn (SupplierInvoice $invoice) => [
                 'id' => $invoice->id,
                 'number' => $invoice->displayNumber(),
                 'label' => $invoice->displayNumber()
@@ -253,8 +264,8 @@ class DebitNoteController extends CustomerInvoiceController
     private function validatedDebitNoteHeader(Request $request): array
     {
         $header = $request->validate([
-            'pharmacy_customer_id' => ['required', 'exists:pharmacy_customers,id'],
-            'source_customer_invoice_id' => ['nullable', 'exists:customer_invoices,id'],
+            'pharmacy_supplier_id' => ['required', 'exists:pharmacy_suppliers,id'],
+            'source_supplier_invoice_id' => ['nullable', 'exists:supplier_invoices,id'],
             'phone_no' => ['nullable', 'string', 'max:30'],
             'address' => ['nullable', 'string'],
             'gst_type' => ['required', 'in:plus,minus'],
@@ -273,7 +284,7 @@ class DebitNoteController extends CustomerInvoiceController
             'expense_amt' => ['nullable', 'numeric', 'min:0'],
             'expense_note' => ['nullable', 'string', 'max:255'],
         ], [
-            'pharmacy_customer_id.required' => 'Supplier is required for debit notes.',
+            'pharmacy_supplier_id.required' => 'Supplier is required for debit notes.',
         ]);
 
         $header['expiry_medicine'] = $request->boolean('expiry_medicine');
@@ -287,25 +298,21 @@ class DebitNoteController extends CustomerInvoiceController
             $header['expense_note'] = null;
         }
         $header['invoice_amount'] = $header['invoice_amount'] ?? 0;
-        $header['pharmacy_supplier_id'] = null;
-        $header['source_supplier_invoice_id'] = null;
+        // Debit notes bind suppliers only — never a customer party.
+        $header['pharmacy_customer_id'] = null;
+        $header['source_customer_invoice_id'] = null;
         if ($request->user()) {
             $header['billed_by'] = $request->user()->id;
         }
 
-        $customerId = (int) $header['pharmacy_customer_id'];
-        $header['is_b2b_invoice'] = (bool) PharmacyCustomer::query()->whereKey($customerId)->value('is_b2b');
+        $supplierId = (int) $header['pharmacy_supplier_id'];
+        $header['is_b2b_invoice'] = (bool) PharmacySupplier::query()->whereKey($supplierId)->value('is_b2b');
 
-        if (! empty($header['source_customer_invoice_id'])) {
-            $source = CustomerInvoice::query()->find((int) $header['source_customer_invoice_id']);
-            if (! $source || $source->is_debit_note || $source->is_credit_note) {
+        if (! empty($header['source_supplier_invoice_id'])) {
+            $source = SupplierInvoice::query()->find((int) $header['source_supplier_invoice_id']);
+            if (! $source || (int) $source->pharmacy_supplier_id !== $supplierId) {
                 throw ValidationException::withMessages([
-                    'source_customer_invoice_id' => 'Select a valid previous invoice.',
-                ]);
-            }
-            if ((int) $source->pharmacy_customer_id !== $customerId) {
-                throw ValidationException::withMessages([
-                    'source_customer_invoice_id' => 'Selected previous invoice does not belong to this supplier.',
+                    'source_supplier_invoice_id' => 'Selected previous invoice does not belong to this supplier.',
                 ]);
             }
             $header['previous_invoice'] = ! empty($header['previous_invoice'])
@@ -317,20 +324,18 @@ class DebitNoteController extends CustomerInvoiceController
     }
 
     /**
-     * @return Collection<int, CustomerInvoice>
+     * @return Collection<int, SupplierInvoice>
      */
-    private function customerInvoicesForDebitNote(int $customerId, int $excludeId = 0)
+    private function supplierInvoicesForDebitNote(int $supplierId)
     {
-        if ($customerId <= 0) {
+        if ($supplierId <= 0) {
             return collect();
         }
 
-        return CustomerInvoice::query()
-            ->salesBills()
-            ->where('pharmacy_customer_id', $customerId)
+        return SupplierInvoice::query()
+            ->where('pharmacy_supplier_id', $supplierId)
             ->where('state', '!=', 'cancelled')
             ->whereHas('lines')
-            ->when($excludeId > 0, fn ($query) => $query->where('id', '!=', $excludeId))
             ->orderByDesc('invoice_date')
             ->orderByDesc('id')
             ->limit(100)

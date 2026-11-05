@@ -5,11 +5,13 @@ namespace Tests\Feature;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceLine;
 use App\Models\PharmacyCompany;
-use App\Models\PharmacyCustomer;
 use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
+use App\Models\PharmacySupplier;
+use App\Models\SupplierInvoice;
+use App\Models\SupplierInvoiceLine;
 use App\Models\User;
 use App\Services\Pharmacy\CustomerInvoiceService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -27,6 +29,10 @@ class DebitNoteFormTest extends TestCase
 
         $this->actingAs($user);
 
+        $listedSupplier = PharmacySupplier::query()->create([
+            'name' => 'DN Listed Supplier '.uniqid(),
+        ]);
+
         $response = $this->get(route('debit-notes.create'));
         $invoice = CustomerInvoice::query()->where('is_debit_note', true)->latest('id')->first();
 
@@ -42,11 +48,18 @@ class DebitNoteFormTest extends TestCase
             ->assertSee('Posted')
             ->assertSee('Cancelled')
             ->assertSee('Supplier')
-            ->assertSee('— Select supplier —', false)
+            ->assertSee('id="invoice-supplier"', false)
+            ->assertSee('id="invoice-supplier-search"', false)
+            ->assertSee('Type to filter supplier…')
+            ->assertSee('data-list-all-on-focus="1"', false)
+            ->assertSee($listedSupplier->name)
             ->assertSee('Previous Invoice')
-            ->assertSee('id="source-customer-invoice-search"', false)
+            ->assertSee('id="source-supplier-invoice-search"', false)
+            ->assertSee('name="pharmacy_supplier_id"', false)
+            ->assertDontSee('name="pharmacy_customer_id"', false)
             ->assertSee('Type previous invoice number…')
             ->assertDontSee('<select name="source_customer_invoice_id"', false)
+            ->assertDontSee('id="invoice-customer"', false)
             ->assertDontSee('id="load-return-lines"', false)
             ->assertDontSee('Load Return Lines')
             ->assertSee('Invoice Amt')
@@ -82,7 +95,7 @@ class DebitNoteFormTest extends TestCase
             ->assertSee('js-cci-nav-empty', false)
             ->assertSee('GST MINUS')
             ->assertSee('data-is-debit-note="1"', false)
-            ->assertSee('loadReturnLinesFromCustomerInvoice', false)
+            ->assertSee('loadReturnLinesFromDebitSupplierInvoice', false)
             ->assertSee('summary-subtotal', false)
             ->assertSee('summary-tax', false)
             ->assertSee('summary-total', false);
@@ -122,27 +135,21 @@ class DebitNoteFormTest extends TestCase
         $this->assertSame(1200.0, (float) $recalculated->balance);
     }
 
-    public function test_debit_note_save_persists_customer_return_lines_and_totals(): void
+    public function test_debit_note_save_persists_supplier_return_lines_and_totals(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
 
         $this->actingAs($user);
 
-        $customer = PharmacyCustomer::query()->create([
-            'name' => 'DN Return Customer '.uniqid(),
+        $supplier = PharmacySupplier::query()->create([
+            'name' => 'DN Return Supplier '.uniqid(),
         ]);
-        $sourceInvoice = CustomerInvoice::query()->create([
-            'pharmacy_customer_id' => $customer->id,
+        $sourceInvoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
             'invoice_date' => now()->toDateString(),
             'state' => 'posted',
-            'status' => 'posted',
             'total' => 1200,
-            'is_holding_invoice' => false,
-            'is_packing_invoice' => false,
-            'is_quotation_invoice' => false,
-            'is_credit_note' => false,
-            'is_debit_note' => false,
         ]);
         $group = PharmacyGroup::query()->create([
             'name' => 'DN Group '.uniqid(),
@@ -167,8 +174,8 @@ class DebitNoteFormTest extends TestCase
         ]);
 
         $this->put(route('debit-notes.update', $invoice), [
-            'pharmacy_customer_id' => $customer->id,
-            'source_customer_invoice_id' => $sourceInvoice->id,
+            'pharmacy_supplier_id' => $supplier->id,
+            'source_supplier_invoice_id' => $sourceInvoice->id,
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
             'invoice_date' => now()->toDateString(),
@@ -190,9 +197,10 @@ class DebitNoteFormTest extends TestCase
             ],
         ])->assertRedirect(route('debit-notes.edit', $invoice));
 
-        $invoice->refresh()->load(['lines', 'customer', 'sourceCustomerInvoice']);
-        $this->assertSame($customer->id, (int) $invoice->pharmacy_customer_id);
-        $this->assertSame($sourceInvoice->id, (int) $invoice->source_customer_invoice_id);
+        $invoice->refresh()->load(['lines', 'supplier', 'sourceSupplierInvoice']);
+        $this->assertSame($supplier->id, (int) $invoice->pharmacy_supplier_id);
+        $this->assertSame($sourceInvoice->id, (int) $invoice->source_supplier_invoice_id);
+        $this->assertNull($invoice->pharmacy_customer_id);
         $this->assertTrue((bool) $invoice->is_debit_note);
         $this->assertFalse((bool) $invoice->is_credit_note);
         $this->assertSame(1, $invoice->lines()->count());
@@ -202,16 +210,16 @@ class DebitNoteFormTest extends TestCase
         $this->assertSame(1200.0, (float) $invoice->balance);
     }
 
-    public function test_debit_note_loads_return_lines_from_customer_invoice(): void
+    public function test_debit_note_loads_return_lines_from_supplier_invoice(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
 
         $this->actingAs($user);
 
-        $customer = PharmacyCustomer::query()->create([
-            'name' => 'DN SI Customer '.uniqid(),
-            'phone' => '9876543210',
+        $supplier = PharmacySupplier::query()->create([
+            'name' => 'DN SI Supplier '.uniqid(),
+            'mobile' => '9876543210',
         ]);
         $group = PharmacyGroup::query()->create([
             'name' => 'DN SI Group '.uniqid(),
@@ -222,56 +230,50 @@ class DebitNoteFormTest extends TestCase
         $packing = PharmacyPacking::query()->create(['name' => 'DN SI Pack '.uniqid()]);
         $company = PharmacyCompany::query()->create(['name' => 'DN SI Co '.uniqid()]);
         $medicine = PharmacyMedicine::query()->create([
-            'name' => 'Return Cust Med '.uniqid(),
+            'name' => 'Return Sup Med '.uniqid(),
             'can_be_sold' => true,
             'pharmacy_group_id' => $group->id,
         ]);
 
-        $sourceInvoice = CustomerInvoice::query()->create([
-            'pharmacy_customer_id' => $customer->id,
+        $sourceInvoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
             'invoice_date' => now()->toDateString(),
             'state' => 'posted',
-            'status' => 'posted',
-            'phone_no' => '9876543210',
             'address' => 'Return Street 3',
             'total' => 500,
-            'is_holding_invoice' => false,
-            'is_packing_invoice' => false,
-            'is_quotation_invoice' => false,
-            'is_credit_note' => false,
-            'is_debit_note' => false,
         ]);
-        CustomerInvoiceLine::query()->create([
-            'customer_invoice_id' => $sourceInvoice->id,
+        SupplierInvoiceLine::query()->create([
+            'supplier_invoice_id' => $sourceInvoice->id,
             'medicine_id' => $medicine->id,
             'potency_id' => $potency->id,
             'packing_id' => $packing->id,
             'company_id' => $company->id,
             'group_id' => $group->id,
-            'batch' => 'C-RET-1',
-            'mfg' => '02/2026',
+            'batch' => 'S-RET-1',
+            'mfd' => '02/2026',
+            'received_qty' => 5,
+            'ordered_qty' => 5,
             'qty' => 5,
             'mrp' => 100,
-            'unit_p' => 100,
+            'u_price' => 100,
             'discount_percent' => 0,
             'tax_percent' => 5,
-            'total' => 500,
             'hsn' => '3004',
         ]);
 
-        $options = $this->getJson(route('debit-notes.customer-invoice-options', [
-            'pharmacy_customer_id' => $customer->id,
+        $options = $this->getJson(route('debit-notes.supplier-invoice-options', [
+            'pharmacy_supplier_id' => $supplier->id,
         ]));
         $options->assertOk();
         $options->assertJsonCount(1, 'invoices');
         $options->assertJsonPath('invoices.0.id', $sourceInvoice->id);
 
-        $response = $this->getJson(route('debit-notes.customer-invoice-lines', [
-            'customer_invoice_id' => $sourceInvoice->id,
+        $response = $this->getJson(route('debit-notes.supplier-invoice-lines', [
+            'supplier_invoice_id' => $sourceInvoice->id,
         ]));
         $response->assertOk();
         $response->assertJsonPath('invoice.id', $sourceInvoice->id);
-        $response->assertJsonPath('invoice.pharmacy_customer_id', $customer->id);
+        $response->assertJsonPath('invoice.pharmacy_supplier_id', $supplier->id);
         $response->assertJsonPath('invoice.number', $sourceInvoice->displayNumber());
         $response->assertJsonCount(1, 'lines');
         $response->assertJsonPath('lines.0.medicine_id', $medicine->id);
@@ -281,7 +283,7 @@ class DebitNoteFormTest extends TestCase
         $response->assertJsonPath('lines.0.group_id', $group->id);
         $response->assertJsonPath('lines.0.qty', 5);
         $response->assertJsonPath('lines.0.mrp', 100);
-        $response->assertJsonPath('lines.0.batch', 'C-RET-1');
+        $response->assertJsonPath('lines.0.batch', 'S-RET-1');
         $response->assertJsonPath('lines.0.mfg', '02/2026');
         $response->assertJsonPath('lines.0.hsn', '3004');
     }
@@ -298,7 +300,7 @@ class DebitNoteFormTest extends TestCase
             ->assertOk()
             ->assertSee('Debit Note')
             ->assertSee('New Debit Note')
-            ->assertSee('Customer');
+            ->assertSee('Supplier Name');
     }
 
     public function test_debit_note_post_requires_staff_password_and_returns_to_tree(): void
@@ -329,7 +331,62 @@ class DebitNoteFormTest extends TestCase
             'password' => 'staff123',
         ])->assertRedirect(route('debit-notes.index'));
 
-        $this->assertSame('posted', $invoice->fresh()->state);
+        $posted = $invoice->fresh();
+        $this->assertSame('posted', $posted->state);
+        $this->assertSame('paid', $posted->payment_state);
+        $this->assertSame(0.0, (float) $posted->balance);
+
+        $this->get(route('debit-notes.index'))
+            ->assertOk()
+            ->assertSee('ci-row-paid', false)
+            ->assertSee('>paid</span>', false);
+    }
+
+    public function test_debit_note_credit_mode_pay_sets_paid_status(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create([
+            'name' => 'DN Pay Supplier '.uniqid(),
+        ]);
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+            'is_debit_note' => true,
+            'total' => 200,
+            'balance' => 200,
+            'invoice_number' => 'DR/PAY'.uniqid(),
+        ]);
+
+        $this->get(route('debit-notes.edit', $invoice))
+            ->assertOk()
+            ->assertSee('Pay (F12)')
+            ->assertSee('pay-modal-form', false);
+
+        $this->post(route('customer-invoices.pay', $invoice), [
+            'payment_amount' => 200,
+            'payment_mode' => 'cash',
+            'payment_date' => now()->toDateString(),
+            'staff_password' => 'staff123',
+        ])->assertRedirect(route('debit-notes.index'));
+
+        $paid = $invoice->fresh();
+        $this->assertSame('paid', $paid->payment_state);
+        $this->assertSame(0.0, (float) $paid->balance);
+
+        $this->get(route('debit-notes.index'))
+            ->assertOk()
+            ->assertSee('ci-row-paid', false)
+            ->assertSee($paid->displayNumber(), false);
     }
 
     public function test_debit_note_product_search_and_expense_note_persist_on_save(): void
@@ -339,7 +396,7 @@ class DebitNoteFormTest extends TestCase
 
         $this->actingAs($user);
 
-        $customer = PharmacyCustomer::query()->create([
+        $supplier = PharmacySupplier::query()->create([
             'name' => 'DN Persist Supplier '.uniqid(),
         ]);
         $invoice = CustomerInvoice::query()->create([
@@ -352,7 +409,7 @@ class DebitNoteFormTest extends TestCase
         ]);
 
         $this->put(route('debit-notes.update', $invoice), [
-            'pharmacy_customer_id' => $customer->id,
+            'pharmacy_supplier_id' => $supplier->id,
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
             'invoice_date' => now()->toDateString(),
@@ -376,7 +433,7 @@ class DebitNoteFormTest extends TestCase
 
         $this->actingAs($user);
 
-        $customer = PharmacyCustomer::query()->create([
+        $supplier = PharmacySupplier::query()->create([
             'name' => 'DN Hold Supplier '.uniqid(),
         ]);
         $invoice = CustomerInvoice::query()->create([
@@ -389,7 +446,7 @@ class DebitNoteFormTest extends TestCase
 
         $this->from(route('debit-notes.edit', $invoice))
             ->put(route('debit-notes.update', $invoice), [
-                'pharmacy_customer_id' => $customer->id,
+                'pharmacy_supplier_id' => $supplier->id,
                 'gst_type' => 'minus',
                 'payment_mode' => 'cash',
                 'invoice_date' => now()->toDateString(),

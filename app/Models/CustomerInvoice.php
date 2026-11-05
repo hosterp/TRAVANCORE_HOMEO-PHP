@@ -371,12 +371,17 @@ class CustomerInvoice extends Model
             return 0.0;
         }
 
-        if (in_array($paymentState, ['partially_paid', 'partial'], true)) {
-            return max(0.0, round((float) $this->balance, 2));
-        }
-
         $balance = round((float) $this->balance, 2);
         $total = round((float) $this->total, 2);
+
+        // Credit notes store signed (negative) totals that reduce sales.
+        if ($this->is_credit_note) {
+            return abs($balance) > 0.009 ? $balance : $total;
+        }
+
+        if (in_array($paymentState, ['partially_paid', 'partial'], true)) {
+            return max(0.0, $balance);
+        }
 
         return $balance > 0.009 ? $balance : $total;
     }

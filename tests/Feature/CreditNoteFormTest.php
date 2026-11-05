@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceLine;
+use App\Models\EntryStock;
 use App\Models\PharmacyCompany;
+use App\Models\PharmacyCustomer;
 use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyPacking;
@@ -44,7 +46,11 @@ class CreditNoteFormTest extends TestCase
             ->assertSee('Posted')
             ->assertSee('Cancelled')
             ->assertSee('Customer')
-            ->assertSee('— Select customer —', false)
+            ->assertSee('id="invoice-customer"', false)
+            ->assertSee('id="invoice-customer-search"', false)
+            ->assertSee('Type to filter customer…')
+            ->assertDontSee('name="pharmacy_supplier_id"', false)
+            ->assertDontSee('id="invoice-supplier"', false)
             ->assertDontSee('>Supplier</td>', false)
             ->assertDontSee('>Supplier Invoice</td>', false)
             ->assertDontSee('Returned from Supplier Invoice', false)
@@ -117,27 +123,21 @@ class CreditNoteFormTest extends TestCase
         $line = $recalculated->lines->first();
 
         $this->assertSame(1200.0, (float) $line->total);
-        $this->assertSame(1142.86, (float) $recalculated->subtotal);
-        $this->assertSame(57.14, (float) $recalculated->tax_total);
-        $this->assertSame(1200.0, (float) $recalculated->total);
-        $this->assertSame(1200.0, (float) $recalculated->balance);
+        $this->assertSame(-1142.86, (float) $recalculated->subtotal);
+        $this->assertSame(-57.14, (float) $recalculated->tax_total);
+        $this->assertSame(-1200.0, (float) $recalculated->total);
+        $this->assertSame(-1200.0, (float) $recalculated->balance);
     }
 
-    public function test_credit_note_save_persists_supplier_return_lines_and_totals(): void
+    public function test_credit_note_save_persists_customer_return_lines_and_totals(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
 
         $this->actingAs($user);
 
-        $supplier = PharmacySupplier::query()->create([
-            'name' => 'CN Return Supplier '.uniqid(),
-        ]);
-        $sourceInvoice = SupplierInvoice::query()->create([
-            'pharmacy_supplier_id' => $supplier->id,
-            'invoice_date' => now()->toDateString(),
-            'state' => 'posted',
-            'total' => 1200,
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'CN Return Customer '.uniqid(),
         ]);
         $group = PharmacyGroup::query()->create([
             'name' => 'CN Group '.uniqid(),
@@ -152,6 +152,18 @@ class CreditNoteFormTest extends TestCase
             'can_be_purchased' => true,
             'pharmacy_group_id' => $group->id,
         ]);
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'group_id' => $group->id,
+            'stock' => 20,
+            'item_qty' => 20,
+            'hold_qty' => 0,
+            'mrp' => 100,
+            'batch' => 'CN-SI-1',
+        ]);
 
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
@@ -162,8 +174,7 @@ class CreditNoteFormTest extends TestCase
         ]);
 
         $this->put(route('credit-notes.update', $invoice), [
-            'pharmacy_supplier_id' => $supplier->id,
-            'source_supplier_invoice_id' => $sourceInvoice->id,
+            'pharmacy_customer_id' => $customer->id,
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
             'invoice_date' => now()->toDateString(),
@@ -173,6 +184,7 @@ class CreditNoteFormTest extends TestCase
             'lines' => [
                 [
                     'medicine_id' => $medicine->id,
+                    'entry_stock_id' => $stock->id,
                     'potency_id' => $potency->id,
                     'company_id' => $company->id,
                     'packing_id' => $packing->id,
@@ -185,15 +197,15 @@ class CreditNoteFormTest extends TestCase
             ],
         ])->assertRedirect(route('credit-notes.edit', $invoice));
 
-        $invoice->refresh()->load(['lines', 'supplier', 'sourceSupplierInvoice']);
-        $this->assertSame($supplier->id, (int) $invoice->pharmacy_supplier_id);
-        $this->assertSame($sourceInvoice->id, (int) $invoice->source_supplier_invoice_id);
-        $this->assertNull($invoice->pharmacy_customer_id);
+        $invoice->refresh()->load(['lines', 'customer']);
+        $this->assertSame($customer->id, (int) $invoice->pharmacy_customer_id);
+        $this->assertNull($invoice->pharmacy_supplier_id);
         $this->assertSame(1, $invoice->lines()->count());
-        $this->assertSame(1200.0, (float) $invoice->total);
-        $this->assertSame(1142.86, (float) $invoice->subtotal);
-        $this->assertSame(57.14, (float) $invoice->tax_total);
-        $this->assertSame(1200.0, (float) $invoice->balance);
+        $this->assertSame(-1200.0, (float) $invoice->total);
+        $this->assertSame(-1142.86, (float) $invoice->subtotal);
+        $this->assertSame(-57.14, (float) $invoice->tax_total);
+        $this->assertSame(-1200.0, (float) $invoice->balance);
+        $this->assertSame(8.0, (float) $stock->fresh()->stock);
     }
 
     public function test_credit_note_loads_return_lines_from_supplier_invoice(): void
@@ -328,8 +340,8 @@ class CreditNoteFormTest extends TestCase
 
         $this->actingAs($user);
 
-        $supplier = PharmacySupplier::query()->create([
-            'name' => 'CN Persist Supplier '.uniqid(),
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'CN Persist Customer '.uniqid(),
         ]);
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
@@ -341,7 +353,7 @@ class CreditNoteFormTest extends TestCase
         ]);
 
         $this->put(route('credit-notes.update', $invoice), [
-            'pharmacy_supplier_id' => $supplier->id,
+            'pharmacy_customer_id' => $customer->id,
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
             'invoice_date' => now()->toDateString(),
@@ -380,5 +392,250 @@ class CreditNoteFormTest extends TestCase
         ])->assertRedirect(route('credit-notes.index'));
 
         $this->assertSame('cancelled', $invoice->fresh()->state);
+    }
+
+    public function test_supplier_return_credit_note_save_removes_qty_from_stock(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'CN Stock Customer '.uniqid(),
+        ]);
+        $group = PharmacyGroup::query()->create([
+            'name' => 'CN Stock Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'CN Stock Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'CN Stock Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'CN Stock Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'CN Stock Med '.uniqid(),
+            'can_be_purchased' => true,
+            'can_be_sold' => true,
+            'pharmacy_group_id' => $group->id,
+        ]);
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'group_id' => $group->id,
+            'stock' => 10,
+            'item_qty' => 10,
+            'hold_qty' => 0,
+            'mrp' => 1000,
+            'batch' => 'CN-RET-1',
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_credit_note' => true,
+        ]);
+
+        $this->put(route('credit-notes.update', $invoice), [
+            'pharmacy_customer_id' => $customer->id,
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'expense' => 0,
+            'lines' => [
+                [
+                    'medicine_id' => $medicine->id,
+                    'entry_stock_id' => $stock->id,
+                    'potency_id' => $potency->id,
+                    'company_id' => $company->id,
+                    'packing_id' => $packing->id,
+                    'group_id' => $group->id,
+                    'batch' => 'CN-RET-1',
+                    'qty' => 10,
+                    'mrp' => 1000,
+                    'discount_percent' => 0,
+                    'tax_percent' => 0,
+                ],
+            ],
+        ])->assertRedirect(route('credit-notes.edit', $invoice));
+
+        $this->assertSame(0.0, (float) $stock->fresh()->stock);
+
+        // Saving again with the same lines must not double-deduct.
+        $this->put(route('credit-notes.update', $invoice), [
+            'pharmacy_customer_id' => $customer->id,
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'expense' => 0,
+            'lines' => [
+                [
+                    'medicine_id' => $medicine->id,
+                    'entry_stock_id' => $stock->id,
+                    'potency_id' => $potency->id,
+                    'company_id' => $company->id,
+                    'packing_id' => $packing->id,
+                    'group_id' => $group->id,
+                    'batch' => 'CN-RET-1',
+                    'qty' => 10,
+                    'mrp' => 1000,
+                    'discount_percent' => 0,
+                    'tax_percent' => 0,
+                ],
+            ],
+        ])->assertRedirect(route('credit-notes.edit', $invoice));
+
+        $this->assertSame(0.0, (float) $stock->fresh()->stock);
+
+        $this->post(route('customer-invoices.cancel', $invoice), [
+            'password' => 'staff123',
+        ])->assertRedirect(route('credit-notes.index'));
+
+        $this->assertSame(10.0, (float) $stock->fresh()->stock);
+        $this->assertSame('cancelled', $invoice->fresh()->state);
+    }
+
+    public function test_credit_note_medicine_line_without_stock_id_still_removes_qty(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'CN Auto Stock Customer '.uniqid(),
+        ]);
+        $group = PharmacyGroup::query()->create([
+            'name' => 'CN Auto Stock Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'CN Auto Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'CN Auto Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'CN Auto Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'CN Auto Med '.uniqid(),
+            'can_be_purchased' => true,
+            'can_be_sold' => true,
+            'pharmacy_group_id' => $group->id,
+        ]);
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'group_id' => $group->id,
+            'stock' => 8,
+            'item_qty' => 8,
+            'hold_qty' => 0,
+            'mrp' => 100,
+            'batch' => 'CN-AUTO-1',
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_credit_note' => true,
+        ]);
+
+        $this->put(route('credit-notes.update', $invoice), [
+            'pharmacy_customer_id' => $customer->id,
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'expense' => 0,
+            'lines' => [
+                [
+                    'medicine_id' => $medicine->id,
+                    'potency_id' => $potency->id,
+                    'company_id' => $company->id,
+                    'packing_id' => $packing->id,
+                    'group_id' => $group->id,
+                    'batch' => 'CN-AUTO-1',
+                    'qty' => 3,
+                    'mrp' => 100,
+                    'discount_percent' => 0,
+                    'tax_percent' => 5,
+                ],
+            ],
+        ])->assertRedirect(route('credit-notes.edit', $invoice));
+
+        $this->assertSame(5.0, (float) $stock->fresh()->stock);
+        $this->assertSame($stock->id, (int) $invoice->fresh('lines')->lines->first()->entry_stock_id);
+    }
+
+    public function test_credit_note_rejects_return_line_when_no_stock_batch_exists(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'CN No Stock Customer '.uniqid(),
+        ]);
+        $group = PharmacyGroup::query()->create([
+            'name' => 'CN No Stock Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'CN No Stock Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'CN No Stock Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'CN No Stock Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'CN No Stock Med '.uniqid(),
+            'can_be_purchased' => true,
+            'can_be_sold' => true,
+            'pharmacy_group_id' => $group->id,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_credit_note' => true,
+        ]);
+
+        $this->from(route('credit-notes.edit', $invoice))
+            ->put(route('credit-notes.update', $invoice), [
+                'pharmacy_customer_id' => $customer->id,
+                'gst_type' => 'minus',
+                'payment_mode' => 'cash',
+                'invoice_date' => now()->toDateString(),
+                'discount_type' => 'percentage',
+                'discount_rate' => 0,
+                'expense' => 0,
+                'lines' => [
+                    [
+                        'medicine_id' => $medicine->id,
+                        'potency_id' => $potency->id,
+                        'company_id' => $company->id,
+                        'packing_id' => $packing->id,
+                        'group_id' => $group->id,
+                        'qty' => 2,
+                        'mrp' => 50,
+                        'discount_percent' => 0,
+                        'tax_percent' => 5,
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('credit-notes.edit', $invoice))
+            ->assertSessionHasErrors('stock');
     }
 }

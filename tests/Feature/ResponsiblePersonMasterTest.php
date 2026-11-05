@@ -109,11 +109,18 @@ class ResponsiblePersonMasterTest extends TestCase
             $form->assertSee('invoice-responsible', false);
             $form->assertSee('invoice-master-combobox', false);
             $form->assertSee('js-master-combobox-search', false);
-            $form->assertSee('Type to filter or create…');
-            $form->assertSee(route('masters.responsibles.quick-store'), false);
             $form->assertDontSee('invoice-master-add', false);
             $form->assertDontSee(route('masters.responsibles.create'), false);
             $form->assertDontSee('fa-plus', false);
+
+            // Packing slips: filter existing responsibles only (no quick-create).
+            if ($routeName === 'packing-slips.edit') {
+                $form->assertSee('Type to filter…');
+                $form->assertDontSee('data-create-url="'.route('masters.responsibles.quick-store').'"', false);
+            } else {
+                $form->assertSee('Type to filter or create…');
+                $form->assertSee(route('masters.responsibles.quick-store'), false);
+            }
         }
     }
 
@@ -238,7 +245,8 @@ class ResponsiblePersonMasterTest extends TestCase
 
         $form = $this->get(route('credit-notes.edit', $invoice));
         $form->assertOk();
-        $form->assertSee(route('masters.responsibles.quick-store'), false);
+        $form->assertSee('Type to filter…');
+        $form->assertDontSee('data-create-url="'.route('masters.responsibles.quick-store').'"', false);
         $form->assertDontSee('invoice-master-add', false);
         $form->assertDontSee(route('masters.responsibles.create'), false);
     }

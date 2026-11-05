@@ -8,7 +8,7 @@ use App\Models\PharmacyPacking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class PackingController extends Controller
@@ -51,13 +51,9 @@ class PackingController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:pharmacy_packings,name'],
-        ]);
+        PharmacyPacking::create($this->validatedName($request));
 
-        PharmacyPacking::create($data);
-
-        return redirect()->route('masters.packings.index')->with('success', 'Packing created.');
+        return redirect()->route('masters.packings.index')->with('success', 'Packing Created.');
     }
 
     public function edit(PharmacyPacking $packing): View
@@ -67,11 +63,7 @@ class PackingController extends Controller
 
     public function update(Request $request, PharmacyPacking $packing): RedirectResponse
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('pharmacy_packings', 'name')->ignore($packing->id)],
-        ]);
-
-        $packing->update($data);
+        $packing->update($this->validatedName($request, $packing->id));
 
         return redirect()->route('masters.packings.index')->with('success', 'Packing updated.');
     }
@@ -81,5 +73,35 @@ class PackingController extends Controller
         $packing->delete();
 
         return redirect()->route('masters.packings.index')->with('success', 'Packing deleted.');
+    }
+
+    /**
+     * @return array{name: string}
+     */
+    private function validatedName(Request $request, ?int $ignoreId = null): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+        ]);
+
+        $name = mb_strtoupper(trim((string) $data['name']));
+        if ($name === '') {
+            throw ValidationException::withMessages([
+                'name' => 'The name field is required.',
+            ]);
+        }
+
+        $exists = PharmacyPacking::query()
+            ->when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId))
+            ->where('name', $name)
+            ->exists();
+
+        if ($exists) {
+            throw ValidationException::withMessages([
+                'name' => 'The name has already been taken.',
+            ]);
+        }
+
+        return ['name' => $name];
     }
 }

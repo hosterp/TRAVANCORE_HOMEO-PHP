@@ -212,11 +212,11 @@ class FlutterApiService
                 'available_qty' => $row->availableQty(),
                 'mrp' => (float) $row->mrp,
                 'unit_price' => (float) $row->unit_price,
-                'exp_date' => $row->exp_date?->toDateString(),
-                'mfd_date' => $row->mfd_date?->toDateString(),
+                'exp_date' => $this->formatFlexibleDate($row->exp_date),
+                'mfd_date' => $this->formatFlexibleDate($row->mfd_date),
                 'hsn_code' => $row->hsn_code,
                 'line_uid' => $row->line_uid,
-                'stock_date' => $row->stock_date?->toDateString(),
+                'stock_date' => $this->formatFlexibleDate($row->stock_date),
             ])->values()->all();
 
         return [
@@ -670,7 +670,7 @@ class FlutterApiService
                     'entry_stock_id' => $stock->id,
                     'stock_in_hand' => $stock->availableQty(),
                     'batch' => $stock->batch,
-                    'mfg' => $stock->mfd_date?->toDateString(),
+                    'mfg' => $this->formatFlexibleDate($stock->mfd_date),
                     'exp' => $stock->exp_date,
                     'mrp' => $stock->mrp,
                     'qty' => $quantity,
@@ -764,7 +764,7 @@ class FlutterApiService
                     'entry_stock_id' => $stock?->id,
                     'stock_in_hand' => $stock?->availableQty() ?? 0,
                     'batch' => $batch,
-                    'mfg' => $stock?->mfd_date?->toDateString() ?: $supplierLine?->mfd,
+                    'mfg' => $this->formatFlexibleDate($stock?->mfd_date) ?: $supplierLine?->mfd,
                     'exp' => $stock?->exp_date ?: $supplierLine?->exp,
                     'mrp' => $stock?->mrp ?: $supplierLine?->mrp,
                     'qty' => $quantity,
@@ -1506,8 +1506,8 @@ class FlutterApiService
             'company' => $stock->company?->name ?? '',
             'group' => $stock->group?->name ?? '',
             'batch' => $stock->batch ?? '',
-            'mfd' => $stock->mfd_date?->toDateString() ?? '',
-            'expiry' => $stock->exp_date?->toDateString() ?? '',
+            'mfd' => $this->formatFlexibleDate($stock->mfd_date) ?? '',
+            'expiry' => $this->formatFlexibleDate($stock->exp_date) ?? '',
             'mrp' => (float) $stock->mrp,
             'quantity' => (float) $stock->stock,
             'discount_percent' => 0.0,
@@ -1640,5 +1640,39 @@ class FlutterApiService
         }
 
         return $row;
+    }
+
+    /**
+     * Format Carbon/date casts or raw DB strings (mfd often stored as MM/YYYY text).
+     */
+    private function formatFlexibleDate(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return Carbon::parse($value)->toDateString();
+        }
+
+        if (is_string($value)) {
+            $trimmed = trim($value);
+            if ($trimmed === '') {
+                return null;
+            }
+
+            // Already a display month/year or free-text MFD — pass through.
+            if (! preg_match('/^\d{4}-\d{2}-\d{2}/', $trimmed)) {
+                return $trimmed;
+            }
+
+            try {
+                return Carbon::parse($trimmed)->toDateString();
+            } catch (\Throwable) {
+                return $trimmed;
+            }
+        }
+
+        return null;
     }
 }

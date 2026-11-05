@@ -168,8 +168,8 @@ Route::middleware('auth')->group(function () {
     Route::resource('credit-notes', CreditNoteController::class)->except(['destroy']);
     Route::post('/credit-notes/{credit_note}/post', [CreditNoteController::class, 'post'])->name('credit-notes.post');
 
-    Route::get('/debit-notes/customer-invoice-options', [DebitNoteController::class, 'customerInvoiceOptions'])->name('debit-notes.customer-invoice-options');
-    Route::get('/debit-notes/customer-invoice-lines', [DebitNoteController::class, 'customerInvoiceLines'])->name('debit-notes.customer-invoice-lines');
+    Route::get('/debit-notes/supplier-invoice-options', [DebitNoteController::class, 'supplierInvoiceOptions'])->name('debit-notes.supplier-invoice-options');
+    Route::get('/debit-notes/supplier-invoice-lines', [DebitNoteController::class, 'supplierInvoiceLines'])->name('debit-notes.supplier-invoice-lines');
     Route::resource('debit-notes', DebitNoteController::class)->except(['destroy']);
     Route::post('/debit-notes/{debit_note}/post', [DebitNoteController::class, 'post'])->name('debit-notes.post');
 

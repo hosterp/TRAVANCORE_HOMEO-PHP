@@ -6,8 +6,13 @@
     <title>@yield('title', 'Pharmacy Management') — HOMEO</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
+    {{-- Non-blocking remote CSS: avoids 2–4s blank/lag after master Save on slow networks. --}}
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
+    </noscript>
     <link rel="stylesheet" href="{{ asset('css/pharmacy/dashboard.css') }}">
     <link rel="stylesheet" href="{{ asset('css/pharmacy/app.css') }}">
     <link rel="stylesheet" href="{{ asset('css/pharmacy/billing-ui.css') }}">
@@ -27,9 +32,6 @@
 
                 <div class="master-menu-section">Supplier and Invoice</div>
                 <a href="{{ route('supplier-invoices.index') }}">Supplier Invoices</a>
-                <a href="{{ route('supplier-invoices.index', ['view' => 'unpaid']) }}">Unpaid Bills</a>
-                <a href="{{ route('supplier-invoices.index', ['view' => 'paid']) }}">Paid Bills</a>
-                <a href="{{ route('supplier-invoices.index', ['view' => 'cancelled']) }}">Cancelled Bills</a>
                 <a href="{{ route('purchase-orders.index') }}">Purchase Order</a>
 
                 <div class="master-menu-section">Customer and Invoices</div>
@@ -53,9 +55,6 @@
             <button type="button" class="nav-dropdown-toggle">Supplier Invoices ▾</button>
             <div class="nav-dropdown-menu">
                 <a href="{{ route('supplier-invoices.index') }}">Supplier Invoices</a>
-                <a href="{{ route('supplier-invoices.index', ['view' => 'unpaid']) }}">Unpaid Bills</a>
-                <a href="{{ route('supplier-invoices.index', ['view' => 'paid']) }}">Paid Bills</a>
-                <a href="{{ route('supplier-invoices.index', ['view' => 'cancelled']) }}">Cancelled Bills</a>
                 <a href="{{ route('supplier-invoices.bill-details') }}">Supplier Bill Details</a>
                 <a href="{{ route('purchase-orders.index') }}">Purchase Order</a>
             </div>
@@ -175,6 +174,30 @@
 <script src="{{ asset('js/pharmacy/searchable-select.js') }}" defer></script>
 <script>
 (function () {
+    // Instant feedback on master/invoice saves — avoids "frozen for 3–4s" feel while redirecting.
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!form || !form.matches || !form.matches('form')) {
+            return;
+        }
+        if (form.classList.contains('logout-form') || form.getAttribute('data-no-busy') !== null) {
+            return;
+        }
+        if (form.dataset.busy === '1') {
+            e.preventDefault();
+            return;
+        }
+        var submitter = e.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
+        form.dataset.busy = '1';
+        if (submitter) {
+            submitter.disabled = true;
+            if (submitter.tagName === 'BUTTON' && !submitter.dataset.originalLabel) {
+                submitter.dataset.originalLabel = submitter.textContent;
+                submitter.textContent = 'Saving…';
+            }
+        }
+    }, true);
+
     var customerInvoiceCreateUrl = @json(route('customer-invoices.create'), JSON_UNESCAPED_SLASHES);
     var packingSlipCreateUrl = @json(route('packing-slips.create'), JSON_UNESCAPED_SLASHES);
     var holdingInvoiceCreateUrl = @json(route('holding-invoices.create'), JSON_UNESCAPED_SLASHES);

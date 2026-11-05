@@ -23,21 +23,22 @@ class ExpenseTypePageTest extends TestCase
             ->assertSee('Expense Types');
 
         $name = 'Travel '.uniqid();
+        $storedName = mb_strtoupper($name);
         $this->post(route('masters.expense-types.store'), [
             'name' => $name,
             'active' => '1',
         ])->assertRedirect(route('masters.expense-types.index'));
 
         $this->assertDatabaseHas('pharmacy_expense_types', [
-            'name' => $name,
+            'name' => $storedName,
             'active' => true,
         ]);
 
-        $type = PharmacyExpenseType::query()->where('name', $name)->firstOrFail();
+        $type = PharmacyExpenseType::query()->where('name', $storedName)->firstOrFail();
 
         $this->get(route('masters.expense-types.edit', $type))
             ->assertOk()
-            ->assertSee($name);
+            ->assertSee($storedName);
 
         $this->get(route('reports.expense-types'))
             ->assertRedirect(route('masters.expense-types.index'));

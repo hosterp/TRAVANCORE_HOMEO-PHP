@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Master\Concerns\NamesSortedPager;
 use App\Http\Controllers\Master\Concerns\QuickStoresByName;
 use App\Models\PharmacyRack;
 use Illuminate\Http\JsonResponse;
@@ -13,6 +14,7 @@ use Illuminate\View\View;
 
 class RackController extends Controller
 {
+    use NamesSortedPager;
     use QuickStoresByName;
 
     /**
@@ -107,16 +109,6 @@ class RackController extends Controller
      */
     private function pagerFor(PharmacyRack $rack): array
     {
-        $ids = PharmacyRack::query()->orderBy('name')->orderBy('id')->pluck('id')->all();
-        $total = count($ids);
-        $index = array_search($rack->id, $ids, true);
-        $position = $index === false ? 0 : $index + 1;
-
-        return [
-            'position' => $position,
-            'total' => $total,
-            'prevId' => $index !== false && $index > 0 ? $ids[$index - 1] : null,
-            'nextId' => $index !== false && $index < $total - 1 ? $ids[$index + 1] : null,
-        ];
+        return $this->pagerForNamed($rack);
     }
 }

@@ -3,17 +3,18 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Master\Concerns\NamesSortedPager;
 use App\Http\Controllers\Master\Concerns\QuickStoresByName;
 use App\Models\PharmacyMedicine;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class MedicineController extends Controller
 {
+    use NamesSortedPager;
     use QuickStoresByName;
 
     /**
@@ -105,35 +106,30 @@ class MedicineController extends Controller
      */
     private function pagerFor(PharmacyMedicine $medicine): array
     {
-        $ids = PharmacyMedicine::query()->orderBy('name')->orderBy('id')->pluck('id')->all();
-        $total = count($ids);
-        $index = array_search($medicine->id, $ids, true);
-        $position = $index === false ? 0 : $index + 1;
-
-        return [
-            'position' => $position,
-            'total' => $total,
-            'prevId' => $index !== false && $index > 0 ? $ids[$index - 1] : null,
-            'nextId' => $index !== false && $index < $total - 1 ? $ids[$index + 1] : null,
-        ];
+        return $this->pagerForNamed($medicine);
     }
 
     private function validated(Request $request, ?int $ignoreId = null): array
     {
         $data = $request->validate([
-            'name' => [
-                'required', 'string', 'max:255',
-                Rule::unique('pharmacy_medicines', 'name')->ignore($ignoreId),
-            ],
+            'name' => ['required', 'string', 'max:255'],
             'image' => ['nullable', 'image', 'max:2048'],
             'is_available' => ['sometimes', 'boolean'],
             'can_be_sold' => ['sometimes', 'boolean'],
             'can_be_purchased' => ['sometimes', 'boolean'],
         ]);
 
+        $name = mb_strtoupper(trim((string) $data['name']));
+        if ($name === '') {
+            throw ValidationException::withMessages([
+                'name' => 'The medicine name field is required.',
+            ]);
+        }
+
+        // Names are stored UPPERCASE + trimmed; equality hits pharmacy_medicines_name_unique.
         $exists = PharmacyMedicine::query()
             ->when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId))
-            ->whereRaw('LOWER(name) = ?', [strtolower($data['name'])])
+            ->where('name', $name)
             ->exists();
 
         if ($exists) {
@@ -142,6 +138,7 @@ class MedicineController extends Controller
             ]);
         }
 
+        $data['name'] = $name;
         $data['is_available'] = $request->boolean('is_available');
         $data['can_be_sold'] = $request->boolean('can_be_sold');
         $data['can_be_purchased'] = $request->boolean('can_be_purchased');

@@ -3,13 +3,13 @@
 namespace App\Http\Controllers\Pharmacy;
 
 use App\Models\CustomerInvoice;
-use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoice;
 use App\Models\SupplierInvoiceLine;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -56,17 +56,30 @@ class CreditNoteController extends CustomerInvoiceController
     {
         $header = $this->validatedCreditNoteHeader($request);
         $lines = $this->validatedLines($request);
-        $invoice = CustomerInvoice::query()->create($header + [
-            'state' => 'draft',
-            'status' => 'draft',
-            'is_credit_note' => true,
-            'is_debit_note' => false,
-            'is_holding_invoice' => false,
-            'is_packing_invoice' => false,
-            'is_quotation_invoice' => false,
-        ]);
-        $this->syncLines($invoice, $lines);
-        $this->service->recalculate($invoice);
+
+        try {
+            $invoice = DB::transaction(function () use ($header, $lines) {
+                $invoice = CustomerInvoice::query()->create($header + [
+                    'state' => 'draft',
+                    'status' => 'draft',
+                    'is_credit_note' => true,
+                    'is_debit_note' => false,
+                    'is_holding_invoice' => false,
+                    'is_packing_invoice' => false,
+                    'is_quotation_invoice' => false,
+                ]);
+                $this->syncLines($invoice, $lines);
+                $fresh = $invoice->fresh('lines') ?? $invoice;
+                $this->assertCreditNoteLinesHaveStock($fresh);
+                $this->service->recalculate($fresh);
+                // Sales return (credit note): remove returned qty from pharmacy stock.
+                $this->service->allocateStockForInvoice($invoice->fresh('lines') ?? $invoice);
+
+                return $invoice;
+            });
+        } catch (ValidationException $e) {
+            return back()->withInput()->withErrors($e->errors());
+        }
 
         return redirect()->route('credit-notes.edit', $invoice)->with('status', 'Credit note created.');
     }
@@ -98,14 +111,10 @@ class CreditNoteController extends CustomerInvoiceController
             return redirect()->route('credit-notes.show', $credit_note);
         }
 
-        $credit_note->load(['lines', 'supplier', 'sourceSupplierInvoice']);
+        $credit_note->load(['lines', 'customer', 'sourceSupplierInvoice']);
 
         return $this->form($credit_note)->with([
             'routePrefix' => 'credit-notes',
-            'suppliers' => PharmacySupplier::orderBy('name')->get(),
-            'supplierInvoices' => $this->supplierInvoicesForCreditNote(
-                (int) (old('pharmacy_supplier_id', $credit_note->pharmacy_supplier_id) ?: 0)
-            ),
         ]);
     }
 
@@ -116,17 +125,31 @@ class CreditNoteController extends CustomerInvoiceController
         }
 
         $lines = $this->validatedLines($request);
-        $credit_note->update($this->validatedCreditNoteHeader($request) + [
+        $credit_note->loadMissing('lines');
+        $previousAllocations = $this->service->stockAllocationSnapshot($credit_note);
+        $header = $this->validatedCreditNoteHeader($request) + [
             'is_credit_note' => true,
             'is_debit_note' => false,
             'is_holding_invoice' => false,
             'is_packing_invoice' => false,
             'is_quotation_invoice' => false,
-        ]);
-        $credit_note->lines()->delete();
-        $credit_note->unsetRelation('lines');
-        $this->syncLines($credit_note, $lines);
-        $this->service->recalculate($credit_note->fresh('lines'));
+        ];
+
+        try {
+            DB::transaction(function () use ($credit_note, $header, $lines, $previousAllocations): void {
+                $credit_note->update($header);
+                $credit_note->lines()->delete();
+                $credit_note->unsetRelation('lines');
+                $this->syncLines($credit_note, $lines);
+                $fresh = $credit_note->fresh('lines');
+                $this->assertCreditNoteLinesHaveStock($fresh);
+                $this->service->recalculate($fresh);
+                // Sales return (credit note): release previous line qty, then deduct current returned qty from stock.
+                $this->service->resyncStockAllocations($credit_note->fresh('lines'), $previousAllocations);
+            });
+        } catch (ValidationException $e) {
+            return back()->withInput()->withErrors($e->errors());
+        }
 
         $redirect = redirect()->route('credit-notes.edit', $credit_note)->with('status', 'Credit note saved.');
 
@@ -153,6 +176,7 @@ class CreditNoteController extends CustomerInvoiceController
             ]);
         }
 
+        // Stock for sales returns is deducted on draft save (same as sales invoices).
         $this->service->recalculate($credit_note->fresh('lines'));
         $credit_note->update([
             'state' => 'posted',
@@ -162,6 +186,31 @@ class CreditNoteController extends CustomerInvoiceController
 
         return redirect()->route('credit-notes.index')
             ->with('status', 'Credit note posted.');
+    }
+
+    /**
+     * Credit-note lines with qty must be linked to a stock batch so returned
+     * product can be removed from inventory on save.
+     */
+    private function assertCreditNoteLinesHaveStock(CustomerInvoice $invoice): void
+    {
+        $invoice->loadMissing(['lines.medicine']);
+
+        foreach ($invoice->lines as $index => $line) {
+            if ((float) $line->qty <= 0) {
+                continue;
+            }
+
+            if ($line->entry_stock_id) {
+                continue;
+            }
+
+            $label = $line->medicine?->name ?: ($line->batch ?: 'line '.($index + 1));
+
+            throw ValidationException::withMessages([
+                'stock' => 'Use Search Stock (F3) for returned product '.$label.'. Stock must be removed for credit notes.',
+            ]);
+        }
     }
 
     /**
@@ -245,7 +294,7 @@ class CreditNoteController extends CustomerInvoiceController
     private function validatedCreditNoteHeader(Request $request): array
     {
         $header = $request->validate([
-            'pharmacy_supplier_id' => ['required', 'exists:pharmacy_suppliers,id'],
+            'pharmacy_customer_id' => ['required', 'exists:pharmacy_customers,id'],
             'source_supplier_invoice_id' => ['nullable', 'exists:supplier_invoices,id'],
             'pharmacy_doctor_id' => ['nullable', 'exists:pharmacy_doctors,id'],
             'phone_no' => ['nullable', 'string', 'max:30'],
@@ -262,7 +311,7 @@ class CreditNoteController extends CustomerInvoiceController
             'expense_amt' => ['nullable', 'numeric', 'min:0'],
             'expense_note' => ['nullable', 'string', 'max:255'],
         ], [
-            'pharmacy_supplier_id.required' => 'Customer is required for credit notes.',
+            'pharmacy_customer_id.required' => 'Customer is required for credit notes.',
         ]);
 
         $header['expiry_medicine'] = $request->boolean('expiry_medicine');
@@ -275,19 +324,11 @@ class CreditNoteController extends CustomerInvoiceController
         if ($header['expense_note'] === '') {
             $header['expense_note'] = null;
         }
-        $header['pharmacy_customer_id'] = null;
+        // Credit notes are sales returns to customers — never bind a supplier party.
+        $header['pharmacy_supplier_id'] = null;
         $header['is_b2b_invoice'] = false;
         if ($request->user()) {
             $header['billed_by'] = $request->user()->id;
-        }
-
-        if (! empty($header['source_supplier_invoice_id'])) {
-            $source = SupplierInvoice::query()->find((int) $header['source_supplier_invoice_id']);
-            if ($source && (int) $source->pharmacy_supplier_id !== (int) $header['pharmacy_supplier_id']) {
-                throw ValidationException::withMessages([
-                    'source_supplier_invoice_id' => 'Selected supplier invoice does not belong to this supplier.',
-                ]);
-            }
         }
 
         return $header;

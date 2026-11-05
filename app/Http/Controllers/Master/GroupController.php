@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Master\Concerns\NamesSortedPager;
 use App\Http\Controllers\Master\Concerns\QuickStoresByName;
 use App\Models\PharmacyCompany;
 use App\Models\PharmacyGroup;
@@ -19,6 +20,7 @@ use Illuminate\View\View;
 
 class GroupController extends Controller
 {
+    use NamesSortedPager;
     use QuickStoresByName;
 
     public function quickStore(Request $request): JsonResponse
@@ -155,17 +157,7 @@ class GroupController extends Controller
      */
     private function pagerFor(PharmacyGroup $group): array
     {
-        $ids = PharmacyGroup::query()->orderBy('name')->orderBy('id')->pluck('id')->all();
-        $total = count($ids);
-        $index = array_search($group->id, $ids, true);
-        $position = $index === false ? 0 : $index + 1;
-
-        return [
-            'position' => $position,
-            'total' => $total,
-            'prevId' => $index !== false && $index > 0 ? $ids[$index - 1] : null,
-            'nextId' => $index !== false && $index < $total - 1 ? $ids[$index + 1] : null,
-        ];
+        return $this->pagerForNamed($group);
     }
 
     private function validated(Request $request, ?int $ignoreId = null): array

@@ -15,10 +15,14 @@ class ForceUppercaseInputTest extends TestCase
             'name' => 'john doe',
             'address' => ['city' => 'kochi', 'note' => 'near park'],
             'email' => 'Admin@Homeo.Local',
+            'work_email' => 'Nurse.Lead@Example.COM',
+            'private_email' => 'Private.User@Example.COM',
             'password' => 'Secret123',
             'staff_password' => 'StaffSecret',
             'type' => 'rate',
             'state' => 'draft',
+            'timer_status' => 'ended',
+            'timer_started_at' => '2026-10-15T10:00:00.000Z',
             'action' => 'transfer',
             'after_action' => 'pay_bill',
             'customer_type' => 'credit',
@@ -33,11 +37,15 @@ class ForceUppercaseInputTest extends TestCase
             $this->assertSame('JOHN DOE', $req->input('name'));
             $this->assertSame('KOCHI', $req->input('address.city'));
             $this->assertSame('NEAR PARK', $req->input('address.note'));
-            $this->assertSame('Admin@Homeo.Local', $req->input('email'));
+            $this->assertSame('admin@homeo.local', $req->input('email'));
+            $this->assertSame('nurse.lead@example.com', $req->input('work_email'));
+            $this->assertSame('private.user@example.com', $req->input('private_email'));
             $this->assertSame('Secret123', $req->input('password'));
             $this->assertSame('StaffSecret', $req->input('staff_password'));
             $this->assertSame('rate', $req->input('type'));
             $this->assertSame('draft', $req->input('state'));
+            $this->assertSame('ended', $req->input('timer_status'));
+            $this->assertSame('2026-10-15T10:00:00.000Z', $req->input('timer_started_at'));
             $this->assertSame('transfer', $req->input('action'));
             $this->assertSame('pay_bill', $req->input('after_action'));
             $this->assertSame('credit', $req->input('customer_type'));

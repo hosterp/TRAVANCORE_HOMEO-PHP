@@ -352,6 +352,12 @@ class CustomerInvoiceController extends Controller
             return back()->withInput($request->except('staff_password'))->withErrors($e->errors());
         }
 
+        if ($customerInvoice->fresh()?->is_debit_note) {
+            return redirect()
+                ->route('debit-notes.index')
+                ->with('status', 'Debit note payment registered. Status is Paid.');
+        }
+
         // New invoice first, then print overlay on that page. Cancel/close removes the
         // overlay (browsers cannot window.close() a same-tab redirect to print).
         return redirect()
@@ -991,6 +997,19 @@ class CustomerInvoiceController extends Controller
             $month = (int) $full[1];
             if ($month >= 1 && $month <= 12) {
                 return sprintf('%02d/%04d', $month, (int) $full[2]);
+            }
+        }
+
+        // Day/month/year (e.g. 1/12/2022 → 12/2022) — matches stock import / Odoo sheet style.
+        if (preg_match('/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/', $value, $dmy)) {
+            $day = (int) $dmy[1];
+            $month = (int) $dmy[2];
+            $year = (int) $dmy[3];
+            if ($year < 100) {
+                $year += 2000;
+            }
+            if ($month >= 1 && $month <= 12 && $day >= 1 && $day <= 31) {
+                return sprintf('%02d/%04d', $month, $year);
             }
         }
 

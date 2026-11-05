@@ -14,6 +14,7 @@
 
     <div class="odoo-control-panel">
         <div class="odoo-cp-left">
+            <a class="btn-ghost" href="{{ route('masters.responsibles.index') }}">Back</a>
             <a class="odoo-btn-new" href="{{ route('masters.responsibles.create') }}">New</a>
             <nav class="odoo-breadcrumb" aria-label="Breadcrumb">
                 <a href="{{ route('masters.responsibles.index') }}">Responsible Person</a>
@@ -71,7 +72,7 @@
 
         <div class="odoo-form-footer">
             <button class="btn-primary" type="submit">Save</button>
-            <a class="btn-ghost" href="{{ route('masters.responsibles.index') }}">Discard</a>
+            <a class="btn-ghost" href="{{ route('masters.responsibles.index') }}">Back</a>
         </div>
     </form>
 </div>

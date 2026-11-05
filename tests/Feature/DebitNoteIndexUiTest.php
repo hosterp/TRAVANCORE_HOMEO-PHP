@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CustomerInvoice;
-use App\Models\PharmacyCustomer;
+use App\Models\PharmacySupplier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
@@ -22,12 +22,12 @@ class DebitNoteIndexUiTest extends TestCase
 
         $this->actingAs($user);
 
-        $supplier = PharmacyCustomer::query()->create([
+        $supplier = PharmacySupplier::query()->create([
             'name' => 'Debit Tree Supplier '.uniqid(),
         ]);
 
         $open = CustomerInvoice::query()->create([
-            'pharmacy_customer_id' => $supplier->id,
+            'pharmacy_supplier_id' => $supplier->id,
             'invoice_date' => '2026-11-02',
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
@@ -41,7 +41,7 @@ class DebitNoteIndexUiTest extends TestCase
         ]);
 
         $paid = CustomerInvoice::query()->create([
-            'pharmacy_customer_id' => $supplier->id,
+            'pharmacy_supplier_id' => $supplier->id,
             'invoice_date' => '2026-11-01',
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
@@ -56,7 +56,7 @@ class DebitNoteIndexUiTest extends TestCase
         ]);
 
         $cancelled = CustomerInvoice::query()->create([
-            'pharmacy_customer_id' => $supplier->id,
+            'pharmacy_supplier_id' => $supplier->id,
             'invoice_date' => '2026-10-30',
             'gst_type' => 'minus',
             'payment_mode' => 'cash',

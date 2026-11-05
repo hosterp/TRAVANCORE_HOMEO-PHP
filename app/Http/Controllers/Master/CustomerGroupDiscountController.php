@@ -165,16 +165,14 @@ class CustomerGroupDiscountController extends Controller
      */
     private function pagerFor(CustomerGroupDiscount $item): array
     {
-        $ids = CustomerGroupDiscount::query()->orderBy('id')->pluck('id')->all();
-        $total = count($ids);
-        $index = array_search($item->id, $ids, true);
-        $position = $index === false ? 0 : $index + 1;
+        $total = CustomerGroupDiscount::query()->count();
+        $id = (int) $item->id;
 
         return [
-            'position' => $position,
+            'position' => CustomerGroupDiscount::query()->where('id', '<=', $id)->count(),
             'total' => $total,
-            'prevId' => $index !== false && $index > 0 ? $ids[$index - 1] : null,
-            'nextId' => $index !== false && $index < $total - 1 ? $ids[$index + 1] : null,
+            'prevId' => CustomerGroupDiscount::query()->where('id', '<', $id)->orderByDesc('id')->value('id'),
+            'nextId' => CustomerGroupDiscount::query()->where('id', '>', $id)->orderBy('id')->value('id'),
         ];
     }
 }

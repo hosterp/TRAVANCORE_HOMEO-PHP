@@ -1,7 +1,15 @@
 @php
-    $selectedCustomerId = old('pharmacy_customer_id', $invoice->pharmacy_customer_id);
-    $selectedSourceCustomerInvoiceId = old('source_customer_invoice_id', $invoice->source_customer_invoice_id);
-    $debitNoteSourceInvoices = $sourceCustomerInvoices ?? collect();
+    $selectedSupplierId = old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id);
+    $selectedSourceSupplierInvoiceId = old('source_supplier_invoice_id', $invoice->source_supplier_invoice_id);
+    $debitNoteSuppliers = ($debitNoteSuppliers ?? null) ?: ($suppliers ?? collect());
+    $debitNoteSourceInvoices = ($debitNoteSourceInvoices ?? null) ?: ($supplierInvoices ?? collect());
+    $selectedSupplierName = '';
+    foreach ($debitNoteSuppliers as $s) {
+        if ((string) $selectedSupplierId === (string) $s->id) {
+            $selectedSupplierName = $s->name;
+            break;
+        }
+    }
     $invoiceDateValue = old('invoice_date', optional($invoice->invoice_date)->toDateString() ?? now()->toDateString());
     $deliveryDateValue = old('delivery_date', optional($invoice->delivery_date)->toDateString() ?? '');
     $selectedResponsibleId = old('responsible_person_id', $invoice->responsible_person_id);
@@ -25,28 +33,40 @@
     <tr>
         <td class="invoice-header-label">Supplier <span class="req">*</span></td>
         <td class="invoice-header-value">
-            <select
-                name="pharmacy_customer_id"
-                id="invoice-customer"
-                autofocus
-                required
-                aria-required="true"
-            >
-                <option value="">— Select supplier —</option>
-                @foreach ($customersCatalog as $c)
-                    <option
-                        value="{{ $c['id'] }}"
-                        data-phone="{{ $c['phone'] ?? '' }}"
-                        data-address="{{ $c['address'] ?? '' }}"
-                        data-old-balance="{{ number_format((float) $c['old_balance'], 2, '.', '') }}"
-                        data-credit-limit="{{ number_format((float) $c['credit_limit'], 2, '.', '') }}"
-                        data-credit-used="{{ number_format((float) $c['credit_used'], 2, '.', '') }}"
-                        data-credit-remaining="{{ number_format((float) $c['credit_remaining'], 2, '.', '') }}"
-                        data-is-credit="{{ ! empty($c['is_credit_customer']) ? '1' : '0' }}"
-                        @selected((string) $selectedCustomerId === (string) $c['id'])
-                    >{{ $c['name'] }}</option>
-                @endforeach
-            </select>
+            <div class="invoice-master-combobox" data-master="supplier" data-list-all-on-focus="1">
+                <select
+                    name="pharmacy_supplier_id"
+                    id="invoice-supplier"
+                    class="invoice-master-select-sr js-invoice-supplier"
+                    required
+                    aria-required="true"
+                    tabindex="-1"
+                    aria-hidden="true"
+                >
+                    <option value="">—</option>
+                    @foreach ($debitNoteSuppliers as $supplier)
+                        <option
+                            value="{{ $supplier->id }}"
+                            data-phone="{{ $supplier->mobile ?? '' }}"
+                            data-address="{{ $supplier->address ?? '' }}"
+                            @selected((string) $selectedSupplierId === (string) $supplier->id)
+                        >{{ $supplier->name }}</option>
+                    @endforeach
+                </select>
+                <input
+                    type="text"
+                    id="invoice-supplier-search"
+                    class="js-master-combobox-search"
+                    value="{{ $selectedSupplierName }}"
+                    placeholder="Type to filter supplier…"
+                    autocomplete="off"
+                    autofocus
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                    aria-required="true"
+                >
+                <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+            </div>
         </td>
         <td class="invoice-header-label">Address</td>
         <td class="invoice-header-value">
@@ -60,11 +80,11 @@
         <td class="invoice-header-value">
             @php
                 $selectedSourceLabel = '';
-                foreach ($debitNoteSourceInvoices as $ci) {
-                    if ((string) $selectedSourceCustomerInvoiceId === (string) $ci->id) {
-                        $selectedSourceLabel = $ci->displayNumber()
-                            .' · '.(optional($ci->invoice_date)->format('d/m/Y') ?: '—')
-                            .' · ₹'.number_format((float) $ci->total, 2);
+                foreach ($debitNoteSourceInvoices as $si) {
+                    if ((string) $selectedSourceSupplierInvoiceId === (string) $si->id) {
+                        $selectedSourceLabel = $si->displayNumber()
+                            .' · '.(optional($si->invoice_date)->format('d/m/Y') ?: '—')
+                            .' · ₹'.number_format((float) $si->total, 2);
                         break;
                     }
                 }
@@ -73,25 +93,25 @@
                 }
             @endphp
             <div class="cci-invoice-lookup" data-debit-source="1">
-                <input type="hidden" name="source_customer_invoice_id" id="source-customer-invoice" value="{{ $selectedSourceCustomerInvoiceId ?: '' }}">
+                <input type="hidden" name="source_supplier_invoice_id" id="source-supplier-invoice" value="{{ $selectedSourceSupplierInvoiceId ?: '' }}">
                 <input
                     type="text"
-                    id="source-customer-invoice-search"
+                    id="source-supplier-invoice-search"
                     class="cci-lookup-search"
                     list="debit-previous-invoice-options"
                     value="{{ $selectedSourceLabel }}"
                     placeholder="Type previous invoice number…"
                     autocomplete="off"
-                    title="Type to search previous invoice"
+                    title="Type to search previous supplier invoice"
                 >
                 <datalist id="debit-previous-invoice-options">
-                    @foreach ($debitNoteSourceInvoices as $ci)
+                    @foreach ($debitNoteSourceInvoices as $si)
                         @php
-                            $ciLabel = $ci->displayNumber()
-                                .' · '.(optional($ci->invoice_date)->format('d/m/Y') ?: '—')
-                                .' · ₹'.number_format((float) $ci->total, 2);
+                            $siLabel = $si->displayNumber()
+                                .' · '.(optional($si->invoice_date)->format('d/m/Y') ?: '—')
+                                .' · ₹'.number_format((float) $si->total, 2);
                         @endphp
-                        <option value="{{ $ciLabel }}" data-id="{{ $ci->id }}" data-number="{{ $ci->displayNumber() }}"></option>
+                        <option value="{{ $siLabel }}" data-id="{{ $si->id }}" data-number="{{ $si->displayNumber() }}"></option>
                     @endforeach
                 </datalist>
             </div>
