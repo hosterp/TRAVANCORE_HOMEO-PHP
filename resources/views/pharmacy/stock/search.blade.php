@@ -8,6 +8,22 @@
     $q = $q ?? ($filters['search'] ?? '');
     $selectedRack = $rack_id ?? ($filters['rack_id'] ?? null);
     $isWizard = (bool) ($wizard ?? false);
+    $expiryBucket = $expiryBucket ?? request('expiry');
+    $legend = [
+        'expired' => ['label' => 'Expired', 'dot' => '#dc2626'],
+        'expiring_30' => ['label' => '30 Days', 'dot' => '#be123c'],
+        'expiring_60' => ['label' => '60 Days', 'dot' => '#e11d48'],
+        'expiring_90' => ['label' => '90 Days', 'dot' => '#f59e0b'],
+        'expiring_120' => ['label' => '120 Days', 'dot' => '#2563eb'],
+        'expiring_150' => ['label' => '150 Days', 'dot' => '#0891b2'],
+        'expiring_180' => ['label' => '180 Days', 'dot' => '#7c3aed'],
+        'expiring_210' => ['label' => '210 Days', 'dot' => '#db2777'],
+    ];
+    $baseQuery = array_filter([
+        'wizard' => $isWizard ? 1 : null,
+        'q' => $q !== '' ? $q : null,
+        'rack_id' => $selectedRack ?: null,
+    ], fn ($v) => $v !== null && $v !== '');
 @endphp
 <div class="list-page stock-page">
     <div class="list-page-header">
@@ -21,6 +37,9 @@
         @if ($isWizard)
             <input type="hidden" name="wizard" value="1">
         @endif
+        @if ($expiryBucket)
+            <input type="hidden" name="expiry" value="{{ $expiryBucket }}">
+        @endif
         <label>Search <input type="text" name="q" value="{{ $q }}" placeholder="Medicine or batch" autofocus></label>
         <label>Rack
             <select name="rack_id">
@@ -32,6 +51,26 @@
         </label>
         <button class="btn-primary" type="submit"><i class="fa fa-search"></i> Search</button>
     </form>
+
+    <div class="stock-expiry-legend" aria-label="Expiry day filters">
+        <span class="stock-expiry-legend-title">Expiring in</span>
+        @foreach ($legend as $key => $item)
+            @php
+                $isActiveBucket = $expiryBucket === $key;
+                $bucketQuery = $isActiveBucket
+                    ? $baseQuery
+                    : array_merge($baseQuery, ['expiry' => $key]);
+            @endphp
+            <a
+                class="stock-expiry-legend-item{{ $isActiveBucket ? ' is-active' : '' }}"
+                href="{{ route('stock.search', $bucketQuery) }}"
+                title="{{ $item['label'] }}"
+            >
+                <span class="stock-expiry-dot" style="background: {{ $item['dot'] }}"></span>
+                {{ $item['label'] }}
+            </a>
+        @endforeach
+    </div>
 
     <div class="list-panel">
         <div class="table-scroll">

@@ -283,6 +283,7 @@ class DebitNoteController extends CustomerInvoiceController
             'expense' => ['nullable', 'numeric', 'min:0'],
             'expense_amt' => ['nullable', 'numeric', 'min:0'],
             'expense_note' => ['nullable', 'string', 'max:255'],
+            'remarks' => ['nullable', 'string', 'max:255'],
         ], [
             'pharmacy_supplier_id.required' => 'Supplier is required for debit notes.',
         ]);
@@ -293,7 +294,9 @@ class DebitNoteController extends CustomerInvoiceController
         $header['discount_rate'] = $header['discount_rate'] ?? 0;
         $header['discount_total'] = $header['discount_total'] ?? 0;
         $header['expense_amt'] = $header['expense_amt'] ?? ($header['expense'] ?? 0);
-        $header['expense_note'] = isset($header['expense_note']) ? trim((string) $header['expense_note']) : null;
+        $remark = $header['expense_note'] ?? ($header['remarks'] ?? null);
+        unset($header['remarks']);
+        $header['expense_note'] = isset($remark) ? trim((string) $remark) : null;
         if ($header['expense_note'] === '') {
             $header['expense_note'] = null;
         }

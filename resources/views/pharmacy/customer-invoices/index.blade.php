@@ -51,15 +51,15 @@
                 <a class="btn-ghost" href="{{ route('customer-invoices.index') }}">Clear</a>
             @endif
         </form>
-
-        <div class="odoo-list-legend invoice-status-reference">
-            <span class="odoo-legend-label">Color &amp; Status Reference:</span>
-            <span class="odoo-legend-item"><span class="dot dot-green"></span> Paid / Posted</span>
-            <span class="odoo-legend-item"><span class="dot dot-orange"></span> Draft / Open</span>
-            <span class="odoo-legend-item"><span class="dot dot-red"></span> Cancelled</span>
-            <span class="odoo-legend-item"><span class="dot dot-blue"></span> Moved</span>
-        </div>
     @endif
+
+    <div class="odoo-list-legend invoice-status-reference">
+        <span class="odoo-legend-label">Color &amp; Status Reference:</span>
+        <span class="odoo-legend-item"><span class="dot dot-green"></span> Paid / Posted</span>
+        <span class="odoo-legend-item"><span class="dot dot-orange"></span> Draft / Open</span>
+        <span class="odoo-legend-item"><span class="dot dot-red"></span> Cancelled</span>
+        <span class="odoo-legend-item"><span class="dot dot-blue"></span> Moved</span>
+    </div>
 
     <div class="list-panel">
         <div class="table-scroll">
@@ -142,7 +142,9 @@
 
                         $listStateLabel = match ($listState) {
                             'moved' => 'Moved to Customer Invoice',
-                            'moved_to_holding' => 'Move to Holding Invoice',
+                            'moved_to_holding' => $isPackingList
+                                ? 'Import from packing slip'
+                                : ($isCreditNoteList ? 'Move from credit note' : 'Move to Holding Invoice'),
                             'open' => 'Open',
                             'draft' => 'draft',
                             default => $listState,

@@ -9,12 +9,11 @@
     $isQuotationForm = $formRoutePrefix === 'quotations' || (bool) ($invoice->is_quotation_invoice ?? false);
     $isB2bForm = $formRoutePrefix === 'b2b-invoices' || (bool) ($invoice->is_b2b_invoice ?? false);
     $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
-    $showCustomerTypeFilter = in_array($formRoutePrefix, ['customer-invoices', 'b2b-invoices', 'holding-invoices', 'packing-slips'], true)
-        && ! $isCreditNoteForm
-        && ! $isDebitNoteForm;
-    $holdingCreditFilterOnly = in_array($formRoutePrefix, ['holding-invoices', 'packing-slips'], true)
-        || (bool) ($invoice->is_holding_invoice ?? false)
-        || (bool) ($invoice->is_packing_invoice ?? false);
+    $showCustomerTypeFilter = in_array($formRoutePrefix, ['customer-invoices', 'b2b-invoices', 'credit-notes', 'quotations'], true)
+        && ! $isDebitNoteForm
+        && ! $isHoldingForm
+        && ! $isPackingForm;
+    $holdingCreditFilterOnly = false;
 @endphp
 @section('title', $isQuotationForm ? 'Quotation' : ($isDebitNoteForm ? 'Debit Note' : ($isCreditNoteForm ? 'Credit Note' : ($isPackingForm ? 'Packing Slip' : ($isHoldingForm ? 'Holding Invoice' : ($isB2bForm ? 'B2B Invoice' : 'Invoice Form'))))))
 
@@ -591,18 +590,17 @@
     $isQuotationForm = $prefix === 'quotations' || (bool) ($invoice->is_quotation_invoice ?? false);
     $isB2bForm = $prefix === 'b2b-invoices' || (bool) ($invoice->is_b2b_invoice ?? false);
     $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
+    // Holding / Packing: no All/B2B/B2C/Credit type buttons (client NF-H-4 / NF-P-3).
     $showCustomerTypeFilter = in_array($prefix, [
         'customer-invoices',
         'b2b-invoices',
-        'holding-invoices',
-        'packing-slips',
         'credit-notes',
         'quotations',
     ], true)
-        && ! $isDebitNoteForm;
-    $holdingCreditFilterOnly = in_array($prefix, ['holding-invoices', 'packing-slips'], true)
-        || (bool) ($invoice->is_holding_invoice ?? false)
-        || (bool) ($invoice->is_packing_invoice ?? false);
+        && ! $isDebitNoteForm
+        && ! $isHoldingForm
+        && ! $isPackingForm;
+    $holdingCreditFilterOnly = false;
     $selectedCustomerId = old('pharmacy_customer_id', $invoice->pharmacy_customer_id);
     $selectedSupplierId = old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id);
     $selectedSourceSupplierInvoiceId = old('source_supplier_invoice_id', $invoice->source_supplier_invoice_id);
@@ -614,6 +612,13 @@
     $quotationIsOpen = (bool) ($invoice->quotation_is_open ?? ($invoiceState !== 'draft'));
     $isPaidInvoice = strtolower((string) ($invoice->payment_state ?? '')) === 'paid'
         || $invoiceState === 'paid';
+    // After move-to-holding / open holding: lock form like paid (client NF-CI-14 / H-11 / H-17).
+    $isMovedToHolding = $invoiceState === 'moved_to_holding'
+        || ($isPackingForm && $invoiceState === 'moved');
+    $isOpenHoldingReadonly = $isHoldingForm
+        && ! $isPaidInvoice
+        && in_array($invoiceState, ['open', 'holding', 'posted'], true);
+    $isFormReadonly = $isPaidInvoice || $isMovedToHolding || $isOpenHoldingReadonly;
     $customersCatalog = ($customers ?? collect())->map(function ($c) use ($invoice) {
         // Exclude the invoice being edited so the banner can project its total once.
         $exceptId = ((int) $c->id === (int) $invoice->pharmacy_customer_id && $invoice->exists)
@@ -659,12 +664,14 @@
         method="post"
         action="{{ $invoice->exists ? route($prefix.'.update', $invoice) : route($prefix.'.store') }}"
         id="invoice-form"
-        class="invoice-form{{ $isPaidInvoice ? ' is-paid-readonly' : '' }}"
+        class="invoice-form{{ $isFormReadonly ? ' is-paid-readonly' : '' }}"
         data-invoice-id="{{ $invoice->exists ? $invoice->id : '' }}"
         data-is-credit-note="{{ $isCreditNoteForm ? '1' : '0' }}"
         data-is-debit-note="{{ $isDebitNoteForm ? '1' : '0' }}"
         data-payment-state="{{ $invoice->payment_state ?? '' }}"
-        data-paid-readonly="{{ $isPaidInvoice ? '1' : '0' }}"
+        data-paid-readonly="{{ $isFormReadonly ? '1' : '0' }}"
+        data-is-holding="{{ $isHoldingForm ? '1' : '0' }}"
+        data-is-packing="{{ $isPackingForm ? '1' : '0' }}"
     >
         @csrf
         @if ($invoice->exists) @method('PUT') @endif
@@ -686,7 +693,7 @@
                         <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
                         <span class="cci-status-pill {{ ($packingIsOpen || in_array($invoiceState, ['open', 'posted', 'paid'], true)) && ! in_array($invoiceState, ['moved_to_holding', 'cancelled'], true) ? 'is-active' : '' }}">Open</span>
                         @if ($invoiceState === 'moved_to_holding')
-                            <span class="cci-status-pill is-active">Move to Holding Invoice</span>
+                            <span class="cci-status-pill is-active">Import from packing slip</span>
                         @endif
                         <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
                     @elseif ($isQuotationForm)
@@ -707,7 +714,15 @@
                         <span class="cci-status-pill {{ $invoiceState === 'holding' ? 'is-active' : '' }}">Hold</span>
                         <span class="cci-status-pill {{ in_array($invoiceState, ['open', 'posted'], true) && ! $isPaidInvoice ? 'is-active' : '' }}">Open</span>
                         @if ($invoiceState === 'moved_to_holding')
-                            <span class="cci-status-pill is-active">Move to Holding Invoice</span>
+                            <span class="cci-status-pill is-active">
+                                @if ($isCreditNoteForm)
+                                    Move from credit note
+                                @elseif ($isPackingForm)
+                                    Import from packing slip
+                                @else
+                                    Move to Holding Invoice
+                                @endif
+                            </span>
                         @endif
                         <span class="cci-status-pill {{ $isPaidInvoice ? 'is-active' : '' }}">Paid</span>
                         <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
@@ -739,14 +754,18 @@
                     </div>
                 </div>
                 @php
+                    // Holding: no Pay — F12 saves + staff password (NF-H-7). Packing F12 = save then print (NF-P-6).
                     $canPayInvoice = $invoice->exists
+                        && ! $isFormReadonly
                         && ! $isCreditNoteForm
                         && ! $isQuotationForm
                         && ! $isPackingForm
-                        && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding', 'posted'], true)
+                        && ! $isHoldingForm
+                        && in_array($invoiceState, ['draft', 'holding', 'posted'], true)
                         && ($invoice->payment_state ?? '') !== 'paid';
                     $canVerifyInvoice = $invoice->exists
-                        && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding'], true)
+                        && ! $isFormReadonly
+                        && in_array($invoiceState, ['draft', 'holding'], true)
                         && ! $isPackingForm
                         && ! $isReturnNoteForm
                         && ! $isQuotationForm;
@@ -756,30 +775,29 @@
                     @if ($canPayInvoice)
                         <button type="submit" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Save invoice and open payment (F12)">Pay (F12)</button>
                     @endif
-                    @if ($invoice->exists && $invoiceState !== 'cancelled')
+                    @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $isFormReadonly)
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
                     @endif
-                    @if ($invoiceState !== 'cancelled' && ! $isPaidInvoice)
-                        <button class="btn-primary" type="submit" id="btn-save-invoice">Save</button>
+                    @if ($invoiceState !== 'cancelled' && ! $isFormReadonly)
+                        <button class="btn-primary" type="submit" id="btn-save-invoice" @if ($isHoldingForm) title="Save holding bill (F12 opens staff password)" @endif>Save</button>
                     @endif
                     @if (
                         $isHoldingForm
                         && $invoice->exists
+                        && ! $isFormReadonly
                         && $invoiceState !== 'cancelled'
                         && $invoiceState !== 'moved'
                         && (bool) ($invoice->holding_is_open ?? true)
                     )
                         <button
-                            type="submit"
-                            class="btn-primary"
+                            type="button"
+                            class="btn-primary js-open-holding-import-wizard"
                             id="btn-holding-import-to-invoice"
-                            formaction="{{ route('holding-invoices.import-to-invoice', $invoice) }}"
-                            formmethod="post"
-                            title="Import this holding bill to a cash/credit customer invoice"
-                            onclick="var m=this.form.querySelector('input[name=_method]'); if(m){m.disabled=true;}"
+                            data-import-url="{{ route('holding-invoices.import-to-invoice', $invoice) }}"
+                            title="Confirm staff password, then import this holding bill"
                         >Import to Invoice</button>
                     @endif
-                    @if ($isQuotationForm && $invoice->exists && $invoiceState !== 'cancelled')
+                    @if ($isQuotationForm && $invoice->exists && $invoiceState !== 'cancelled' && ! $isFormReadonly)
                         <button
                             type="submit"
                             class="btn-primary"
@@ -789,7 +807,16 @@
                         >Import to Invoice</button>
                         <a class="btn-primary" href="{{ route('customer-invoices.index') }}">Back to Cash/Credit</a>
                     @endif
-                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice && ! $isQuotationForm)
+                    @if ($isCreditNoteForm && $invoice->exists && $invoiceState !== 'cancelled' && ! $isFormReadonly && \Illuminate\Support\Facades\Route::has('credit-notes.import-to-invoice'))
+                        <button
+                            type="button"
+                            class="btn-primary js-open-credit-import-wizard"
+                            id="btn-credit-import-to-invoice"
+                            data-import-url="{{ route('credit-notes.import-to-invoice', $invoice) }}"
+                            title="Confirm staff password, then import credit note to customer invoice"
+                        >Import to Invoice</button>
+                    @endif
+                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice && ! $isQuotationForm && ! $isDebitNoteForm && ! $isFormReadonly)
                         {{-- Save first (open_hold) so unsaved lines are kept, then password wizard opens. --}}
                         <button
                             type="submit"
@@ -799,11 +826,11 @@
                             id="btn-hold-invoice"
                             title="Save this bill, then confirm staff password to move it to holding"
                         >
-                            {{ $isPackingForm || $isCreditNoteForm || $isDebitNoteForm ? 'Save As Hold Bill' : 'Save As Holding Invoice' }}
+                            {{ $isPackingForm || $isCreditNoteForm ? 'Save As Hold Bill' : 'Save As Holding Invoice' }}
                         </button>
                         <button type="button" class="js-open-hold-wizard" id="btn-hold-invoice-wizard" hidden aria-hidden="true" tabindex="-1"></button>
                     @endif
-                    @if ($isCreditNoteForm && $invoice->exists && $invoiceState === 'draft')
+                    @if ($isCreditNoteForm && $invoice->exists && $invoiceState === 'draft' && ! $isFormReadonly)
                         <button
                             type="button"
                             class="btn-primary js-open-credit-post-wizard"
@@ -811,7 +838,7 @@
                             title="Confirm staff password to post this credit note (F12)"
                         >Post (F12)</button>
                     @endif
-                    @if ($isDebitNoteForm && $invoice->exists && $invoiceState === 'draft')
+                    @if ($isDebitNoteForm && $invoice->exists && $invoiceState === 'draft' && ! $isFormReadonly)
                         <button
                             type="button"
                             class="btn-primary js-open-debit-post-wizard"
@@ -819,7 +846,7 @@
                             title="Confirm staff password to post this debit note (F12)"
                         >Post (F12)</button>
                     @endif
-                    @if ($invoice->exists && ! $isQuotationForm)
+                    @if ($invoice->exists && ! $isQuotationForm && ! $isFormReadonly)
                         <a
                             class="btn-secondary"
                             id="btn-print-invoice"
@@ -895,14 +922,18 @@
                     <td class="invoice-header-value">
                         <input name="phone_no" id="invoice-phone" value="{{ old('phone_no', $invoice->phone_no) }}">
                     </td>
-                    <td class="invoice-header-label">Payment Mode</td>
-                    <td class="invoice-header-value">
-                        <select name="payment_mode" id="payment-mode">
-                            @foreach (['cash','credit','upi','card','cheque'] as $mode)
-                                <option value="{{ $mode }}" @selected(old('payment_mode', $invoice->payment_mode ?: 'cash') === $mode)>{{ ucfirst($mode) }}</option>
-                            @endforeach
-                        </select>
-                    </td>
+                    @unless ($isHoldingForm)
+                        <td class="invoice-header-label">Payment Mode</td>
+                        <td class="invoice-header-value">
+                            <select name="payment_mode" id="payment-mode">
+                                @foreach (['cash','credit','upi','card','cheque'] as $mode)
+                                    <option value="{{ $mode }}" @selected(old('payment_mode', $invoice->payment_mode ?: 'cash') === $mode)>{{ ucfirst($mode) }}</option>
+                                @endforeach
+                            </select>
+                        </td>
+                    @else
+                        <input type="hidden" name="payment_mode" id="payment-mode" value="{{ old('payment_mode', $invoice->payment_mode ?: 'cash') }}">
+                    @endunless
                     <td class="invoice-header-label" id="responsible-label">Responsible <span class="req">*</span></td>
                     <td class="invoice-header-value">
                         @php
@@ -1200,6 +1231,7 @@
                             </div>
                         </label>
                     @elseif ($isCreditNoteForm || $isDebitNoteForm || $isQuotationForm || ! $isHoldingForm)
+                        @unless ($isDebitNoteForm)
                         <label class="cci-lookup-label">Select Hold Bill
                             <div class="cci-invoice-lookup" data-edit-base="{{ url('/holding-invoices') }}">
                                 <input type="hidden" id="select-hold-bill" value="">
@@ -1220,6 +1252,7 @@
                                 </datalist>
                             </div>
                         </label>
+                        @endunless
                         @unless ($isCreditNoteForm || $isDebitNoteForm)
                             <label class="cci-lookup-label">Select Customer Invoice
                                 <div class="cci-invoice-lookup" data-edit-base="{{ url('/customer-invoices') }}">
@@ -1295,31 +1328,40 @@
 
             <div class="cci-summary-row">
                 <table class="cci-summary-table">
-                    <tr>
-                        <td class="cci-summary-label">Discount Category</td>
-                        <td>
-                            <select name="discount_category_id">
-                                <option value="">—</option>
-                                @foreach ($discounts as $d)
-                                    <option value="{{ $d->id }}" @selected(old('discount_category_id', $invoice->discount_category_id) == $d->id)>{{ $d->name }}</option>
-                                @endforeach
-                            </select>
-                        </td>
-                    </tr>
-                    @unless ($isQuotationForm)
+                    @unless ($isDebitNoteForm)
                         <tr>
-                            <td class="cci-summary-label">Discount Type</td>
+                            <td class="cci-summary-label">Discount Category</td>
                             <td>
-                                <select name="discount_type">
-                                    <option value="percentage" @selected(old('discount_type', $invoice->discount_type ?: 'percentage') === 'percentage')>Percentage</option>
-                                    <option value="amount" @selected(old('discount_type', $invoice->discount_type) === 'amount')>Amount</option>
+                                <select name="discount_category_id">
+                                    <option value="">—</option>
+                                    @foreach ($discounts as $d)
+                                        <option value="{{ $d->id }}" @selected(old('discount_category_id', $invoice->discount_category_id) == $d->id)>{{ $d->name }}</option>
+                                    @endforeach
                                 </select>
                             </td>
                         </tr>
-                        <tr>
-                            <td class="cci-summary-label">Discount Rate (%)</td>
-                            <td><input type="number" step="0.01" name="discount_rate" value="{{ old('discount_rate', $invoice->discount_rate ?? 0) }}"></td>
-                        </tr>
+                    @else
+                        <input type="hidden" name="discount_category_id" value="{{ old('discount_category_id', $invoice->discount_category_id) }}">
+                    @endunless
+                    @unless ($isQuotationForm)
+                        @unless ($isDebitNoteForm)
+                            <tr>
+                                <td class="cci-summary-label">Discount Type</td>
+                                <td>
+                                    <select name="discount_type">
+                                        <option value="percentage" @selected(old('discount_type', $invoice->discount_type ?: 'percentage') === 'percentage')>Percentage</option>
+                                        <option value="amount" @selected(old('discount_type', $invoice->discount_type) === 'amount')>Amount</option>
+                                    </select>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="cci-summary-label">Discount Rate (%)</td>
+                                <td><input type="number" step="0.01" name="discount_rate" value="{{ old('discount_rate', $invoice->discount_rate ?? 0) }}"></td>
+                            </tr>
+                        @else
+                            <input type="hidden" name="discount_type" value="{{ old('discount_type', $invoice->discount_type ?: 'percentage') }}">
+                            <input type="hidden" name="discount_rate" value="{{ old('discount_rate', $invoice->discount_rate ?? 0) }}">
+                        @endunless
                         <tr>
                             <td class="cci-summary-label">Billed By</td>
                             <td><input type="text" value="{{ $invoice->billedByUser?->name ?? auth()->user()?->name }}" readonly></td>
@@ -1355,15 +1397,39 @@
                 </table>
 
                 <table class="cci-summary-table">
-                    <tr>
-                        <td class="cci-summary-label">Expense</td>
-                        <td><input type="text" name="expense_note" id="invoice-expense-note" value="{{ old('expense_note', $invoice->expense_note ?? '') }}" placeholder="Expense note" autocomplete="off"></td>
-                    </tr>
-                    @unless ($isQuotationForm)
+                    @if ($isDebitNoteForm)
                         <tr>
-                            <td class="cci-summary-label">Expense Amt</td>
-                            <td class="num"><input type="number" step="0.01" name="expense_amt" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}"></td>
+                            <td class="cci-summary-label">Remark</td>
+                            <td>
+                                <textarea
+                                    name="expense_note"
+                                    id="invoice-expense-note"
+                                    rows="3"
+                                    placeholder="Remark"
+                                    autocomplete="off"
+                                >{{ old('expense_note', old('remarks', $invoice->expense_note ?? '')) }}</textarea>
+                            </td>
                         </tr>
+                        <input type="hidden" name="expense_amt" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}">
+                    @elseif (! $isCreditNoteForm)
+                        <tr>
+                            <td class="cci-summary-label">Expense</td>
+                            <td><input type="text" name="expense_note" id="invoice-expense-note" value="{{ old('expense_note', $invoice->expense_note ?? '') }}" placeholder="Expense note" autocomplete="off"></td>
+                        </tr>
+                    @else
+                        <input type="hidden" name="expense_note" id="invoice-expense-note" value="{{ old('expense_note', $invoice->expense_note ?? '') }}">
+                    @endif
+                    @unless ($isQuotationForm)
+                        @unless ($isDebitNoteForm || $isCreditNoteForm)
+                            <tr>
+                                <td class="cci-summary-label">Expense Amt</td>
+                                <td class="num"><input type="number" step="0.01" name="expense_amt" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}"></td>
+                            </tr>
+                        @else
+                            @unless ($isDebitNoteForm)
+                                <input type="hidden" name="expense_amt" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}">
+                            @endunless
+                        @endunless
                         <tr>
                             <td class="cci-summary-label">Total</td>
                             <td class="num"><input type="number" step="0.01" id="summary-total" value="{{ number_format((float) ($invoice->total ?? 0), 2, '.', '') }}" readonly></td>
@@ -1376,10 +1442,14 @@
                             <td class="cci-summary-label">Balance</td>
                             <td class="num"><input type="number" step="0.01" id="summary-balance" value="{{ number_format($invoice->outstandingBalance(), 2, '.', '') }}" readonly></td>
                         </tr>
-                        <tr>
-                            <td class="cci-summary-label">Old Balance</td>
-                            <td class="num"><input type="number" step="0.01" id="summary-old-balance" value="{{ number_format($selectedCustomerOldBalance, 2, '.', '') }}" readonly></td>
-                        </tr>
+                        @unless ($isDebitNoteForm)
+                            <tr>
+                                <td class="cci-summary-label">Old Balance</td>
+                                <td class="num"><input type="number" step="0.01" id="summary-old-balance" value="{{ number_format($selectedCustomerOldBalance, 2, '.', '') }}" readonly></td>
+                            </tr>
+                        @else
+                            <input type="hidden" id="summary-old-balance" value="{{ number_format($selectedCustomerOldBalance, 2, '.', '') }}">
+                        @endunless
                     @else
                         <input type="hidden" name="expense_amt" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}">
                         <input type="hidden" id="summary-total" value="{{ number_format((float) ($invoice->total ?? 0), 2, '.', '') }}">
@@ -1407,13 +1477,13 @@
         </div>
     </form>
 
-    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding'], true) && ! $invoice->is_holding_invoice && ! $isQuotationForm)
+    @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding'], true) && ! $invoice->is_holding_invoice && ! $isQuotationForm && ! $isDebitNoteForm)
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'hold-password-wizard',
-            'title' => $isCreditNoteForm || $isPackingForm || $isDebitNoteForm ? 'Save As Hold Bill' : 'Save As Holding Invoice',
+            'title' => $isCreditNoteForm || $isPackingForm ? 'Save As Hold Bill' : 'Save As Holding Invoice',
             'formId' => 'hold-password-form',
             'action' => route('customer-invoices.hold', $invoice),
-            'submitLabel' => $isCreditNoteForm || $isPackingForm || $isDebitNoteForm ? 'Hold Bill' : 'Holding Invoice',
+            'submitLabel' => $isCreditNoteForm || $isPackingForm ? 'Hold Bill' : 'Holding Invoice',
         ])
     @endif
     @if ($canVerifyInvoice ?? false)
@@ -2318,14 +2388,42 @@
         if (debitPrevSearch) {
             debitPrevSearch.addEventListener('change', onDebitPreviousInvoicePicked);
             debitPrevSearch.addEventListener('keydown', function (e) {
-                if (e.key !== 'Enter') {
+                if (e.key !== 'Enter' && e.key !== 'Tab') {
+                    return;
+                }
+                if (e.key === 'Tab' && e.shiftKey) {
                     return;
                 }
                 e.preventDefault();
                 e.stopPropagation();
                 onDebitPreviousInvoicePicked();
+                var amtField = document.getElementById('debit-invoice-amount');
+                if (amtField) {
+                    focusField(amtField);
+                }
             });
         }
+        var debitAmtField = document.getElementById('debit-invoice-amount');
+        if (debitAmtField) {
+            debitAmtField.addEventListener('keydown', function (e) {
+                if (e.key !== 'Enter' && e.key !== 'Tab') {
+                    return;
+                }
+                if (e.key === 'Tab' && e.shiftKey) {
+                    return;
+                }
+                e.preventDefault();
+                e.stopPropagation();
+                var firstProduct = form.querySelector('.invoice-line-row .js-line-medicine, .invoice-line-row .js-master-combobox-search');
+                focusField(firstProduct);
+            });
+        }
+        // Prefer supplier invoice number over supplier search on open.
+        setTimeout(function () {
+            if (debitPrevSearch) {
+                focusField(debitPrevSearch);
+            }
+        }, 0);
     }
 
     var loadReturnLinesBtn = document.getElementById('load-return-lines');

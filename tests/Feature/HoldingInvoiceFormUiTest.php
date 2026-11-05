@@ -35,9 +35,13 @@ class HoldingInvoiceFormUiTest extends TestCase
         $response->assertDontSee('Select Holding Invoice');
         $response->assertDontSee('Select Customer Invoice');
         $response->assertDontSee('Moved to Customer Invoice');
-        $response->assertSee('invoice-customer-type-filter', false);
-        $response->assertSee('data-customer-type="credit"', false);
-        $response->assertDontSee('data-customer-type="all"', false);
+        $response->assertDontSee('>Payment Mode</td>', false);
+        $response->assertSee('type="hidden" name="payment_mode"', false);
+        $response->assertDontSee('Show credit customers only');
+        $response->assertDontSee('>All</button>', false);
+        $response->assertDontSee('>B2B</button>', false);
+        $response->assertDontSee('>B2C</button>', false);
+        $response->assertDontSee('>Credit</button>', false);
         $response->assertSee(route('masters.doctors.quick-store'), false);
         $response->assertSee(route('masters.doctors.quick-update', ['doctor' => '__ID__']), false);
         $response->assertSee('id="invoice-doctor-search"', false);

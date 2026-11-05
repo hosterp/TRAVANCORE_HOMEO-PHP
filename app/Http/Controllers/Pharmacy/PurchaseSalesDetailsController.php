@@ -14,6 +14,7 @@ use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoiceLine;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
@@ -69,20 +70,83 @@ class PurchaseSalesDetailsController extends Controller
      */
     private function validatedFilters(Request $request): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'tab' => ['nullable', 'in:purchase,sales'],
-            'pharmacy_supplier_id' => ['nullable', 'exists:pharmacy_suppliers,id'],
-            'medicine_id' => ['nullable', 'exists:pharmacy_medicines,id'],
-            'company_id' => ['nullable', 'exists:pharmacy_companies,id'],
-            'potency_id' => ['nullable', 'exists:pharmacy_potencies,id'],
-            'packing_id' => ['nullable', 'exists:pharmacy_packings,id'],
-            'group_id' => ['nullable', 'exists:pharmacy_groups,id'],
+            'pharmacy_supplier_id' => ['nullable'],
+            'medicine_id' => ['nullable'],
+            'company_id' => ['nullable'],
+            'potency_id' => ['nullable'],
+            'packing_id' => ['nullable'],
+            'group_id' => ['nullable'],
             'batch' => ['nullable', 'string', 'max:100'],
-            'date_from' => ['nullable', 'date'],
-            'date_to' => ['nullable', 'date'],
-            'delivery_date_from' => ['nullable', 'date'],
-            'delivery_date_to' => ['nullable', 'date'],
+            'date_from' => ['nullable', 'string', 'max:20'],
+            'date_to' => ['nullable', 'string', 'max:20'],
+            'delivery_date_from' => ['nullable', 'string', 'max:20'],
+            'delivery_date_to' => ['nullable', 'string', 'max:20'],
         ]);
+
+        foreach (['date_from', 'date_to', 'delivery_date_from', 'delivery_date_to'] as $dateKey) {
+            $data[$dateKey] = $this->parseFlexibleDate($data[$dateKey] ?? null);
+        }
+
+        $data['pharmacy_supplier_id'] = $this->resolveMasterId(
+            $data['pharmacy_supplier_id'] ?? null,
+            PharmacySupplier::class
+        );
+        $data['medicine_id'] = $this->resolveMasterId($data['medicine_id'] ?? null, PharmacyMedicine::class);
+        $data['company_id'] = $this->resolveMasterId($data['company_id'] ?? null, PharmacyCompany::class);
+        $data['potency_id'] = $this->resolveMasterId($data['potency_id'] ?? null, PharmacyPotency::class);
+        $data['packing_id'] = $this->resolveMasterId($data['packing_id'] ?? null, PharmacyPacking::class);
+        $data['group_id'] = $this->resolveMasterId($data['group_id'] ?? null, PharmacyGroup::class);
+
+        return $data;
+    }
+
+    private function parseFlexibleDate(mixed $value): ?string
+    {
+        $raw = trim((string) ($value ?? ''));
+        if ($raw === '') {
+            return null;
+        }
+
+        foreach (['Y-m-d', 'd/m/Y', 'd-m-Y', 'd.m.Y', 'd/m/y', 'd-m-y'] as $format) {
+            try {
+                $parsed = Carbon::createFromFormat($format, $raw);
+                if ($parsed !== false) {
+                    return $parsed->toDateString();
+                }
+            } catch (\Throwable) {
+                // try next format
+            }
+        }
+
+        try {
+            return Carbon::parse($raw)->toDateString();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * @param  class-string  $modelClass
+     */
+    private function resolveMasterId(mixed $value, string $modelClass): ?int
+    {
+        $raw = trim((string) ($value ?? ''));
+        if ($raw === '') {
+            return null;
+        }
+        if (ctype_digit($raw)) {
+            $id = (int) $raw;
+
+            return $modelClass::query()->whereKey($id)->exists() ? $id : null;
+        }
+
+        $match = $modelClass::query()
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower($raw)])
+            ->value('id');
+
+        return $match ? (int) $match : null;
     }
 
     /**

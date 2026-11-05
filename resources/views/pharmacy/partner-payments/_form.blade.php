@@ -86,30 +86,63 @@
             <section class="cpay-card">
                 <h2><i class="fa fa-user"></i> Customer &amp; Payment Info</h2>
                 <div class="cpay-form-fields">
+                    @php
+                        $selectedCustomerId = old('pharmacy_customer_id', optional($payment)->pharmacy_customer_id);
+                        $selectedCustomerName = '';
+                        foreach ($customers as $c) {
+                            if ((string) $selectedCustomerId === (string) $c->id) {
+                                $selectedCustomerName = $c->name;
+                                break;
+                            }
+                        }
+                        $selectedResponsibleId = old('responsible_person_id', optional($payment)->responsible_person_id);
+                        $selectedResponsibleName = '';
+                        foreach ($responsibles as $r) {
+                            if ((string) $selectedResponsibleId === (string) $r->id) {
+                                $selectedResponsibleName = $r->name;
+                                break;
+                            }
+                        }
+                    @endphp
                     <label>
                         <span>Customer</span>
-                        <select name="pharmacy_customer_id" id="cpay-customer" required>
-                            <option value="">Select customer</option>
+                        <input type="hidden" name="pharmacy_customer_id" id="cpay-customer" value="{{ $selectedCustomerId ?: '' }}" required>
+                        <input
+                            type="text"
+                            id="cpay-customer-search"
+                            list="cpay-customer-options"
+                            value="{{ $selectedCustomerName }}"
+                            placeholder="Type to filter customer…"
+                            autocomplete="off"
+                            required
+                        >
+                        <datalist id="cpay-customer-options">
                             @foreach ($customers as $c)
                                 <option
-                                    value="{{ $c->id }}"
+                                    value="{{ $c->name }}"
+                                    data-id="{{ $c->id }}"
                                     data-old-balance="{{ number_format((float) ($c->old_balance ?? 0), 2, '.', '') }}"
                                     data-advance-amount="{{ number_format((float) ($c->advance_amount ?? 0), 2, '.', '') }}"
-                                    @selected(old('pharmacy_customer_id', optional($payment)->pharmacy_customer_id) == $c->id)
-                                >
-                                    {{ $c->name }}
-                                </option>
+                                ></option>
                             @endforeach
-                        </select>
+                        </datalist>
                     </label>
                     <label>
                         <span>Resp. Person</span>
-                        <select name="responsible_person_id">
-                            <option value="">—</option>
+                        <input type="hidden" name="responsible_person_id" id="cpay-responsible" value="{{ $selectedResponsibleId ?: '' }}">
+                        <input
+                            type="text"
+                            id="cpay-responsible-search"
+                            list="cpay-responsible-options"
+                            value="{{ $selectedResponsibleName }}"
+                            placeholder="Type to filter…"
+                            autocomplete="off"
+                        >
+                        <datalist id="cpay-responsible-options">
                             @foreach ($responsibles as $r)
-                                <option value="{{ $r->id }}" @selected(old('responsible_person_id', optional($payment)->responsible_person_id) == $r->id)>{{ $r->name }}</option>
+                                <option value="{{ $r->name }}" data-id="{{ $r->id }}"></option>
                             @endforeach
-                        </select>
+                        </datalist>
                     </label>
                     <label>
                         <span>Date</span>
@@ -313,6 +346,11 @@
     });
 
     const customer = document.getElementById('cpay-customer');
+    const customerSearch = document.getElementById('cpay-customer-search');
+    const customerOptions = document.getElementById('cpay-customer-options');
+    const responsible = document.getElementById('cpay-responsible');
+    const responsibleSearch = document.getElementById('cpay-responsible-search');
+    const responsibleOptions = document.getElementById('cpay-responsible-options');
     const oldBalance = document.getElementById('cpay-old-balance');
     const advanceAmt = document.getElementById('cpay-advance-amt');
     const receivedAmount = document.getElementById('cpay-received-amount');
@@ -324,6 +362,39 @@
     const invoicesUrlTemplate = @json(route('partner-payments.customer-invoices', ['pharmacy_customer' => '__ID__']));
     let invoiceRows = [];
     let advanceAddedToPayment = 0;
+
+    const findDatalistOption = (listEl, typed) => {
+        if (!listEl) {
+            return null;
+        }
+        const needle = String(typed || '').trim().toLowerCase();
+        if (!needle) {
+            return null;
+        }
+        return Array.from(listEl.querySelectorAll('option')).find((opt) => {
+            return String(opt.value || '').trim().toLowerCase() === needle;
+        }) || null;
+    };
+
+    const syncCustomerFromSearch = () => {
+        if (!customer || !customerSearch) {
+            return;
+        }
+        const option = findDatalistOption(customerOptions, customerSearch.value);
+        customer.value = option ? (option.getAttribute('data-id') || '') : '';
+        return option;
+    };
+
+    const syncResponsibleFromSearch = () => {
+        if (!responsible || !responsibleSearch) {
+            return;
+        }
+        const option = findDatalistOption(responsibleOptions, responsibleSearch.value);
+        responsible.value = option ? (option.getAttribute('data-id') || '') : '';
+        if (!String(responsibleSearch.value || '').trim()) {
+            responsible.value = '';
+        }
+    };
 
     const parseMoneyInput = (value) => {
         const raw = String(value || '').replace(/,/g, '').trim();
@@ -416,7 +487,7 @@
     };
 
     const applyCustomerBalancesFromOption = () => {
-        const selected = customer?.options?.[customer.selectedIndex];
+        const selected = syncCustomerFromSearch();
         const optionOld = selected ? Number(selected.getAttribute('data-old-balance') || 0) : 0;
         const optionAdvance = selected ? Number(selected.getAttribute('data-advance-amount') || 0) : 0;
         if (oldBalance) oldBalance.value = moneyPlain(optionOld);
@@ -452,19 +523,29 @@
         }
     };
 
+    const onCustomerPicked = () => {
+        syncCustomerFromSearch();
+        if (useAdvance?.checked) {
+            useAdvance.checked = false;
+            syncUseAdvanceIntoPaymentAmount();
+        } else if (advanceAddedToPayment > 0 && receivedAmount) {
+            const current = parseMoneyInput(receivedAmount.value);
+            const next = Math.round(Math.max(0, current - advanceAddedToPayment) * 100) / 100;
+            receivedAmount.value = next > 0 ? next.toFixed(2) : '';
+            advanceAddedToPayment = 0;
+        }
+        loadCustomerInvoices(customer?.value || '');
+    };
+
+    if (customerSearch) {
+        customerSearch.addEventListener('change', onCustomerPicked);
+        customerSearch.addEventListener('blur', onCustomerPicked);
+    }
+    if (responsibleSearch) {
+        responsibleSearch.addEventListener('change', syncResponsibleFromSearch);
+        responsibleSearch.addEventListener('blur', syncResponsibleFromSearch);
+    }
     if (customer) {
-        customer.addEventListener('change', () => {
-            if (useAdvance?.checked) {
-                useAdvance.checked = false;
-                syncUseAdvanceIntoPaymentAmount();
-            } else if (advanceAddedToPayment > 0 && receivedAmount) {
-                const current = parseMoneyInput(receivedAmount.value);
-                const next = Math.round(Math.max(0, current - advanceAddedToPayment) * 100) / 100;
-                receivedAmount.value = next > 0 ? next.toFixed(2) : '';
-                advanceAddedToPayment = 0;
-            }
-            loadCustomerInvoices(customer.value);
-        });
         if (customer.value) {
             loadCustomerInvoices(customer.value);
         } else {

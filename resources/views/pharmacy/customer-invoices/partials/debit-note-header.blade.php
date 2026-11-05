@@ -12,16 +12,8 @@
     }
     $invoiceDateValue = old('invoice_date', optional($invoice->invoice_date)->toDateString() ?? now()->toDateString());
     $deliveryDateValue = old('delivery_date', optional($invoice->delivery_date)->toDateString() ?? '');
-    $selectedResponsibleId = old('responsible_person_id', $invoice->responsible_person_id);
-    $selectedResponsibleName = '';
-    foreach ($responsibles as $r) {
-        if ((string) $selectedResponsibleId === (string) $r->id) {
-            $selectedResponsibleName = $r->name;
-            break;
-        }
-    }
 @endphp
-{{-- Debit note header: supplier-style two-row layout. --}}
+{{-- Debit note header: supplier-style two-row layout (no Responsible / GST Type / Phone). --}}
 <table class="invoice-header-table">
     <colgroup>
         <col class="cci-col-label"><col class="cci-col-value">
@@ -60,7 +52,6 @@
                     value="{{ $selectedSupplierName }}"
                     placeholder="Type to filter supplier…"
                     autocomplete="off"
-                    autofocus
                     aria-autocomplete="list"
                     aria-expanded="false"
                     aria-required="true"
@@ -76,7 +67,17 @@
         <td class="invoice-header-value">
             <input type="date" name="invoice_date" id="invoice-date" value="{{ $invoiceDateValue }}">
         </td>
-        <td class="invoice-header-label">Previous Invoice</td>
+        <td class="invoice-header-label">Payment Mode</td>
+        <td class="invoice-header-value">
+            <select name="payment_mode" id="payment-mode">
+                @foreach (['cash','credit','upi','card','cheque'] as $mode)
+                    <option value="{{ $mode }}" @selected(old('payment_mode', $invoice->payment_mode ?: 'cash') === $mode)>{{ ucfirst($mode) }}</option>
+                @endforeach
+            </select>
+        </td>
+    </tr>
+    <tr>
+        <td class="invoice-header-label">Invoice Number</td>
         <td class="invoice-header-value">
             @php
                 $selectedSourceLabel = '';
@@ -100,9 +101,10 @@
                     class="cci-lookup-search"
                     list="debit-previous-invoice-options"
                     value="{{ $selectedSourceLabel }}"
-                    placeholder="Type previous invoice number…"
+                    placeholder="Type supplier invoice number…"
                     autocomplete="off"
-                    title="Type to search previous supplier invoice"
+                    autofocus
+                    title="Supplier invoice number"
                 >
                 <datalist id="debit-previous-invoice-options">
                     @foreach ($debitNoteSourceInvoices as $si)
@@ -116,12 +118,6 @@
                 </datalist>
             </div>
             <input type="hidden" name="previous_invoice" id="debit-previous-invoice" value="{{ old('previous_invoice', $invoice->previous_invoice) }}">
-        </td>
-    </tr>
-    <tr>
-        <td class="invoice-header-label">Invoice Number</td>
-        <td class="invoice-header-value">
-            <input type="text" value="{{ $invoice->exists ? $invoice->displayNumber() : 'NEW' }}" readonly>
         </td>
         <td class="invoice-header-label">Invoice Amt</td>
         <td class="invoice-header-value">
@@ -143,55 +139,7 @@
             <input type="text" name="po_number" id="po-number" value="{{ old('po_number', $invoice->po_number) }}" autocomplete="off">
         </td>
     </tr>
-    <tr>
-        <td class="invoice-header-label" id="responsible-label">Responsible</td>
-        <td class="invoice-header-value">
-            <div class="invoice-master-combobox">
-                <select
-                    name="responsible_person_id"
-                    id="invoice-responsible"
-                    class="invoice-master-select-sr"
-                    tabindex="-1"
-                    aria-hidden="true"
-                >
-                    <option value="">—</option>
-                    @foreach ($responsibles as $r)
-                        <option value="{{ $r->id }}" @selected((string) $selectedResponsibleId === (string) $r->id)>{{ $r->name }}</option>
-                    @endforeach
-                </select>
-                <input
-                    type="text"
-                    id="invoice-responsible-search"
-                    class="js-master-combobox-search"
-                    value="{{ $selectedResponsibleName }}"
-                    placeholder="Type to filter…"
-                    autocomplete="off"
-                    aria-autocomplete="list"
-                    aria-expanded="false"
-                >
-                <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
-            </div>
-        </td>
-        <td class="invoice-header-label">Payment Mode</td>
-        <td class="invoice-header-value">
-            <select name="payment_mode" id="payment-mode">
-                @foreach (['cash','credit','upi','card','cheque'] as $mode)
-                    <option value="{{ $mode }}" @selected(old('payment_mode', $invoice->payment_mode ?: 'cash') === $mode)>{{ ucfirst($mode) }}</option>
-                @endforeach
-            </select>
-        </td>
-        <td class="invoice-header-label">GST Type</td>
-        <td class="invoice-header-value">
-            <select name="gst_type">
-                <option value="minus" @selected(old('gst_type', $invoice->gst_type ?: 'minus') === 'minus')>GST MINUS</option>
-                <option value="plus" @selected(old('gst_type', $invoice->gst_type) === 'plus')>GST PLUS</option>
-            </select>
-        </td>
-        <td class="invoice-header-label">Phone No</td>
-        <td class="invoice-header-value">
-            <input name="phone_no" id="invoice-phone" value="{{ old('phone_no', $invoice->phone_no) }}">
-        </td>
-    </tr>
     </tbody>
 </table>
+<input type="hidden" name="gst_type" value="{{ old('gst_type', $invoice->gst_type ?: 'minus') }}">
 <input type="hidden" name="expiry_medicine" value="0">

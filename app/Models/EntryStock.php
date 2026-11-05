@@ -43,17 +43,22 @@ class EntryStock extends Model
         if ($exp->lt($today)) {
             return 'expired';
         }
-        if ($exp->lte($today->copy()->addDays(60))) {
-            return 'expiring_60';
-        }
-        if ($exp->lte($today->copy()->addDays(90))) {
-            return 'expiring_90';
-        }
-        if ($exp->lte($today->copy()->addDays(120))) {
-            return 'expiring_120';
+
+        foreach ([30, 60, 90, 120, 150, 180, 210] as $days) {
+            if ($exp->lte($today->copy()->addDays($days))) {
+                return 'expiring_'.$days;
+            }
         }
 
         return 'safe';
+    }
+
+    /**
+     * @return list<int>
+     */
+    public static function expiringDayBuckets(): array
+    {
+        return [30, 60, 90, 120, 150, 180, 210];
     }
 
     public function medicine(): BelongsTo

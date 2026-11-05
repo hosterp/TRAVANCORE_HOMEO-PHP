@@ -75,6 +75,8 @@ class RackStockDetailsPageTest extends TestCase
         $response->assertOk();
         $response->assertSee('Rack Stock Details');
         $response->assertSee('Color & Status Reference');
+        $response->assertSee('Expiring in 30 Days');
+        $response->assertSee('Expiring in 210 Days');
         $response->assertSee('rack-stock-page', false);
         $response->assertSee('rack-group-row', false);
         $response->assertSee($rackA->name.' (2)', false);

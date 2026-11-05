@@ -91,14 +91,23 @@
 
 @section('content')
 @php
+    $expiryBucket = $expiryBucket ?? null;
     $legend = [
         'expired' => ['label' => 'Expired', 'dot' => '#dc2626'],
+        'expiring_30' => ['label' => 'Expiring in 30 Days', 'dot' => '#be123c'],
         'expiring_60' => ['label' => 'Expiring in 60 Days', 'dot' => '#e11d48'],
         'expiring_90' => ['label' => 'Expiring in 90 Days', 'dot' => '#f59e0b'],
         'expiring_120' => ['label' => 'Expiring in 120 Days', 'dot' => '#2563eb'],
+        'expiring_150' => ['label' => 'Expiring in 150 Days', 'dot' => '#0891b2'],
+        'expiring_180' => ['label' => 'Expiring in 180 Days', 'dot' => '#7c3aed'],
+        'expiring_210' => ['label' => 'Expiring in 210 Days', 'dot' => '#db2777'],
         'safe' => ['label' => 'Safe Medicine', 'dot' => '#16a34a'],
         'no_expiry' => ['label' => 'No Expiry', 'dot' => '#94a3b8'],
     ];
+    $legendBaseQuery = array_filter([
+        'q' => ($q ?? '') !== '' ? $q : null,
+        'rack' => ($rackFilter ?? '') !== '' ? $rackFilter : null,
+    ], fn ($v) => $v !== null && $v !== '');
 @endphp
 <div class="list-page stock-page stock-entry-page rack-stock-page">
     <div class="list-page-header">
@@ -140,11 +149,21 @@
 
     <div class="stock-expiry-legend" aria-label="Color and status reference">
         <span class="stock-expiry-legend-title">Color &amp; Status Reference</span>
-        @foreach ($legend as $item)
-            <span class="stock-expiry-legend-item">
+        @foreach ($legend as $key => $item)
+            @php
+                $isActiveBucket = $expiryBucket === $key;
+                $bucketQuery = $isActiveBucket
+                    ? $legendBaseQuery
+                    : array_merge($legendBaseQuery, ['expiry' => $key]);
+            @endphp
+            <a
+                class="stock-expiry-legend-item{{ $isActiveBucket ? ' is-active' : '' }}"
+                href="{{ route('stock.rack-details', $bucketQuery) }}"
+                title="{{ $isActiveBucket ? 'Clear expiry filter' : 'Filter: '.$item['label'] }}"
+            >
                 <span class="stock-expiry-dot" style="background: {{ $item['dot'] }}"></span>
                 {{ $item['label'] }}
-            </span>
+            </a>
         @endforeach
     </div>
 

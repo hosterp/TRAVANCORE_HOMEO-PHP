@@ -30,10 +30,15 @@ class StockEntryPageTest extends TestCase
         $this->get(route('stock.search'))
             ->assertRedirect(route('stock.entries.index'));
 
+        $this->get(route('stock.search', ['expiry' => 'expiring_30']))
+            ->assertRedirect(route('stock.entries.index', ['expiry' => 'expiring_30']));
+
         $wizard = $this->get(route('stock.entries.index', ['wizard' => 1]));
         $wizard->assertOk();
         $wizard->assertSee('Stock Search');
         $wizard->assertSee('Live batch inventory across racks');
+        $wizard->assertSee('Expiring in 30 Days');
+        $wizard->assertSee('Expiring in 210 Days');
         $wizard->assertSee('stock-entry-q', false);
         $wizard->assertSee('js-stock-pick-qty', false);
         $wizard->assertSee('js-stock-pick-add', false);
@@ -207,7 +212,10 @@ class StockEntryPageTest extends TestCase
         $response->assertOk();
         $response->assertSee('Stock Entry');
         $response->assertSee('Color & Status Reference');
+        $response->assertSee('Expiring in 30 Days');
         $response->assertSee('Expiring in 60 Days');
+        $response->assertSee('Expiring in 150 Days');
+        $response->assertSee('Expiring in 210 Days');
         $response->assertSee('Safe Medicine');
         $response->assertSee($medicine->name);
         $response->assertSee('SE-BATCH');

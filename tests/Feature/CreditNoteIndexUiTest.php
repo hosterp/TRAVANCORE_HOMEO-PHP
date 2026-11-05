@@ -108,7 +108,9 @@ class CreditNoteIndexUiTest extends TestCase
         $response->assertDontSee('>Open</span>', false);
         $response->assertSee('posted');
         $response->assertSee('cancelled');
-        $response->assertSee('Move to Holding Invoice');
+        $response->assertSee('Move from credit note');
+        $response->assertDontSee('Move to Holding Invoice');
+        $response->assertSee('Color &amp; Status Reference', false);
         $response->assertSee($open->displayNumber(), false);
         $response->assertSee($posted->displayNumber(), false);
         $response->assertSee($cancelled->displayNumber(), false);

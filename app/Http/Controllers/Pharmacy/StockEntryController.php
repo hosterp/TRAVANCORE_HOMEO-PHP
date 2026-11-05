@@ -15,7 +15,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -27,10 +26,13 @@ class StockEntryController extends Controller
         $wizard = $request->boolean('wizard');
         // Invoice Search Stock: expiry checkbox → expired only; otherwise non-expired only.
         $expiryMedicine = $wizard && $request->boolean('expiry_medicine');
+        $expiryBucket = $this->normalizeExpiryBucket($request->input('expiry'));
+        $expiryFilter = $expiryBucket
+            ?? ($wizard ? ($expiryMedicine ? 'expired' : 'active') : null);
         $items = $this->filteredEntries(
             $search,
             onlyPositiveAvailable: $wizard,
-            expiryFilter: $wizard ? ($expiryMedicine ? 'expired' : 'active') : null,
+            expiryFilter: $expiryFilter,
         );
 
         if ($request->boolean('ajax') || $request->wantsJson()) {
@@ -51,6 +53,7 @@ class StockEntryController extends Controller
             'q' => $search,
             'wizard' => $wizard,
             'expiryMedicine' => $expiryMedicine,
+            'expiryBucket' => $expiryBucket,
         ]);
     }
 
@@ -136,9 +139,10 @@ class StockEntryController extends Controller
     {
         $search = trim((string) $request->input('q', $request->input('search', '')));
         $rackFilter = trim((string) $request->input('rack', ''));
+        $expiryBucket = $this->normalizeExpiryBucket($request->input('expiry'));
         $perRackLimit = 100;
 
-        $query = $this->baseStockQuery($search);
+        $query = $this->baseStockQuery($search, expiryFilter: $expiryBucket);
 
         if ($rackFilter !== '') {
             $query->whereHas('rack', function (Builder $rack) use ($rackFilter): void {
@@ -216,6 +220,7 @@ class StockEntryController extends Controller
             'rackTotal' => $rackTotal,
             'q' => $search,
             'rackFilter' => $rackFilter,
+            'expiryBucket' => $expiryBucket,
             'totalCount' => $totalCount,
             'racks' => PharmacyRack::query()->orderBy('name')->get(['id', 'name']),
         ]);
@@ -277,7 +282,7 @@ class StockEntryController extends Controller
     }
 
     /**
-     * @param  'expired'|'active'|null  $expiryFilter
+     * @param  'expired'|'active'|string|null  $expiryFilter
      * @return LengthAwarePaginator<int, EntryStock>
      */
     private function filteredEntries(
@@ -291,8 +296,30 @@ class StockEntryController extends Controller
             ->withQueryString();
     }
 
+    private function normalizeExpiryBucket(mixed $value): ?string
+    {
+        $raw = trim((string) ($value ?? ''));
+        if ($raw === '') {
+            return null;
+        }
+        if (in_array($raw, ['expired', 'safe', 'no_expiry'], true)) {
+            return $raw;
+        }
+        if (preg_match('/^expiring_(\d+)$/', $raw, $matches)) {
+            $days = (int) $matches[1];
+            if (in_array($days, EntryStock::expiringDayBuckets(), true)) {
+                return 'expiring_'.$days;
+            }
+        }
+        if (ctype_digit($raw) && in_array((int) $raw, EntryStock::expiringDayBuckets(), true)) {
+            return 'expiring_'.(int) $raw;
+        }
+
+        return null;
+    }
+
     /**
-     * @param  'expired'|'active'|null  $expiryFilter
+     * @param  'expired'|'active'|string|null  $expiryFilter
      * @return Builder<EntryStock>
      */
     private function baseStockQuery(
@@ -320,6 +347,22 @@ class StockEntryController extends Controller
                 $q->whereNull('exp_date')
                     ->orWhereDate('exp_date', '>=', now()->toDateString());
             });
+        } elseif ($expiryFilter === 'safe') {
+            $query->whereNotNull('exp_date')
+                ->whereDate('exp_date', '>', now()->copy()->addDays(210)->toDateString());
+        } elseif ($expiryFilter === 'no_expiry') {
+            $query->whereNull('exp_date');
+        } elseif (is_string($expiryFilter) && preg_match('/^expiring_(\d+)$/', $expiryFilter, $matches)) {
+            $days = (int) $matches[1];
+            $buckets = EntryStock::expiringDayBuckets();
+            $index = array_search($days, $buckets, true);
+            $lower = $index === 0 || $index === false
+                ? now()->toDateString()
+                : now()->copy()->addDays($buckets[$index - 1] + 1)->toDateString();
+            $upper = now()->copy()->addDays($days)->toDateString();
+            $query->whereNotNull('exp_date')
+                ->whereDate('exp_date', '>=', $lower)
+                ->whereDate('exp_date', '<=', $upper);
         }
 
         if ($search !== '') {
