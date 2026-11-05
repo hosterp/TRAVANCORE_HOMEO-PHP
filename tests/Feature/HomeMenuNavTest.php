@@ -52,10 +52,16 @@ class HomeMenuNavTest extends TestCase
         $home->assertSee(route('packing-slips.create'), false);
         $home->assertSee("e.key === 'F6'", false);
         $home->assertSee(route('holding-invoices.create'), false);
-        $home->assertSee("querySelectorAll('.pharmacy-nav nav a[href]')", false);
-        $home->assertSee("setAttribute('target', '_blank')", false);
+        // Same-tab navigation: do not force every nav link into a new tab.
+        $home->assertDontSee("querySelectorAll('.pharmacy-nav nav a[href]')", false);
+        $home->assertDontSee("setAttribute('target', '_blank')", false);
+        $home->assertSee('window.location.assign(customerInvoiceCreateUrl)', false);
+        $home->assertSee('window.location.assign(packingSlipCreateUrl)', false);
+        $home->assertSee('window.location.assign(holdingInvoiceCreateUrl)', false);
+        // Leave-site warning only when a form is dirty.
         $home->assertSee('beforeunload', false);
-        $home->assertSee('e.returnValue = \'\'', false);
+        $home->assertSee('formIsDirty', false);
+        $home->assertSee('pharmacyMarkFormDirty', false);
         $home->assertSee('pharmacyAllowUnload', false);
         $home->assertSee('pharmacyRevokeUnload', false);
         $home->assertSee('js-cci-nav-link', false);

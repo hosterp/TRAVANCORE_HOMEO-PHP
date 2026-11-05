@@ -37,6 +37,8 @@ class CustomerQuickCreateTest extends TestCase
             ->assertSee('Type to filter or create', false)
             ->assertSee('createCustomerUrl', false)
             ->assertSee('customerCatalog', false)
+            ->assertSee('browse customer names', false)
+            ->assertSee('listCustomerOptions().slice(0, 50)', false)
             ->assertSee('customerNameMatchesQuery', false)
             ->assertSee('resolveCustomerInput', false)
             ->assertSee('invoice-customer-type-filter', false)
@@ -76,6 +78,69 @@ class CustomerQuickCreateTest extends TestCase
             ->assertSee('data-customer-type="b2b"', false)
             ->assertSee('is-active" data-customer-type="b2b"', false)
             ->assertSee("'b2b'", false);
+    }
+
+    public function test_customer_names_list_out_on_ci_b2b_credit_note_and_quotation(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customerName = 'LISTOUT CUSTOMER '.strtoupper(uniqid());
+        PharmacyCustomer::query()->create([
+            'name' => $customerName,
+            'phone' => '9000000099',
+            'is_b2b' => true,
+            'is_b2c' => false,
+        ]);
+
+        $ci = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+        $b2b = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_b2b_invoice' => true,
+        ]);
+        $cn = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_credit_note' => true,
+        ]);
+        $quotation = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_quotation_invoice' => true,
+            'quotation_is_open' => true,
+        ]);
+
+        foreach ([
+            route('customer-invoices.edit', $ci),
+            route('b2b-invoices.edit', $b2b),
+            route('credit-notes.edit', $cn),
+            route('quotations.edit', $quotation),
+        ] as $url) {
+            $this->get($url)
+                ->assertOk()
+                ->assertSee($customerName, false)
+                ->assertSee('customerCatalog', false)
+                ->assertSee('listCustomerOptions().slice(0, 50)', false)
+                ->assertSee('invoice-customer-type-filter', false);
+        }
     }
 
     public function test_quick_store_creates_customer_json(): void

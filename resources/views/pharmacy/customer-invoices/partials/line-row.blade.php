@@ -30,7 +30,7 @@
                     >{{ $m->name }}</option>
                 @endforeach
             </select>
-            <input type="text" class="js-master-combobox-search js-line-medicine-search" value="{{ $medicineLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search js-line-medicine-search" value="{{ $medicineLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-label="Product" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
@@ -42,7 +42,7 @@
                     <option value="{{ $p->id }}" @selected(($line->potency_id ?? null) == $p->id)>{{ $p->name }}</option>
                 @endforeach
             </select>
-            <input type="text" class="js-master-combobox-search" value="{{ $potencyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $potencyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-label="Potency" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
@@ -54,11 +54,11 @@
                     <option value="{{ $c->id }}" @selected(($line->company_id ?? null) == $c->id)>{{ $c->name }}</option>
                 @endforeach
             </select>
-            <input type="text" class="js-master-combobox-search" value="{{ $companyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $companyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-label="Company" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
-    <td><input name="lines[{{ $i }}][batch]" class="js-line-batch" value="{{ $line->batch ?? '' }}"></td>
+    <td><input name="lines[{{ $i }}][batch]" class="js-line-batch" value="{{ $line->batch ?? '' }}" aria-label="Batch"></td>
     @php
         $mfgValue = $line->mfg ?? '';
         $expRaw = $line->exp ?? null;
@@ -70,8 +70,8 @@
             $expValue = is_string($expRaw) ? $expRaw : '';
         }
     @endphp
-    <td><input name="lines[{{ $i }}][mfg]" class="js-line-mfg js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $mfgValue }}"></td>
-    <td><input name="lines[{{ $i }}][exp]" class="js-line-exp js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $expValue }}"></td>
+    <td><input name="lines[{{ $i }}][mfg]" class="js-line-mfg js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $mfgValue }}" aria-label="MFG"></td>
+    <td><input name="lines[{{ $i }}][exp]" class="js-line-exp js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $expValue }}" aria-label="EXP"></td>
     <td>
         <div class="invoice-master-combobox" data-create-url="{{ route('masters.packings.quick-store') }}" data-edit-url="{{ route('masters.packings.quick-update', ['packing' => '__ID__']) }}">
             <select name="lines[{{ $i }}][packing_id]" class="js-line-packing js-line-required invoice-master-select-sr" data-required-label="Pack" tabindex="-1" aria-hidden="true">
@@ -80,7 +80,7 @@
                     <option value="{{ $p->id }}" @selected(($line->packing_id ?? null) == $p->id)>{{ $p->name }}</option>
                 @endforeach
             </select>
-            <input type="text" class="js-master-combobox-search" value="{{ $packingLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $packingLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-label="Pack" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
@@ -92,19 +92,19 @@
                     <option value="{{ $g->id }}" @selected(($line->group_id ?? null) == $g->id)>{{ $g->name }}</option>
                 @endforeach
             </select>
-            <input type="text" class="js-master-combobox-search" value="{{ $groupLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $groupLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-label="Group" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
-    <td><input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][qty]" class="js-line-qty js-line-required" data-required-label="Qty" value="{{ $line->qty ?? '' }}"></td>
-    <td><input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][mrp]" class="js-line-mrp js-line-required" data-required-label="MRP" value="{{ $line->mrp ?? '' }}"></td>
-    <td><input type="number" step="0.01" name="lines[{{ $i }}][discount_percent]" class="js-line-disc" value="{{ $line->discount_percent ?? '0' }}"></td>
-    <td><input type="number" step="0.01" name="lines[{{ $i }}][unit_tp]" class="js-line-unit-tp" value="{{ $line->unit_tp ?? '' }}" readonly></td>
-    <td><input type="number" step="0.01" name="lines[{{ $i }}][unit_p]" class="js-line-unit-p" value="{{ $line->unit_p ?? ($line->mrp ?? '') }}" readonly></td>
-    <td><input type="number" step="0.01" name="lines[{{ $i }}][tax_percent]" class="js-line-tax" value="{{ $line->tax_percent ?? '' }}"></td>
-    <td><input type="number" step="0.01" name="lines[{{ $i }}][tax_amt]" class="js-line-tax-amt" value="{{ $line->tax_amt ?? '' }}" readonly></td>
-    <td><input type="number" step="0.01" name="lines[{{ $i }}][total]" class="js-line-total" value="{{ $line->total ?? '' }}" readonly></td>
-    <td><input name="lines[{{ $i }}][hsn]" class="js-line-hsn" value="{{ $line->hsn ?? '' }}"></td>
+    <td><input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][qty]" class="js-line-qty js-line-required" data-required-label="Qty" value="{{ $line->qty ?? '' }}" aria-label="Qty"></td>
+    <td><input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][mrp]" class="js-line-mrp js-line-required" data-required-label="MRP" value="{{ $line->mrp ?? '' }}" aria-label="MRP"></td>
+    <td><input type="number" step="0.01" name="lines[{{ $i }}][discount_percent]" class="js-line-disc" value="{{ $line->discount_percent ?? '0' }}" aria-label="Discount %"></td>
+    <td><input type="number" step="0.01" name="lines[{{ $i }}][unit_tp]" class="js-line-unit-tp" value="{{ $line->unit_tp ?? '' }}" readonly aria-label="Unit TP"></td>
+    <td><input type="number" step="0.01" name="lines[{{ $i }}][unit_p]" class="js-line-unit-p" value="{{ $line->unit_p ?? ($line->mrp ?? '') }}" readonly aria-label="Unit P"></td>
+    <td><input type="number" step="0.01" name="lines[{{ $i }}][tax_percent]" class="js-line-tax" value="{{ $line->tax_percent ?? '' }}" aria-label="Tax %"></td>
+    <td><input type="number" step="0.01" name="lines[{{ $i }}][tax_amt]" class="js-line-tax-amt" value="{{ $line->tax_amt ?? '' }}" readonly aria-label="Tax amount"></td>
+    <td><input type="number" step="0.01" name="lines[{{ $i }}][total]" class="js-line-total" value="{{ $line->total ?? '' }}" readonly aria-label="Line total"></td>
+    <td><input name="lines[{{ $i }}][hsn]" class="js-line-hsn" value="{{ $line->hsn ?? '' }}" aria-label="HSN"></td>
     <td>
         <div class="invoice-master-combobox" data-create-url="{{ route('masters.racks.quick-store') }}" data-edit-url="{{ route('masters.racks.quick-update', ['rack' => '__ID__']) }}">
             <select name="lines[{{ $i }}][rack_id]" class="js-line-rack invoice-master-select-sr" tabindex="-1" aria-hidden="true">
@@ -113,17 +113,17 @@
                     <option value="{{ $rack->id }}" @selected(($line->rack_id ?? null) == $rack->id)>{{ $rack->name }}</option>
                 @endforeach
             </select>
-            <input type="text" class="js-master-combobox-search" value="{{ $rackLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $rackLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-label="Rack" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
     @unless ($hideLineCheck ?? false)
         <td class="check-col">
-            <input type="checkbox" class="js-line-check" title="Select line to delete">
+            <input type="checkbox" class="js-line-check" title="Select line to delete" aria-label="Select line to delete">
         </td>
     @endunless
     <td class="actions-col">
-        <button type="button" class="btn-ghost btn-sm js-remove-line" title="Delete line">
+        <button type="button" class="btn-ghost btn-sm js-remove-line" title="Delete line" aria-label="Delete line">
             <i class="fa fa-trash"></i>
         </button>
     </td>

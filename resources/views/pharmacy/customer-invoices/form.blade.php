@@ -591,8 +591,14 @@
     $isQuotationForm = $prefix === 'quotations' || (bool) ($invoice->is_quotation_invoice ?? false);
     $isB2bForm = $prefix === 'b2b-invoices' || (bool) ($invoice->is_b2b_invoice ?? false);
     $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
-    $showCustomerTypeFilter = in_array($prefix, ['customer-invoices', 'b2b-invoices', 'holding-invoices', 'packing-slips'], true)
-        && ! $isCreditNoteForm
+    $showCustomerTypeFilter = in_array($prefix, [
+        'customer-invoices',
+        'b2b-invoices',
+        'holding-invoices',
+        'packing-slips',
+        'credit-notes',
+        'quotations',
+    ], true)
         && ! $isDebitNoteForm;
     $holdingCreditFilterOnly = in_array($prefix, ['holding-invoices', 'packing-slips'], true)
         || (bool) ($invoice->is_holding_invoice ?? false)
@@ -666,14 +672,12 @@
         <div class="list-panel form-panel cash-credit-invoice">
             <div class="cci-topbar">
                 <div class="cci-status">
-                    @if (! $isQuotationForm)
-                        <a
-                            class="btn-ghost cci-back-btn"
-                            id="cci-focus-back"
-                            href="{{ route($prefix.'.index') }}"
-                            title="Back to invoice list"
-                        >Back</a>
-                    @endif
+                    <a
+                        class="btn-ghost cci-back-btn"
+                        id="cci-focus-back"
+                        href="{{ route($prefix.'.index') }}"
+                        title="Back to invoice list"
+                    >Back</a>
                     @if ($isReturnNoteForm)
                         <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
                         <span class="cci-status-pill {{ $invoiceState === 'posted' ? 'is-active' : '' }}">Posted</span>
@@ -4513,8 +4517,9 @@
 
     function filterCustomerOptions(query) {
         query = String(query || '').trim();
+        // Empty query: browse customer names (CI / B2B / CN / Quotation list-out).
         if (!query) {
-            return [];
+            return listCustomerOptions().slice(0, 50);
         }
         var starts = [];
         var wordStarts = [];
@@ -4542,10 +4547,8 @@
                     el.classList.toggle('is-active', el === btn);
                 });
                 customerTypeFilter = btn.getAttribute('data-customer-type') || 'all';
-                if (customerSearchField && String(customerSearchField.value || '').trim()) {
+                if (customerSearchField) {
                     renderCustomerSuggestions(customerSearchField.value);
-                } else {
-                    hideCustomerSuggestions();
                 }
             });
         });
@@ -4569,23 +4572,19 @@
             return;
         }
         var typed = String(query || '').trim();
-        if (!typed) {
-            hideCustomerSuggestions();
-            return;
-        }
         customerFiltered = filterCustomerOptions(typed);
         customerSuggestions.innerHTML = '';
         if (!customerFiltered.length) {
             var empty = document.createElement('li');
             empty.setAttribute('role', 'option');
-            if (allowCustomerCreate) {
+            if (typed && allowCustomerCreate) {
                 empty.className = 'invoice-customer-suggestion is-create';
                 empty.textContent = 'Create "' + typed + '"';
                 empty.dataset.create = '1';
                 customerFiltered = [{ __create: true, name: typed }];
             } else {
                 empty.className = 'invoice-customer-suggestion';
-                empty.textContent = 'No customer found';
+                empty.textContent = typed ? 'No customer found' : 'No customers in list';
                 empty.dataset.create = '0';
                 customerFiltered = [];
             }
@@ -4599,10 +4598,10 @@
                 li.textContent = customerOptionName(opt);
                 customerSuggestions.appendChild(li);
             });
-            var hasExact = customerFiltered.some(function (opt) {
+            var hasExact = typed && customerFiltered.some(function (opt) {
                 return customerOptionName(opt).toLowerCase() === typed.toLowerCase();
             });
-            if (allowCustomerCreate && !hasExact) {
+            if (typed && allowCustomerCreate && !hasExact) {
                 var createLi = document.createElement('li');
                 createLi.className = 'invoice-customer-suggestion is-create';
                 createLi.setAttribute('role', 'option');
@@ -4772,18 +4771,20 @@
         });
 
         customerSearchField.addEventListener('focus', function () {
-            if (String(customerSearchField.value || '').trim()) {
-                renderCustomerSuggestions(customerSearchField.value);
-            } else {
-                hideCustomerSuggestions();
-            }
+            // List customer names on focus (no typing required) for CI / B2B / CN / Quotation.
+            renderCustomerSuggestions('');
+            try {
+                customerSearchField.select();
+            } catch (err) {}
         });
 
         customerSearchField.addEventListener('keydown', function (e) {
             if (e.key === 'ArrowDown') {
                 e.preventDefault();
                 if (customerSuggestions && customerSuggestions.hidden) {
-                    renderCustomerSuggestions(customerSearchField.value);
+                    renderCustomerSuggestions(String(customerSearchField.value || '').trim()
+                        ? customerSearchField.value
+                        : '');
                 }
                 if (customerFiltered.length) {
                     customerActiveIndex = (customerActiveIndex + 1) % customerFiltered.length;

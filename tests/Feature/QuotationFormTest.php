@@ -31,6 +31,9 @@ class QuotationFormTest extends TestCase
 
         $this->get(route('quotations.edit', $invoice))
             ->assertOk()
+            ->assertSee('cci-back-btn', false)
+            ->assertSee('>Back</a>', false)
+            ->assertSee(route('quotations.index'), false)
             ->assertSee('QUOTATION')
             ->assertSee($invoice->invoice_number)
             ->assertSee('Draft')

@@ -39,7 +39,7 @@
                 @endforeach
             </select>
             <input type="hidden" name="lines[{{ $i }}][medicine_name]" class="js-master-name-snapshot" value="{{ $medicineLabel }}">
-            <input type="text" class="js-master-combobox-search" value="{{ $medicineLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $medicineLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-label="Product" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
@@ -69,7 +69,7 @@
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
-    <td><input name="lines[{{ $i }}][batch]" class="js-line-batch" value="{{ $line->batch ?? '' }}"></td>
+    <td><input name="lines[{{ $i }}][batch]" class="js-line-batch" value="{{ $line->batch ?? '' }}" aria-label="Batch"></td>
     <td>
         <div class="invoice-master-combobox" data-create-url="{{ route('masters.packings.quick-store') }}">
             <select name="lines[{{ $i }}][packing_id]" class="js-line-packing js-line-required invoice-master-select-sr" data-required-label="Pack" tabindex="-1" aria-hidden="true">
@@ -96,7 +96,7 @@
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
-    <td><input name="lines[{{ $i }}][hsn]" class="js-line-hsn" value="{{ $line->hsn ?? '' }}" placeholder="HSN"></td>
+    <td><input name="lines[{{ $i }}][hsn]" class="js-line-hsn" value="{{ $line->hsn ?? '' }}" placeholder="HSN" aria-label="HSN"></td>
     @php
         $mfdValue = $line->mfd ?? '';
         $expRaw = $line->exp ?? null;
@@ -108,16 +108,16 @@
             $expValue = is_string($expRaw) ? $expRaw : '';
         }
     @endphp
-    <td><input name="lines[{{ $i }}][mfd]" class="js-line-mfd js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $mfdValue }}"></td>
-    <td><input name="lines[{{ $i }}][exp]" class="js-line-exp js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $expValue }}"></td>
-    <td class="num"><input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][mrp]" class="js-line-mrp js-line-required" data-required-label="MRP" value="{{ $line->mrp ?? '' }}"></td>
-    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][ordered_qty]" class="js-line-ordered" value="{{ $line->ordered_qty ?? '0' }}"></td>
-    <td class="num"><input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][received_qty]" class="js-line-received js-line-required" data-required-label="Received qty" value="{{ $line->received_qty ?? ($line->qty ?? '') }}"></td>
-    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][free_qty]" class="js-line-free" value="{{ $line->free_qty ?? '0' }}"></td>
-    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][discount_percent]" class="js-line-disc" value="{{ $line->discount_percent ?? '0' }}"></td>
-    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][u_price]" class="js-line-uprice" value="{{ $line->u_price ?? '' }}"></td>
-    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][tax_percent]" class="js-line-tax" value="{{ $line->tax_percent ?? '' }}"></td>
-    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][grand_total]" class="js-line-total" value="{{ $line->grand_total ?? '' }}" readonly></td>
+    <td><input name="lines[{{ $i }}][mfd]" class="js-line-mfd js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $mfdValue }}" aria-label="MFG"></td>
+    <td><input name="lines[{{ $i }}][exp]" class="js-line-exp js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $expValue }}" aria-label="EXP"></td>
+    <td class="num"><input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][mrp]" class="js-line-mrp js-line-required" data-required-label="MRP" value="{{ $line->mrp ?? '' }}" aria-label="MRP"></td>
+    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][ordered_qty]" class="js-line-ordered" value="{{ $line->ordered_qty ?? '0' }}" aria-label="Ordered qty"></td>
+    <td class="num"><input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][received_qty]" class="js-line-received js-line-required" data-required-label="Received qty" value="{{ $line->received_qty ?? ($line->qty ?? '') }}" aria-label="Received qty"></td>
+    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][free_qty]" class="js-line-free" value="{{ $line->free_qty ?? '0' }}" aria-label="Free qty"></td>
+    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][discount_percent]" class="js-line-disc" value="{{ $line->discount_percent ?? '0' }}" aria-label="Discount %"></td>
+    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][u_price]" class="js-line-uprice" value="{{ $line->u_price ?? '' }}" aria-label="Unit price"></td>
+    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][tax_percent]" class="js-line-tax" value="{{ $line->tax_percent ?? '' }}" aria-label="Tax %"></td>
+    <td class="num"><input type="number" step="0.01" name="lines[{{ $i }}][grand_total]" class="js-line-total" value="{{ $line->grand_total ?? '' }}" readonly aria-label="Line total"></td>
     <td>
         <div class="invoice-master-combobox" data-create-url="{{ route('masters.racks.quick-store') }}">
             <select name="lines[{{ $i }}][rack_id]" class="js-line-rack invoice-master-select-sr" tabindex="-1" aria-hidden="true">

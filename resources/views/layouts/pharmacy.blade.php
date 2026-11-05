@@ -202,29 +202,56 @@
     var packingSlipCreateUrl = @json(route('packing-slips.create'), JSON_UNESCAPED_SLASHES);
     var holdingInvoiceCreateUrl = @json(route('holding-invoices.create'), JSON_UNESCAPED_SLASHES);
 
-    // Each top-nav menu link opens in a new browser tab.
-    document.querySelectorAll('.pharmacy-nav nav a[href]').forEach(function (link) {
-        link.setAttribute('target', '_blank');
-        link.setAttribute('rel', 'noopener noreferrer');
-    });
+    // Same-tab navigation by default. Print / explicit download links may still use target=_blank.
+    // (Do not force target=_blank on every top-nav link.)
 
-    // Warn only when the browser tab/window is closed — never for in-app navigation.
+    // Leave-site warning only when a tracked form is dirty — never on clean Home/list pages.
     var allowUnload = false;
+    var formIsDirty = false;
     window.pharmacyAllowUnload = function () {
         allowUnload = true;
+        formIsDirty = false;
     };
     window.pharmacyRevokeUnload = function () {
         allowUnload = false;
     };
+    window.pharmacyMarkFormDirty = function () {
+        formIsDirty = true;
+        allowUnload = false;
+    };
+    window.pharmacyMarkFormClean = function () {
+        formIsDirty = false;
+    };
     window.addEventListener('beforeunload', function (e) {
-        if (allowUnload) {
+        if (allowUnload || !formIsDirty) {
             return;
         }
         e.preventDefault();
         e.returnValue = '';
     });
+    document.addEventListener('input', function (e) {
+        var el = e.target;
+        if (!el || !el.closest) {
+            return;
+        }
+        if (el.closest('#invoice-form, .odoo-form-sheet-wrap, .list-panel.form-panel form, form.invoice-form, form.si-form')) {
+            formIsDirty = true;
+            allowUnload = false;
+        }
+    }, true);
+    document.addEventListener('change', function (e) {
+        var el = e.target;
+        if (!el || !el.closest) {
+            return;
+        }
+        if (el.closest('#invoice-form, .odoo-form-sheet-wrap, .list-panel.form-panel form, form.invoice-form, form.si-form')) {
+            formIsDirty = true;
+            allowUnload = false;
+        }
+    }, true);
     document.addEventListener('submit', function () {
         allowUnload = true;
+        formIsDirty = false;
     }, true);
     document.addEventListener('click', function (e) {
         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
@@ -292,23 +319,26 @@
         }
 
         if (e.key === 'F2') {
-            // F2 opens a new Customer Invoice (Odoo-style pharmacy shortcut).
+            // F2 opens a new Customer Invoice in the same tab.
             e.preventDefault();
-            window.open(customerInvoiceCreateUrl, '_blank', 'noopener,noreferrer');
+            allowUnload = true;
+            window.location.assign(customerInvoiceCreateUrl);
             return;
         }
 
         if (e.key === 'F5') {
-            // F5 opens a new Packing Slip (overrides browser refresh).
+            // F5 opens a new Packing Slip in the same tab (overrides browser refresh).
             e.preventDefault();
-            window.open(packingSlipCreateUrl, '_blank', 'noopener,noreferrer');
+            allowUnload = true;
+            window.location.assign(packingSlipCreateUrl);
             return;
         }
 
         if (e.key === 'F6') {
-            // F6 opens a new Holding Invoice.
+            // F6 opens a new Holding Invoice in the same tab.
             e.preventDefault();
-            window.open(holdingInvoiceCreateUrl, '_blank', 'noopener,noreferrer');
+            allowUnload = true;
+            window.location.assign(holdingInvoiceCreateUrl);
         }
     });
 })();
