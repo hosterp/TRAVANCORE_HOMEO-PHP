@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pharmacy;
 
+use App\Http\Controllers\Concerns\ParsesReportFilterInput;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerInvoice;
 use App\Models\PharmacyCompany;
@@ -24,6 +25,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SalesReportController extends Controller
 {
+    use ParsesReportFilterInput;
+
     public function __construct(
         private readonly WkhtmlToPdf $wkhtmlToPdf,
     ) {}
@@ -209,39 +212,41 @@ class SalesReportController extends Controller
     protected function validatedFilters(Request $request): array
     {
         $data = $request->validate([
-            'pharmacy_customer_id' => ['nullable', 'exists:pharmacy_customers,id'],
-            'responsible_person_id' => ['nullable', 'exists:pharmacy_responsibles,id'],
-            'medicine_id' => ['nullable', 'exists:pharmacy_medicines,id'],
-            'date_from' => ['nullable', 'date'],
-            'date_to' => ['nullable', 'date'],
-            'company_id' => ['nullable', 'exists:pharmacy_companies,id'],
+            'pharmacy_customer_id' => ['nullable'],
+            'responsible_person_id' => ['nullable'],
+            'medicine_id' => ['nullable'],
+            'date_from' => ['nullable', 'string', 'max:20'],
+            'date_to' => ['nullable', 'string', 'max:20'],
+            'company_id' => ['nullable'],
             'payment_mode' => ['nullable', 'in:cash,credit,upi,card,cheque'],
-            'group_id' => ['nullable', 'exists:pharmacy_groups,id'],
+            'group_id' => ['nullable'],
             'state_id' => ['nullable', 'string', 'max:80'],
-            'potency_id' => ['nullable', 'exists:pharmacy_potencies,id'],
-            'packing_id' => ['nullable', 'exists:pharmacy_packings,id'],
-            'pharmacy_doctor_id' => ['nullable', 'exists:pharmacy_doctors,id'],
+            'potency_id' => ['nullable'],
+            'packing_id' => ['nullable'],
+            'pharmacy_doctor_id' => ['nullable'],
             'get_sales' => ['nullable'],
             'print' => ['nullable'],
         ]);
+
+        $this->normalizeReportDates($data, ['date_from', 'date_to']);
 
         if (! empty($data['date_from']) && ! empty($data['date_to']) && $data['date_from'] > $data['date_to']) {
             [$data['date_from'], $data['date_to']] = [$data['date_to'], $data['date_from']];
         }
 
         return [
-            'pharmacy_customer_id' => $data['pharmacy_customer_id'] ?? null,
-            'responsible_person_id' => $data['responsible_person_id'] ?? null,
-            'medicine_id' => $data['medicine_id'] ?? null,
+            'pharmacy_customer_id' => $this->resolveMasterId($data['pharmacy_customer_id'] ?? null, PharmacyCustomer::class),
+            'responsible_person_id' => $this->resolveMasterId($data['responsible_person_id'] ?? null, PharmacyResponsible::class),
+            'medicine_id' => $this->resolveMasterId($data['medicine_id'] ?? null, PharmacyMedicine::class),
             'date_from' => $data['date_from'] ?? null,
             'date_to' => $data['date_to'] ?? null,
-            'company_id' => $data['company_id'] ?? null,
+            'company_id' => $this->resolveMasterId($data['company_id'] ?? null, PharmacyCompany::class),
             'payment_mode' => $data['payment_mode'] ?? null,
-            'group_id' => $data['group_id'] ?? null,
-            'state_id' => $data['state_id'] ?? null,
-            'potency_id' => $data['potency_id'] ?? null,
-            'packing_id' => $data['packing_id'] ?? null,
-            'pharmacy_doctor_id' => $data['pharmacy_doctor_id'] ?? null,
+            'group_id' => $this->resolveMasterId($data['group_id'] ?? null, PharmacyGroup::class),
+            'state_id' => filled($data['state_id'] ?? null) ? (string) $data['state_id'] : null,
+            'potency_id' => $this->resolveMasterId($data['potency_id'] ?? null, PharmacyPotency::class),
+            'packing_id' => $this->resolveMasterId($data['packing_id'] ?? null, PharmacyPacking::class),
+            'pharmacy_doctor_id' => $this->resolveMasterId($data['pharmacy_doctor_id'] ?? null, PharmacyDoctor::class),
         ];
     }
 

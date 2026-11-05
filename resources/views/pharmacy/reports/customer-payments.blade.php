@@ -4,8 +4,47 @@
 
 @section('content')
 @php
+    $fmtDate = function ($value) {
+        if (! $value) {
+            return '';
+        }
+        try {
+            return \Illuminate\Support\Carbon::parse($value)->format('d/m/Y');
+        } catch (\Throwable) {
+            return (string) $value;
+        }
+    };
+    $customerLabel = function ($customer) {
+        return trim($customer->name.($customer->place ? ', '.$customer->place : ''));
+    };
+    $selectedCustomerLabel = function ($customers, $id) use ($customerLabel) {
+        if (! $id) {
+            return '';
+        }
+        foreach ($customers as $customer) {
+            if ((int) $customer->id === (int) $id) {
+                return $customerLabel($customer);
+            }
+        }
+
+        return '';
+    };
+    $selectedUserName = function ($users, $id) {
+        if (! $id) {
+            return '';
+        }
+        foreach ($users as $user) {
+            if ((int) $user->id === (int) $id) {
+                return (string) $user->name;
+            }
+        }
+
+        return '';
+    };
     $fromValue = $from ?? $dateFrom ?? now()->startOfMonth()->toDateString();
     $toValue = $to ?? $dateTo ?? now()->toDateString();
+    $fromDisplay = $fmtDate($fromValue);
+    $toDisplay = $fmtDate($toValue);
     $selectedCustomerId = $customerId ?? '';
     $selectedUserId = $userId ?? '';
     $receiptValue = $receiptNumber ?? '';
@@ -31,23 +70,31 @@
         <div class="cashbook-filters customer-payment-report-filters">
             <label class="cashbook-field" for="cpr_from">
                 <span>Date From</span>
-                <input id="cpr_from" class="odoo-input" type="date" name="from" value="{{ $fromValue }}" required>
+                <input id="cpr_from" class="odoo-input rpt-date-input" type="text" name="from" value="{{ $fromDisplay }}" placeholder="dd/mm/yyyy" autocomplete="off" required>
             </label>
             <label class="cashbook-field" for="cpr_to">
                 <span>Date To</span>
-                <input id="cpr_to" class="odoo-input" type="date" name="to" value="{{ $toValue }}" required>
+                <input id="cpr_to" class="odoo-input rpt-date-input" type="text" name="to" value="{{ $toDisplay }}" placeholder="dd/mm/yyyy" autocomplete="off" required>
             </label>
             <label class="cashbook-field cashbook-field-wide" for="cpr_customer">
                 <span>Customer Name</span>
-                <select id="cpr_customer" class="odoo-input" name="pharmacy_customer_id">
-                    <option value="">—</option>
+                <input type="hidden" name="pharmacy_customer_id" id="cpr-customer-id" value="{{ $selectedCustomerId }}">
+                <input
+                    id="cpr_customer"
+                    class="odoo-input"
+                    type="text"
+                    list="cpr-customer-options"
+                    value="{{ $selectedCustomerLabel($customers, $selectedCustomerId) }}"
+                    placeholder="Type to filter…"
+                    autocomplete="off"
+                    data-rpt-master="cpr-customer-id"
+                    data-rpt-list="cpr-customer-options"
+                >
+                <datalist id="cpr-customer-options">
                     @foreach ($customers as $customer)
-                        @php
-                            $label = trim($customer->name.($customer->place ? ', '.$customer->place : ''));
-                        @endphp
-                        <option value="{{ $customer->id }}" @selected((string) $selectedCustomerId === (string) $customer->id)>{{ $label }}</option>
+                        <option value="{{ $customerLabel($customer) }}" data-id="{{ $customer->id }}"></option>
                     @endforeach
-                </select>
+                </datalist>
             </label>
             <label class="cashbook-field" for="cpr_receipt">
                 <span>Receipt Number</span>
@@ -63,12 +110,23 @@
             </label>
             <label class="cashbook-field" for="cpr_user">
                 <span>User</span>
-                <select id="cpr_user" class="odoo-input" name="user_id">
-                    <option value="">—</option>
+                <input type="hidden" name="user_id" id="cpr-user-id" value="{{ $selectedUserId }}">
+                <input
+                    id="cpr_user"
+                    class="odoo-input"
+                    type="text"
+                    list="cpr-user-options"
+                    value="{{ $selectedUserName($users, $selectedUserId) }}"
+                    placeholder="Type to filter…"
+                    autocomplete="off"
+                    data-rpt-master="cpr-user-id"
+                    data-rpt-list="cpr-user-options"
+                >
+                <datalist id="cpr-user-options">
                     @foreach ($users as $user)
-                        <option value="{{ $user->id }}" @selected((string) $selectedUserId === (string) $user->id)>{{ $user->name }}</option>
+                        <option value="{{ $user->name }}" data-id="{{ $user->id }}"></option>
                     @endforeach
-                </select>
+                </datalist>
             </label>
             <div class="cashbook-actions">
                 <button class="btn-primary" type="submit" name="view" value="1">View</button>
@@ -138,6 +196,7 @@
         </div>
     </form>
 </div>
+@include('pharmacy.reports.partials.report-datalist-sync')
 @endsection
 
 @push('styles')

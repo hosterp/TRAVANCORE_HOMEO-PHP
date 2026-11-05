@@ -71,7 +71,8 @@
         font-weight: 700;
         color: #111;
     }
-    .cpir-field input[type="date"],
+    .cpir-field input.rpt-date-input,
+    .cpir-field input[type="text"],
     .cpir-field select {
         width: 100%;
         height: 36px;
@@ -82,7 +83,7 @@
         background: #fff;
         box-sizing: border-box;
     }
-    .cpir-field input[type="date"] {
+    .cpir-field input.rpt-date-input {
         background: #e2e2ff;
         border-color: #c4c4f5;
     }
@@ -137,33 +138,77 @@
         </div>
 
         <form method="get" id="cpir-form">
+            @php
+                $fmtDate = function ($value) {
+                    if (! $value) {
+                        return '';
+                    }
+                    try {
+                        return \Illuminate\Support\Carbon::parse($value)->format('d/m/Y');
+                    } catch (\Throwable) {
+                        return (string) $value;
+                    }
+                };
+                $selectedName = function ($items, $id) {
+                    if (! $id) {
+                        return '';
+                    }
+                    foreach ($items as $item) {
+                        if ((int) $item->id === (int) $id) {
+                            return (string) $item->name;
+                        }
+                    }
+
+                    return '';
+                };
+            @endphp
             <div class="cpir-body">
                 <div class="cpir-field">
                     <label for="cpir-customer">Customer</label>
-                    <select id="cpir-customer" name="pharmacy_customer_id">
-                        <option value=""></option>
+                    <input type="hidden" name="pharmacy_customer_id" id="cpir-customer-id" value="{{ $f['pharmacy_customer_id'] ?? '' }}">
+                    <input
+                        id="cpir-customer"
+                        type="text"
+                        list="cpir-customer-options"
+                        value="{{ $selectedName($customers, $f['pharmacy_customer_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="cpir-customer-id"
+                        data-rpt-list="cpir-customer-options"
+                    >
+                    <datalist id="cpir-customer-options">
                         @foreach ($customers as $customer)
-                            <option value="{{ $customer->id }}" @selected((string) ($f['pharmacy_customer_id'] ?? '') === (string) $customer->id)>{{ $customer->name }}</option>
+                            <option value="{{ $customer->name }}" data-id="{{ $customer->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
                 <div class="cpir-field">
                     <label for="cpir-date-from">Date From</label>
-                    <input id="cpir-date-from" type="date" name="date_from" value="{{ $f['date_from'] ?? '' }}">
+                    <input id="cpir-date-from" class="rpt-date-input" type="text" name="date_from" value="{{ $fmtDate($f['date_from'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
                 </div>
 
                 <div class="cpir-field">
                     <label for="cpir-responsible">Responsible Person</label>
-                    <select id="cpir-responsible" name="responsible_person_id">
-                        <option value=""></option>
+                    <input type="hidden" name="responsible_person_id" id="cpir-responsible-id" value="{{ $f['responsible_person_id'] ?? '' }}">
+                    <input
+                        id="cpir-responsible"
+                        type="text"
+                        list="cpir-responsible-options"
+                        value="{{ $selectedName($responsibles, $f['responsible_person_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="cpir-responsible-id"
+                        data-rpt-list="cpir-responsible-options"
+                    >
+                    <datalist id="cpir-responsible-options">
                         @foreach ($responsibles as $responsible)
-                            <option value="{{ $responsible->id }}" @selected((string) ($f['responsible_person_id'] ?? '') === (string) $responsible->id)>{{ $responsible->name }}</option>
+                            <option value="{{ $responsible->name }}" data-id="{{ $responsible->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
                 <div class="cpir-field">
                     <label for="cpir-date-to">Date To</label>
-                    <input id="cpir-date-to" type="date" name="date_to" value="{{ $f['date_to'] ?? '' }}">
+                    <input id="cpir-date-to" class="rpt-date-input" type="text" name="date_to" value="{{ $fmtDate($f['date_to'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
                 </div>
             </div>
 
@@ -184,4 +229,5 @@
         </form>
     </div>
 </div>
+@include('pharmacy.reports.partials.report-datalist-sync')
 @endsection

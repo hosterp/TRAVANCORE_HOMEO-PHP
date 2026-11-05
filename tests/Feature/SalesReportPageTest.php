@@ -55,6 +55,8 @@ class SalesReportPageTest extends TestCase
         $response->assertSee('Due Days');
         $response->assertSee('sr-filters', false);
         $response->assertSee('Set filters and click Get Sales.');
+        $response->assertSee('dd/mm/yyyy', false);
+        $response->assertDontSee('<select id="sr-customer"', false);
         $response->assertSee('formaction="'.route('reports.sales.excel').'"', false);
         $response->assertSee('formaction="'.route('reports.sales.pdf').'"', false);
         $response->assertDontSee('window.print', false);

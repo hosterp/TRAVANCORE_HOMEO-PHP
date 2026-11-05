@@ -106,7 +106,6 @@
 
                 <div class="master-menu-section">Tax report</div>
                 <a href="{{ route('reports.tax') }}">GST TAX report (Sales)</a>
-                <a href="{{ route('reports.purchase-tax') }}">Purchase Tax Report</a>
 
                 <div class="master-menu-section">Expense Book</div>
                 <a href="{{ route('expense-books.index') }}">Expense Book</a>

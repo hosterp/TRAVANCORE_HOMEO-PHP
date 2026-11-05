@@ -71,7 +71,8 @@
         font-weight: 700;
         color: #111;
     }
-    .cir-field input[type="date"],
+    .cir-field input.rpt-date-input,
+    .cir-field input[type="text"],
     .cir-field select {
         width: 100%;
         height: 36px;
@@ -82,7 +83,7 @@
         background: #fff;
         box-sizing: border-box;
     }
-    .cir-field input[type="date"] {
+    .cir-field input.rpt-date-input {
         background: #e2e2ff;
         border-color: #c4c4f5;
     }
@@ -135,71 +136,155 @@
         </div>
 
         <form method="get" action="{{ route('reports.customer-invoices.print') }}" id="cir-form" target="_blank">
+            @php
+                $fmtDate = function ($value) {
+                    if (! $value) {
+                        return '';
+                    }
+                    try {
+                        return \Illuminate\Support\Carbon::parse($value)->format('d/m/Y');
+                    } catch (\Throwable) {
+                        return (string) $value;
+                    }
+                };
+                $selectedName = function ($items, $id) {
+                    if (! $id) {
+                        return '';
+                    }
+                    foreach ($items as $item) {
+                        if ((int) $item->id === (int) $id) {
+                            return (string) $item->name;
+                        }
+                    }
+
+                    return '';
+                };
+            @endphp
             <div class="cir-body">
                 <div class="cir-field">
                     <label for="cir-date-from">Date From</label>
-                    <input id="cir-date-from" type="date" name="date_from" value="{{ $f['date_from'] ?? '' }}">
+                    <input id="cir-date-from" class="rpt-date-input" type="text" name="date_from" value="{{ $fmtDate($f['date_from'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
                 </div>
                 <div class="cir-field">
                     <label for="cir-date-to">Date To</label>
-                    <input id="cir-date-to" type="date" name="date_to" value="{{ $f['date_to'] ?? '' }}">
+                    <input id="cir-date-to" class="rpt-date-input" type="text" name="date_to" value="{{ $fmtDate($f['date_to'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
                 </div>
 
                 <div class="cir-field">
                     <label for="cir-customer">Customer</label>
-                    <select id="cir-customer" name="pharmacy_customer_id">
-                        <option value=""></option>
+                    <input type="hidden" name="pharmacy_customer_id" id="cir-customer-id" value="{{ $f['pharmacy_customer_id'] ?? '' }}">
+                    <input
+                        id="cir-customer"
+                        type="text"
+                        list="cir-customer-options"
+                        value="{{ $selectedName($customers, $f['pharmacy_customer_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="cir-customer-id"
+                        data-rpt-list="cir-customer-options"
+                    >
+                    <datalist id="cir-customer-options">
                         @foreach ($customers as $customer)
-                            <option value="{{ $customer->id }}" @selected((string) ($f['pharmacy_customer_id'] ?? '') === (string) $customer->id)>{{ $customer->name }}</option>
+                            <option value="{{ $customer->name }}" data-id="{{ $customer->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
                 <div class="cir-field">
                     <label for="cir-product">Product</label>
-                    <select id="cir-product" name="medicine_id">
-                        <option value=""></option>
+                    <input type="hidden" name="medicine_id" id="cir-product-id" value="{{ $f['medicine_id'] ?? '' }}">
+                    <input
+                        id="cir-product"
+                        type="text"
+                        list="cir-product-options"
+                        value="{{ $selectedName($medicines, $f['medicine_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="cir-product-id"
+                        data-rpt-list="cir-product-options"
+                    >
+                    <datalist id="cir-product-options">
                         @foreach ($medicines as $medicine)
-                            <option value="{{ $medicine->id }}" @selected((string) ($f['medicine_id'] ?? '') === (string) $medicine->id)>{{ $medicine->name }}</option>
+                            <option value="{{ $medicine->name }}" data-id="{{ $medicine->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
 
                 <div class="cir-field">
                     <label for="cir-potency">Potency</label>
-                    <select id="cir-potency" name="potency_id">
-                        <option value=""></option>
+                    <input type="hidden" name="potency_id" id="cir-potency-id" value="{{ $f['potency_id'] ?? '' }}">
+                    <input
+                        id="cir-potency"
+                        type="text"
+                        list="cir-potency-options"
+                        value="{{ $selectedName($potencies, $f['potency_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="cir-potency-id"
+                        data-rpt-list="cir-potency-options"
+                    >
+                    <datalist id="cir-potency-options">
                         @foreach ($potencies as $potency)
-                            <option value="{{ $potency->id }}" @selected((string) ($f['potency_id'] ?? '') === (string) $potency->id)>{{ $potency->name }}</option>
+                            <option value="{{ $potency->name }}" data-id="{{ $potency->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
                 <div class="cir-field">
                     <label for="cir-group">Group</label>
-                    <select id="cir-group" name="group_id">
-                        <option value=""></option>
+                    <input type="hidden" name="group_id" id="cir-group-id" value="{{ $f['group_id'] ?? '' }}">
+                    <input
+                        id="cir-group"
+                        type="text"
+                        list="cir-group-options"
+                        value="{{ $selectedName($groups, $f['group_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="cir-group-id"
+                        data-rpt-list="cir-group-options"
+                    >
+                    <datalist id="cir-group-options">
                         @foreach ($groups as $group)
-                            <option value="{{ $group->id }}" @selected((string) ($f['group_id'] ?? '') === (string) $group->id)>{{ $group->name }}</option>
+                            <option value="{{ $group->name }}" data-id="{{ $group->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
 
                 <div class="cir-field">
                     <label for="cir-company">Company</label>
-                    <select id="cir-company" name="company_id">
-                        <option value=""></option>
+                    <input type="hidden" name="company_id" id="cir-company-id" value="{{ $f['company_id'] ?? '' }}">
+                    <input
+                        id="cir-company"
+                        type="text"
+                        list="cir-company-options"
+                        value="{{ $selectedName($companies, $f['company_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="cir-company-id"
+                        data-rpt-list="cir-company-options"
+                    >
+                    <datalist id="cir-company-options">
                         @foreach ($companies as $company)
-                            <option value="{{ $company->id }}" @selected((string) ($f['company_id'] ?? '') === (string) $company->id)>{{ $company->name }}</option>
+                            <option value="{{ $company->name }}" data-id="{{ $company->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
                 <div class="cir-field">
                     <label for="cir-packing">Packing</label>
-                    <select id="cir-packing" name="packing_id">
-                        <option value=""></option>
+                    <input type="hidden" name="packing_id" id="cir-packing-id" value="{{ $f['packing_id'] ?? '' }}">
+                    <input
+                        id="cir-packing"
+                        type="text"
+                        list="cir-packing-options"
+                        value="{{ $selectedName($packings, $f['packing_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="cir-packing-id"
+                        data-rpt-list="cir-packing-options"
+                    >
+                    <datalist id="cir-packing-options">
                         @foreach ($packings as $packing)
-                            <option value="{{ $packing->id }}" @selected((string) ($f['packing_id'] ?? '') === (string) $packing->id)>{{ $packing->name }}</option>
+                            <option value="{{ $packing->name }}" data-id="{{ $packing->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
             </div>
 
@@ -210,4 +295,5 @@
         </form>
     </div>
 </div>
+@include('pharmacy.reports.partials.report-datalist-sync')
 @endsection
