@@ -12,6 +12,7 @@ use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class HoldingInvoiceImportTest extends TestCase
@@ -43,6 +44,7 @@ class HoldingInvoiceImportTest extends TestCase
             ->assertOk()
             ->assertSee('Import to Invoice')
             ->assertSee('btn-holding-import-to-invoice', false)
+            ->assertSee('js-open-holding-import-wizard', false)
             ->assertSee(route('holding-invoices.import-to-invoice', $holding), false);
     }
 
@@ -50,6 +52,7 @@ class HoldingInvoiceImportTest extends TestCase
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
 
         $this->actingAs($user);
 
@@ -95,7 +98,9 @@ class HoldingInvoiceImportTest extends TestCase
             'hsn' => '3004',
         ]);
 
-        $response = $this->post(route('holding-invoices.import-to-invoice', $holding));
+        $response = $this->post(route('holding-invoices.import-to-invoice', $holding), [
+            'password' => 'staff123',
+        ]);
 
         $invoice = CustomerInvoice::query()
             ->where('is_holding_invoice', false)

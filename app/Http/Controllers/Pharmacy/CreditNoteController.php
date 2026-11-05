@@ -151,13 +151,99 @@ class CreditNoteController extends CustomerInvoiceController
             return back()->withInput()->withErrors($e->errors());
         }
 
+        // F12 / Pay password: save credit note, then pay + print (same as cash/credit invoices).
+        if ($request->boolean('pay_after_save')) {
+            return $this->pay($request, $credit_note->fresh('lines') ?? $credit_note);
+        }
+
         $redirect = redirect()->route('credit-notes.edit', $credit_note)->with('status', 'Credit note saved.');
+
+        if ($request->boolean('open_pay')) {
+            return $redirect->with('open_pay', true);
+        }
 
         if ($request->boolean('open_hold')) {
             return $redirect->with('open_hold', true);
         }
 
         return $redirect;
+    }
+
+    /**
+     * Import credit note into a new cash/credit customer invoice (staff password required).
+     */
+    public function importToInvoice(Request $request, CustomerInvoice $credit_note): RedirectResponse
+    {
+        if (! $credit_note->is_credit_note) {
+            return back()->withErrors(['state' => 'Not a credit note.']);
+        }
+
+        if ($credit_note->state === 'cancelled') {
+            return back()->withErrors(['state' => 'Cancelled credit notes cannot be imported.']);
+        }
+
+        $data = $request->validate(['password' => ['required', 'string']]);
+
+        if (! $request->user() || ! $request->user()->verifyStaffPassword($data['password'])) {
+            return back()->withErrors(['password' => 'Invalid Staff Password.']);
+        }
+
+        $credit_note->load('lines');
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $credit_note->pharmacy_customer_id,
+            'phone_no' => $credit_note->phone_no,
+            'address' => $credit_note->address,
+            'gst_type' => $credit_note->gst_type ?: 'minus',
+            'payment_mode' => $credit_note->payment_mode ?: 'cash',
+            'responsible_person_id' => $credit_note->responsible_person_id,
+            'pharmacy_doctor_id' => $credit_note->pharmacy_doctor_id,
+            'discount_category_id' => $credit_note->discount_category_id,
+            'discount_type' => $credit_note->discount_type ?: 'percentage',
+            'discount_rate' => $credit_note->discount_rate ?: 0,
+            'discount_total' => $credit_note->discount_total ?: 0,
+            'expense' => 0,
+            'expense_amt' => 0,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_credit_note' => false,
+            'is_debit_note' => false,
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+            'billed_by' => auth()->id(),
+        ]);
+
+        $lines = $credit_note->lines->map(fn ($line) => [
+            'medicine_id' => $line->medicine_id,
+            'potency_id' => $line->potency_id,
+            'company_id' => $line->company_id,
+            'packing_id' => $line->packing_id,
+            'group_id' => $line->group_id,
+            'rack_id' => $line->rack_id,
+            'entry_stock_id' => $line->entry_stock_id,
+            'batch' => $line->batch,
+            'mfg' => $line->mfg,
+            'exp' => optional($line->exp)->toDateString(),
+            'qty' => abs((float) $line->qty),
+            'mrp' => $line->mrp,
+            'discount_percent' => $line->discount_percent,
+            'tax_percent' => $line->tax_percent,
+            'unit_p' => $line->unit_p,
+            'hsn' => $line->hsn,
+        ])->all();
+
+        $this->syncLines($invoice, $lines);
+        $this->service->recalculate($invoice->fresh('lines'));
+
+        $credit_note->update([
+            'state' => 'moved_to_holding',
+            'status' => 'moved_to_holding',
+        ]);
+
+        return redirect()->route('customer-invoices.edit', $invoice)
+            ->with('status', 'Credit note imported to invoice '.$invoice->displayNumber().'.');
     }
 
     public function post(Request $request, CustomerInvoice $credit_note): RedirectResponse

@@ -219,6 +219,23 @@ class CustomerInvoiceController extends Controller
 
         $this->rememberWorkTimerState($request, (int) $customerInvoice->id);
 
+        // F12 / Pay password submit: save lines first, then register payment and open print.
+        if ($request->boolean('pay_after_save')) {
+            $fresh = $customerInvoice->fresh('lines') ?? $customerInvoice;
+            $balance = round((float) ($fresh->balance ?? $fresh->total ?? 0), 2);
+            if ($balance > 0) {
+                $request->merge([
+                    'payment_amount' => $balance,
+                    'cash_given' => $request->input('cash_given', $balance),
+                    'payment_mode' => $request->input('payment_mode', $fresh->payment_mode ?: 'cash'),
+                    'payment_date' => $request->input('payment_date', now()->toDateString()),
+                    'payment_ref' => $request->input('payment_ref', $fresh->displayNumber()),
+                ]);
+            }
+
+            return $this->pay($request, $fresh);
+        }
+
         $redirect = redirect()->route('customer-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
 
         // Save full bill first, then open Hold / Pay wizards so lines are not trimmed.

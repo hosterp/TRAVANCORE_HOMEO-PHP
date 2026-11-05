@@ -150,6 +150,7 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('data-required-label="Group"', false);
         $response->assertSee('js-open-hold-wizard', false);
         $response->assertSee("e.key === 'F10'", false);
+        $response->assertSee('setupInvoiceF12Shortcut', false);
         $response->assertSee("e.key === 'F12'", false);
         $response->assertSee("e.key === 'F2'", false);
         $response->assertSee("e.key === 'F5'", false);

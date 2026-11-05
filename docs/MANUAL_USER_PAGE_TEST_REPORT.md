@@ -132,5 +132,11 @@ All suite-backed Fail rows from this sheet were fixed. Full suite: **396 passed 
 
 _None open from this sheet after the master-save perf fix (2026-11-05)._
 
+## Related: client requirements still not fixed
+
+Open + Partial client invoice / stock / payment issues (separate from this smoke sheet):
+
+→ [`docs/CLIENT_NOT_FIXED_BUG_REPORT.md`](CLIENT_NOT_FIXED_BUG_REPORT.md) — **47 rows** (35 Fail + 12 Partial)
+
 
 *Import tip: copy the sheet table into Google Sheets / Excel; `<br>` becomes line breaks if you replace with Alt+Enter after paste, or paste into Sheets and use Find/Replace.*

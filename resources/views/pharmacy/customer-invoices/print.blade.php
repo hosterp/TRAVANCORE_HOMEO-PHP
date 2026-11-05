@@ -652,7 +652,7 @@
 @unless ($pdfMode)
 <script>
 (function () {
-    var newInvoiceUrl = @json(parse_url(route($afterPrintCreateRoute), PHP_URL_PATH) ?: '/'.str_replace('.', '/', $afterPrintCreateRoute), JSON_UNESCAPED_SLASHES);
+    var newInvoiceUrl = @json(parse_url(route($afterPrintCreateRoute), PHP_URL_PATH));
     var leaving = false;
     var sawBeforePrint = false;
 

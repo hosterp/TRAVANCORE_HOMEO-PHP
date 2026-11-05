@@ -18,6 +18,22 @@
 @section('title', $isQuotationForm ? 'Quotation' : ($isDebitNoteForm ? 'Debit Note' : ($isCreditNoteForm ? 'Credit Note' : ($isPackingForm ? 'Packing Slip' : ($isHoldingForm ? 'Holding Invoice' : ($isB2bForm ? 'B2B Invoice' : 'Invoice Form'))))))
 
 @push('styles')
+{{-- Earliest F12 capture (head): block DevTools when the browser allows; do not stop page handlers. --}}
+<script>
+(function setupEarlyInvoiceF12Capture() {
+    function isF12(e) {
+        return e.key === 'F12' || e.code === 'F12' || e.keyCode === 123;
+    }
+    function onF12(e) {
+        if (!isF12(e)) {
+            return;
+        }
+        e.preventDefault();
+    }
+    window.addEventListener('keydown', onF12, true);
+    window.addEventListener('keyup', onF12, true);
+})();
+</script>
 <style>
     .pharmacy-main:has(.invoice-form-page) {
         max-width: none !important;
@@ -773,7 +789,7 @@
                 <div class="cci-actions">
                     <a class="btn-primary" href="{{ route($prefix.'.create') }}">New</a>
                     @if ($canPayInvoice)
-                        <button type="submit" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Save invoice and open payment (F12)">Pay (F12)</button>
+                        <button type="button" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Open payment password (F12), then print after pay">Pay (F12)</button>
                     @endif
                     @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $isFormReadonly)
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
@@ -784,7 +800,7 @@
                     @if (
                         $isHoldingForm
                         && $invoice->exists
-                        && ! $isFormReadonly
+                        && ! $isMovedToHolding
                         && $invoiceState !== 'cancelled'
                         && $invoiceState !== 'moved'
                         && (bool) ($invoice->holding_is_open ?? true)
@@ -807,7 +823,7 @@
                         >Import to Invoice</button>
                         <a class="btn-primary" href="{{ route('customer-invoices.index') }}">Back to Cash/Credit</a>
                     @endif
-                    @if ($isCreditNoteForm && $invoice->exists && $invoiceState !== 'cancelled' && ! $isFormReadonly && \Illuminate\Support\Facades\Route::has('credit-notes.import-to-invoice'))
+                    @if ($isCreditNoteForm && $invoice->exists && $invoiceState !== 'cancelled' && ! $isMovedToHolding)
                         <button
                             type="button"
                             class="btn-primary js-open-credit-import-wizard"
@@ -815,6 +831,9 @@
                             data-import-url="{{ route('credit-notes.import-to-invoice', $invoice) }}"
                             title="Confirm staff password, then import credit note to customer invoice"
                         >Import to Invoice</button>
+                    @endif
+                    @if ($isCreditNoteForm && $invoice->exists && ! $isFormReadonly && ($invoice->payment_state ?? '') !== 'paid' && in_array($invoiceState, ['draft', 'posted', 'open'], true))
+                        <button type="button" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice-cn" title="Open payment password (F12), then print after pay">Pay (F12)</button>
                     @endif
                     @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice && ! $isQuotationForm && ! $isDebitNoteForm && ! $isFormReadonly)
                         {{-- Save first (open_hold) so unsaved lines are kept, then password wizard opens. --}}
@@ -1511,6 +1530,32 @@
             'submitLabel' => 'Post',
         ])
     @endif
+    @if ($isHoldingForm && $invoice->exists && ! $isMovedToHolding && $invoiceState !== 'cancelled' && $invoiceState !== 'moved')
+        @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
+            'wizardId' => 'holding-import-password-wizard',
+            'title' => 'Import to Invoice',
+            'formId' => 'holding-import-password-form',
+            'action' => route('holding-invoices.import-to-invoice', $invoice),
+            'submitLabel' => 'Import',
+        ])
+        @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
+            'wizardId' => 'holding-f12-password-wizard',
+            'title' => 'Confirm Holding Save',
+            'formId' => 'holding-f12-password-form',
+            'action' => route('holding-invoices.confirm-save', $invoice),
+            'submitLabel' => 'Confirm',
+        ])
+        <button type="button" class="js-open-holding-f12-wizard" id="btn-holding-f12-wizard" hidden aria-hidden="true" tabindex="-1"></button>
+    @endif
+    @if ($isCreditNoteForm && $invoice->exists && ! $isMovedToHolding && $invoiceState !== 'cancelled')
+        @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
+            'wizardId' => 'credit-import-password-wizard',
+            'title' => 'Import to Invoice',
+            'formId' => 'credit-import-password-form',
+            'action' => route('credit-notes.import-to-invoice', $invoice),
+            'submitLabel' => 'Import',
+        ])
+    @endif
     @if ($invoice->exists && $invoiceState !== 'cancelled')
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'cancel-password-wizard',
@@ -1520,7 +1565,15 @@
             'submitLabel' => 'Cancel Invoice',
         ])
     @endif
-    @if ($invoice->exists && ! $isCreditNoteForm && ! $isQuotationForm && ! $isPackingForm && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding', 'posted'], true) && ($invoice->payment_state ?? '') !== 'paid')
+    @if (
+        $invoice->exists
+        && ! $isHoldingForm
+        && ! $isCreditNoteForm
+        && ! $isQuotationForm
+        && ! $isPackingForm
+        && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding', 'posted'], true)
+        && ($invoice->payment_state ?? '') !== 'paid'
+    )
         @include('pharmacy.customer-invoices.partials.pay-modal', ['invoice' => $invoice])
     @endif
 
@@ -1749,8 +1802,21 @@
                 }
             });
 
-            // After Pay: open overlay and browser print dialog automatically.
+            // After Pay / F12 password: open overlay and browser print dialog automatically.
             var autoPath = overlay ? String(overlay.getAttribute('data-auto-print-path') || '') : '';
+            if (!autoPath) {
+                try {
+                    var storedPayPrintId = sessionStorage.getItem('cci_print_after_pay_id');
+                    if (storedPayPrintId) {
+                        sessionStorage.removeItem('cci_print_after_pay_id');
+                        autoPath = '/customer-invoices/' + encodeURIComponent(storedPayPrintId) + '/print?html=1';
+                    }
+                } catch (err) {}
+            } else {
+                try {
+                    sessionStorage.removeItem('cci_print_after_pay_id');
+                } catch (err) {}
+            }
             if (autoPath) {
                 openPharmacyPrintOverlay(autoPath, { autoPrint: true });
             }
@@ -1900,6 +1966,115 @@
 
 @push('scripts')
 <script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}?v={{ @filemtime(public_path('js/pharmacy/invoice-master-combobox.js')) ?: time() }}"></script>
+{{-- Standalone F12: must not depend on the large invoice IIFE (errors there used to kill Pay). --}}
+<script>
+(function setupInvoiceF12Shortcut() {
+    var f12Busy = false;
+
+    function isF12(e) {
+        return e.key === 'F12' || e.code === 'F12' || e.keyCode === 123;
+    }
+
+    function triggerInvoiceF12() {
+        if (f12Busy) {
+            return;
+        }
+        f12Busy = true;
+        window.setTimeout(function () { f12Busy = false; }, 400);
+
+        var form = document.getElementById('invoice-form');
+        if (!form || form.getAttribute('data-paid-readonly') === '1') {
+            return;
+        }
+
+        // Holding: F12 = Save then staff password confirm.
+        if (form.getAttribute('data-is-holding') === '1') {
+            var holdingSave = document.getElementById('btn-save-invoice');
+            if (holdingSave && !holdingSave.disabled) {
+                var holdingFlag = form.querySelector('input[name="open_holding_f12"]');
+                if (!holdingFlag) {
+                    holdingFlag = document.createElement('input');
+                    holdingFlag.type = 'hidden';
+                    holdingFlag.name = 'open_holding_f12';
+                    form.appendChild(holdingFlag);
+                }
+                holdingFlag.value = '1';
+                if (typeof window.pharmacyAllowUnload === 'function') {
+                    window.pharmacyAllowUnload();
+                }
+                holdingSave.click();
+            }
+            return;
+        }
+
+        // Packing: F12 = Save then print popup.
+        if (form.getAttribute('data-is-packing') === '1') {
+            var packingSave = document.getElementById('btn-save-invoice');
+            if (packingSave && !packingSave.disabled) {
+                var printFlag = form.querySelector('input[name="open_print"]');
+                if (!printFlag) {
+                    printFlag = document.createElement('input');
+                    printFlag.type = 'hidden';
+                    printFlag.name = 'open_print';
+                    form.appendChild(printFlag);
+                }
+                printFlag.value = '1';
+                if (typeof window.pharmacyAllowUnload === 'function') {
+                    window.pharmacyAllowUnload();
+                }
+                packingSave.click();
+            }
+            return;
+        }
+
+        if (window.pharmacyPayFlow && typeof window.pharmacyPayFlow.handleF12 === 'function') {
+            if (window.pharmacyPayFlow.handleF12()) {
+                return;
+            }
+        }
+
+        var payBtn = document.getElementById('btn-pay-invoice')
+            || document.getElementById('btn-pay-invoice-cn');
+        if (payBtn && !payBtn.disabled) {
+            if (typeof window.pharmacyAllowUnload === 'function') {
+                window.pharmacyAllowUnload();
+            }
+            payBtn.click();
+            return;
+        }
+
+        var creditPostBtn = document.querySelector('.js-open-credit-post-wizard');
+        if (creditPostBtn && !creditPostBtn.disabled) {
+            creditPostBtn.click();
+            return;
+        }
+        var debitPostBtn = document.querySelector('.js-open-debit-post-wizard');
+        if (debitPostBtn && !debitPostBtn.disabled) {
+            debitPostBtn.click();
+        }
+    }
+
+    function onF12(e) {
+        if (!isF12(e)) {
+            return;
+        }
+        // Capture-phase block so DevTools does not open; Pay / Post / Holding save runs instead.
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === 'function') {
+            e.stopImmediatePropagation();
+        }
+        if (e.type === 'keydown') {
+            triggerInvoiceF12();
+        }
+    }
+
+    window.addEventListener('keydown', onF12, true);
+    window.addEventListener('keyup', onF12, true);
+    document.addEventListener('keydown', onF12, true);
+    document.addEventListener('keyup', onF12, true);
+})();
+</script>
 <script>
 (function () {
     var form = document.getElementById('invoice-form');
@@ -6743,6 +6918,9 @@
     bindPasswordWizard('.js-open-verify-wizard', 'verify-password-wizard');
     bindPasswordWizard('.js-open-credit-post-wizard', 'credit-post-password-wizard');
     bindPasswordWizard('.js-open-debit-post-wizard', 'debit-post-password-wizard');
+    bindPasswordWizard('.js-open-holding-import-wizard', 'holding-import-password-wizard');
+    bindPasswordWizard('.js-open-credit-import-wizard', 'credit-import-password-wizard');
+    bindPasswordWizard('.js-open-holding-f12-wizard', 'holding-f12-password-wizard');
 
     // After Save As Holding Invoice saves the full bill, open the staff-password wizard.
     if (@json((bool) session('open_hold', false))) {
@@ -6752,6 +6930,30 @@
             window.setTimeout(function () {
                 holdWizardTrigger.click();
             }, 30);
+        }
+    }
+    if (@json((bool) session('open_holding_f12', false))) {
+        var holdingF12Trigger = document.querySelector('.js-open-holding-f12-wizard');
+        if (holdingF12Trigger) {
+            window.setTimeout(function () {
+                holdingF12Trigger.click();
+            }, 30);
+        }
+    }
+    if (@json((bool) session('open_print', false))) {
+        var printBtnAfterSave = document.getElementById('btn-print-invoice');
+        if (printBtnAfterSave && typeof window.openPharmacyPrintOverlay === 'function') {
+            window.setTimeout(function () {
+                var path = '';
+                try {
+                    path = new URL(printBtnAfterSave.href, window.location.origin).pathname;
+                } catch (err) {
+                    path = printBtnAfterSave.getAttribute('href') || '';
+                }
+                if (path) {
+                    window.openPharmacyPrintOverlay(path, { autoPrint: true });
+                }
+            }, 60);
         }
     }
 
@@ -7218,53 +7420,7 @@
             }
             return;
         }
-        if (e.key === 'F12' || e.keyCode === 123) {
-            // Capture-phase block so DevTools does not open; password wizard / Pay runs instead.
-            e.preventDefault();
-            e.stopPropagation();
-            if (typeof e.stopImmediatePropagation === 'function') {
-                e.stopImmediatePropagation();
-            }
-            if (form.getAttribute('data-paid-readonly') === '1') {
-                return;
-            }
-            if (window.pharmacyPayFlow && typeof window.pharmacyPayFlow.handleF12 === 'function') {
-                window.pharmacyPayFlow.handleF12();
-                return;
-            }
-            var payBtn = document.getElementById('btn-pay-invoice');
-            if (payBtn && !payBtn.disabled) {
-                payBtn.click();
-                return;
-            }
-            // Credit / debit notes: F12 opens staff-password post wizard.
-            var creditPostBtn = document.querySelector('.js-open-credit-post-wizard');
-            if (creditPostBtn && !creditPostBtn.disabled) {
-                creditPostBtn.click();
-                return;
-            }
-            var debitPostBtn = document.querySelector('.js-open-debit-post-wizard');
-            if (debitPostBtn && !debitPostBtn.disabled) {
-                debitPostBtn.click();
-                return;
-            }
-            // Packing / forms without Pay: F12 opens the staff-password hold wizard.
-            var holdBtn = document.querySelector('.js-open-hold-wizard');
-            if (holdBtn && !holdBtn.disabled) {
-                holdBtn.click();
-            }
-        }
-    }, true);
-
-    // Also block F12 on keyup — some browsers open DevTools on keyup if keydown was missed.
-    document.addEventListener('keyup', function (e) {
-        if (e.key === 'F12' || e.keyCode === 123) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (typeof e.stopImmediatePropagation === 'function') {
-                e.stopImmediatePropagation();
-            }
-        }
+        // F12 is handled by setupInvoiceF12Shortcut (standalone; survives errors in this IIFE).
     }, true);
 
 })();

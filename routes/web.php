@@ -159,6 +159,8 @@ Route::middleware('auth')->group(function () {
     Route::resource('holding-invoices', HoldingInvoiceController::class)->except(['destroy']);
     Route::post('/holding-invoices/{holding_invoice}/import-to-invoice', [HoldingInvoiceController::class, 'importToInvoice'])
         ->name('holding-invoices.import-to-invoice');
+    Route::post('/holding-invoices/{holding_invoice}/confirm-save', [HoldingInvoiceController::class, 'confirmSave'])
+        ->name('holding-invoices.confirm-save');
     Route::resource('b2b-invoices', B2bInvoiceController::class)->except(['destroy']);
     Route::resource('packing-slips', PackingSlipController::class)->except(['destroy']);
     Route::resource('quotations', QuotationController::class)->except(['destroy']);
@@ -167,6 +169,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/credit-notes/supplier-invoice-lines', [CreditNoteController::class, 'supplierInvoiceLines'])->name('credit-notes.supplier-invoice-lines');
     Route::resource('credit-notes', CreditNoteController::class)->except(['destroy']);
     Route::post('/credit-notes/{credit_note}/post', [CreditNoteController::class, 'post'])->name('credit-notes.post');
+    Route::post('/credit-notes/{credit_note}/import-to-invoice', [CreditNoteController::class, 'importToInvoice'])
+        ->name('credit-notes.import-to-invoice');
 
     Route::get('/debit-notes/supplier-invoice-options', [DebitNoteController::class, 'supplierInvoiceOptions'])->name('debit-notes.supplier-invoice-options');
     Route::get('/debit-notes/supplier-invoice-lines', [DebitNoteController::class, 'supplierInvoiceLines'])->name('debit-notes.supplier-invoice-lines');

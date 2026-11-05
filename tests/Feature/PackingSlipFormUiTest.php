@@ -38,9 +38,9 @@ class PackingSlipFormUiTest extends TestCase
         $response->assertSee('id="select-packing-slip-search"', false);
         $response->assertSee('id="select-customer-invoice-search"', false);
         $response->assertDontSee('id="select-packing-slip" class="cci-lookup-select"', false);
-        $response->assertSee('invoice-customer-type-filter', false);
-        $response->assertSee('data-customer-type="credit"', false);
+        $response->assertDontSee('data-customer-type="credit"', false);
         $response->assertDontSee('data-customer-type="all"', false);
+        $response->assertDontSee('data-customer-type="b2b"', false);
         $response->assertSee(route('masters.doctors.quick-store'), false);
         $response->assertSee(route('masters.doctors.quick-update', ['doctor' => '__ID__']), false);
         $response->assertSee('Type to filter…');
@@ -51,9 +51,10 @@ class PackingSlipFormUiTest extends TestCase
         $response->assertSee('Product Search');
         $response->assertSee('name="product_search_enabled"', false);
         $response->assertDontSee('Move to Holding Invoice');
+        $response->assertDontSee('data-customer-type="credit"', false);
     }
 
-    public function test_packing_form_shows_move_to_holding_status_after_hold(): void
+    public function test_packing_form_shows_import_from_packing_slip_status_after_hold(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -74,8 +75,8 @@ class PackingSlipFormUiTest extends TestCase
 
         $response = $this->get(route('packing-slips.edit', $invoice));
         $response->assertOk();
-        $response->assertSee('Move to Holding Invoice');
-        $response->assertSee('cci-status-pill is-active">Move to Holding Invoice', false);
+        $response->assertSee('Import from packing slip');
+        $response->assertSee('cci-status-pill is-active">Import from packing slip', false);
     }
 
     public function test_save_as_hold_bill_keeps_packing_row_with_moved_to_holding_status(): void
@@ -110,7 +111,7 @@ class PackingSlipFormUiTest extends TestCase
 
         $tree = $this->get(route('packing-slips.index'));
         $tree->assertOk();
-        $tree->assertSee('Move to Holding Invoice');
+        $tree->assertSee('Import from packing slip');
         $tree->assertSee($invoice->displayNumber(), false);
         $tree->assertSee('ci-row-moved-to-holding', false);
     }

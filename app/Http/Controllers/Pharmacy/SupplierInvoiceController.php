@@ -10,6 +10,7 @@ use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
 use App\Models\PharmacyRack;
 use App\Models\PharmacySupplier;
+use App\Models\PurchaseOrder;
 use App\Models\SupplierInvoice;
 use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\SupplierInvoiceService;
@@ -669,7 +670,32 @@ class SupplierInvoiceController extends Controller
             'previousInvoices' => $supplierId > 0
                 ? $this->previousInvoicesForSupplier($supplierId, $invoice->id)
                 : collect(),
+            'purchaseOrders' => $this->purchaseOrdersForSupplier(
+                $supplierId > 0 ? $supplierId : null
+            ),
         ]);
+    }
+
+    /**
+     * Purchase orders for PO Number list-out (supplier's POs first, then other open POs).
+     *
+     * @return Collection<int, PurchaseOrder>
+     */
+    private function purchaseOrdersForSupplier(?int $supplierId): Collection
+    {
+        return PurchaseOrder::query()
+            ->with('supplier')
+            ->whereIn('state', ['draft', 'order', 'purchased'])
+            ->when(
+                $supplierId,
+                fn ($query) => $query->orderByRaw(
+                    'case when pharmacy_supplier_id = ? then 0 else 1 end',
+                    [$supplierId]
+                )
+            )
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get();
     }
 
     /**
