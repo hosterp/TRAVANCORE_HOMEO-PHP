@@ -37,6 +37,11 @@ class ForceUppercaseInput
         'gst_type',
         'payment_mode',
         'customer_type',
+        // Multi-office DB keys must stay lowercase for config / validation.
+        'office',
+        'office_key',
+        'from_office_key',
+        'to_office_key',
         // ISO timer stamps / JSON must keep original casing.
         'timer_started_at',
         'timer_ended_at',

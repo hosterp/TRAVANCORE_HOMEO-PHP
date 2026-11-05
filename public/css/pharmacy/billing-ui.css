@@ -607,6 +607,8 @@ body.pharmacy-app {
     width: 100%;
     min-width: 0;
     box-sizing: border-box;
+    color: #111827;
+    -webkit-text-fill-color: #111827;
 }
 
 .invoice-master-suggestions {
@@ -660,11 +662,29 @@ body.pharmacy-app {
     overflow: visible;
 }
 
+/* Product / potency / company / pack / group line fields: black text (not mint green). */
 .invoice-form-page .invoice-master-combobox:has(select.js-line-required) .js-master-combobox-search,
 .invoice-form-page .invoice-master-combobox:has(select[required]) .js-master-combobox-search,
 .si-odoo-header .invoice-master-combobox:has(select[required]) .js-master-combobox-search {
-    background-color: #dcfce7 !important;
-    border-color: #86efac;
+    background-color: #fff !important;
+    border-color: #cbd5e1;
+    color: #111827 !important;
+    -webkit-text-fill-color: #111827;
+}
+
+.invoice-form-page .invoice-lines-table .invoice-master-combobox:has(select.js-line-required) .js-master-combobox-search:focus,
+.invoice-form-page .invoice-lines-table .invoice-master-combobox:has(select[required]) .js-master-combobox-search:focus {
+    background: #fffbeb !important;
+    border-color: #1d4ed8 !important;
+    color: #111827 !important;
+    -webkit-text-fill-color: #111827;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.45) !important;
+}
+
+.invoice-form.is-paid-readonly .cash-credit-invoice .invoice-lines-table .js-master-combobox-search {
+    opacity: 1;
+    color: #111827 !important;
+    -webkit-text-fill-color: #111827;
 }
 
 .invoice-header-value input,

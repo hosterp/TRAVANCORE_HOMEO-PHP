@@ -233,6 +233,30 @@ class DashboardDrilldownUiTest extends TestCase
         $response->assertSee('Bounced');
     }
 
+    public function test_store_cards_link_to_office_stock_or_transfer(): void
+    {
+        $this->signIn();
+
+        PharmacyHomeCard::query()->delete();
+        PharmacyHomeCard::query()->create(['name' => 'STORE1', 'sequence' => 120]);
+        PharmacyHomeCard::query()->create(['name' => 'STORE2', 'sequence' => 130]);
+
+        $service = app(DashboardCardService::class);
+        $cards = collect($service->getCards())->keyBy('name');
+
+        $this->assertSame(route('stock.entries.index', ['office' => 'main']), $cards['STORE1']['detail_route']);
+        $this->assertNotSame('Offline', $cards['STORE1']['count_display']);
+        $this->assertSame(route('stock.transfers.create'), $cards['STORE2']['detail_route']);
+        $this->assertSame('Offline', $cards['STORE2']['count_display']);
+
+        $response = $this->get(route('pharmacy.home'));
+        $response->assertOk();
+        $response->assertSee('View Details');
+        $response->assertDontSee('Coming soon');
+        $response->assertSee(route('stock.entries.index', ['office' => 'main']), false);
+        $response->assertSee(route('stock.transfers.create'), false);
+    }
+
     public function test_employee_performance_shows_kpi_dashboard_and_breakdown(): void
     {
         $this->signIn();

@@ -7,7 +7,9 @@ use App\Models\CustomerInvoice;
 use App\Models\EntryStock;
 use App\Models\PartnerPayment;
 use App\Models\PharmacyHomeCard;
+use App\Support\PharmacyOffice;
 use Illuminate\Support\Carbon;
+use Throwable;
 
 /**
  * Port of Odoo pharmacy.home KPI cards (counts + styling).
@@ -129,16 +131,62 @@ class DashboardCardService
      */
     private function secondaryLines(string $name): array
     {
-        if (! str_contains(strtoupper($name), 'NET AMOUNT')) {
-            return [];
+        $upper = strtoupper($name);
+
+        if (str_contains($upper, 'NET AMOUNT')) {
+            $breakdown = $this->netAmountYesterdayBreakdown();
+
+            return [
+                ['label' => 'You Gave', 'value' => '₹ '.number_format($breakdown['you_gave'], 2)],
+                ['label' => 'You Got', 'value' => '₹ '.number_format($breakdown['you_got'], 2)],
+            ];
         }
 
-        $breakdown = $this->netAmountYesterdayBreakdown();
+        $officeKey = $this->storeOfficeKey($name);
+        if ($officeKey !== null) {
+            return [
+                [
+                    'label' => 'Office',
+                    'value' => PharmacyOffice::label($officeKey),
+                ],
+            ];
+        }
 
-        return [
-            ['label' => 'You Gave', 'value' => '₹ '.number_format($breakdown['you_gave'], 2)],
-            ['label' => 'You Got', 'value' => '₹ '.number_format($breakdown['you_got'], 2)],
-        ];
+        return [];
+    }
+
+    /**
+     * Map dashboard STORE1 / STORE2 cards onto configured pharmacy offices.
+     */
+    private function storeOfficeKey(string $name): ?string
+    {
+        $compact = strtoupper((string) preg_replace('/\s+/', '', $name));
+
+        if (preg_match('/^STORE0*1$/', $compact) === 1) {
+            return PharmacyOffice::mainKey();
+        }
+
+        if (preg_match('/^STORE0*2$/', $compact) === 1) {
+            return 'branch';
+        }
+
+        return null;
+    }
+
+    private function storeStockCount(string $officeKey): string
+    {
+        $office = PharmacyOffice::find($officeKey);
+        if ($office === null) {
+            return 'Offline';
+        }
+
+        try {
+            return (string) EntryStock::on($office['connection'])
+                ->whereRaw('(stock - hold_qty) > 0')
+                ->count();
+        } catch (Throwable) {
+            return 'Offline';
+        }
     }
 
     private function baseCustomerInvoices()
@@ -201,8 +249,9 @@ class DashboardCardService
         if (str_contains($upper, 'LOW STOCK')) {
             return (string) EntryStock::query()->where('stock', '<', 50)->count();
         }
-        if (str_contains($upper, 'STORE')) {
-            return 'Offline';
+        $storeOfficeKey = $this->storeOfficeKey($name);
+        if ($storeOfficeKey !== null) {
+            return $this->storeStockCount($storeOfficeKey);
         }
 
         return '0';
@@ -240,6 +289,16 @@ class DashboardCardService
         }
         if (str_contains($upper, 'EMPLOYEE')) {
             return route('employee-performance.index');
+        }
+
+        $storeOfficeKey = $this->storeOfficeKey($name);
+        if ($storeOfficeKey !== null) {
+            if (PharmacyOffice::find($storeOfficeKey) !== null) {
+                return route('stock.entries.index', ['office' => $storeOfficeKey]);
+            }
+
+            // Branch office not configured yet — open location transfer so staff can still act.
+            return route('stock.transfers.create');
         }
 
         return null;
