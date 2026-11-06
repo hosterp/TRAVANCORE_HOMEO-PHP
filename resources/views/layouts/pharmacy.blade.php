@@ -201,10 +201,17 @@
     var packingSlipCreateUrl = @json(route('packing-slips.create'), JSON_UNESCAPED_SLASHES);
     var holdingInvoiceCreateUrl = @json(route('holding-invoices.create'), JSON_UNESCAPED_SLASHES);
 
-    // Same-tab navigation by default. Print / explicit download links may still use target=_blank.
-    // (Do not force target=_blank on every top-nav link.)
+    // Every top-nav menu click opens in a new tab (brand/logout stay in this tab).
+    document.querySelectorAll('.pharmacy-nav nav a[href]').forEach(function (link) {
+        var href = link.getAttribute('href') || '';
+        if (!href || href.charAt(0) === '#' || href.indexOf('javascript:') === 0) {
+            return;
+        }
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noopener noreferrer');
+    });
 
-    // Leave-site warning only when a tracked form is dirty — never on clean Home/list pages.
+    // Warn when closing / leaving this tab unless navigation was intentional (submit, same-tab link, etc.).
     var allowUnload = false;
     var formIsDirty = false;
     window.pharmacyAllowUnload = function () {
@@ -222,7 +229,7 @@
         formIsDirty = false;
     };
     window.addEventListener('beforeunload', function (e) {
-        if (allowUnload || !formIsDirty) {
+        if (allowUnload) {
             return;
         }
         e.preventDefault();
@@ -263,6 +270,7 @@
             if (!href || href.charAt(0) === '#' || href.indexOf('javascript:') === 0) {
                 return;
             }
+            // New-tab links keep this page open — still warn if the user closes this tab later.
             if (link.target === '_blank' || link.hasAttribute('download') || e.defaultPrevented) {
                 return;
             }
