@@ -953,6 +953,7 @@
                         @endphp
                         <div
                             class="invoice-master-combobox"
+                            data-list-all-on-focus="1"
                             @unless ($isPackingForm || $isCreditNoteForm)
                                 data-create-url="{{ route('masters.responsibles.quick-store') }}"
                             @endunless
@@ -974,7 +975,7 @@
                                 id="invoice-responsible-search"
                                 class="js-master-combobox-search"
                                 value="{{ $selectedResponsibleName }}"
-                                placeholder=""
+                                placeholder="Type to filter…"
                                 autocomplete="off"
                                 aria-autocomplete="list"
                                 aria-expanded="false"

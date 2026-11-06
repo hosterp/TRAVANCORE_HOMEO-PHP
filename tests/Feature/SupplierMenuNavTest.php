@@ -88,13 +88,9 @@ class SupplierMenuNavTest extends TestCase
         $response->assertSee('Company');
         $response->assertSee('Delivery Date');
         $response->assertSee('Total Box');
-        $response->assertSee('Invoice Lines');
-        $response->assertSee('>Product</th>', false);
-        $response->assertSee('>Potency</th>', false);
-        $response->assertSee('>Ordered Qty</th>', false);
-        $response->assertSee('>Received Qty</th>', false);
-        $response->assertSee('>Packing</th>', false);
-        $response->assertSee('Add a line');
+        $response->assertDontSee('Invoice Lines');
+        $response->assertDontSee('>Product</th>', false);
+        $response->assertDontSee('Add a line');
         $response->assertSee('odoo-pager-count', false);
         $response->assertDontSee('summary-card', false);
     }
