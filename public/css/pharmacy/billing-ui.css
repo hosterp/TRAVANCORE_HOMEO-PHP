@@ -2198,6 +2198,18 @@ button.odoo-add-line {
     background: transparent;
     color: #0f172a;
 }
+.odoo-search .btn-sm {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+.odoo-embed-table .invoice-master-combobox {
+    min-width: 8.5rem;
+}
+.odoo-embed-table .js-master-combobox-search {
+    width: 100%;
+    min-height: 32px;
+    box-sizing: border-box;
+}
 .odoo-list-legend {
     display: flex;
     flex-wrap: wrap;

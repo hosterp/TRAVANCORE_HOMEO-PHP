@@ -18,12 +18,16 @@
 
     <div class="odoo-control-panel odoo-list-cp">
         <div class="odoo-cp-left">
-            <a class="odoo-btn-new" href="{{ route('masters.groups.create') }}">New</a>
+            <a class="odoo-btn-new" href="{{ route('masters.groups.create') }}"><i class="fa fa-plus" aria-hidden="true"></i> Create</a>
             <span class="odoo-list-title">Group</span>
         </div>
-        <form method="get" class="odoo-search" role="search">
+        <form method="get" class="odoo-search" role="search" action="{{ route('masters.groups.index') }}">
             <i class="fa fa-search" aria-hidden="true"></i>
-            <input type="search" name="q" value="{{ $q ?? '' }}" placeholder="Search..." autocomplete="off">
+            <input type="search" name="q" value="{{ $q ?? '' }}" placeholder="Search group, HSN, type…" autocomplete="off" aria-label="Search groups">
+            <button type="submit" class="btn-primary btn-sm">Search</button>
+            @if (! empty($q))
+                <a class="btn-ghost btn-sm" href="{{ route('masters.groups.index') }}">Clear</a>
+            @endif
         </form>
         <div class="odoo-cp-right">
             <span class="odoo-pager-count">{{ $from }}-{{ $to }} / {{ $total }}</span>
@@ -71,7 +75,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="empty-row">No groups found.</td></tr>
+                    <tr><td colspan="6" class="empty-row">No groups found. Click Create to add one.</td></tr>
                 @endforelse
                 </tbody>
             </table>
