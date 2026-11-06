@@ -37,7 +37,8 @@ class PackingSlipUiTest extends TestCase
         $response->assertSee('>Potency</th>', false);
         $response->assertSee('>Rack</th>', false);
         $response->assertDontSee('Expiry Medicine');
-        $response->assertSee('data-customer-type="credit"', false);
+        $response->assertDontSee('data-customer-type="credit"', false);
+        $response->assertDontSee('invoice-customer-type-filter', false);
         $response->assertSee(route('masters.doctors.quick-store'), false);
     }
 

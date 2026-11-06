@@ -9,11 +9,6 @@
     $isQuotationForm = $formRoutePrefix === 'quotations' || (bool) ($invoice->is_quotation_invoice ?? false);
     $isB2bForm = $formRoutePrefix === 'b2b-invoices' || (bool) ($invoice->is_b2b_invoice ?? false);
     $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
-    $showCustomerTypeFilter = in_array($formRoutePrefix, ['customer-invoices', 'b2b-invoices', 'credit-notes', 'quotations'], true)
-        && ! $isDebitNoteForm
-        && ! $isHoldingForm
-        && ! $isPackingForm;
-    $holdingCreditFilterOnly = false;
 @endphp
 @section('title', $isQuotationForm ? 'Quotation' : ($isDebitNoteForm ? 'Debit Note' : ($isCreditNoteForm ? 'Credit Note' : ($isPackingForm ? 'Packing Slip' : ($isHoldingForm ? 'Holding Invoice' : ($isB2bForm ? 'B2B Invoice' : 'Invoice Form'))))))
 
@@ -613,17 +608,6 @@
     $isQuotationForm = $prefix === 'quotations' || (bool) ($invoice->is_quotation_invoice ?? false);
     $isB2bForm = $prefix === 'b2b-invoices' || (bool) ($invoice->is_b2b_invoice ?? false);
     $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
-    // Holding / Packing: no All/B2B/B2C/Credit type buttons (client NF-H-4 / NF-P-3).
-    $showCustomerTypeFilter = in_array($prefix, [
-        'customer-invoices',
-        'b2b-invoices',
-        'credit-notes',
-        'quotations',
-    ], true)
-        && ! $isDebitNoteForm
-        && ! $isHoldingForm
-        && ! $isPackingForm;
-    $holdingCreditFilterOnly = false;
     $selectedCustomerId = old('pharmacy_customer_id', $invoice->pharmacy_customer_id);
     $selectedSupplierId = old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id);
     $selectedSourceSupplierInvoiceId = old('source_supplier_invoice_id', $invoice->source_supplier_invoice_id);
@@ -906,16 +890,6 @@
                         <td class="invoice-header-label">Customer</td>
                         <td class="invoice-header-value">
                             <div class="invoice-customer-combobox" id="invoice-customer-combobox">
-                                @if ($showCustomerTypeFilter)
-                                    <div class="invoice-customer-type-filter" id="invoice-customer-type-filter" role="group" aria-label="Customer type filter">
-                                        @unless ($holdingCreditFilterOnly)
-                                            <button type="button" class="invoice-customer-type-btn{{ $isB2bForm ? '' : ' is-active' }}" data-customer-type="all">All</button>
-                                            <button type="button" class="invoice-customer-type-btn{{ $isB2bForm ? ' is-active' : '' }}" data-customer-type="b2b">B2B</button>
-                                            <button type="button" class="invoice-customer-type-btn" data-customer-type="b2c">B2C</button>
-                                        @endunless
-                                        <button type="button" class="invoice-customer-type-btn{{ $holdingCreditFilterOnly ? ' is-active' : '' }}" data-customer-type="credit" title="Show credit customers only">Credit</button>
-                                    </div>
-                                @endif
                                 <input
                                     type="hidden"
                                     name="pharmacy_customer_id"
@@ -928,7 +902,7 @@
                                     id="invoice-customer-search"
                                     class="invoice-customer-search"
                                     value="{{ $selectedCustomerName }}"
-                                    placeholder="{{ $isCreditNoteForm ? 'Type to filter customer…' : 'Type to filter or create…' }}"
+                                    placeholder=""
                                     autocomplete="off"
                                     autofocus
                                     aria-autocomplete="list"
@@ -995,7 +969,7 @@
                                 id="invoice-responsible-search"
                                 class="js-master-combobox-search"
                                 value="{{ $selectedResponsibleName }}"
-                                placeholder="{{ ($isPackingForm || $isCreditNoteForm) ? 'Type to filter…' : 'Type to filter or create…' }}"
+                                placeholder=""
                                 autocomplete="off"
                                 aria-autocomplete="list"
                                 aria-expanded="false"
@@ -1054,7 +1028,7 @@
                                 id="invoice-doctor-search"
                                 class="js-master-combobox-search"
                                 value="{{ $selectedDoctorName }}"
-                                placeholder="Type to filter or create…"
+                                placeholder=""
                                 autocomplete="off"
                                 aria-autocomplete="list"
                                 aria-expanded="false"
@@ -4699,33 +4673,15 @@
         });
     }
 
-    var customerTypeFilter = @json(
-        $showCustomerTypeFilter
-            ? (($holdingCreditFilterOnly ?? false) ? 'credit' : ($isB2bForm ? 'b2b' : 'all'))
-            : 'all'
-    );
-
-    function currentCustomerTypeFilter() {
-        var active = document.querySelector('#invoice-customer-type-filter .invoice-customer-type-btn.is-active');
-        if (active && active.getAttribute('data-customer-type')) {
-            return String(active.getAttribute('data-customer-type'));
-        }
-        return customerTypeFilter || 'all';
-    }
-
     function createCustomerRecord(name) {
         name = String(name || '').trim();
         if (!name) {
             return Promise.reject(new Error('Name is required.'));
         }
-        var type = currentCustomerTypeFilter();
         var payload = { name: name, phone: '' };
-        if (type === 'b2b') {
+        if (@json($isB2bForm)) {
             payload.is_b2b = true;
             payload.is_b2c = false;
-        } else if (type === 'b2c') {
-            payload.is_b2b = false;
-            payload.is_b2c = true;
         }
         return fetch(createCustomerUrl, {
             method: 'POST',
@@ -4740,23 +4696,8 @@
         }).then(parseCustomerJsonResponse);
     }
 
-    function customerMatchesTypeFilter(rec) {
-        var type = currentCustomerTypeFilter();
-        if (type === 'b2b') {
-            return !!(rec && rec.is_b2b);
-        }
-        if (type === 'b2c') {
-            return !!(rec && rec.is_b2c);
-        }
-        if (type === 'credit') {
-            return !!(rec && rec.is_credit_customer);
-        }
-        return true;
-    }
-
     function listCustomerOptions() {
         return customerCatalog
-            .filter(customerMatchesTypeFilter)
             .map(customerRecAsOption)
             .filter(Boolean);
     }
@@ -4783,21 +4724,6 @@
             }
         });
         return starts.concat(wordStarts).slice(0, 50);
-    }
-
-    var customerTypeFilterEl = document.getElementById('invoice-customer-type-filter');
-    if (customerTypeFilterEl) {
-        customerTypeFilterEl.querySelectorAll('.invoice-customer-type-btn').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                customerTypeFilterEl.querySelectorAll('.invoice-customer-type-btn').forEach(function (el) {
-                    el.classList.toggle('is-active', el === btn);
-                });
-                customerTypeFilter = btn.getAttribute('data-customer-type') || 'all';
-                if (customerSearchField) {
-                    renderCustomerSuggestions(customerSearchField.value);
-                }
-            });
-        });
     }
 
     function clearCustomerSuggestionPlacement() {

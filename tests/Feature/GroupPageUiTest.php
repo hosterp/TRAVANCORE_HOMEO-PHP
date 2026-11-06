@@ -26,8 +26,9 @@ class GroupPageUiTest extends TestCase
         $list = $this->get(route('masters.groups.index'));
         $list->assertOk();
         $list->assertSee('Create</a>', false);
-        $list->assertSee('Search group, HSN, type', false);
+        $list->assertSee('Search group or HSN', false);
         $list->assertSee('>Search</button>', false);
+        $list->assertDontSee('Search group, HSN, type', false);
         $list->assertSee('Group Name');
         $list->assertDontSee('Color & Status Reference');
         $list->assertSee('odoo-clickable-row', false);
@@ -39,11 +40,8 @@ class GroupPageUiTest extends TestCase
         $create->assertSee('Potency Link');
         $create->assertSee('Add a line');
         $create->assertSee('Create</a>', false);
-        $create->assertSee('invoice-master-combobox', false);
-        $create->assertSee('Type to filter or create', false);
-        $create->assertSee('invoice-master-combobox.js', false);
-        $create->assertSee(route('masters.medicines.quick-store'), false);
-        $create->assertSee(route('masters.potencies.quick-store'), false);
+        $create->assertDontSee('invoice-master-combobox', false);
+        $create->assertDontSee('Type to filter or create', false);
 
         $potency = PharmacyPotency::query()->first()
             ?? PharmacyPotency::create(['name' => '0/14']);

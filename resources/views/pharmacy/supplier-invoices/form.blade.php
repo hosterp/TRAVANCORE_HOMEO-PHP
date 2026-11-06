@@ -449,7 +449,7 @@
                                 id="invoice-supplier-search"
                                 class="js-master-combobox-search"
                                 value="{{ $selectedSupplier?->name ?? '' }}"
-                                placeholder="Type to filter or create…"
+                                placeholder=""
                                 autocomplete="off"
                                 @if (! session('open_pay') && ! $errors->has('staff_password')) autofocus @endif
                                 aria-autocomplete="list"

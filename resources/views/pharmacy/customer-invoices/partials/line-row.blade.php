@@ -30,7 +30,7 @@
                     >{{ $m->name }}</option>
                 @endforeach
             </select>
-            <input type="text" class="js-master-combobox-search js-line-medicine-search" value="{{ $medicineLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-label="Product" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search js-line-medicine-search" value="{{ $medicineLabel }}" placeholder="" autocomplete="off" aria-label="Product" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
@@ -42,7 +42,7 @@
                     <option value="{{ $p->id }}" @selected(($line->potency_id ?? null) == $p->id)>{{ $p->name }}</option>
                 @endforeach
             </select>
-            <input type="text" class="js-master-combobox-search" value="{{ $potencyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-label="Potency" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $potencyLabel }}" placeholder="" autocomplete="off" aria-label="Potency" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
@@ -54,7 +54,7 @@
                     <option value="{{ $c->id }}" @selected(($line->company_id ?? null) == $c->id)>{{ $c->name }}</option>
                 @endforeach
             </select>
-            <input type="text" class="js-master-combobox-search" value="{{ $companyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-label="Company" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $companyLabel }}" placeholder="" autocomplete="off" aria-label="Company" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
@@ -80,7 +80,7 @@
                     <option value="{{ $p->id }}" @selected(($line->packing_id ?? null) == $p->id)>{{ $p->name }}</option>
                 @endforeach
             </select>
-            <input type="text" class="js-master-combobox-search" value="{{ $packingLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-label="Pack" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $packingLabel }}" placeholder="" autocomplete="off" aria-label="Pack" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
@@ -92,7 +92,7 @@
                     <option value="{{ $g->id }}" @selected(($line->group_id ?? null) == $g->id)>{{ $g->name }}</option>
                 @endforeach
             </select>
-            <input type="text" class="js-master-combobox-search" value="{{ $groupLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-label="Group" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $groupLabel }}" placeholder="" autocomplete="off" aria-label="Group" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
@@ -113,7 +113,7 @@
                     <option value="{{ $rack->id }}" @selected(($line->rack_id ?? null) == $rack->id)>{{ $rack->name }}</option>
                 @endforeach
             </select>
-            <input type="text" class="js-master-combobox-search" value="{{ $rackLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-label="Rack" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $rackLabel }}" placeholder="" autocomplete="off" aria-label="Rack" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>

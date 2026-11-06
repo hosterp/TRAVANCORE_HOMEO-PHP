@@ -115,10 +115,10 @@ class ResponsiblePersonMasterTest extends TestCase
 
             // Packing slips: filter existing responsibles only (no quick-create).
             if ($routeName === 'packing-slips.edit') {
-                $form->assertSee('Type to filter…');
+                $form->assertDontSee('Type to filter', false);
                 $form->assertDontSee('data-create-url="'.route('masters.responsibles.quick-store').'"', false);
             } else {
-                $form->assertSee('Type to filter or create…');
+                $form->assertDontSee('Type to filter', false);
                 $form->assertSee(route('masters.responsibles.quick-store'), false);
             }
         }
@@ -245,7 +245,7 @@ class ResponsiblePersonMasterTest extends TestCase
 
         $form = $this->get(route('credit-notes.edit', $invoice));
         $form->assertOk();
-        $form->assertSee('Type to filter…');
+        $form->assertDontSee('Type to filter', false);
         $form->assertDontSee('data-create-url="'.route('masters.responsibles.quick-store').'"', false);
         $form->assertDontSee('invoice-master-add', false);
         $form->assertDontSee(route('masters.responsibles.create'), false);

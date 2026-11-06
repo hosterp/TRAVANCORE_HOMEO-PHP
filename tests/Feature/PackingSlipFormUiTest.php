@@ -43,7 +43,7 @@ class PackingSlipFormUiTest extends TestCase
         $response->assertDontSee('data-customer-type="b2b"', false);
         $response->assertSee(route('masters.doctors.quick-store'), false);
         $response->assertSee(route('masters.doctors.quick-update', ['doctor' => '__ID__']), false);
-        $response->assertSee('Type to filter…');
+        $response->assertDontSee('Type to filter', false);
         $response->assertDontSee('data-create-url="'.route('masters.responsibles.quick-store').'"', false);
         $response->assertSee('pharmacyConfirmNavigate', false);
         $response->assertSee('select-packing-slip-search', false);

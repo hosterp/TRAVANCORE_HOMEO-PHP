@@ -23,7 +23,7 @@
         </div>
         <form method="get" class="odoo-search" role="search" action="{{ route('masters.groups.index') }}">
             <i class="fa fa-search" aria-hidden="true"></i>
-            <input type="search" name="q" value="{{ $q ?? '' }}" placeholder="Search group, HSN, type…" autocomplete="off" aria-label="Search groups">
+            <input type="search" name="q" value="{{ $q ?? '' }}" placeholder="Search group or HSN…" autocomplete="off" aria-label="Search groups">
             <button type="submit" class="btn-primary btn-sm">Search</button>
             @if (! empty($q))
                 <a class="btn-ghost btn-sm" href="{{ route('masters.groups.index') }}">Clear</a>

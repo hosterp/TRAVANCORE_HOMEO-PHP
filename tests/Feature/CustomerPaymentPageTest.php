@@ -375,7 +375,7 @@ class CustomerPaymentPageTest extends TestCase
         $response->assertOk();
         $response->assertSee($creditCustomer->name);
         $response->assertDontSee($cashOnlyCustomer->name);
-        $response->assertSee('Type to filter customer');
+        $response->assertDontSee('Type to filter', false);
     }
 
     public function test_draft_credit_bill_customer_appears_in_payment_dropdown(): void

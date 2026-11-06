@@ -106,40 +106,36 @@
                             @foreach($productLinks as $i => $line)
                                 <tr>
                                     <td>
-                                        @include('pharmacy.masters._master_combobox', [
-                                            'name' => 'product_links['.$i.'][medicine_id]',
-                                            'options' => $medicines,
-                                            'selected' => $line['medicine_id'] ?? null,
-                                            'createUrl' => route('masters.medicines.quick-store'),
-                                            'ariaLabel' => 'Product',
-                                        ])
+                                        <select name="product_links[{{ $i }}][medicine_id]" class="odoo-input">
+                                            <option value="">—</option>
+                                            @foreach($medicines as $m)
+                                                <option value="{{ $m->id }}" @selected(($line['medicine_id'] ?? null) == $m->id)>{{ $m->name }}</option>
+                                            @endforeach
+                                        </select>
                                     </td>
                                     <td>
-                                        @include('pharmacy.masters._master_combobox', [
-                                            'name' => 'product_links['.$i.'][potency_id]',
-                                            'options' => $potencies,
-                                            'selected' => $line['potency_id'] ?? null,
-                                            'createUrl' => route('masters.potencies.quick-store'),
-                                            'ariaLabel' => 'Potency',
-                                        ])
+                                        <select name="product_links[{{ $i }}][potency_id]" class="odoo-input">
+                                            <option value="">—</option>
+                                            @foreach($potencies as $p)
+                                                <option value="{{ $p->id }}" @selected(($line['potency_id'] ?? null) == $p->id)>{{ $p->name }}</option>
+                                            @endforeach
+                                        </select>
                                     </td>
                                     <td>
-                                        @include('pharmacy.masters._master_combobox', [
-                                            'name' => 'product_links['.$i.'][packing_id]',
-                                            'options' => $packings,
-                                            'selected' => $line['packing_id'] ?? null,
-                                            'createUrl' => route('masters.packings.quick-store'),
-                                            'ariaLabel' => 'Packing',
-                                        ])
+                                        <select name="product_links[{{ $i }}][packing_id]" class="odoo-input">
+                                            <option value="">—</option>
+                                            @foreach($packings as $p)
+                                                <option value="{{ $p->id }}" @selected(($line['packing_id'] ?? null) == $p->id)>{{ $p->name }}</option>
+                                            @endforeach
+                                        </select>
                                     </td>
                                     <td>
-                                        @include('pharmacy.masters._master_combobox', [
-                                            'name' => 'product_links['.$i.'][company_id]',
-                                            'options' => $companies,
-                                            'selected' => $line['company_id'] ?? null,
-                                            'createUrl' => route('masters.companies.quick-store'),
-                                            'ariaLabel' => 'Company',
-                                        ])
+                                        <select name="product_links[{{ $i }}][company_id]" class="odoo-input">
+                                            <option value="">—</option>
+                                            @foreach($companies as $c)
+                                                <option value="{{ $c->id }}" @selected(($line['company_id'] ?? null) == $c->id)>{{ $c->name }}</option>
+                                            @endforeach
+                                        </select>
                                     </td>
                                     <td><input class="odoo-input num" type="number" step="0.01" name="product_links[{{ $i }}][tax]" value="{{ $line['tax'] ?? 0 }}"></td>
                                     <td><input class="odoo-input" type="text" name="product_links[{{ $i }}][hsn]" value="{{ $line['hsn'] ?? '' }}"></td>
@@ -167,13 +163,12 @@
                             @foreach($potencyLinks as $i => $line)
                                 <tr>
                                     <td>
-                                        @include('pharmacy.masters._master_combobox', [
-                                            'name' => 'potency_links['.$i.'][potency_id]',
-                                            'options' => $potencies,
-                                            'selected' => $line['potency_id'] ?? null,
-                                            'createUrl' => route('masters.potencies.quick-store'),
-                                            'ariaLabel' => 'Potency',
-                                        ])
+                                        <select name="potency_links[{{ $i }}][potency_id]" class="odoo-input">
+                                            <option value="">—</option>
+                                            @foreach($potencies as $p)
+                                                <option value="{{ $p->id }}" @selected(($line['potency_id'] ?? null) == $p->id)>{{ $p->name }}</option>
+                                            @endforeach
+                                        </select>
                                     </td>
                                     <td><input class="odoo-input num" type="number" step="0.01" name="potency_links[{{ $i }}][tax]" value="{{ $line['tax'] ?? 0 }}"></td>
                                     <td><input class="odoo-input" type="text" name="potency_links[{{ $i }}][hsn]" value="{{ $line['hsn'] ?? '' }}"></td>
@@ -198,40 +193,36 @@
 <template id="product-link-row-tpl">
     <tr>
         <td>
-            @include('pharmacy.masters._master_combobox', [
-                'name' => 'product_links[__I__][medicine_id]',
-                'options' => $medicines,
-                'selected' => null,
-                'createUrl' => route('masters.medicines.quick-store'),
-                'ariaLabel' => 'Product',
-            ])
+            <select name="product_links[__I__][medicine_id]" class="odoo-input">
+                <option value="">—</option>
+                @foreach($medicines as $m)
+                    <option value="{{ $m->id }}">{{ $m->name }}</option>
+                @endforeach
+            </select>
         </td>
         <td>
-            @include('pharmacy.masters._master_combobox', [
-                'name' => 'product_links[__I__][potency_id]',
-                'options' => $potencies,
-                'selected' => null,
-                'createUrl' => route('masters.potencies.quick-store'),
-                'ariaLabel' => 'Potency',
-            ])
+            <select name="product_links[__I__][potency_id]" class="odoo-input">
+                <option value="">—</option>
+                @foreach($potencies as $p)
+                    <option value="{{ $p->id }}">{{ $p->name }}</option>
+                @endforeach
+            </select>
         </td>
         <td>
-            @include('pharmacy.masters._master_combobox', [
-                'name' => 'product_links[__I__][packing_id]',
-                'options' => $packings,
-                'selected' => null,
-                'createUrl' => route('masters.packings.quick-store'),
-                'ariaLabel' => 'Packing',
-            ])
+            <select name="product_links[__I__][packing_id]" class="odoo-input">
+                <option value="">—</option>
+                @foreach($packings as $p)
+                    <option value="{{ $p->id }}">{{ $p->name }}</option>
+                @endforeach
+            </select>
         </td>
         <td>
-            @include('pharmacy.masters._master_combobox', [
-                'name' => 'product_links[__I__][company_id]',
-                'options' => $companies,
-                'selected' => null,
-                'createUrl' => route('masters.companies.quick-store'),
-                'ariaLabel' => 'Company',
-            ])
+            <select name="product_links[__I__][company_id]" class="odoo-input">
+                <option value="">—</option>
+                @foreach($companies as $c)
+                    <option value="{{ $c->id }}">{{ $c->name }}</option>
+                @endforeach
+            </select>
         </td>
         <td><input class="odoo-input num" type="number" step="0.01" name="product_links[__I__][tax]" value="0"></td>
         <td><input class="odoo-input" type="text" name="product_links[__I__][hsn]" value=""></td>
@@ -242,13 +233,12 @@
 <template id="potency-link-row-tpl">
     <tr>
         <td>
-            @include('pharmacy.masters._master_combobox', [
-                'name' => 'potency_links[__I__][potency_id]',
-                'options' => $potencies,
-                'selected' => null,
-                'createUrl' => route('masters.potencies.quick-store'),
-                'ariaLabel' => 'Potency',
-            ])
+            <select name="potency_links[__I__][potency_id]" class="odoo-input">
+                <option value="">—</option>
+                @foreach($potencies as $p)
+                    <option value="{{ $p->id }}">{{ $p->name }}</option>
+                @endforeach
+            </select>
         </td>
         <td><input class="odoo-input num" type="number" step="0.01" name="potency_links[__I__][tax]" value="0"></td>
         <td><input class="odoo-input" type="text" name="potency_links[__I__][hsn]" value=""></td>
@@ -258,7 +248,6 @@
 @endsection
 
 @push('scripts')
-<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}?v={{ @filemtime(public_path('js/pharmacy/invoice-master-combobox.js')) ?: time() }}"></script>
 <script>
 (function () {
     var activeInput = document.getElementById('active_tab');
@@ -275,12 +264,6 @@
         });
     });
 
-    function bindComboboxes(root) {
-        if (window.PharmacyInvoiceMasterCombobox) {
-            window.PharmacyInvoiceMasterCombobox.bindAll(root || document);
-        }
-    }
-
     function bindRemove(root) {
         root.querySelectorAll('.js-remove-row').forEach(function (btn) {
             btn.onclick = function () {
@@ -291,7 +274,6 @@
         });
     }
     bindRemove(document);
-    bindComboboxes(document.getElementById('group-form'));
 
     function addRow(tableId, tplId) {
         var tbody = document.querySelector('#' + tableId + ' tbody');
@@ -299,9 +281,7 @@
         var idx = tbody.rows.length;
         var html = tpl.replace(/__I__/g, String(idx));
         tbody.insertAdjacentHTML('beforeend', html);
-        var row = tbody.rows[tbody.rows.length - 1];
         bindRemove(tbody);
-        bindComboboxes(row);
     }
 
     var addProduct = document.getElementById('add-product-link');
