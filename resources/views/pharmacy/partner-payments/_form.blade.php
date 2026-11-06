@@ -111,7 +111,7 @@
                             id="cpay-customer-search"
                             list="cpay-customer-options"
                             value="{{ $selectedCustomerName }}"
-                            placeholder="Type to filter customer…"
+                            placeholder=""
                             autocomplete="off"
                             required
                         >
@@ -134,7 +134,7 @@
                             id="cpay-responsible-search"
                             list="cpay-responsible-options"
                             value="{{ $selectedResponsibleName }}"
-                            placeholder="Type to filter…"
+                            placeholder=""
                             autocomplete="off"
                         >
                         <datalist id="cpay-responsible-options">

@@ -33,7 +33,7 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('invoice-master-combobox', false);
         $response->assertSee('js-master-combobox-search', false);
         $response->assertSee('invoice-master-suggestions', false);
-        $response->assertSee('Type to filter or create…');
+        $response->assertDontSee('Type to filter', false);
         $response->assertSee('PharmacyInvoiceMasterCombobox', false);
         $response->assertSee('invoice-master-combobox.js', false);
         $response->assertSee('masterFieldTarget', false);

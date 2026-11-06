@@ -121,7 +121,7 @@ class DoctorMasterTest extends TestCase
             $form->assertSee('invoice-doctor-search', false);
             $form->assertSee('invoice-master-combobox', false);
             $form->assertSee('js-master-combobox-search', false);
-            $form->assertSee('Type to filter or create…');
+            $form->assertDontSee('Type to filter', false);
             $form->assertSee(route('masters.doctors.quick-store'), false);
             $form->assertDontSee('invoice-master-add', false);
         }

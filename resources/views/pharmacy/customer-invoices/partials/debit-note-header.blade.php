@@ -50,7 +50,7 @@
                     id="invoice-supplier-search"
                     class="js-master-combobox-search"
                     value="{{ $selectedSupplierName }}"
-                    placeholder="Type to filter supplier…"
+                    placeholder=""
                     autocomplete="off"
                     aria-autocomplete="list"
                     aria-expanded="false"

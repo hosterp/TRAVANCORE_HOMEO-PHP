@@ -51,8 +51,7 @@ class GroupController extends Controller
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($inner) use ($q) {
                     $inner->where('name', 'like', '%'.$q.'%')
-                        ->orWhere('hsn', 'like', '%'.$q.'%')
-                        ->orWhere('type', 'like', '%'.$q.'%');
+                        ->orWhere('hsn', 'like', '%'.$q.'%');
                 });
             })
             ->orderBy('name')

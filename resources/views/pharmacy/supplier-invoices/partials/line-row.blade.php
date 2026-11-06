@@ -39,7 +39,7 @@
                 @endforeach
             </select>
             <input type="hidden" name="lines[{{ $i }}][medicine_name]" class="js-master-name-snapshot" value="{{ $medicineLabel }}">
-            <input type="text" class="js-master-combobox-search" value="{{ $medicineLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-label="Product" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $medicineLabel }}" placeholder="" autocomplete="off" aria-label="Product" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
@@ -52,7 +52,7 @@
                 @endforeach
             </select>
             <input type="hidden" name="lines[{{ $i }}][potency_name]" class="js-master-name-snapshot" value="{{ $potencyLabel }}">
-            <input type="text" class="js-master-combobox-search" value="{{ $potencyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $potencyLabel }}" placeholder="" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
@@ -65,7 +65,7 @@
                 @endforeach
             </select>
             <input type="hidden" name="lines[{{ $i }}][company_name]" class="js-master-name-snapshot" value="{{ $companyLabel }}">
-            <input type="text" class="js-master-combobox-search" value="{{ $companyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $companyLabel }}" placeholder="" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
@@ -79,7 +79,7 @@
                 @endforeach
             </select>
             <input type="hidden" name="lines[{{ $i }}][packing_name]" class="js-master-name-snapshot" value="{{ $packingLabel }}">
-            <input type="text" class="js-master-combobox-search" value="{{ $packingLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $packingLabel }}" placeholder="" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
@@ -92,7 +92,7 @@
                 @endforeach
             </select>
             <input type="hidden" name="lines[{{ $i }}][group_name]" class="js-master-name-snapshot" value="{{ $groupLabel }}">
-            <input type="text" class="js-master-combobox-search" value="{{ $groupLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $groupLabel }}" placeholder="" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>
@@ -127,7 +127,7 @@
                 @endforeach
             </select>
             <input type="hidden" name="lines[{{ $i }}][rack_name]" class="js-master-name-snapshot" value="{{ $rackLabel }}">
-            <input type="text" class="js-master-combobox-search" value="{{ $rackLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
+            <input type="text" class="js-master-combobox-search" value="{{ $rackLabel }}" placeholder="" autocomplete="off" aria-autocomplete="list" aria-expanded="false">
             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
         </div>
     </td>

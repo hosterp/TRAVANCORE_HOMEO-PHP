@@ -50,7 +50,7 @@ class DebitNoteFormTest extends TestCase
             ->assertSee('Supplier')
             ->assertSee('id="invoice-supplier"', false)
             ->assertSee('id="invoice-supplier-search"', false)
-            ->assertSee('Type to filter supplier…')
+            ->assertDontSee('Type to filter', false)
             ->assertSee('data-list-all-on-focus="1"', false)
             ->assertSee($listedSupplier->name)
             ->assertSee('Invoice Number')

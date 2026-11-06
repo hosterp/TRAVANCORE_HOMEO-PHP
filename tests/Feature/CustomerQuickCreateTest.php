@@ -34,18 +34,18 @@ class CustomerQuickCreateTest extends TestCase
             ->assertSee('id="invoice-customer-search"', false)
             ->assertSee('id="invoice-customer-suggestions"', false)
             ->assertSee('invoice-customer-combobox', false)
-            ->assertSee('Type to filter or create', false)
+            ->assertDontSee('Type to filter', false)
             ->assertSee('createCustomerUrl', false)
             ->assertSee('customerCatalog', false)
             ->assertSee('browse customer names', false)
             ->assertSee('listCustomerOptions().slice(0, 50)', false)
             ->assertSee('customerNameMatchesQuery', false)
             ->assertSee('resolveCustomerInput', false)
-            ->assertSee('invoice-customer-type-filter', false)
-            ->assertSee('customerMatchesTypeFilter', false)
-            ->assertSee('data-customer-type="b2b"', false)
-            ->assertSee('data-customer-type="b2c"', false)
-            ->assertSee('data-customer-type="credit"', false)
+            ->assertDontSee('invoice-customer-type-filter', false)
+            ->assertDontSee('customerMatchesTypeFilter', false)
+            ->assertDontSee('data-customer-type="b2b"', false)
+            ->assertDontSee('data-customer-type="b2c"', false)
+            ->assertDontSee('data-customer-type="credit"', false)
             ->assertSee('is_credit_customer', false)
             ->assertSee('syncPaymentModeForCustomer', false)
             ->assertSee("isCreditCustomer ? 'credit' : 'cash'", false)
@@ -56,7 +56,7 @@ class CustomerQuickCreateTest extends TestCase
             ->assertDontSee('invoice-customer-select-sr', false);
     }
 
-    public function test_b2b_invoice_customer_filter_defaults_to_b2b(): void
+    public function test_b2b_invoice_has_no_customer_type_filter(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -74,10 +74,10 @@ class CustomerQuickCreateTest extends TestCase
 
         $this->get(route('b2b-invoices.edit', $invoice))
             ->assertOk()
-            ->assertSee('invoice-customer-type-filter', false)
-            ->assertSee('data-customer-type="b2b"', false)
-            ->assertSee('is-active" data-customer-type="b2b"', false)
-            ->assertSee("'b2b'", false);
+            ->assertDontSee('invoice-customer-type-filter', false)
+            ->assertDontSee('data-customer-type="b2b"', false)
+            ->assertDontSee('data-customer-type="all"', false)
+            ->assertDontSee('data-customer-type="credit"', false);
     }
 
     public function test_customer_names_list_out_on_ci_b2b_credit_note_and_quotation(): void
@@ -139,7 +139,7 @@ class CustomerQuickCreateTest extends TestCase
                 ->assertSee($customerName, false)
                 ->assertSee('customerCatalog', false)
                 ->assertSee('listCustomerOptions().slice(0, 50)', false)
-                ->assertSee('invoice-customer-type-filter', false);
+                ->assertDontSee('invoice-customer-type-filter', false);
         }
     }
 

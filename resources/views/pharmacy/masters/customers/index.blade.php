@@ -44,8 +44,9 @@
                 <tr>
                     <th>Name</th>
                     <th>Mobile</th>
-                    <th>Credit Limit</th>
-                    <th>Remaining</th>
+                    <th class="num">Old Balance</th>
+                    <th class="num">Credit Limit</th>
+                    <th class="num">Remaining</th>
                     <th class="actions-col"></th>
                 </tr>
                 </thead>
@@ -54,8 +55,9 @@
                     <tr class="odoo-clickable-row" data-href="{{ route('masters.customers.edit', $item) }}" role="link" tabindex="0">
                         <td class="cell-strong">{{ $item->name }}</td>
                         <td>{{ $item->mobile }}</td>
-                        <td>{{ number_format($item->creditLimitValue(), 2, '.', '') }}</td>
-                        <td>{{ number_format($item->effectiveCreditRemaining(), 2, '.', '') }}</td>
+                        <td class="num">{{ number_format((float) ($item->old_balance ?? 0), 2, '.', '') }}</td>
+                        <td class="num">{{ number_format($item->creditLimitValue(), 2, '.', '') }}</td>
+                        <td class="num">{{ number_format($item->effectiveCreditRemaining(), 2, '.', '') }}</td>
                         <td class="actions-col">
                             <a class="btn-ghost" href="{{ route('masters.customers.edit', $item) }}">Edit</a>
                             <form style="display:inline" method="post" action="{{ route('masters.customers.destroy', $item) }}" onsubmit="return confirm('Delete?')">
@@ -66,7 +68,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="5" class="empty-row">
+                        <td colspan="6" class="empty-row">
                             @if (! empty($q))
                                 No customers match “{{ $q }}”.
                             @else

@@ -12,10 +12,11 @@ use Illuminate\Support\Collection;
  * Resolves Group / Tax / HSN for supplier and customer invoice lines from Group master
  * "Group Link" (product-wise) and "Potency Link" rows — same rules as the SI/CI form JS.
  *
- * Product alone never sets Group / Tax / HSN. After Potency + Pack + Company are entered,
- * cross-check Group Link combinations; only a match fills Group / Tax / HSN. Blank link
- * tax/HSN (FTC-177.1) fall back to Potency Link then group header. Priority: product link
- * combination → potency link → group header (only when Group was chosen explicitly).
+ * Product or Potency alone never sets Group / Tax / HSN. After Potency + Pack + Company
+ * are entered, cross-check Group Link (product-wise) and Potency Link (potency-wise);
+ * only a match fills Group / Tax / HSN. Blank link tax/HSN (FTC-177.1) fall back to
+ * Potency Link then group header. Priority: product link combination → potency link →
+ * group header (only when Group was chosen explicitly).
  */
 class GroupWiseLinkResolver
 {
@@ -111,6 +112,8 @@ class GroupWiseLinkResolver
         $explicitGroupId = $preferredGroupId;
         $scoringGroupId = $explicitGroupId ?: $this->medicineGroupId($medicineId);
 
+        $lineHasCombination = $potencyId && $packingId && $companyId;
+
         $productMatch = $this->bestProductLink(
             $medicineId,
             $potencyId,
@@ -119,10 +122,13 @@ class GroupWiseLinkResolver
             $scoringGroupId
         );
 
-        $potencyMatch = $this->bestPotencyLink(
-            $potencyId,
-            $scoringGroupId ?: ($productMatch['group_id'] ?? null)
-        );
+        // Potency-wise: same gate as product-wise — wait until Potency + Pack + Company are entered.
+        $potencyMatch = $lineHasCombination
+            ? $this->bestPotencyLink(
+                $potencyId,
+                $scoringGroupId ?: ($productMatch['group_id'] ?? null)
+            )
+            : null;
 
         // Potency-wise (FTC-522): when the selected potency has a Potency Link and the
         // product link is absent or left tax/HSN blank, prefer the potency link group + rates.

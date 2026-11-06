@@ -47,7 +47,7 @@ class PartnerPaymentFieldsTest extends TestCase
         $response->assertSee('id="cpay-customer-search"', false);
         $response->assertSee('id="cpay-responsible-search"', false);
         $response->assertSee('list="cpay-customer-options"', false);
-        $response->assertSee('Type to filter customer…');
+        $response->assertDontSee('Type to filter', false);
         $response->assertDontSee('<select name="pharmacy_customer_id"', false);
         $response->assertDontSee('<select name="responsible_person_id"', false);
         $response->assertSee('Scan or type invoice');

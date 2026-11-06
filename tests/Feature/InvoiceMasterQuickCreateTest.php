@@ -28,7 +28,7 @@ class InvoiceMasterQuickCreateTest extends TestCase
         $supplierInvoice = $this->followingRedirects()->get(route('supplier-invoices.create'));
         $supplierInvoice->assertOk();
         $supplierInvoice->assertSee('invoice-master-combobox', false);
-        $supplierInvoice->assertSee('Type to filter or create…');
+        $supplierInvoice->assertDontSee('Type to filter', false);
         $supplierInvoice->assertSee(route('masters.suppliers.quick-store'), false);
         $supplierInvoice->assertSee(route('masters.medicines.quick-store'), false);
         $supplierInvoice->assertSee(route('masters.groups.quick-store'), false);
@@ -45,7 +45,7 @@ class InvoiceMasterQuickCreateTest extends TestCase
         $customerForm->assertOk();
         $customerForm->assertSee('invoice-master-combobox', false);
         $customerForm->assertSee('js-master-combobox-search', false);
-        $customerForm->assertSee('Type to filter or create…');
+        $customerForm->assertDontSee('Type to filter', false);
         $customerForm->assertSee(route('masters.medicines.quick-store'), false);
         $customerForm->assertSee(route('masters.potencies.quick-store'), false);
         $customerForm->assertSee(route('masters.companies.quick-store'), false);

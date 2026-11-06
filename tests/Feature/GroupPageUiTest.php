@@ -25,7 +25,10 @@ class GroupPageUiTest extends TestCase
 
         $list = $this->get(route('masters.groups.index'));
         $list->assertOk();
-        $list->assertSee('New');
+        $list->assertSee('Create</a>', false);
+        $list->assertSee('Search group or HSN', false);
+        $list->assertSee('>Search</button>', false);
+        $list->assertDontSee('Search group, HSN, type', false);
         $list->assertSee('Group Name');
         $list->assertDontSee('Color & Status Reference');
         $list->assertSee('odoo-clickable-row', false);
@@ -36,6 +39,9 @@ class GroupPageUiTest extends TestCase
         $create->assertSee('Group Link');
         $create->assertSee('Potency Link');
         $create->assertSee('Add a line');
+        $create->assertSee('Create</a>', false);
+        $create->assertDontSee('invoice-master-combobox', false);
+        $create->assertDontSee('Type to filter or create', false);
 
         $potency = PharmacyPotency::query()->first()
             ?? PharmacyPotency::create(['name' => '0/14']);
@@ -66,6 +72,34 @@ class GroupPageUiTest extends TestCase
         $edit->assertSee('>Back</a>', false);
         $edit->assertSee('Supplier Invoice', false);
         $edit->assertSee(route('supplier-invoices.create'), false);
+    }
+
+    public function test_group_tree_search_filters_by_name(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $suffix = uniqid();
+        $match = PharmacyGroup::query()->create([
+            'name' => 'SEARCH HIT '.$suffix,
+            'hsn' => '1111',
+            'type' => 'rate',
+            'tax' => 5,
+        ]);
+        $other = PharmacyGroup::query()->create([
+            'name' => 'OTHER GROUP '.$suffix,
+            'hsn' => '2222',
+            'type' => 'rate',
+            'tax' => 12,
+        ]);
+
+        $response = $this->get(route('masters.groups.index', ['q' => 'SEARCH HIT '.$suffix]));
+        $response->assertOk();
+        $response->assertSee($match->name);
+        $response->assertSee('Clear');
+        $response->assertDontSee($other->name, false);
     }
 
     public function test_group_product_link_syncs_medicine_group_for_supplier_invoice(): void

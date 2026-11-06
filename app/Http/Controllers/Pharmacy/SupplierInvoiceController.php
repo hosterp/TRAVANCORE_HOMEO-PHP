@@ -45,15 +45,12 @@ class SupplierInvoiceController extends Controller
             $view = 'all';
         }
 
-        $filters = [
-            'supplier' => trim((string) $request->input('supplier', '')),
-            'invoice_date' => trim((string) $request->input('invoice_date', '')),
-            'number' => trim((string) $request->input('number', '')),
-            'balance' => trim((string) $request->input('balance', '')),
-            'subtotal' => trim((string) $request->input('subtotal', '')),
-            'total' => trim((string) $request->input('total', '')),
-            'status' => trim((string) $request->input('status', '')),
-        ];
+        $q = trim((string) $request->input('q', ''));
+        $dateFrom = $this->normalizeIndexDateFilter(trim((string) $request->input('date_from', '')));
+        $dateTo = $this->normalizeIndexDateFilter(trim((string) $request->input('date_to', '')));
+        if ($dateFrom !== null && $dateTo !== null && $dateFrom > $dateTo) {
+            [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
+        }
 
         $query = SupplierInvoice::query()->with('supplier');
 
@@ -65,7 +62,22 @@ class SupplierInvoiceController extends Controller
             default => null,
         };
 
-        $this->applyIndexColumnFilters($query, $filters);
+        if ($q !== '') {
+            $like = '%'.$q.'%';
+            $query->where(function (Builder $inner) use ($like): void {
+                $inner->where('pharmacy_inv_no', 'ilike', $like)
+                    ->orWhere('supplier_invoice_no', 'ilike', $like)
+                    ->orWhereRaw('CAST(id AS TEXT) ILIKE ?', [$like])
+                    ->orWhereHas('supplier', fn (Builder $supplier) => $supplier->where('name', 'ilike', $like));
+            });
+        }
+
+        if ($dateFrom !== null) {
+            $query->whereDate('invoice_date', '>=', $dateFrom);
+        }
+        if ($dateTo !== null) {
+            $query->whereDate('invoice_date', '<=', $dateTo);
+        }
 
         $titles = [
             'unpaid' => 'Unpaid Bills',
@@ -78,7 +90,9 @@ class SupplierInvoiceController extends Controller
             'invoices' => $query->orderByDesc('id')->paginate(20)->withQueryString(),
             'activeView' => $view,
             'title' => $titles[$view],
-            'filters' => $filters,
+            'q' => $q,
+            'dateFrom' => $dateFrom ?? '',
+            'dateTo' => $dateTo ?? '',
             'windowViews' => [
                 'all' => 'All Bills',
                 'unpaid' => 'Unpaid Bills',
@@ -88,69 +102,21 @@ class SupplierInvoiceController extends Controller
         ]);
     }
 
-    /**
-     * Heading-wise column search on the supplier invoice tree.
-     *
-     * @param  Builder<SupplierInvoice>  $query
-     * @param  array{supplier:string,invoice_date:string,number:string,balance:string,subtotal:string,total:string,status:string}  $filters
-     */
-    private function applyIndexColumnFilters(Builder $query, array $filters): void
+    private function normalizeIndexDateFilter(string $raw): ?string
     {
-        if ($filters['supplier'] !== '') {
-            $like = '%'.$filters['supplier'].'%';
-            $query->whereHas('supplier', fn (Builder $supplier) => $supplier->where('name', 'ilike', $like));
+        $raw = trim($raw);
+        if ($raw === '') {
+            return null;
         }
 
-        if ($filters['invoice_date'] !== '') {
-            $raw = $filters['invoice_date'];
-            $parsed = null;
-            if (preg_match('/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/', $raw, $m)) {
-                $parsed = sprintf('%04d-%02d-%02d', (int) $m[3], (int) $m[2], (int) $m[1]);
-            } elseif (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) {
-                $parsed = $raw;
-            }
-
-            if ($parsed !== null) {
-                $query->whereDate('invoice_date', $parsed);
-            } else {
-                $query->whereRaw("to_char(invoice_date, 'DD/MM/YYYY') ILIKE ?", ['%'.$raw.'%']);
-            }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw) === 1) {
+            return $raw;
         }
 
-        if ($filters['number'] !== '') {
-            $like = '%'.$filters['number'].'%';
-            $query->where(function (Builder $inner) use ($like): void {
-                $inner->where('pharmacy_inv_no', 'ilike', $like)
-                    ->orWhere('supplier_invoice_no', 'ilike', $like)
-                    ->orWhereRaw('CAST(id AS TEXT) ILIKE ?', [$like]);
-            });
-        }
-
-        foreach (['balance', 'subtotal', 'total'] as $amountField) {
-            if ($filters[$amountField] === '') {
-                continue;
-            }
-            $digits = preg_replace('/[^\d.]/', '', $filters[$amountField]) ?? '';
-            if ($digits === '') {
-                continue;
-            }
-            $query->whereRaw('CAST('.$amountField.' AS TEXT) ILIKE ?', ['%'.$digits.'%']);
-        }
-
-        if ($filters['status'] !== '') {
-            $status = strtolower($filters['status']);
-            $state = match ($status) {
-                'open', 'posted' => 'posted',
-                'paid' => 'paid',
-                'cancelled', 'canceled' => 'cancelled',
-                'draft' => 'draft',
-                default => null,
-            };
-            if ($state !== null) {
-                $query->where('state', $state);
-            } else {
-                $query->where('state', 'ilike', '%'.$filters['status'].'%');
-            }
+        try {
+            return Carbon::parse($raw)->toDateString();
+        } catch (\Throwable) {
+            return null;
         }
     }
 

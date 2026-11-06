@@ -266,6 +266,8 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
             'is_available' => true,
         ]);
         $potency = PharmacyPotency::query()->create(['name' => 'GWL Pot Only Pot '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'GWL Pot Only Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'GWL Pot Only Co '.uniqid()]);
 
         PharmacyGroupPotencyLink::query()->create([
             'pharmacy_group_id' => $group->id,
@@ -274,9 +276,20 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
             'hsn' => '3031',
         ]);
 
+        // Potency alone must not fill — same gate as product-wise Group Link.
+        $incomplete = app(GroupWiseLinkResolver::class)->resolve(
+            $medicine->id,
+            $potency->id,
+        );
+        $this->assertNull($incomplete['group_id']);
+        $this->assertNull($incomplete['tax']);
+        $this->assertNull($incomplete['hsn']);
+
         $resolved = app(GroupWiseLinkResolver::class)->resolve(
             $medicine->id,
             $potency->id,
+            $packing->id,
+            $company->id,
         );
 
         $this->assertSame($group->id, $resolved['group_id']);
@@ -299,11 +312,15 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
             'is_available' => true,
         ]);
         $potency = PharmacyPotency::query()->create(['name' => 'GWL Pot Fallback Pot '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'GWL Pot Fallback Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'GWL Pot Fallback Co '.uniqid()]);
 
         PharmacyGroupProductLink::query()->create([
             'pharmacy_group_id' => $group->id,
             'medicine_id' => $medicine->id,
             'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
             'tax' => 0,
             'hsn' => null,
         ]);
@@ -317,6 +334,8 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
         $resolved = app(GroupWiseLinkResolver::class)->resolve(
             $medicine->id,
             $potency->id,
+            $packing->id,
+            $company->id,
         );
 
         $this->assertSame($group->id, $resolved['group_id']);
@@ -503,6 +522,7 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
         $response->assertSee('data-group-id="'.$group->id.'"', false);
         $response->assertSee('Product alone must not set Group', false);
         $response->assertSee('Cross-check only after Potency + Pack + Company', false);
+        $response->assertSee('Same gate for product-wise and potency-wise', false);
     }
 
     public function test_supplier_invoice_does_not_set_group_from_product_alone_without_link_match(): void
