@@ -684,23 +684,24 @@ body.pharmacy-app {
     z-index: 90;
 }
 
-/* Product / potency / company / pack / group line fields: black text (not mint green). */
+/* Required master comboboxes (Product/Potency/Company/Pack/Supplier): same green fill as other required fields. */
 .invoice-form-page .invoice-master-combobox:has(select.js-line-required) .js-master-combobox-search,
 .invoice-form-page .invoice-master-combobox:has(select[required]) .js-master-combobox-search,
 .si-odoo-header .invoice-master-combobox:has(select[required]) .js-master-combobox-search {
-    background-color: #fff !important;
-    border-color: #cbd5e1;
+    background-color: #dcfce7 !important;
+    border-color: #86efac;
     color: #111827 !important;
     -webkit-text-fill-color: #111827;
 }
 
 .invoice-form-page .invoice-lines-table .invoice-master-combobox:has(select.js-line-required) .js-master-combobox-search:focus,
-.invoice-form-page .invoice-lines-table .invoice-master-combobox:has(select[required]) .js-master-combobox-search:focus {
-    background: #fffbeb !important;
-    border-color: #1d4ed8 !important;
+.invoice-form-page .invoice-lines-table .invoice-master-combobox:has(select[required]) .js-master-combobox-search:focus,
+.si-odoo-header .invoice-master-combobox:has(select[required]) .js-master-combobox-search:focus {
+    background: #bbf7d0 !important;
+    border-color: #22c55e !important;
     color: #111827 !important;
     -webkit-text-fill-color: #111827;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.45) !important;
+    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.35) !important;
 }
 
 .invoice-form.is-paid-readonly .cash-credit-invoice .invoice-lines-table .js-master-combobox-search {

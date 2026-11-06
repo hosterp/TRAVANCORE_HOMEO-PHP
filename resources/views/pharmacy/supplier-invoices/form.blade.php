@@ -188,6 +188,23 @@
         color: #0f172a;
         box-sizing: border-box;
     }
+    .invoice-form-page .si-odoo-field .invoice-master-combobox:has(select[required]) .js-master-combobox-search {
+        background-color: #dcfce7 !important;
+        border-color: #86efac;
+    }
+    .invoice-form-page .invoice-lines-table .js-line-required,
+    .invoice-form-page .invoice-lines-table input.js-line-required,
+    .invoice-form-page .invoice-lines-table .invoice-master-combobox:has(select.js-line-required) .js-master-combobox-search {
+        background-color: #dcfce7 !important;
+        border-color: #86efac !important;
+    }
+    .invoice-form-page .invoice-lines-table .js-line-required:focus,
+    .invoice-form-page .invoice-lines-table input.js-line-required:focus,
+    .invoice-form-page .invoice-lines-table .invoice-master-combobox:has(select.js-line-required) .js-master-combobox-search:focus {
+        background-color: #bbf7d0 !important;
+        border-color: #22c55e !important;
+        box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.45) !important;
+    }
     .invoice-form-page .invoice-lines-table th,
     .invoice-form-page .invoice-lines-table td {
         padding: 0.28rem 0.22rem !important;

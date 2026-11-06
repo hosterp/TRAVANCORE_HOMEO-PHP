@@ -124,6 +124,8 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('js-line-required', false);
         $response->assertSee('validateRequiredLineFields', false);
         $response->assertSee('Product, Potency, Company and Pack are required before saving.', false);
+        $response->assertSee('background-color: #dcfce7', false);
+        $response->assertSee('invoice-master-combobox:has(select.js-line-required)', false);
         $response->assertSee('>Free</th>', false);
         $response->assertSee('>Dis%</th>', false);
         $response->assertSee('>U Price</th>', false);
