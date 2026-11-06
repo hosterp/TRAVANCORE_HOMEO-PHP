@@ -87,7 +87,7 @@
             <h1 class="list-page-title">Supplier Bill Details</h1>
             <p class="list-page-subtitle">{{ $invoices->total() }} record{{ $invoices->total() === 1 ? '' : 's' }}</p>
         </div>
-        <a class="btn-new" href="{{ route('supplier-invoices.create') }}"><i class="fa fa-plus"></i> New</a>
+        <a class="btn-new" href="{{ route('supplier-invoices.bill-details.create') }}"><i class="fa fa-plus"></i> New</a>
     </div>
 
     <form method="get" action="{{ route('supplier-invoices.bill-details') }}" class="si-bill-search">

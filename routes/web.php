@@ -191,6 +191,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/supplier-invoices/previous-options', [SupplierInvoiceController::class, 'previousOptions'])->name('supplier-invoices.previous-options');
     Route::get('/supplier-invoices/open-search', [SupplierInvoiceController::class, 'openSearch'])->name('supplier-invoices.open-search');
     Route::get('/supplier-invoices/bill-details', [SupplierInvoiceController::class, 'billDetails'])->name('supplier-invoices.bill-details');
+    Route::get('/supplier-invoices/bill-details/create', [SupplierInvoiceController::class, 'billDetailsCreate'])
+        ->name('supplier-invoices.bill-details.create');
+    Route::put('/supplier-invoices/bill-details/{supplier_invoice}', [SupplierInvoiceController::class, 'billDetailsUpdate'])
+        ->name('supplier-invoices.bill-details.update');
     Route::get('/supplier-invoices/bill-details/{supplier_invoice}', [SupplierInvoiceController::class, 'billDetailsShow'])
         ->name('supplier-invoices.bill-details.show');
     Route::get('/purchase-orders', [PurchaseOrderController::class, 'index'])->name('purchase-orders.index');

@@ -140,6 +140,20 @@ class SupplierInvoiceController extends Controller
     }
 
     /**
+     * Supplier Bill Details → New (Odoo supplier.bill.details form, not full SI editor).
+     */
+    public function billDetailsCreate(): RedirectResponse
+    {
+        $invoice = SupplierInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        return redirect()->route('supplier-invoices.bill-details.show', $invoice);
+    }
+
+    /**
      * Supplier Bill Details form (nav) — Odoo supplier.bill.details form sheet.
      */
     public function billDetailsShow(SupplierInvoice $supplierInvoice): View
@@ -165,7 +179,37 @@ class SupplierInvoiceController extends Controller
             'total' => $total,
             'prevId' => $index !== false && $index > 0 ? $ids[$index - 1] : null,
             'nextId' => $index !== false && $index < $total - 1 ? $ids[$index + 1] : null,
+            'suppliers' => PharmacySupplier::query()->orderBy('name')->get(['id', 'name']),
+            'isNew' => $supplierInvoice->state === 'draft'
+                && ! filled($supplierInvoice->supplier_invoice_no)
+                && ! $supplierInvoice->pharmacy_supplier_id,
         ]);
+    }
+
+    /**
+     * Save header fields from the Bill Details form (stay on this page).
+     */
+    public function billDetailsUpdate(Request $request, SupplierInvoice $supplierInvoice): RedirectResponse
+    {
+        abort_if($supplierInvoice->state === 'cancelled', 422, 'Cancelled bills cannot be edited.');
+
+        $data = $request->validate([
+            'pharmacy_supplier_id' => ['required', 'exists:pharmacy_suppliers,id'],
+            'supplier_invoice_no' => ['required', 'string', 'max:100'],
+            'invoice_date' => ['nullable', 'date'],
+            'delivery_date' => ['nullable', 'date'],
+            'remarks' => ['nullable', 'string'],
+        ], [
+            'pharmacy_supplier_id.required' => 'Supplier is required.',
+            'supplier_invoice_no.required' => 'Invoice No is required.',
+        ]);
+
+        $supplierInvoice->fill($data);
+        $supplierInvoice->save();
+
+        return redirect()
+            ->route('supplier-invoices.bill-details.show', $supplierInvoice)
+            ->with('status', 'Supplier bill details saved.');
     }
 
     /**
