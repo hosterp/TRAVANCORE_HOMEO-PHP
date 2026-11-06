@@ -1789,21 +1789,12 @@
                 }
             });
 
-            // After Pay / F12 password: open overlay and browser print dialog automatically.
+            // After successful Pay only (server flash / print_paid). Never open print from a
+            // client stash left behind by Enter on a failed staff-password attempt.
             var autoPath = overlay ? String(overlay.getAttribute('data-auto-print-path') || '') : '';
-            if (!autoPath) {
-                try {
-                    var storedPayPrintId = sessionStorage.getItem('cci_print_after_pay_id');
-                    if (storedPayPrintId) {
-                        sessionStorage.removeItem('cci_print_after_pay_id');
-                        autoPath = '/customer-invoices/' + encodeURIComponent(storedPayPrintId) + '/print?html=1';
-                    }
-                } catch (err) {}
-            } else {
-                try {
-                    sessionStorage.removeItem('cci_print_after_pay_id');
-                } catch (err) {}
-            }
+            try {
+                sessionStorage.removeItem('cci_print_after_pay_id');
+            } catch (err) {}
             if (autoPath) {
                 openPharmacyPrintOverlay(autoPath, { autoPrint: true });
             }
@@ -7406,6 +7397,9 @@
         }
         if (e.key === 'F10') {
             e.preventDefault();
+            if (document.body.classList.contains('pay-modal-open')) {
+                return;
+            }
             var printBtn = document.getElementById('btn-print-invoice');
             if (printBtn && typeof window.openPharmacyPrintOverlay === 'function') {
                 var path = '';

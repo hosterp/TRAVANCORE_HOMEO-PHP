@@ -7,6 +7,7 @@ use App\Models\CustomerDiscount;
 use App\Models\CustomerInvoice;
 use App\Models\EntryStock;
 use App\Models\PharmacyCustomer;
+use App\Models\User;
 use App\Services\Pharmacy\CashCreditTimerLogService;
 use App\Services\Pharmacy\CustomerGroupDiscountResolver;
 use App\Services\Pharmacy\CustomerInvoiceService;
@@ -246,7 +247,7 @@ class CustomerInvoiceController extends Controller
     public function verify(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
     {
         $data = $request->validate([
-            'staff_name' => ['required', 'string', 'max:255'],
+            'staff_name' => ['nullable', 'string', 'max:255'],
             'password' => ['required', 'string'],
         ]);
         $timing = $this->timerLogService->timingFromRequest($request->all());
@@ -254,7 +255,7 @@ class CustomerInvoiceController extends Controller
         try {
             $this->service->verifyAndPostAsStaff(
                 $customerInvoice->fresh('lines'),
-                $data['staff_name'],
+                (string) ($data['staff_name'] ?? ''),
                 $data['password'],
                 $timing
             );
@@ -348,7 +349,9 @@ class CustomerInvoiceController extends Controller
             'staff_password.required' => 'Staff password is required.',
         ]);
 
-        if (! $request->user()?->verifyStaffPassword($data['staff_password'])) {
+        // Password-wise identity: whoever owns this staff password is Verified By.
+        $verifier = User::findByStaffPassword($data['staff_password']);
+        if (! $verifier) {
             return back()
                 ->withInput($request->except('staff_password'))
                 ->withErrors(['staff_password' => 'Invalid Staff Password.']);
@@ -357,7 +360,7 @@ class CustomerInvoiceController extends Controller
         $timing = $this->timerLogService->timingFromRequest($data);
 
         try {
-            $this->service->pay($customerInvoice->fresh('lines'), $data, $request->user(), $timing);
+            $this->service->pay($customerInvoice->fresh('lines'), $data, $verifier, $timing);
         } catch (ValidationException $e) {
             return back()->withInput($request->except('staff_password'))->withErrors($e->errors());
         }

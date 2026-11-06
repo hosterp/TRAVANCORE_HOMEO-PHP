@@ -414,7 +414,7 @@ class CustomerInvoiceService
     }
 
     /**
-     * Odoo-style verify: staff name + password identify the verifying user.
+     * Verify by staff password: the password owner becomes Verified By.
      *
      * @param  array{
      *     started_at?: string|null,
@@ -429,7 +429,8 @@ class CustomerInvoiceService
         string $password,
         ?array $timing = null
     ): CustomerInvoice {
-        $staff = $this->resolveStaffByNameAndPassword($staffName, $password);
+        // Password alone identifies the verifier; staff_name is ignored for identity.
+        $staff = $this->resolveStaffByPassword($password);
 
         return $this->post($invoice->fresh('lines'), $staff, $timing);
     }
@@ -505,7 +506,7 @@ class CustomerInvoiceService
             ]);
         }
 
-        return DB::transaction(function () use ($invoice, $payment, $amount, $due) {
+        return DB::transaction(function () use ($invoice, $payment, $amount, $due, $user) {
             $mode = (string) ($payment['payment_mode'] ?? $invoice->payment_mode ?: 'cash');
             $wasCreditOutstanding = $invoice->payment_mode === 'credit'
                 && in_array((string) $invoice->payment_state, ['not_paid', 'partial', 'partially_paid'], true);
@@ -519,6 +520,11 @@ class CustomerInvoiceService
             } else {
                 $invoice->balance = $newBalance;
                 $invoice->payment_state = 'partially_paid';
+            }
+            // Password owner (passed as $user) is recorded as Verified By.
+            if ($user) {
+                $invoice->verified_by = $user->id;
+                $invoice->staff_verified_at = $invoice->staff_verified_at ?? now();
             }
             $invoice->save();
 
@@ -612,26 +618,13 @@ class CustomerInvoiceService
         }
     }
 
-    protected function resolveStaffByNameAndPassword(string $staffName, string $password): User
+    /**
+     * Identify verifying staff from the staff password only.
+     */
+    protected function resolveStaffByPassword(string $password): User
     {
-        $name = trim($staffName);
-        if ($name === '') {
-            throw ValidationException::withMessages([
-                'staff_name' => 'Staff name is required.',
-            ]);
-        }
-
-        $staff = User::query()
-            ->whereRaw('LOWER(name) = ?', [strtolower($name)])
-            ->first();
-
+        $staff = User::findByStaffPassword($password);
         if (! $staff) {
-            throw ValidationException::withMessages([
-                'staff_name' => 'Staff name was not found.',
-            ]);
-        }
-
-        if (! $staff->verifyStaffPassword($password)) {
             throw ValidationException::withMessages([
                 'password' => 'Invalid Staff Password.',
             ]);

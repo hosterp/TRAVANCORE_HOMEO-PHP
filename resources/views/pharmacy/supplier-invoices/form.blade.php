@@ -957,20 +957,12 @@
                 }
             });
 
+            // After successful Pay only (server flash / print_paid). Never open print from a
+            // client stash left behind by Enter on a failed staff-password attempt.
             var autoPath = overlay ? String(overlay.getAttribute('data-auto-print-path') || '') : '';
-            if (!autoPath) {
-                try {
-                    var storedPayPrintId = sessionStorage.getItem('si_print_after_pay_id');
-                    if (storedPayPrintId) {
-                        sessionStorage.removeItem('si_print_after_pay_id');
-                        autoPath = '/supplier-invoices/' + encodeURIComponent(storedPayPrintId) + '/print?html=1';
-                    }
-                } catch (err) {}
-            } else {
-                try {
-                    sessionStorage.removeItem('si_print_after_pay_id');
-                } catch (err) {}
-            }
+            try {
+                sessionStorage.removeItem('si_print_after_pay_id');
+            } catch (err) {}
             if (autoPath) {
                 openPharmacyPrintOverlay(autoPath, { autoPrint: true });
             }
@@ -2272,6 +2264,9 @@
     document.addEventListener('keydown', function (e) {
         if (e.key === 'F10') {
             e.preventDefault();
+            if (document.body.classList.contains('pay-modal-open')) {
+                return;
+            }
             @if ($invoice->exists)
                 @php
                     $f10PrintUrl = route('supplier-invoices.print', $invoice);

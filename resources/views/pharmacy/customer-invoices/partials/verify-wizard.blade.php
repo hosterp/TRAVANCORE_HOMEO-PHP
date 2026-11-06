@@ -1,9 +1,8 @@
-{{-- Odoo-style verify: staff name + password --}}
+{{-- Verify by staff password: password owner is written to Verified By. --}}
 @php
     $wizardId = $wizardId ?? 'verify-password-wizard';
     $formId = $formId ?? 'verify-password-form';
     $action = $action ?? '#';
-    $staffUsers = $staffUsers ?? \App\Models\User::query()->orderBy('name')->get(['id', 'name']);
 @endphp
 <div class="pay-modal" id="{{ $wizardId }}" hidden aria-hidden="true">
     <div class="pay-modal-backdrop js-close-{{ $wizardId }}"></div>
@@ -14,36 +13,22 @@
         </div>
         <form method="post" action="{{ $action }}" id="{{ $formId }}" class="pay-modal-body">
             @csrf
+            <input type="hidden" name="staff_name" value="">
             <div class="pay-modal-field">
-                <label for="{{ $wizardId }}-staff-name">Staff Name</label>
-                <input
-                    type="text"
-                    name="staff_name"
-                    id="{{ $wizardId }}-staff-name"
-                    class="pay-modal-input"
-                    list="{{ $wizardId }}-staff-list"
-                    placeholder="Enter staff name"
-                    autocomplete="username"
-                    required
-                    value="{{ old('staff_name', auth()->user()?->name) }}"
-                >
-                <datalist id="{{ $wizardId }}-staff-list">
-                    @foreach ($staffUsers as $staff)
-                        <option value="{{ $staff->name }}"></option>
-                    @endforeach
-                </datalist>
-            </div>
-            <div class="pay-modal-field">
-                <label for="{{ $wizardId }}-password">Password</label>
+                <label for="{{ $wizardId }}-password">Staff Password</label>
                 <input
                     type="password"
                     name="password"
                     id="{{ $wizardId }}-password"
                     class="pay-modal-input"
-                    placeholder="Enter password"
+                    placeholder="Enter staff password"
                     autocomplete="current-password"
                     required
+                    autofocus
                 >
+                <p class="pay-modal-hint" style="margin:0.35rem 0 0;font-size:0.85rem;color:#64748b;">
+                    The person for this password is saved as Verified By.
+                </p>
             </div>
             <div class="pay-modal-footer pay-modal-footer-start">
                 <button type="submit" class="btn-primary">Verify</button>

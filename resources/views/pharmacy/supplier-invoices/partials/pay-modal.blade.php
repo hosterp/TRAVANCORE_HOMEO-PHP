@@ -218,6 +218,9 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
             window.alert('Add products and save before paying this bill.');
             return false;
         }
+        try {
+            sessionStorage.removeItem(printAfterPayStorageKey);
+        } catch (err) {}
         clearCompetingAutofocus();
         passwordWizard.hidden = false;
         passwordWizard.setAttribute('aria-hidden', 'false');
@@ -270,11 +273,11 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
         if (remarksHidden) {
             remarksHidden.value = remarksEl ? remarksEl.value : '';
         }
-        if (payInvoiceId) {
-            try {
-                sessionStorage.setItem(printAfterPayStorageKey, String(payInvoiceId));
-            } catch (err) {}
-        }
+        // Do not stash print-after-pay in sessionStorage before the server accepts the
+        // password — a failed Enter would reload the wizard and auto-open print.
+        try {
+            sessionStorage.removeItem(printAfterPayStorageKey);
+        } catch (err) {}
         if (typeof window.pharmacyAllowUnload === 'function') {
             window.pharmacyAllowUnload();
         }
@@ -424,10 +427,22 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
     });
 
     document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && !passwordWizard.hidden) {
-            closePasswordWizard();
+        if (passwordWizard.hidden) {
+            return;
         }
-    });
+        if (e.key === 'Escape') {
+            closePasswordWizard();
+            return;
+        }
+        // While the password wizard is open, F10 must not open print.
+        if (e.key === 'F10') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof e.stopImmediatePropagation === 'function') {
+                e.stopImmediatePropagation();
+            }
+        }
+    }, true);
 
     // Fallback open when no invoice-form script will call us (e.g. show page).
     if (openPayPending) {

@@ -96,6 +96,8 @@ class SupplierInvoicePayModalTest extends TestCase
         $response->assertSee('pay_after_save', false);
         $response->assertSee('type="button" name="open_pay"', false);
         $response->assertSee(route('supplier-invoices.pay', $invoice), false);
+        $response->assertSee('a failed Enter would reload the wizard and auto-open print', false);
+        $response->assertDontSee('sessionStorage.setItem(printAfterPayStorageKey', false);
     }
 
     public function test_pay_after_save_marks_invoice_paid_and_opens_print(): void
@@ -239,14 +241,20 @@ class SupplierInvoicePayModalTest extends TestCase
 
         $response->assertRedirect(route('supplier-invoices.edit', $invoice));
         $response->assertSessionHasErrors(['staff_password']);
+        $response->assertSessionMissing('print_after_pay_id');
 
         $edit = $this->followRedirects($response);
         $edit->assertOk();
         $edit->assertSee('Invalid Staff Password');
         $edit->assertSee('pay-staff-password-error', false);
         $edit->assertSee('focusStaffPasswordSoon', false);
+        $edit->assertDontSee('sessionStorage.setItem(printAfterPayStorageKey', false);
         $this->assertStringNotContainsString(
             'id="invoice-supplier-search" autofocus',
+            $edit->getContent()
+        );
+        $this->assertStringNotContainsString(
+            'data-auto-print-path="/supplier-invoices/'.$invoice->id.'/print',
             $edit->getContent()
         );
     }

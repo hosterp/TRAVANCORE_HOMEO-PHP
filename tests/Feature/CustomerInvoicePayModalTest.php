@@ -67,6 +67,9 @@ class CustomerInvoicePayModalTest extends TestCase
         // F12 empty-bill path must not fall through to Pay click (duplicate alert).
         $response->assertSee('used to fall through to Pay click and show the same alert a second time', false);
         $response->assertSee('Add products and save before paying this bill.', false);
+        // Enter on staff password must not stash print-after-pay before the server accepts it.
+        $response->assertSee('a failed Enter would reload the wizard and auto-open print', false);
+        $response->assertDontSee('sessionStorage.setItem(printAfterPayStorageKey', false);
         $response->assertSee('type="button" name="open_pay"', false);
         $response->assertSee('Pay (F12)');
         $response->assertDontSee('Select a customer before paying this bill.');
@@ -257,7 +260,18 @@ class CustomerInvoicePayModalTest extends TestCase
         $this->from(route('customer-invoices.edit', $invoice))
             ->post(route('customer-invoices.pay', $invoice), $payload)
             ->assertRedirect(route('customer-invoices.edit', $invoice))
-            ->assertSessionHasErrors('staff_password');
+            ->assertSessionHasErrors('staff_password')
+            ->assertSessionMissing('print_after_pay_id');
+
+        $badEdit = $this->get(route('customer-invoices.edit', $invoice));
+        $badEdit->assertOk();
+        $badEdit->assertSee('a failed Enter would reload the wizard and auto-open print', false);
+        $badEdit->assertDontSee('sessionStorage.setItem(printAfterPayStorageKey', false);
+        // Failed password must not leave a server auto-print path on the edit page.
+        $this->assertStringNotContainsString(
+            'data-auto-print-path="/customer-invoices/'.$invoice->id.'/print',
+            $badEdit->getContent()
+        );
 
         $this->post(route('customer-invoices.pay', $invoice), array_merge($payload, [
             'staff_password' => 'staff123',
