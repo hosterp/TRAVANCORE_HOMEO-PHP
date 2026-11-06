@@ -2387,7 +2387,7 @@
         }
         groupSelect.dataset.groupLinkBound = '1';
         groupSelect.addEventListener('change', function () {
-            applyGroupProductLink(row, { seedFromMedicine: true });
+            applyGroupProductLink(row, { seedFromMedicine: false });
             syncLineRequiredFlags(row);
             if (typeof recalcInvoice === 'function') {
                 recalcInvoice();
@@ -2452,7 +2452,7 @@
         if (target.classList.contains('js-line-medicine')) {
             applyMedicineMasterDefaults(row);
         } else if (target.classList.contains('js-line-group')) {
-            applyGroupProductLink(row, { seedFromMedicine: true });
+            applyGroupProductLink(row, { seedFromMedicine: false });
         } else {
             resolveLineGroupTaxAndHsn(row);
         }
