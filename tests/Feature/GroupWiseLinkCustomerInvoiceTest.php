@@ -121,6 +121,7 @@ class GroupWiseLinkCustomerInvoiceTest extends TestCase
         $response->assertSee('data-group-id="'.$group->id.'"', false);
         $response->assertSee('Product alone must not set Group', false);
         $response->assertSee('Cross-check only after Potency + Pack + Company', false);
+        $response->assertSee('Same gate for product-wise and potency-wise', false);
     }
 
     public function test_customer_invoice_save_auto_fills_group_tax_hsn_from_group_link(): void

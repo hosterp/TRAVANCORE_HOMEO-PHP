@@ -2290,6 +2290,8 @@
         var potencyId = potencySelect ? potencySelect.value : '';
         var packingId = packingSelect ? packingSelect.value : '';
         var companyId = companySelect ? companySelect.value : '';
+        // Same gate for product-wise and potency-wise: wait until Potency + Pack + Company are entered.
+        var lineHasCombination = !!(potencyId && packingId && companyId);
         var match = findBestGroupProductMatch(
             medicineSelect.value,
             potencyId,
@@ -2298,13 +2300,15 @@
             preferredGroupId
         );
 
-        var potencyMatch = findBestPotencyLinkMatch(
-            potencyId,
-            preferredGroupId || groupSelect.value || ''
-        );
+        var potencyMatch = lineHasCombination
+            ? findBestPotencyLinkMatch(
+                potencyId,
+                preferredGroupId || groupSelect.value || ''
+            )
+            : null;
 
         // FTC-522 potency-wise: prefer Potency Link when present and product link tax/HSN are blank
-        // (same group), or when there is no product link match.
+        // (same group), or when there is no product link match — only after combination is complete.
         var preferPotency = !!(potencyMatch && potencyMatch.link) && (
             !match
             || !match.link
