@@ -258,7 +258,10 @@
         if (!passwordWizard.hidden) {
             return true;
         }
-        return openPasswordWizard();
+        // Always consume F12 after the attempt. Returning false when the bill is empty
+        // used to fall through to Pay click and show the same alert a second time.
+        openPasswordWizard();
+        return true;
     }
 
     function bindPayButtonsToPasswordWizard() {

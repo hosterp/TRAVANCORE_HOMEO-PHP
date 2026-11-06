@@ -64,6 +64,9 @@ class CustomerInvoicePayModalTest extends TestCase
         $response->assertSee('openPharmacyPrintOverlay', false);
         $response->assertSee('pay_after_save', false);
         $response->assertSee('openPasswordWizard()', false);
+        // F12 empty-bill path must not fall through to Pay click (duplicate alert).
+        $response->assertSee('used to fall through to Pay click and show the same alert a second time', false);
+        $response->assertSee('Add products and save before paying this bill.', false);
         $response->assertSee('type="button" name="open_pay"', false);
         $response->assertSee('Pay (F12)');
         $response->assertDontSee('Select a customer before paying this bill.');
