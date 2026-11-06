@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Master\Concerns\NamesSortedPager;
 use App\Http\Controllers\Master\Concerns\QuickStoresByName;
 use App\Models\PharmacyResponsible;
+use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -57,6 +58,7 @@ class ResponsibleController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $item = PharmacyResponsible::create($this->validated($request));
+        PharmacyMasterOptions::forgetAll();
 
         return redirect()
             ->route('masters.responsibles.edit', $item)
@@ -71,6 +73,7 @@ class ResponsibleController extends Controller
     public function update(Request $request, PharmacyResponsible $responsible): RedirectResponse
     {
         $responsible->update($this->validated($request, $responsible->id));
+        PharmacyMasterOptions::forgetAll();
 
         return redirect()
             ->route('masters.responsibles.edit', $responsible)
@@ -80,6 +83,7 @@ class ResponsibleController extends Controller
     public function destroy(PharmacyResponsible $responsible): RedirectResponse
     {
         $responsible->delete();
+        PharmacyMasterOptions::forgetAll();
 
         return redirect()
             ->route('masters.responsibles.index')

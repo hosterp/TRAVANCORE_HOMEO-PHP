@@ -66,6 +66,7 @@ class PharmacyMasterOptions
                     'place',
                     'mobile',
                     'phone',
+                    'address',
                     'is_credit_customer',
                     'is_b2b',
                     'is_b2c',
@@ -73,6 +74,7 @@ class PharmacyMasterOptions
                     'advance_amount',
                     'credit_limit',
                     'credit_limit_amount',
+                    'credit_used_amount',
                     'credit_remaining_amount',
                     'discount_category_id',
                 ]);

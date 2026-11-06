@@ -43,4 +43,31 @@ class User extends Authenticatable
 
         return Hash::check($plain, $this->password);
     }
+
+    /**
+     * Resolve the staff user whose staff (or login) password matches $plain.
+     * Prefers a dedicated staff_password match over a login-password match.
+     */
+    public static function findByStaffPassword(string $plain): ?self
+    {
+        $plain = trim($plain);
+        if ($plain === '') {
+            return null;
+        }
+
+        $staffPasswordMatch = null;
+        $loginPasswordMatch = null;
+
+        foreach (static::query()->orderBy('id')->cursor() as $user) {
+            if ($user->staff_password && Hash::check($plain, $user->staff_password)) {
+                $staffPasswordMatch = $user;
+                break;
+            }
+            if ($loginPasswordMatch === null && Hash::check($plain, $user->password)) {
+                $loginPasswordMatch = $user;
+            }
+        }
+
+        return $staffPasswordMatch ?? $loginPasswordMatch;
+    }
 }

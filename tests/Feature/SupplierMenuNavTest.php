@@ -48,7 +48,11 @@ class SupplierMenuNavTest extends TestCase
             ->assertSee('Supplier')
             ->assertSee('Company')
             ->assertSee('SEARCH...', false)
-            ->assertSee('name="q"', false);
+            ->assertSee('name="q"', false)
+            // New opens Bill Details form (not the full Supplier Invoice editor).
+            ->assertSee('btn-new', false)
+            ->assertSee(route('supplier-invoices.bill-details.create'), false)
+            ->assertDontSee('href="'.route('supplier-invoices.create').'"', false);
     }
 
     public function test_supplier_bill_details_form_uses_odoo_sheet_layout(): void
@@ -84,13 +88,55 @@ class SupplierMenuNavTest extends TestCase
         $response->assertSee('Company');
         $response->assertSee('Delivery Date');
         $response->assertSee('Total Box');
-        $response->assertSee('Invoice Lines');
-        $response->assertSee('>Product</th>', false);
-        $response->assertSee('>Potency</th>', false);
-        $response->assertSee('>Packing</th>', false);
-        $response->assertSee('Add a line');
+        $response->assertDontSee('Invoice Lines');
+        $response->assertDontSee('>Product</th>', false);
+        $response->assertDontSee('Add a line');
         $response->assertSee('odoo-pager-count', false);
         $response->assertDontSee('summary-card', false);
+    }
+
+    public function test_bill_details_new_opens_bill_details_form_not_supplier_invoice_editor(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $before = SupplierInvoice::query()->count();
+        $response = $this->get(route('supplier-invoices.bill-details.create'));
+        $invoice = SupplierInvoice::query()->latest('id')->first();
+
+        $this->assertNotNull($invoice);
+        $this->assertSame($before + 1, SupplierInvoice::query()->count());
+        $response->assertRedirect(route('supplier-invoices.bill-details.show', $invoice));
+
+        $form = $this->get(route('supplier-invoices.bill-details.show', $invoice));
+        $form->assertOk();
+        $form->assertSee('Supplier Bill Details');
+        $form->assertSee('>New</span>', false);
+        $form->assertSee('name="supplier_invoice_no"', false);
+        $form->assertSee('name="pharmacy_supplier_id"', false);
+        $form->assertSee('si-bill-details-form', false);
+        $form->assertDontSee('id="invoice-form"', false);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'Bill Details New '.uniqid()]);
+        $this->put(route('supplier-invoices.bill-details.update', $invoice), [
+            'pharmacy_supplier_id' => $supplier->id,
+            'supplier_invoice_no' => 'BD-NEW-1',
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'remarks' => 'From bill details',
+        ])->assertRedirect(route('supplier-invoices.bill-details.show', $invoice));
+
+        $invoice->refresh();
+        $this->assertSame($supplier->id, (int) $invoice->pharmacy_supplier_id);
+        $this->assertSame('BD-NEW-1', $invoice->supplier_invoice_no);
+        $this->assertSame('FROM BILL DETAILS', $invoice->remarks);
+
+        $saved = $this->get(route('supplier-invoices.bill-details.show', $invoice));
+        $saved->assertOk();
+        $saved->assertSee('BD-NEW-1', false);
+        $saved->assertDontSee('>New</span>', false);
     }
 
     public function test_purchase_order_page_loads(): void
@@ -134,6 +180,6 @@ class SupplierMenuNavTest extends TestCase
             ->assertSee('>New Order</th>', false)
             ->assertSee('Add a line')
             ->assertSee('appendManualOrderLine', false)
-            ->assertSee('Set filters and click Stock Load.');
+            ->assertSee('Select a Supplier, set filters, and click Stock Load.');
     }
 }

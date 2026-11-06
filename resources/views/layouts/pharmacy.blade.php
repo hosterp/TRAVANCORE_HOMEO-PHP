@@ -169,8 +169,8 @@
 <main class="pharmacy-main">
     @yield('content')
 </main>
-<script src="{{ asset('js/pharmacy/force-uppercase.js') }}" defer></script>
-<script src="{{ asset('js/pharmacy/searchable-select.js') }}" defer></script>
+<script src="{{ asset('js/pharmacy/force-uppercase.js') }}?v={{ @filemtime(public_path('js/pharmacy/force-uppercase.js')) ?: time() }}" defer></script>
+<script src="{{ asset('js/pharmacy/searchable-select.js') }}?v={{ @filemtime(public_path('js/pharmacy/searchable-select.js')) ?: time() }}" defer></script>
 <script>
 (function () {
     // Instant feedback on master/invoice saves — avoids "frozen for 3–4s" feel while redirecting.
@@ -180,6 +180,12 @@
             return;
         }
         if (form.classList.contains('logout-form') || form.getAttribute('data-no-busy') !== null) {
+            return;
+        }
+        // GET filter forms rely on named submit params (e.g. search=1). Disabling the
+        // submitter before navigation drops those params and the search never runs.
+        var method = (form.getAttribute('method') || 'get').toLowerCase();
+        if (method === 'get') {
             return;
         }
         if (form.dataset.busy === '1') {

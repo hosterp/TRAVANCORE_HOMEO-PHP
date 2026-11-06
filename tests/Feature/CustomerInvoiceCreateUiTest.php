@@ -53,7 +53,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('From Doctor (visible search or hidden select), Enter jumps to first Product', false);
         $response->assertSee("target.id === 'invoice-doctor-search'", false);
         $response->assertSee(route('masters.doctors.quick-store'), false);
-        $response->assertDontSee('Type to filter', false);
+        $response->assertSee('Type to filter…', false);
+        $response->assertSee('data-list-all-on-focus="1"', false);
         $response->assertSee('js-line-medicine', false);
         $response->assertSee('line-select-wrap', false);
         $response->assertSee('line-select-caret', false);
@@ -116,6 +117,9 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('>Rack</th>', false);
         $response->assertSee('name="lines[0][rack_id]"', false);
         $response->assertSee('Add a line');
+        $response->assertSee('copyCompanyFromPreviousLine', false);
+        $response->assertSee('previousInvoiceLineRow', false);
+        $response->assertSee('Company from previous line only after Product is entered', false);
         $response->assertDontSee('Select Holding Invoice');
         $response->assertSee('Select Hold Bill');
         $response->assertSee('id="select-hold-bill-search"', false);

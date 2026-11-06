@@ -88,7 +88,9 @@
         </div>
 
         <div class="cci-open-search-actions">
-            <button class="btn-primary" type="submit" name="search" value="1">Get Invoice Details</button>
+            {{-- Hidden keeps search=1 even if a submitter is disabled mid-submit. --}}
+            <input type="hidden" name="search" value="1">
+            <button class="btn-primary" type="submit">Get Invoice Details</button>
         </div>
     </form>
 

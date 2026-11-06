@@ -65,9 +65,104 @@ class SupplierInvoiceLineRequiredTest extends TestCase
             'lines.0.potency_id',
             'lines.0.company_id',
             'lines.0.packing_id',
-            'lines.0.group_id',
             'lines.0.mrp',
             'lines.0.received_qty',
+        ]);
+        $response->assertSessionDoesntHaveErrors(['lines.0.group_id']);
+        $this->assertSame(0, $invoice->fresh()->lines()->count());
+    }
+
+    public function test_product_potency_company_and_pack_are_required_on_started_lines(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->firstOrFail();
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $response = $this->from(route('supplier-invoices.edit', $invoice))->put(
+            route('supplier-invoices.update', $invoice),
+            [
+                'pharmacy_supplier_id' => $supplier->id,
+                'supplier_invoice_no' => 'LINE-REQ-2',
+                'invoice_date' => now()->toDateString(),
+                'delivery_date' => now()->toDateString(),
+                'bill_discount' => 0,
+                'lines' => [
+                    0 => [
+                        'medicine_id' => '',
+                        'medicine_name' => 'Typed Only Name',
+                        'potency_id' => '',
+                        'company_id' => '',
+                        'packing_id' => '',
+                        'group_id' => '',
+                        'mrp' => 50,
+                        'received_qty' => 2,
+                    ],
+                ],
+            ]
+        );
+
+        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
+        $response->assertSessionHasErrors([
+            'lines.0.medicine_id',
+            'lines.0.potency_id',
+            'lines.0.company_id',
+            'lines.0.packing_id',
+        ]);
+        $response->assertSessionDoesntHaveErrors(['lines.0.group_id']);
+        $this->assertSame(0, $invoice->fresh()->lines()->count());
+    }
+
+    public function test_empty_lines_still_require_product_potency_company_and_pack(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->firstOrFail();
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $response = $this->from(route('supplier-invoices.edit', $invoice))->put(
+            route('supplier-invoices.update', $invoice),
+            [
+                'pharmacy_supplier_id' => $supplier->id,
+                'supplier_invoice_no' => 'LINE-REQ-EMPTY',
+                'invoice_date' => now()->toDateString(),
+                'delivery_date' => now()->toDateString(),
+                'bill_discount' => 0,
+                'lines' => [
+                    0 => [
+                        'medicine_id' => '',
+                        'potency_id' => '',
+                        'company_id' => '',
+                        'packing_id' => '',
+                        'mrp' => '',
+                        'received_qty' => '',
+                    ],
+                ],
+            ]
+        );
+
+        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
+        $response->assertSessionHasErrors([
+            'lines.0.medicine_id',
+            'lines.0.potency_id',
+            'lines.0.company_id',
+            'lines.0.packing_id',
         ]);
         $this->assertSame(0, $invoice->fresh()->lines()->count());
     }

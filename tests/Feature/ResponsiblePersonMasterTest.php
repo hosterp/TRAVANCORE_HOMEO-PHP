@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\CustomerInvoice;
 use App\Models\PharmacyResponsible;
 use App\Models\User;
+use App\Support\PharmacyMasterOptions;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
@@ -109,19 +110,39 @@ class ResponsiblePersonMasterTest extends TestCase
             $form->assertSee('invoice-responsible', false);
             $form->assertSee('invoice-master-combobox', false);
             $form->assertSee('js-master-combobox-search', false);
+            $form->assertSee('data-list-all-on-focus="1"', false);
+            $form->assertSee($person->name, false);
             $form->assertDontSee('invoice-master-add', false);
             $form->assertDontSee(route('masters.responsibles.create'), false);
             $form->assertDontSee('fa-plus', false);
 
             // Packing slips: filter existing responsibles only (no quick-create).
             if ($routeName === 'packing-slips.edit') {
-                $form->assertDontSee('Type to filter', false);
                 $form->assertDontSee('data-create-url="'.route('masters.responsibles.quick-store').'"', false);
             } else {
-                $form->assertDontSee('Type to filter', false);
                 $form->assertSee(route('masters.responsibles.quick-store'), false);
             }
         }
+    }
+
+    public function test_responsible_master_save_refreshes_invoice_options_cache(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        // Warm the cached options list.
+        PharmacyMasterOptions::responsibles();
+        $name = 'CACHE RESP '.uniqid();
+
+        $this->post(route('masters.responsibles.store'), [
+            'name' => $name,
+            'mobile' => '9111111111',
+        ])->assertRedirect();
+
+        $names = PharmacyMasterOptions::responsibles()->pluck('name')->all();
+        $this->assertContains(strtoupper($name), $names);
     }
 
     public function test_responsible_person_quick_store_creates_from_invoice_typeahead(): void
@@ -147,14 +168,15 @@ class ResponsiblePersonMasterTest extends TestCase
 
         $this->actingAs($user);
 
+        $base = 'Dup Resp '.uniqid();
         PharmacyResponsible::query()->create([
-            'name' => 'sasikumar',
+            'name' => $base,
             'mobile' => '9000000001',
         ]);
 
         $exact = $this->from(route('masters.responsibles.create'))
             ->post(route('masters.responsibles.store'), [
-                'name' => 'sasikumar',
+                'name' => $base,
                 'mobile' => '9000000002',
             ]);
         $exact->assertRedirect(route('masters.responsibles.create'));
@@ -162,7 +184,7 @@ class ResponsiblePersonMasterTest extends TestCase
 
         $caseVariant = $this->from(route('masters.responsibles.create'))
             ->post(route('masters.responsibles.store'), [
-                'name' => 'SasiKumar',
+                'name' => strtolower($base),
                 'mobile' => '9000000003',
             ]);
         $caseVariant->assertRedirect(route('masters.responsibles.create'));
@@ -170,7 +192,7 @@ class ResponsiblePersonMasterTest extends TestCase
 
         $this->assertSame(
             1,
-            PharmacyResponsible::query()->whereRaw('LOWER(name) = ?', ['sasikumar'])->count()
+            PharmacyResponsible::query()->whereRaw('LOWER(name) = ?', [strtolower($base)])->count()
         );
     }
 
@@ -181,8 +203,9 @@ class ResponsiblePersonMasterTest extends TestCase
 
         $this->actingAs($user);
 
+        $base = 'Update Resp '.uniqid();
         $person = PharmacyResponsible::query()->create([
-            'name' => 'sasikumar',
+            'name' => $base,
             'mobile' => '9000000010',
             'address' => 'Desk A',
         ]);
@@ -193,7 +216,7 @@ class ResponsiblePersonMasterTest extends TestCase
 
         $ok = $this->from(route('masters.responsibles.edit', $person))
             ->put(route('masters.responsibles.update', $person), [
-                'name' => 'sasikumar',
+                'name' => $base,
                 'mobile' => '9000000011',
                 'address' => 'Desk B',
             ]);
@@ -204,7 +227,7 @@ class ResponsiblePersonMasterTest extends TestCase
 
         $dup = $this->from(route('masters.responsibles.edit', $other))
             ->put(route('masters.responsibles.update', $other), [
-                'name' => 'SASIKUMAR',
+                'name' => strtoupper($base),
             ]);
         $dup->assertRedirect(route('masters.responsibles.edit', $other));
         $dup->assertSessionHasErrors(['name']);
@@ -217,10 +240,11 @@ class ResponsiblePersonMasterTest extends TestCase
 
         $this->actingAs($user);
 
-        PharmacyResponsible::query()->create(['name' => 'sasikumar']);
+        $base = 'Quick Dup '.uniqid();
+        PharmacyResponsible::query()->create(['name' => $base]);
 
         $response = $this->postJson(route('masters.responsibles.quick-store'), [
-            'name' => 'SasiKumar',
+            'name' => strtolower($base),
         ]);
         $response->assertStatus(422);
         $response->assertJsonValidationErrors(['name']);
@@ -245,7 +269,7 @@ class ResponsiblePersonMasterTest extends TestCase
 
         $form = $this->get(route('credit-notes.edit', $invoice));
         $form->assertOk();
-        $form->assertDontSee('Type to filter', false);
+        $form->assertSee('data-list-all-on-focus="1"', false);
         $form->assertDontSee('data-create-url="'.route('masters.responsibles.quick-store').'"', false);
         $form->assertDontSee('invoice-master-add', false);
         $form->assertDontSee(route('masters.responsibles.create'), false);

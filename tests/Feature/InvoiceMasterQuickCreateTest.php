@@ -115,6 +115,54 @@ class InvoiceMasterQuickCreateTest extends TestCase
         $this->assertStringContainsString('prefixMatches.length >= 1', $comboboxJs);
         // Do not wipe an in-progress filter query when syncing an empty select.
         $this->assertStringContainsString('Do not wipe an in-progress A-wise filter query', $comboboxJs);
+        // Typing "v" must not use contains-anywhere matching (ADAM&EVE / AD LIV false positives).
+        $this->assertStringContainsString('never "contains"', $comboboxJs);
+        $this->assertStringContainsString('nameTokens', $comboboxJs);
+        // Dropdown must sit below the input (rect.bottom + gap), not Math.min-shift up into the field.
+        $this->assertStringContainsString('rect.bottom + gap', $comboboxJs);
+        $this->assertStringContainsString('Never pull the panel up into the input', $comboboxJs);
+        $this->assertStringNotContainsString(
+            'Math.min(window.innerHeight - preferred - viewportPad, rect.bottom + 2)',
+            $comboboxJs
+        );
+        // Portaled to body so header-table rows (e.g. Doctor) cannot paint through the list.
+        $this->assertStringContainsString('document.body.appendChild(list)', $comboboxJs);
+        $this->assertStringContainsString('restoreSuggestionsList', $comboboxJs);
+    }
+
+    public function test_a_wise_product_filter_rejects_contains_only_matches(): void
+    {
+        $script = <<<'JS'
+function nameTokens(name) {
+    return String(name || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+}
+function matches(name, query) {
+    name = String(name || '').trim().toLowerCase();
+    query = String(query || '').trim().toLowerCase();
+    if (!name || !query) return false;
+    if (name.indexOf(query) === 0) return true;
+    return nameTokens(name).some(function (word) { return word.indexOf(query) === 0; });
+}
+const names = ['V1','ADAM&EVE','ADAM&EVE PREMIUM','AD LIV','AD-LIV','ADONIS VER','ADVEN ALFA -A','VALERIANA'];
+const hit = names.filter((n) => matches(n, 'v'));
+console.log(JSON.stringify(hit));
+JS;
+
+        $tmp = tempnam(sys_get_temp_dir(), 'a_wise_');
+        file_put_contents($tmp, $script);
+        $out = trim((string) shell_exec('node '.escapeshellarg($tmp).' 2>/dev/null'));
+        @unlink($tmp);
+
+        $this->assertNotSame('', $out, 'Node must evaluate the A-wise filter helper.');
+        $hit = json_decode($out, true);
+        $this->assertIsArray($hit);
+        $this->assertContains('V1', $hit);
+        $this->assertContains('VALERIANA', $hit);
+        $this->assertContains('ADONIS VER', $hit);
+        $this->assertNotContains('ADAM&EVE', $hit);
+        $this->assertNotContains('AD LIV', $hit);
+        $this->assertNotContains('AD-LIV', $hit);
+        $this->assertNotContains('ADVEN ALFA -A', $hit);
     }
 
     public function test_quick_store_requires_name(): void

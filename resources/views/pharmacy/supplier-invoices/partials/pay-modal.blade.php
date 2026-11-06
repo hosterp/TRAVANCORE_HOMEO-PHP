@@ -85,6 +85,8 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
     var remarksHidden = document.getElementById('pay-remarks-hidden');
     var passwordErrorEl = document.getElementById('pay-staff-password-error');
     var hasSavedSupplier = @json($hasSavedSupplier);
+    var payInvoiceId = @json($invoice->id ?? null);
+    var printAfterPayStorageKey = 'si_print_after_pay_id';
     var openPayPending = !!window.pharmacySupplierPayPasswordPending;
     var openedOnce = false;
     var passwordHasFocus = false;
@@ -216,6 +218,9 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
             window.alert('Add products and save before paying this bill.');
             return false;
         }
+        try {
+            sessionStorage.removeItem(printAfterPayStorageKey);
+        } catch (err) {}
         clearCompetingAutofocus();
         passwordWizard.hidden = false;
         passwordWizard.setAttribute('aria-hidden', 'false');
@@ -268,16 +273,83 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
         if (remarksHidden) {
             remarksHidden.value = remarksEl ? remarksEl.value : '';
         }
+        // Do not stash print-after-pay in sessionStorage before the server accepts the
+        // password — a failed Enter would reload the wizard and auto-open print.
+        try {
+            sessionStorage.removeItem(printAfterPayStorageKey);
+        } catch (err) {}
+        if (typeof window.pharmacyAllowUnload === 'function') {
+            window.pharmacyAllowUnload();
+        }
+
+        // Prefer save-then-pay on the invoice form so unsaved lines are kept, then print opens.
+        var invoiceForm = document.getElementById('invoice-form');
+        var amount = syncPayAmountFromInvoice();
+        if (invoiceForm && payInvoiceId) {
+            function ensureHiddenOnForm(targetForm, name, value) {
+                var el = targetForm.querySelector('input[name="' + name + '"]');
+                if (!el) {
+                    el = document.createElement('input');
+                    el.type = 'hidden';
+                    el.name = name;
+                    targetForm.appendChild(el);
+                }
+                el.value = value == null ? '' : String(value);
+                return el;
+            }
+
+            ensureHiddenOnForm(invoiceForm, 'pay_after_save', '1');
+            ensureHiddenOnForm(invoiceForm, 'staff_password', password);
+            ensureHiddenOnForm(invoiceForm, 'remarks', remarksEl ? remarksEl.value : '');
+            ensureHiddenOnForm(invoiceForm, 'payment_amount', amountEl ? amountEl.value : amount.toFixed(2));
+            ensureHiddenOnForm(invoiceForm, 'payment_mode', 'cash');
+            ensureHiddenOnForm(invoiceForm, 'cash_given', cashEl ? cashEl.value : amount.toFixed(2));
+            ensureHiddenOnForm(invoiceForm, 'payment_date', document.getElementById('pay-date') ? document.getElementById('pay-date').value : '');
+            ensureHiddenOnForm(invoiceForm, 'payment_ref', document.getElementById('pay-ref') ? document.getElementById('pay-ref').value : '');
+
+            invoiceForm.querySelectorAll('[name="open_pay"]').forEach(function (el) {
+                if (el.tagName === 'INPUT' && el.type === 'hidden') {
+                    el.remove();
+                } else {
+                    el.disabled = true;
+                }
+            });
+
+            if (typeof invoiceForm.requestSubmit === 'function') {
+                invoiceForm.requestSubmit();
+            } else {
+                invoiceForm.submit();
+            }
+            return;
+        }
+
         form.submit();
     }
 
     function openPrintWizard() {
         var printBtn = document.getElementById('btn-print-invoice');
-        if (!printBtn || !printBtn.href) {
+        var path = '';
+        if (printBtn && printBtn.href) {
+            try {
+                path = new URL(printBtn.href, window.location.origin).pathname;
+            } catch (err) {
+                path = printBtn.getAttribute('href') || '';
+            }
+        }
+        if (!path && payInvoiceId) {
+            path = '/supplier-invoices/' + encodeURIComponent(String(payInvoiceId)) + '/print';
+        }
+        if (!path) {
             return false;
         }
-        window.location.assign(printBtn.href);
-        return true;
+        if (typeof window.openPharmacyPrintOverlay === 'function') {
+            return !!window.openPharmacyPrintOverlay(path, { autoPrint: true });
+        }
+        if (printBtn && printBtn.href) {
+            window.location.assign(printBtn.href);
+            return true;
+        }
+        return false;
     }
 
     window.pharmacyPayFlow = {
@@ -293,6 +365,17 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
             openPasswordWizard();
         });
     });
+
+    // Pay button opens the password wizard immediately (no separate Save step).
+    var payBtn = document.getElementById('btn-pay-invoice');
+    if (payBtn && payBtn.getAttribute('data-pay-wizard-bound') !== '1') {
+        payBtn.setAttribute('data-pay-wizard-bound', '1');
+        payBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            openPasswordWizard();
+        });
+    }
 
     document.querySelectorAll('.js-close-password-wizard').forEach(function (el) {
         el.addEventListener('click', function (e) {
@@ -344,10 +427,22 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
     });
 
     document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && !passwordWizard.hidden) {
-            closePasswordWizard();
+        if (passwordWizard.hidden) {
+            return;
         }
-    });
+        if (e.key === 'Escape') {
+            closePasswordWizard();
+            return;
+        }
+        // While the password wizard is open, F10 must not open print.
+        if (e.key === 'F10') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof e.stopImmediatePropagation === 'function') {
+                e.stopImmediatePropagation();
+            }
+        }
+    }, true);
 
     // Fallback open when no invoice-form script will call us (e.g. show page).
     if (openPayPending) {

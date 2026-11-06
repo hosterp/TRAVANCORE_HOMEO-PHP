@@ -25,6 +25,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class SupplierInvoiceController extends Controller
@@ -139,6 +140,20 @@ class SupplierInvoiceController extends Controller
     }
 
     /**
+     * Supplier Bill Details → New (Odoo supplier.bill.details form, not full SI editor).
+     */
+    public function billDetailsCreate(): RedirectResponse
+    {
+        $invoice = SupplierInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        return redirect()->route('supplier-invoices.bill-details.show', $invoice);
+    }
+
+    /**
      * Supplier Bill Details form (nav) — Odoo supplier.bill.details form sheet.
      */
     public function billDetailsShow(SupplierInvoice $supplierInvoice): View
@@ -164,7 +179,37 @@ class SupplierInvoiceController extends Controller
             'total' => $total,
             'prevId' => $index !== false && $index > 0 ? $ids[$index - 1] : null,
             'nextId' => $index !== false && $index < $total - 1 ? $ids[$index + 1] : null,
+            'suppliers' => PharmacySupplier::query()->orderBy('name')->get(['id', 'name']),
+            'isNew' => $supplierInvoice->state === 'draft'
+                && ! filled($supplierInvoice->supplier_invoice_no)
+                && ! $supplierInvoice->pharmacy_supplier_id,
         ]);
+    }
+
+    /**
+     * Save header fields from the Bill Details form (stay on this page).
+     */
+    public function billDetailsUpdate(Request $request, SupplierInvoice $supplierInvoice): RedirectResponse
+    {
+        abort_if($supplierInvoice->state === 'cancelled', 422, 'Cancelled bills cannot be edited.');
+
+        $data = $request->validate([
+            'pharmacy_supplier_id' => ['required', 'exists:pharmacy_suppliers,id'],
+            'supplier_invoice_no' => ['required', 'string', 'max:100'],
+            'invoice_date' => ['nullable', 'date'],
+            'delivery_date' => ['nullable', 'date'],
+            'remarks' => ['nullable', 'string'],
+        ], [
+            'pharmacy_supplier_id.required' => 'Supplier is required.',
+            'supplier_invoice_no.required' => 'Invoice No is required.',
+        ]);
+
+        $supplierInvoice->fill($data);
+        $supplierInvoice->save();
+
+        return redirect()
+            ->route('supplier-invoices.bill-details.show', $supplierInvoice)
+            ->with('status', 'Supplier bill details saved.');
     }
 
     /**
@@ -197,11 +242,15 @@ class SupplierInvoiceController extends Controller
 
         $redirect = redirect()->route('supplier-invoices.edit', $invoice);
 
-        // Reflash status only — do not revive the old pay→create print-preview overlay.
-        foreach (['status', 'success'] as $flashKey) {
+        // create() always redirects to edit — reflash so pay→create→edit keeps print overlay data.
+        foreach (['status', 'success', 'print_after_pay_id'] as $flashKey) {
             if (session()->has($flashKey)) {
                 $redirect->with($flashKey, session($flashKey));
             }
+        }
+
+        if ($request->filled('print_paid')) {
+            $redirect->with('print_after_pay_id', (int) $request->query('print_paid'));
         }
 
         return $redirect;
@@ -316,6 +365,10 @@ class SupplierInvoiceController extends Controller
             return back()->withErrors(['state' => 'Cancelled invoices cannot be edited.']);
         }
 
+        if ($supplierInvoice->state === 'paid' && ! $request->boolean('pay_after_save')) {
+            return back()->withErrors(['state' => 'Paid invoices cannot be edited.']);
+        }
+
         // Validate before deleting lines — otherwise a failed save wipes the grid.
         $header = $this->validatedHeader($request);
         $previousNameSnapshots = $this->lineMasterNameSnapshots($supplierInvoice);
@@ -330,6 +383,23 @@ class SupplierInvoiceController extends Controller
 
         $keptUids = $supplierInvoice->lines()->pluck('line_uid')->filter();
         $this->service->removeOrphanStock($previousUids->diff($keptUids));
+
+        // Pay password submit: save lines first, then register payment and open print.
+        if ($request->boolean('pay_after_save')) {
+            $fresh = $supplierInvoice->fresh('lines') ?? $supplierInvoice;
+            $balance = round((float) ($fresh->balance ?? $fresh->total ?? 0), 2);
+            if ($balance > 0) {
+                $request->merge([
+                    'payment_amount' => $balance,
+                    'cash_given' => $request->input('cash_given', $balance),
+                    'payment_mode' => $request->input('payment_mode', 'cash'),
+                    'payment_date' => $request->input('payment_date', now()->toDateString()),
+                    'payment_ref' => $request->input('payment_ref', $fresh->displayNumber()),
+                ]);
+            }
+
+            return $this->pay($request, $fresh);
+        }
 
         $redirect = redirect()->route('supplier-invoices.edit', $supplierInvoice)->with('status', 'Updated.');
 
@@ -377,11 +447,12 @@ class SupplierInvoiceController extends Controller
             return back()->withErrors(['pay' => $e->getMessage()]);
         }
 
-        // Stay on the paid bill. No print-preview overlay / Close·New Invoice chrome (FTC-205/206).
-        // Users print via Print Invoice (F10) when they want it.
+        // Stay on the paid bill so status pills show Paid, then open the print overlay.
+        // Close / New Invoice on the overlay still starts a fresh draft.
         return redirect()
             ->route('supplier-invoices.edit', $supplierInvoice)
-            ->with('status', 'Payment registered.');
+            ->with('status', 'Payment registered.')
+            ->with('print_after_pay_id', $supplierInvoice->id);
     }
 
     public function cancel(SupplierInvoice $supplierInvoice): RedirectResponse
@@ -780,33 +851,39 @@ class SupplierInvoiceController extends Controller
         }
 
         if ($lines === []) {
-            return [];
+            throw ValidationException::withMessages([
+                'lines.0.medicine_id' => 'Product is required.',
+                'lines.0.potency_id' => 'Potency is required.',
+                'lines.0.company_id' => 'Company is required.',
+                'lines.0.packing_id' => 'Pack is required.',
+            ]);
         }
 
         // Drop stale master ids (deleted after the form was opened) so users get
-        // "Group is required" instead of a cryptic "selected ... is invalid".
+        // clear required errors instead of a cryptic "selected ... is invalid".
         $lines = $this->clearMissingLineMasterIds($lines);
         // Restore denormalized labels before validation when FKs were cleared.
         $lines = $this->mergePreservedMasterNames($lines, $previousNameSnapshots);
         // Group wise linking: fill Group / Tax / HSN from Group Link when the form did not.
         $lines = $this->applyGroupWiseLinkDefaults($lines);
 
+        // Same required masters as customer invoice lines (IDs, not typed names alone).
         return validator(
             ['lines' => $lines],
             [
                 'lines' => ['array'],
-                'lines.*.medicine_id' => ['required_without:lines.*.medicine_name', 'nullable', 'exists:pharmacy_medicines,id'],
-                'lines.*.medicine_name' => ['required_without:lines.*.medicine_id', 'nullable', 'string', 'max:255'],
-                'lines.*.potency_id' => ['required_without:lines.*.potency_name', 'nullable', 'exists:pharmacy_potencies,id'],
-                'lines.*.potency_name' => ['required_without:lines.*.potency_id', 'nullable', 'string', 'max:255'],
-                'lines.*.company_id' => ['required_without:lines.*.company_name', 'nullable', 'exists:pharmacy_companies,id'],
-                'lines.*.company_name' => ['required_without:lines.*.company_id', 'nullable', 'string', 'max:255'],
-                'lines.*.packing_id' => ['required_without:lines.*.packing_name', 'nullable', 'exists:pharmacy_packings,id'],
-                'lines.*.packing_name' => ['required_without:lines.*.packing_id', 'nullable', 'string', 'max:255'],
-                'lines.*.group_id' => ['required_without:lines.*.group_name', 'nullable', 'exists:pharmacy_groups,id'],
-                'lines.*.group_name' => ['required_without:lines.*.group_id', 'nullable', 'string', 'max:255'],
+                'lines.*.medicine_id' => ['required', 'exists:pharmacy_medicines,id'],
+                'lines.*.potency_id' => ['required', 'exists:pharmacy_potencies,id'],
+                'lines.*.company_id' => ['required', 'exists:pharmacy_companies,id'],
+                'lines.*.packing_id' => ['required', 'exists:pharmacy_packings,id'],
+                'lines.*.group_id' => ['nullable', 'exists:pharmacy_groups,id'],
                 'lines.*.mrp' => ['required', 'numeric', 'gt:0'],
                 'lines.*.received_qty' => ['required', 'numeric', 'gt:0'],
+                'lines.*.medicine_name' => ['nullable', 'string', 'max:255'],
+                'lines.*.potency_name' => ['nullable', 'string', 'max:255'],
+                'lines.*.company_name' => ['nullable', 'string', 'max:255'],
+                'lines.*.packing_name' => ['nullable', 'string', 'max:255'],
+                'lines.*.group_name' => ['nullable', 'string', 'max:255'],
                 'lines.*.rack_id' => ['nullable', 'exists:pharmacy_racks,id'],
                 'lines.*.rack_name' => ['nullable', 'string', 'max:255'],
                 'lines.*.line_uid' => ['nullable', 'string', 'max:64'],
@@ -821,17 +898,10 @@ class SupplierInvoiceController extends Controller
                 'lines.*.hsn' => ['nullable', 'string', 'max:50'],
             ],
             [
-                'lines.*.medicine_id.required_without' => 'Product is required.',
-                'lines.*.medicine_name.required_without' => 'Product is required.',
-                'lines.*.potency_id.required_without' => 'Potency is required.',
-                'lines.*.potency_name.required_without' => 'Potency is required.',
-                'lines.*.company_id.required_without' => 'Company is required.',
-                'lines.*.company_name.required_without' => 'Company is required.',
-                'lines.*.packing_id.required_without' => 'Pack is required.',
-                'lines.*.packing_name.required_without' => 'Pack is required.',
-                'lines.*.group_id.required_without' => 'Group is required.',
-                'lines.*.group_name.required_without' => 'Group is required.',
-                'lines.*.group_id.exists' => 'Group is required.',
+                'lines.*.medicine_id.required' => 'Product is required.',
+                'lines.*.potency_id.required' => 'Potency is required.',
+                'lines.*.company_id.required' => 'Company is required.',
+                'lines.*.packing_id.required' => 'Pack is required.',
                 'lines.*.mrp.required' => 'MRP is required.',
                 'lines.*.mrp.gt' => 'MRP must be greater than zero.',
                 'lines.*.received_qty.required' => 'Received qty is required.',
@@ -981,13 +1051,14 @@ class SupplierInvoiceController extends Controller
 
     /**
      * Truly empty template rows are skipped. Rows with qty/MRP/masters but no product
-     * are NOT blank — validation must report the missing product instead of wiping them.
+     * are NOT blank — validation must report the missing product instead of wiping them
+     * (same blank-line rules as customer invoice).
      *
      * @param  array<string, mixed>  $line
      */
     private function isBlankLine(array $line): bool
     {
-        if (! empty($line['medicine_id']) || filled($line['medicine_name'] ?? null)) {
+        if (! empty($line['medicine_id'])) {
             return false;
         }
 
@@ -999,11 +1070,6 @@ class SupplierInvoiceController extends Controller
             || ! empty($line['packing_id'])
             || ! empty($line['group_id'])
             || ! empty($line['rack_id'])
-            || filled($line['potency_name'] ?? null)
-            || filled($line['company_name'] ?? null)
-            || filled($line['packing_name'] ?? null)
-            || filled($line['group_name'] ?? null)
-            || filled($line['rack_name'] ?? null)
             || filled($line['batch'] ?? null);
 
         return $received <= 0 && $mrp <= 0 && $ordered <= 0 && ! $hasMasters;

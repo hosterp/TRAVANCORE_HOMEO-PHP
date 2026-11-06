@@ -626,13 +626,18 @@
         && ! $isPaidInvoice
         && in_array($invoiceState, ['open', 'holding', 'posted'], true);
     $isFormReadonly = $isPaidInvoice || $isMovedToHolding || $isOpenHoldingReadonly;
+    // Use denormalized credit columns for the full catalog (avoids 2 SUM queries × every customer).
+    // Live effectiveCreditUsed() only for the selected customer so the banner can exclude this invoice.
     $customersCatalog = ($customers ?? collect())->map(function ($c) use ($invoice) {
-        // Exclude the invoice being edited so the banner can project its total once.
-        $exceptId = ((int) $c->id === (int) $invoice->pharmacy_customer_id && $invoice->exists)
-            ? (int) $invoice->id
-            : null;
-        $optionUsed = $c->effectiveCreditUsed($exceptId);
-        $optionRemaining = max(0, round($c->creditLimitValue() - $optionUsed, 2));
+        $isSelected = $invoice->exists
+            && (int) $c->id === (int) $invoice->pharmacy_customer_id;
+        if ($isSelected) {
+            $optionUsed = $c->effectiveCreditUsed((int) $invoice->id);
+            $optionRemaining = max(0, round($c->creditLimitValue() - $optionUsed, 2));
+        } else {
+            $optionUsed = round((float) ($c->credit_used_amount ?? 0), 2);
+            $optionRemaining = round((float) ($c->credit_remaining_amount ?? max(0, $c->creditLimitValue() - $optionUsed)), 2);
+        }
 
         return [
             'id' => $c->id,
@@ -948,6 +953,7 @@
                         @endphp
                         <div
                             class="invoice-master-combobox"
+                            data-list-all-on-focus="1"
                             @unless ($isPackingForm || $isCreditNoteForm)
                                 data-create-url="{{ route('masters.responsibles.quick-store') }}"
                             @endunless
@@ -969,7 +975,7 @@
                                 id="invoice-responsible-search"
                                 class="js-master-combobox-search"
                                 value="{{ $selectedResponsibleName }}"
-                                placeholder=""
+                                placeholder="Type to filter…"
                                 autocomplete="off"
                                 aria-autocomplete="list"
                                 aria-expanded="false"
@@ -1783,21 +1789,12 @@
                 }
             });
 
-            // After Pay / F12 password: open overlay and browser print dialog automatically.
+            // After successful Pay only (server flash / print_paid). Never open print from a
+            // client stash left behind by Enter on a failed staff-password attempt.
             var autoPath = overlay ? String(overlay.getAttribute('data-auto-print-path') || '') : '';
-            if (!autoPath) {
-                try {
-                    var storedPayPrintId = sessionStorage.getItem('cci_print_after_pay_id');
-                    if (storedPayPrintId) {
-                        sessionStorage.removeItem('cci_print_after_pay_id');
-                        autoPath = '/customer-invoices/' + encodeURIComponent(storedPayPrintId) + '/print?html=1';
-                    }
-                } catch (err) {}
-            } else {
-                try {
-                    sessionStorage.removeItem('cci_print_after_pay_id');
-                } catch (err) {}
-            }
+            try {
+                sessionStorage.removeItem('cci_print_after_pay_id');
+            } catch (err) {}
             if (autoPath) {
                 openPharmacyPrintOverlay(autoPath, { autoPrint: true });
             }
@@ -4078,6 +4075,11 @@
         if (!row) {
             return;
         }
+        // Company from previous line only after Product is entered (not on focus/add-line).
+        var medicineSelect = row.querySelector('.js-line-medicine');
+        if (medicineSelect && String(medicineSelect.value || '').trim() !== '') {
+            copyCompanyFromPreviousLine(row);
+        }
         // Product alone must not set Group / Tax / HSN — wait for combination match.
         applyGroupProductLink(row, { seedFromMedicine: false });
     }
@@ -4736,6 +4738,7 @@
         customerSuggestions.style.width = '';
         customerSuggestions.style.maxHeight = '';
         customerSuggestions.style.right = '';
+        customerSuggestions.style.minWidth = '';
     }
 
     function placeCustomerSuggestions() {
@@ -4744,24 +4747,37 @@
         }
         var rect = customerSearchField.getBoundingClientRect();
         var viewportPad = 8;
-        var spaceBelow = window.innerHeight - rect.bottom - viewportPad;
-        var spaceAbove = rect.top - viewportPad;
-        var preferred = Math.min(320, Math.max(140, spaceBelow > 120 ? spaceBelow : spaceAbove));
-        var openUp = spaceBelow < 140 && spaceAbove > spaceBelow;
+        var gap = 2;
+        var spaceBelow = Math.max(0, window.innerHeight - rect.bottom - viewportPad);
+        var spaceAbove = Math.max(0, rect.top - viewportPad);
+        // Prefer below the input; only flip up when there is clearly more room above.
+        var openUp = spaceBelow < 120 && spaceAbove > spaceBelow;
+        // Never pull the panel up into the input — shrink height to the available space instead.
+        var maxPanel = 320;
+        var preferred = openUp
+            ? Math.min(maxPanel, Math.max(96, spaceAbove))
+            : Math.min(maxPanel, Math.max(96, spaceBelow || maxPanel));
         var top = openUp
-            ? Math.max(viewportPad, rect.top - preferred - 2)
-            : Math.min(window.innerHeight - preferred - viewportPad, rect.bottom + 2);
+            ? Math.max(viewportPad, rect.top - preferred - gap)
+            : rect.bottom + gap;
         var width = Math.max(rect.width, 220);
         var left = Math.min(
             Math.max(viewportPad, rect.left),
             Math.max(viewportPad, window.innerWidth - width - viewportPad)
         );
+        var host = customerSearchField.closest('.invoice-customer-combobox');
+        // Portal to <body> so neighboring header cells cannot paint through the list.
+        if (customerSuggestions.parentNode !== document.body) {
+            document.body.appendChild(customerSuggestions);
+        }
         customerSuggestions.classList.add('is-fixed-placement');
         customerSuggestions.style.top = Math.round(top) + 'px';
         customerSuggestions.style.left = Math.round(left) + 'px';
         customerSuggestions.style.width = Math.round(width) + 'px';
+        customerSuggestions.style.minWidth = Math.round(width) + 'px';
         customerSuggestions.style.maxHeight = Math.round(preferred) + 'px';
         customerSuggestions.style.right = 'auto';
+        customerSuggestions._customerHost = host;
     }
 
     function hideCustomerSuggestions() {
@@ -4771,6 +4787,11 @@
         clearCustomerSuggestionPlacement();
         customerSuggestions.hidden = true;
         customerSuggestions.innerHTML = '';
+        var host = customerSuggestions._customerHost
+            || (customerSearchField ? customerSearchField.closest('.invoice-customer-combobox') : null);
+        if (host && customerSuggestions.parentNode !== host) {
+            host.appendChild(customerSuggestions);
+        }
         customerActiveIndex = -1;
         customerFiltered = [];
         if (customerSearchField) {
@@ -5142,6 +5163,45 @@
             syncLineRequiredFlags(row);
         }
     });
+
+    function previousInvoiceLineRow(row) {
+        var prev = row ? row.previousElementSibling : null;
+        while (prev && !prev.classList.contains('invoice-line-row')) {
+            prev = prev.previousElementSibling;
+        }
+
+        return prev;
+    }
+
+    /**
+     * Carry Company from the previous invoice line onto an empty company cell.
+     * Called only after Product is entered on this row.
+     */
+    function copyCompanyFromPreviousLine(row) {
+        if (!row) {
+            return;
+        }
+        var companySelect = row.querySelector('.js-line-company');
+        if (!companySelect || String(companySelect.value || '').trim() !== '') {
+            return;
+        }
+        var prev = previousInvoiceLineRow(row);
+        if (!prev) {
+            return;
+        }
+        var prevCompany = prev.querySelector('.js-line-company');
+        var prevValue = prevCompany ? String(prevCompany.value || '').trim() : '';
+        if (!prevValue) {
+            return;
+        }
+        var label = null;
+        if (prevCompany.selectedIndex >= 0 && prevCompany.options[prevCompany.selectedIndex]) {
+            label = prevCompany.options[prevCompany.selectedIndex].textContent;
+        }
+        setSelectValue(companySelect, prevValue, label);
+        companySelect.dispatchEvent(new Event('change', { bubbles: true }));
+        syncLineRequiredFlags(row);
+    }
 
     function addLine() {
         var tbody = document.getElementById('invoice-lines-body');
@@ -7337,6 +7397,9 @@
         }
         if (e.key === 'F10') {
             e.preventDefault();
+            if (document.body.classList.contains('pay-modal-open')) {
+                return;
+            }
             var printBtn = document.getElementById('btn-print-invoice');
             if (printBtn && typeof window.openPharmacyPrintOverlay === 'function') {
                 var path = '';

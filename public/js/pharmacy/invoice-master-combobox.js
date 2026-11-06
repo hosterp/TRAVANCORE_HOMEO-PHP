@@ -20,6 +20,15 @@
         return opt ? String(opt.textContent || '').trim() : '';
     }
 
+    /**
+     * A-wise match only: full name starts with query, or any word token starts with query.
+     * Tokens split on non-alphanumeric so "ADONIS VER" matches "ver", but "ADAM&EVE" does
+     * not match "v" (contains-anywhere matching is intentionally not used).
+     */
+    function nameTokens(name) {
+        return String(name || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+    }
+
     function nameMatchesQuery(name, query) {
         name = String(name || '').trim().toLowerCase();
         query = String(query || '').trim().toLowerCase();
@@ -29,7 +38,8 @@
         if (name.indexOf(query) === 0) {
             return true;
         }
-        return name.split(/\s+/).some(function (word) {
+        // Word-prefix only — never substring "contains" (ADAM&EVE must not match "v").
+        return nameTokens(name).some(function (word) {
             return word.indexOf(query) === 0;
         });
     }
@@ -63,19 +73,22 @@
         }
         var starts = [];
         var wordStarts = [];
+        var q = query.toLowerCase();
         Array.prototype.forEach.call(select.options, function (opt) {
             if (!opt.value) {
                 return;
             }
             var name = optionLabel(opt);
-            var lower = name.toLowerCase();
-            var q = query.toLowerCase();
             if (!name) {
                 return;
             }
+            var lower = name.toLowerCase();
+            // Prefix of full name first (A-wise), then prefix of a word token — never "contains".
             if (lower.indexOf(q) === 0) {
                 starts.push(opt);
-            } else if (nameMatchesQuery(name, query)) {
+            } else if (nameTokens(name).some(function (word) {
+                return word.indexOf(q) === 0;
+            })) {
                 wordStarts.push(opt);
             }
         });
@@ -175,6 +188,20 @@
         }
     }
 
+    function getSuggestionsList(wrap) {
+        if (!wrap) {
+            return null;
+        }
+        if (wrap._masterSuggestionsList && document.documentElement.contains(wrap._masterSuggestionsList)) {
+            return wrap._masterSuggestionsList;
+        }
+        var list = wrap.querySelector('.invoice-master-suggestions');
+        if (list) {
+            wrap._masterSuggestionsList = list;
+        }
+        return list;
+    }
+
     function clearSuggestionPlacement(list) {
         if (!list) {
             return;
@@ -185,39 +212,62 @@
         list.style.width = '';
         list.style.maxHeight = '';
         list.style.right = '';
+        list.style.minWidth = '';
+    }
+
+    function restoreSuggestionsList(wrap, list) {
+        if (!wrap || !list) {
+            return;
+        }
+        // Return the portaled list to the combobox so markup stays self-contained when closed.
+        if (list.parentNode !== wrap) {
+            wrap.appendChild(list);
+        }
     }
 
     function placeSuggestions(wrap) {
-        var list = wrap && wrap.querySelector('.invoice-master-suggestions');
+        var list = getSuggestionsList(wrap);
         var search = wrap && wrap.querySelector('.js-master-combobox-search');
         if (!list || !search || list.hidden) {
             return;
         }
         var rect = search.getBoundingClientRect();
         var viewportPad = 8;
-        var spaceBelow = window.innerHeight - rect.bottom - viewportPad;
-        var spaceAbove = rect.top - viewportPad;
-        var preferred = Math.min(280, Math.max(140, spaceBelow > 120 ? spaceBelow : spaceAbove));
-        var openUp = spaceBelow < 140 && spaceAbove > spaceBelow;
+        var gap = 2;
+        var spaceBelow = Math.max(0, window.innerHeight - rect.bottom - viewportPad);
+        var spaceAbove = Math.max(0, rect.top - viewportPad);
+        // Prefer below the input; only flip up when there is clearly more room above.
+        var openUp = spaceBelow < 120 && spaceAbove > spaceBelow;
+        // Never pull the panel up into the input — shrink height to the available space instead.
+        var maxPanel = 280;
+        var preferred = openUp
+            ? Math.min(maxPanel, Math.max(96, spaceAbove))
+            : Math.min(maxPanel, Math.max(96, spaceBelow || maxPanel));
         var top = openUp
-            ? Math.max(viewportPad, rect.top - preferred - 2)
-            : Math.min(window.innerHeight - preferred - viewportPad, rect.bottom + 2);
-        var width = Math.max(rect.width, 180);
+            ? Math.max(viewportPad, rect.top - preferred - gap)
+            : rect.bottom + gap;
+        var width = Math.max(rect.width, 220);
         var left = Math.min(
             Math.max(viewportPad, rect.left),
             Math.max(viewportPad, window.innerWidth - width - viewportPad)
         );
 
+        // Portal to <body> so header-table stacking (Doctor row, etc.) cannot paint through the list.
+        if (list.parentNode !== document.body) {
+            document.body.appendChild(list);
+        }
+
         list.classList.add('is-fixed-placement');
         list.style.top = Math.round(top) + 'px';
         list.style.left = Math.round(left) + 'px';
         list.style.width = Math.round(width) + 'px';
+        list.style.minWidth = Math.round(width) + 'px';
         list.style.maxHeight = Math.round(preferred) + 'px';
         list.style.right = 'auto';
     }
 
     function hideSuggestions(wrap) {
-        var list = wrap && wrap.querySelector('.invoice-master-suggestions');
+        var list = getSuggestionsList(wrap);
         var search = wrap && wrap.querySelector('.js-master-combobox-search');
         if (!list) {
             return;
@@ -225,6 +275,7 @@
         clearSuggestionPlacement(list);
         list.hidden = true;
         list.innerHTML = '';
+        restoreSuggestionsList(wrap, list);
         wrap._masterFiltered = [];
         wrap._masterActiveIndex = -1;
         if (search) {
@@ -233,7 +284,7 @@
     }
 
     function updateActiveSuggestion(wrap) {
-        var list = wrap.querySelector('.invoice-master-suggestions');
+        var list = getSuggestionsList(wrap);
         if (!list) {
             return;
         }
@@ -246,7 +297,7 @@
 
     function renderSuggestions(wrap, query) {
         var select = wrap.querySelector('select');
-        var list = wrap.querySelector('.invoice-master-suggestions');
+        var list = getSuggestionsList(wrap);
         var search = wrap.querySelector('.js-master-combobox-search');
         if (!select || !list || !search) {
             return;
@@ -616,10 +667,11 @@
 
         var select = wrap.querySelector('select');
         var search = wrap.querySelector('.js-master-combobox-search');
-        var list = wrap.querySelector('.invoice-master-suggestions');
+        var list = getSuggestionsList(wrap);
         if (!select || !search || !list) {
             return;
         }
+        wrap._masterSuggestionsList = list;
 
         syncSearchFromSelect(wrap);
 
@@ -789,7 +841,7 @@
 
     function repositionOpenSuggestions() {
         document.querySelectorAll('.invoice-master-combobox').forEach(function (wrap) {
-            var list = wrap.querySelector('.invoice-master-suggestions');
+            var list = getSuggestionsList(wrap);
             if (list && !list.hidden) {
                 placeSuggestions(wrap);
             }
@@ -807,6 +859,8 @@
         bindWrap: bindWrap,
         syncSearchFromSelect: syncSearchFromSelect,
         placeSuggestions: placeSuggestions,
+        filterOptions: filterOptions,
+        nameMatchesQuery: nameMatchesQuery,
         syncRow: function (row) {
             if (!row) {
                 return;

@@ -106,16 +106,8 @@
     }
     .po-form-page .po-field {
         display: grid;
-        grid-template-columns: 7.5rem minmax(0, 1fr);
-        gap: 0.45rem;
+        grid-template-columns: minmax(0, 1fr);
         align-items: center;
-    }
-    .po-form-page .po-field label {
-        font-size: 0.78rem;
-        font-weight: 800;
-        letter-spacing: 0.03em;
-        text-transform: uppercase;
-        color: #334155;
     }
     /* Style only real inputs / non-combobox selects — never the hidden master <select>. */
     .po-form-page .po-field select:not(.invoice-master-select-sr),
@@ -429,7 +421,6 @@
 
         <div class="po-filter-grid">
             <div class="po-field po-field-accent {{ $filtersLocked ? 'is-locked' : '' }}">
-                <label for="po-supplier-search">Supplier</label>
                 <div class="invoice-master-combobox" data-create-url="{{ route('masters.suppliers.quick-store') }}">
                     <select
                         id="po-supplier"
@@ -452,7 +443,8 @@
                         id="po-supplier-search"
                         class="js-master-combobox-search"
                         value="{{ $filterSupplierLabel }}"
-                        placeholder="Type to filter or create…"
+                        placeholder="Supplier"
+                        aria-label="Supplier"
                         autocomplete="off"
                         aria-autocomplete="list"
                         aria-expanded="false"
@@ -462,7 +454,6 @@
                 </div>
             </div>
             <div class="po-field {{ $filtersLocked ? 'is-locked' : '' }}">
-                <label for="po-medicine-search">Medicine</label>
                 <div class="invoice-master-combobox" data-create-url="{{ route('masters.medicines.quick-store') }}">
                     <select id="po-medicine" name="medicine_id" class="invoice-master-select-sr" @disabled($filtersLocked) tabindex="-1" aria-hidden="true">
                         <option value="">—</option>
@@ -472,12 +463,11 @@
                             </option>
                         @endforeach
                     </select>
-                    <input type="text" id="po-medicine-search" class="js-master-combobox-search" value="{{ $filterMedicineLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false" @disabled($filtersLocked)>
+                    <input type="text" id="po-medicine-search" class="js-master-combobox-search" value="{{ $filterMedicineLabel }}" placeholder="Medicine" aria-label="Medicine" autocomplete="off" aria-autocomplete="list" aria-expanded="false" @disabled($filtersLocked)>
                     <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
                 </div>
             </div>
             <div class="po-field {{ $filtersLocked ? 'is-locked' : '' }}">
-                <label for="po-potency-search">Potency</label>
                 <div class="invoice-master-combobox" data-create-url="{{ route('masters.potencies.quick-store') }}">
                     <select id="po-potency" name="potency_id" class="invoice-master-select-sr" @disabled($filtersLocked) tabindex="-1" aria-hidden="true">
                         <option value="">—</option>
@@ -487,13 +477,12 @@
                             </option>
                         @endforeach
                     </select>
-                    <input type="text" id="po-potency-search" class="js-master-combobox-search" value="{{ $filterPotencyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false" @disabled($filtersLocked)>
+                    <input type="text" id="po-potency-search" class="js-master-combobox-search" value="{{ $filterPotencyLabel }}" placeholder="Potency" aria-label="Potency" autocomplete="off" aria-autocomplete="list" aria-expanded="false" @disabled($filtersLocked)>
                     <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
                 </div>
             </div>
 
             <div class="po-field {{ $filtersLocked ? 'is-locked' : '' }}">
-                <label for="po-company-search">Company</label>
                 <div class="invoice-master-combobox" data-create-url="{{ route('masters.companies.quick-store') }}">
                     <select id="po-company" name="company_id" class="invoice-master-select-sr" @disabled($filtersLocked) tabindex="-1" aria-hidden="true">
                         <option value="">—</option>
@@ -503,12 +492,11 @@
                             </option>
                         @endforeach
                     </select>
-                    <input type="text" id="po-company-search" class="js-master-combobox-search" value="{{ $filterCompanyLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false" @disabled($filtersLocked)>
+                    <input type="text" id="po-company-search" class="js-master-combobox-search" value="{{ $filterCompanyLabel }}" placeholder="Company" aria-label="Company" autocomplete="off" aria-autocomplete="list" aria-expanded="false" @disabled($filtersLocked)>
                     <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
                 </div>
             </div>
             <div class="po-field {{ $filtersLocked ? 'is-locked' : '' }}">
-                <label for="po-packing-search">Packing</label>
                 <div class="invoice-master-combobox" data-create-url="{{ route('masters.packings.quick-store') }}">
                     <select id="po-packing" name="packing_id" class="invoice-master-select-sr" @disabled($filtersLocked) tabindex="-1" aria-hidden="true">
                         <option value="">—</option>
@@ -518,12 +506,11 @@
                             </option>
                         @endforeach
                     </select>
-                    <input type="text" id="po-packing-search" class="js-master-combobox-search" value="{{ $filterPackingLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false" @disabled($filtersLocked)>
+                    <input type="text" id="po-packing-search" class="js-master-combobox-search" value="{{ $filterPackingLabel }}" placeholder="Packing" aria-label="Packing" autocomplete="off" aria-autocomplete="list" aria-expanded="false" @disabled($filtersLocked)>
                     <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
                 </div>
             </div>
             <div class="po-field {{ $filtersLocked ? 'is-locked' : '' }}">
-                <label for="po-group-search">Group</label>
                 <div class="invoice-master-combobox" data-create-url="{{ route('masters.groups.quick-store') }}">
                     <select id="po-group" name="group_id" class="invoice-master-select-sr" @disabled($filtersLocked) tabindex="-1" aria-hidden="true">
                         <option value="">—</option>
@@ -533,18 +520,16 @@
                             </option>
                         @endforeach
                     </select>
-                    <input type="text" id="po-group-search" class="js-master-combobox-search" value="{{ $filterGroupLabel }}" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false" @disabled($filtersLocked)>
+                    <input type="text" id="po-group-search" class="js-master-combobox-search" value="{{ $filterGroupLabel }}" placeholder="Group" aria-label="Group" autocomplete="off" aria-autocomplete="list" aria-expanded="false" @disabled($filtersLocked)>
                     <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
                 </div>
             </div>
 
             <div class="po-field {{ $filtersLocked ? 'is-locked' : '' }}">
-                <label for="po-date-from">Date From</label>
-                <input id="po-date-from" type="date" name="date_from" value="{{ $filters['date_from'] }}" @disabled($filtersLocked)>
+                <input id="po-date-from" type="date" name="date_from" value="{{ $filters['date_from'] }}" aria-label="Date From" title="Date From" @disabled($filtersLocked)>
             </div>
             <div class="po-field {{ $filtersLocked ? 'is-locked' : '' }}">
-                <label for="po-date-to">Date To</label>
-                <input id="po-date-to" type="date" name="date_to" value="{{ $filters['date_to'] }}" @disabled($filtersLocked)>
+                <input id="po-date-to" type="date" name="date_to" value="{{ $filters['date_to'] }}" aria-label="Date To" title="Date To" @disabled($filtersLocked)>
             </div>
             <div class="po-field" aria-hidden="true"></div>
         </div>
@@ -630,9 +615,13 @@
                                 @if ($isConfirmed)
                                     Confirmed order lines are on the Orders tab.
                                 @elseif ($loadStock)
-                                    No stock rows matched these filters.
+                                    @if (empty($filters['pharmacy_supplier_id']))
+                                        Select a Supplier, then click Stock Load.
+                                    @else
+                                        No stock rows matched these filters for this supplier.
+                                    @endif
                                 @else
-                                    Set filters and click Stock Load.
+                                    Select a Supplier, set filters, and click Stock Load.
                                 @endif
                             </td>
                         </tr>
@@ -875,6 +864,12 @@
 
     if (stockLoadBtn && loadForm) {
         stockLoadBtn.addEventListener('click', function () {
+            var supplier = document.getElementById('po-supplier');
+            if (!supplier || !String(supplier.value || '').trim()) {
+                window.alert('Select a Supplier before Stock Load.');
+                focusComboboxSearch('po-supplier');
+                return;
+            }
             copyFiltersToLoadForm();
             loadForm.submit();
         });
