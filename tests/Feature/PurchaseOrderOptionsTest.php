@@ -91,7 +91,7 @@ class PurchaseOrderOptionsTest extends TestCase
         $this->assertNotEmpty($response->json('orders'));
     }
 
-    public function test_supplier_invoice_po_number_is_plain_editable_text_without_dropdown(): void
+    public function test_supplier_invoice_po_number_lists_purchase_orders_on_focus(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -119,15 +119,17 @@ class PurchaseOrderOptionsTest extends TestCase
             ->assertSee('id="po-number"', false)
             ->assertSee('name="po_number"', false)
             ->assertSee('value="'.$order->name.'"', false)
+            ->assertSee('id="po-number-suggestions"', false)
+            ->assertSee('Click to list or type PO number', false)
             ->assertDontSee('<select id="po-number"', false)
-            ->assertDontSee('po-number-suggestions', false)
-            ->assertDontSee('list="po-number-suggestions"', false)
             ->assertDontSee('— Select PO —')
-            ->assertDontSee('purchaseOrderOptionsUrl', false)
-            ->assertDontSee('purchaseOrderCopyLinesUrlTpl', false)
-            ->assertDontSee('refreshPurchaseOrders', false)
-            ->assertDontSee('loadPurchaseOrderLines', false)
-            ->assertDontSee('lookupPurchaseOrderMeta', false);
+            ->assertSee('purchaseOrderOptionsUrl', false)
+            ->assertSee('purchaseOrderCopyLinesUrlTpl', false)
+            ->assertSee('refreshPurchaseOrders', false)
+            ->assertSee('loadPurchaseOrderLines', false)
+            ->assertSee('lookupPurchaseOrderMeta', false)
+            ->assertSee('renderPoSuggestions', false)
+            ->assertSee($order->name, false);
     }
 
     public function test_supplier_invoice_can_save_typed_po_number(): void
@@ -211,7 +213,7 @@ class PurchaseOrderOptionsTest extends TestCase
         $response->assertJsonPath('lines.0.received_qty', 100);
     }
 
-    public function test_supplier_invoice_form_does_not_wire_po_copy_lines(): void
+    public function test_supplier_invoice_form_wires_po_copy_lines(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -225,8 +227,9 @@ class PurchaseOrderOptionsTest extends TestCase
 
         $this->get(route('supplier-invoices.edit', $invoice))
             ->assertOk()
-            ->assertDontSee('loadPurchaseOrderLines', false)
-            ->assertDontSee('purchaseOrderCopyLinesUrlTpl', false)
-            ->assertDontSee('purchaseOrderOptionsUrl', false);
+            ->assertSee('loadPurchaseOrderLines', false)
+            ->assertSee('purchaseOrderCopyLinesUrlTpl', false)
+            ->assertSee('purchaseOrderOptionsUrl', false)
+            ->assertSee('selectedPurchaseOrderId', false);
     }
 }

@@ -175,12 +175,54 @@
         }
     }
 
+    function clearSuggestionPlacement(list) {
+        if (!list) {
+            return;
+        }
+        list.classList.remove('is-fixed-placement');
+        list.style.top = '';
+        list.style.left = '';
+        list.style.width = '';
+        list.style.maxHeight = '';
+        list.style.right = '';
+    }
+
+    function placeSuggestions(wrap) {
+        var list = wrap && wrap.querySelector('.invoice-master-suggestions');
+        var search = wrap && wrap.querySelector('.js-master-combobox-search');
+        if (!list || !search || list.hidden) {
+            return;
+        }
+        var rect = search.getBoundingClientRect();
+        var viewportPad = 8;
+        var spaceBelow = window.innerHeight - rect.bottom - viewportPad;
+        var spaceAbove = rect.top - viewportPad;
+        var preferred = Math.min(280, Math.max(140, spaceBelow > 120 ? spaceBelow : spaceAbove));
+        var openUp = spaceBelow < 140 && spaceAbove > spaceBelow;
+        var top = openUp
+            ? Math.max(viewportPad, rect.top - preferred - 2)
+            : Math.min(window.innerHeight - preferred - viewportPad, rect.bottom + 2);
+        var width = Math.max(rect.width, 180);
+        var left = Math.min(
+            Math.max(viewportPad, rect.left),
+            Math.max(viewportPad, window.innerWidth - width - viewportPad)
+        );
+
+        list.classList.add('is-fixed-placement');
+        list.style.top = Math.round(top) + 'px';
+        list.style.left = Math.round(left) + 'px';
+        list.style.width = Math.round(width) + 'px';
+        list.style.maxHeight = Math.round(preferred) + 'px';
+        list.style.right = 'auto';
+    }
+
     function hideSuggestions(wrap) {
         var list = wrap && wrap.querySelector('.invoice-master-suggestions');
         var search = wrap && wrap.querySelector('.js-master-combobox-search');
         if (!list) {
             return;
         }
+        clearSuggestionPlacement(list);
         list.hidden = true;
         list.innerHTML = '';
         wrap._masterFiltered = [];
@@ -280,6 +322,7 @@
         updateActiveSuggestion(wrap);
         list.hidden = false;
         search.setAttribute('aria-expanded', 'true');
+        placeSuggestions(wrap);
     }
 
     function scheduleLineAdvance(select) {
@@ -744,10 +787,26 @@
         root.querySelectorAll('.invoice-master-combobox').forEach(bindWrap);
     }
 
+    function repositionOpenSuggestions() {
+        document.querySelectorAll('.invoice-master-combobox').forEach(function (wrap) {
+            var list = wrap.querySelector('.invoice-master-suggestions');
+            if (list && !list.hidden) {
+                placeSuggestions(wrap);
+            }
+        });
+    }
+
+    if (!global.__pharmacyMasterComboboxPlacementBound) {
+        global.__pharmacyMasterComboboxPlacementBound = true;
+        window.addEventListener('resize', repositionOpenSuggestions);
+        window.addEventListener('scroll', repositionOpenSuggestions, true);
+    }
+
     global.PharmacyInvoiceMasterCombobox = {
         bindAll: bindAll,
         bindWrap: bindWrap,
         syncSearchFromSelect: syncSearchFromSelect,
+        placeSuggestions: placeSuggestions,
         syncRow: function (row) {
             if (!row) {
                 return;

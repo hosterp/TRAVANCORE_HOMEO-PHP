@@ -1,6 +1,7 @@
 @php
     $isWizard = (bool) ($wizard ?? false);
-    $colspan = $isWizard ? 19 : 18;
+    $showOfficeColumn = (bool) ($showOfficeColumn ?? false);
+    $colspan = ($isWizard ? 19 : 18) + ($showOfficeColumn ? 1 : 0);
 @endphp
 @forelse ($items as $s)
     @php
@@ -78,6 +79,9 @@
         <td>{{ optional($s->exp_date)->format('d/m/Y') ?: '—' }}</td>
         <td>{{ $s->rack?->name ?? '—' }}</td>
         <td>{{ $location }}</td>
+        @if ($showOfficeColumn)
+            <td class="cell-strong">{{ $s->getAttribute('office_name') ?: '—' }}</td>
+        @endif
         <td>{{ $s->hsn_code ?: '—' }}</td>
         <td class="num">{{ number_format((float) $s->gst_percent, 2) }}</td>
         @if ($isWizard)

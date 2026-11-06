@@ -10,6 +10,7 @@ use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
+use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -83,6 +84,9 @@ class GroupController extends Controller
             return $group;
         });
 
+        // Linked products update pharmacy_group_id — refresh CI/SI medicine options (data-group-id).
+        PharmacyMasterOptions::forgetAll();
+
         return redirect()
             ->route('masters.groups.edit', $group)
             ->with('success', 'Group created.');
@@ -104,6 +108,9 @@ class GroupController extends Controller
             $this->syncLinks($group, $request);
         });
 
+        // Linked products update pharmacy_group_id — refresh CI/SI medicine options (data-group-id).
+        PharmacyMasterOptions::forgetAll();
+
         return redirect()
             ->route('masters.groups.edit', $group)
             ->with('success', 'Group updated.');
@@ -112,6 +119,7 @@ class GroupController extends Controller
     public function destroy(PharmacyGroup $group): RedirectResponse
     {
         $group->delete();
+        PharmacyMasterOptions::forgetAll();
 
         return redirect()->route('masters.groups.index')->with('success', 'Group deleted.');
     }

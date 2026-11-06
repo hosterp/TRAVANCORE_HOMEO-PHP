@@ -10,10 +10,12 @@ use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
 use App\Models\PharmacyRack;
 use App\Models\PharmacySupplier;
+use App\Models\PurchaseOrder;
 use App\Models\SupplierInvoice;
 use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\SupplierInvoiceService;
 use App\Services\Pharmacy\WkhtmlToPdf;
+use App\Support\PharmacyMasterOptions;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -638,38 +640,64 @@ class SupplierInvoiceController extends Controller
     {
         $supplierId = (int) (old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id) ?: 0);
 
+        $medicines = PharmacyMasterOptions::purchasableMedicines();
+        if ($invoice->exists) {
+            $selectedIds = $invoice->lines()
+                ->whereNotNull('medicine_id')
+                ->pluck('medicine_id')
+                ->unique()
+                ->filter()
+                ->values();
+            $missingIds = $selectedIds->diff($medicines->pluck('id'));
+            if ($missingIds->isNotEmpty()) {
+                $extra = PharmacyMedicine::query()
+                    ->whereIn('id', $missingIds)
+                    ->get(['id', 'name', 'can_be_purchased', 'pharmacy_group_id']);
+                $medicines = $medicines->concat($extra)->unique('id')->sortBy('name')->values();
+            }
+        }
+
         return view('pharmacy.supplier-invoices.form', [
             'invoice' => $invoice,
-            'suppliers' => PharmacySupplier::orderBy('name')->get(),
+            'suppliers' => PharmacyMasterOptions::suppliers(),
             // Master → supplier invoice lines (Product, Potency, Pack, Company, Group, Rack).
-            // Keep medicines already on this invoice even if can_be_purchased was turned off.
-            'medicines' => PharmacyMedicine::query()
-                ->where(function ($query) use ($invoice) {
-                    $query->where('can_be_purchased', true)->orWhereNull('can_be_purchased');
-                    if ($invoice->exists) {
-                        $selectedIds = $invoice->lines()
-                            ->whereNotNull('medicine_id')
-                            ->pluck('medicine_id')
-                            ->unique()
-                            ->filter();
-                        if ($selectedIds->isNotEmpty()) {
-                            $query->orWhereIn('id', $selectedIds);
-                        }
-                    }
-                })
-                ->orderBy('name')
-                ->get(),
-            'potencies' => PharmacyPotency::orderBy('name')->get(),
-            'packings' => PharmacyPacking::orderBy('name')->get(),
-            'companies' => PharmacyCompany::orderBy('name')->get(),
-            'groups' => PharmacyGroup::orderBy('name')->get(),
-            'racks' => PharmacyRack::orderBy('name')->get(),
+            'medicines' => $medicines,
+            'potencies' => PharmacyMasterOptions::potencies(),
+            'packings' => PharmacyMasterOptions::packings(),
+            'companies' => PharmacyMasterOptions::companies(),
+            'groups' => PharmacyMasterOptions::groups(),
+            'racks' => PharmacyMasterOptions::racks(),
             // Group master → Group Link / Potency Link rows for SI autofill of Group, Tax, HSN.
             ...$this->groupWiseLinks->formPayload(),
             'previousInvoices' => $supplierId > 0
                 ? $this->previousInvoicesForSupplier($supplierId, $invoice->id)
                 : collect(),
+            'purchaseOrders' => $this->purchaseOrdersForSupplier(
+                $supplierId > 0 ? $supplierId : null
+            ),
         ]);
+    }
+
+    /**
+     * Purchase orders for PO Number list-out (supplier's POs first, then other open POs).
+     *
+     * @return Collection<int, PurchaseOrder>
+     */
+    private function purchaseOrdersForSupplier(?int $supplierId): Collection
+    {
+        return PurchaseOrder::query()
+            ->with('supplier')
+            ->whereIn('state', ['draft', 'order', 'purchased'])
+            ->when(
+                $supplierId,
+                fn ($query) => $query->orderByRaw(
+                    'case when pharmacy_supplier_id = ? then 0 else 1 end',
+                    [$supplierId]
+                )
+            )
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get();
     }
 
     /**
@@ -858,18 +886,8 @@ class SupplierInvoiceController extends Controller
                 continue;
             }
 
-            // Seed empty masters from Group Link (product / potency / pack / company / group).
-            $seed = $this->groupWiseLinks->seedFromMedicine(
-                $medicineId,
-                filled($line['group_id'] ?? null) ? (int) $line['group_id'] : null,
-            );
-            foreach (['group_id', 'potency_id', 'packing_id', 'company_id'] as $field) {
-                if (! filled($line[$field] ?? null) && filled($seed[$field] ?? null)) {
-                    $lines[$index][$field] = $seed[$field];
-                    $line[$field] = $seed[$field];
-                }
-            }
-
+            // Do not invent masters from Product alone — resolve only from entered line values
+            // (same as Customer Invoice: Group/Tax/HSN after Group Link combination match).
             $resolved = $this->groupWiseLinks->resolve(
                 $medicineId,
                 filled($line['potency_id'] ?? null) ? (int) $line['potency_id'] : null,

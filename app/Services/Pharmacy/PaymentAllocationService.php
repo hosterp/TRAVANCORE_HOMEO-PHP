@@ -44,8 +44,14 @@ class PaymentAllocationService
 
     /**
      * Allocate received_amount across unpaid credit invoices (oldest first).
+     *
+     * When $selectedInvoiceIds is non-empty, only those invoices receive payment
+     * (still FIFO among the selected set). All open invoices remain as lines so
+     * Grand Total can show the customer's full bill total.
+     *
+     * @param  list<int>|null  $selectedInvoiceIds
      */
-    public function allocateFifo(PartnerPayment $payment): PartnerPayment
+    public function allocateFifo(PartnerPayment $payment, ?array $selectedInvoiceIds = null): PartnerPayment
     {
         if ($payment->state !== 'draft') {
             throw new InvalidArgumentException('Only draft payments can be allocated.');
@@ -68,12 +74,18 @@ class PaymentAllocationService
         }
 
         $invoices = $this->openCreditInvoicesForCustomer((int) $customer->id);
+        $selectedSet = null;
+        if (is_array($selectedInvoiceIds) && $selectedInvoiceIds !== []) {
+            $selectedSet = array_fill_keys(array_map('intval', $selectedInvoiceIds), true);
+        }
 
         $payment->lines()->delete();
 
         foreach ($invoices as $invoice) {
             $due = round((float) $invoice->balance, 2);
-            if ($remaining <= 0.004) {
+            $eligible = $selectedSet === null || isset($selectedSet[(int) $invoice->id]);
+
+            if (! $eligible || $remaining <= 0.004) {
                 $payment->lines()->create([
                     'customer_invoice_id' => $invoice->id,
                     'invoice_number' => $invoice->invoice_number,
@@ -118,8 +130,10 @@ class PaymentAllocationService
 
     /**
      * Pay Bill: allocate FIFO lines and move payment status to paid.
+     *
+     * @param  list<int>|null  $selectedInvoiceIds
      */
-    public function markPaid(PartnerPayment $payment): PartnerPayment
+    public function markPaid(PartnerPayment $payment, ?array $selectedInvoiceIds = null): PartnerPayment
     {
         if ($payment->state === 'paid') {
             return $payment->fresh('lines');
@@ -129,7 +143,7 @@ class PaymentAllocationService
             throw new InvalidArgumentException('Only draft payments can be marked paid.');
         }
 
-        $this->allocateFifo($payment);
+        $this->allocateFifo($payment, $selectedInvoiceIds);
         $payment->refresh();
         $payment->state = 'paid';
         $payment->save();
@@ -141,10 +155,12 @@ class PaymentAllocationService
      * Confirm payment: apply FIFO amounts to invoices and adjust customer credit.
      * Re-running confirm on an already-confirmed payment only settles any invoices
      * that were left unpaid (does not adjust customer credit again).
+     *
+     * @param  list<int>|null  $selectedInvoiceIds
      */
-    public function confirm(PartnerPayment $payment): PartnerPayment
+    public function confirm(PartnerPayment $payment, ?array $selectedInvoiceIds = null): PartnerPayment
     {
-        return DB::transaction(function () use ($payment) {
+        return DB::transaction(function () use ($payment, $selectedInvoiceIds) {
             $alreadyConfirmed = $payment->state === 'confirmed';
 
             if (! $alreadyConfirmed && ! in_array($payment->state, ['draft', 'paid'], true)) {
@@ -152,7 +168,7 @@ class PaymentAllocationService
             }
 
             if ($payment->state === 'draft') {
-                $this->allocateFifo($payment);
+                $this->allocateFifo($payment, $selectedInvoiceIds);
             } elseif (! $alreadyConfirmed && $payment->lines()->count() === 0) {
                 throw new InvalidArgumentException('Paid payments must already have allocation lines.');
             }

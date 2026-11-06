@@ -16,10 +16,12 @@
         $grossAmount = round((float) $invoice->lines->sum('total'), 2);
     }
     $invoiceAmount = (float) ($invoice->total ?? 0);
+    $expenseAmtEarly = round((float) ($invoice->expense_amt ?? $invoice->expense ?? 0), 2);
+    $showExpenseEarly = ! (bool) ($invoice->is_credit_note ?? false) && $expenseAmtEarly > 0.004;
     if ($grossAmount <= 0.004 && $invoiceAmount > 0.004) {
-        $grossAmount = max(0, round($invoiceAmount - $cgst - $sgst, 2));
+        $grossAmount = max(0, round($invoiceAmount - $cgst - $sgst - ($showExpenseEarly ? $expenseAmtEarly : 0), 2));
     }
-    $roundOff = round($invoiceAmount - ($grossAmount + $cgst + $sgst), 2);
+    $roundOff = round($invoiceAmount - ($grossAmount + $cgst + $sgst + ($showExpenseEarly ? $expenseAmtEarly : 0)), 2);
 
     $taxBuckets = [
         '5' => ['cgst' => 0.0, 'sgst' => 0.0],
@@ -65,6 +67,25 @@
     $doctorName = trim((string) ($invoice->doctor?->name ?? ''));
     $invNo = $invoice->displayNumber();
     $invDate = optional($invoice->invoice_date)->format('d/m/y');
+    $expenseNote = trim((string) ($invoice->expense_note ?? $invoice->expense ?? ''));
+    $expenseAmt = round((float) ($invoice->expense_amt ?? $invoice->expense ?? 0), 2);
+    $showExpenseOnPrint = ! (bool) ($invoice->is_credit_note ?? false) && ($expenseAmt > 0.004 || $expenseNote !== '');
+
+    $printDocTitle = 'TAX INVOICE';
+    $afterPrintCreateRoute = 'customer-invoices.create';
+    if ((bool) ($invoice->is_holding_invoice ?? false)) {
+        $printDocTitle = 'HOLDING INVOICE';
+        $afterPrintCreateRoute = 'holding-invoices.create';
+    } elseif ((bool) ($invoice->is_packing_invoice ?? false)) {
+        $printDocTitle = 'PACKING SLIP';
+        $afterPrintCreateRoute = 'packing-slips.create';
+    } elseif ((bool) ($invoice->is_credit_note ?? false)) {
+        $printDocTitle = 'CREDIT NOTE';
+        $afterPrintCreateRoute = 'credit-notes.create';
+    } elseif ((bool) ($invoice->is_debit_note ?? false)) {
+        $printDocTitle = 'DEBIT NOTE';
+        $afterPrintCreateRoute = 'debit-notes.create';
+    }
 
     $logoPath = public_path('images/login/athurasramam-logo.jpg');
     $logoSrc = asset('images/login/athurasramam-logo.jpg');
@@ -78,22 +99,22 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Tax Invoice {{ $invoice->displayNumber() }}</title>
+    <title>{{ $printDocTitle }} {{ $invoice->displayNumber() }}</title>
     <style>
-        /* Odoo 17–style external invoice layout (clean header, primary accents). */
+        /* Pharmacy invoice print — clean A4, no item grid lines. */
         @page { size: A4 portrait; margin: 5mm; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         :root {
-            --odoo-primary: #714B67;
-            --odoo-text: #212529;
-            --odoo-muted: #6c757d;
-            --odoo-border: #dee2e6;
-            --odoo-head: #f8f9fa;
+            --odoo-primary: #111111;
+            --odoo-text: #111111;
+            --odoo-muted: #444444;
+            --odoo-border: #cccccc;
+            --odoo-head: #ffffff;
         }
         html, body {
             background: #fff;
             color: var(--odoo-text);
-            font-family: "Lato", "Helvetica Neue", Helvetica, Arial, sans-serif;
+            font-family: Arial, Helvetica, sans-serif;
             font-size: 11px;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
@@ -231,8 +252,8 @@
             border-top: 1px solid #000;
         }
         table.items th {
-            border: 1px solid var(--odoo-border);
-            border-bottom: 2px solid var(--odoo-primary);
+            border: none;
+            border-bottom: 1px solid #000;
             font-size: 8px;
             font-weight: 700;
             text-align: center;
@@ -245,9 +266,7 @@
             text-transform: uppercase;
         }
         table.items td {
-            border-left: 1px solid #000;
-            border-right: 1px solid #000;
-            border-bottom: 1px solid #000;
+            border: none;
             font-size: 9px;
             padding: 0;
             height: 7.2mm;
@@ -456,7 +475,7 @@
     </div>
 
     <div class="title">
-        <strong>TAX INVOICE ({{ $fyShort }})</strong>
+        <strong>{{ $printDocTitle }} ({{ $fyShort }})</strong>
         <span>(Goods and services tax invoice rule)</span>
     </div>
 
@@ -479,17 +498,16 @@
 
     <table class="items">
         <colgroup>
-            <col style="width:3.5%">
-            <col style="width:24%">
-            <col style="width:8%">
-            <col style="width:8%">
+            <col style="width:4%">
+            <col style="width:28%">
+            <col style="width:9%">
+            <col style="width:9%">
+            <col style="width:7%">
+            <col style="width:9%">
             <col style="width:7%">
             <col style="width:6%">
-            <col style="width:8%">
-            <col style="width:6%">
-            <col style="width:5.5%">
-            <col style="width:8%">
-            <col style="width:10%">
+            <col style="width:9%">
+            <col style="width:12%">
         </colgroup>
         <thead>
         <tr>
@@ -497,7 +515,6 @@
             <th>PRODUCT NAME</th>
             <th>HSN</th>
             <th>BATCH</th>
-            <th>EXPIRY</th>
             <th>QTY</th>
             <th>MRP</th>
             <th>DISC%</th>
@@ -519,19 +536,12 @@
                     $line->potency?->name,
                     $line->packing?->name,
                 ]))) : '';
-                $expiry = '';
-                if ($line && $line->exp) {
-                    $expiry = $line->exp instanceof \Carbon\Carbon
-                        ? $line->exp->format('m/y')
-                        : \Carbon\Carbon::parse($line->exp)->format('m/y');
-                }
             @endphp
             <tr>
                 <td class="c"><div class="cell">{{ $line ? ($i + 1) : '' }}</div></td>
                 <td class="l"><div class="cell">{{ $product !== '' ? strtoupper($product) : '' }}</div></td>
                 <td class="c"><div class="cell">{{ $line?->hsn }}</div></td>
                 <td class="c"><div class="cell">{{ $line?->batch }}</div></td>
-                <td class="c"><div class="cell">{{ $expiry }}</div></td>
                 <td class="n"><div class="cell">{{ $line ? number_format((float) $qty, 2) : '' }}</div></td>
                 <td class="n"><div class="cell">{{ $line ? number_format((float) $line->mrp, 2) : '' }}</div></td>
                 <td class="n"><div class="cell">{{ $line ? number_format((float) $line->discount_percent, 2) : '' }}</div></td>
@@ -609,6 +619,12 @@
                             <td class="lbl">SGST :</td>
                             <td class="val">{{ number_format($sgst, 2) }}</td>
                         </tr>
+                        @if ($showExpenseOnPrint)
+                            <tr>
+                                <td class="lbl">Expense{{ $expenseNote !== '' ? ' ('.$expenseNote.')' : '' }} :</td>
+                                <td class="val">{{ number_format($expenseAmt, 2) }}</td>
+                            </tr>
+                        @endif
                         <tr>
                             <td class="lbl">Round Off :</td>
                             <td class="val">{{ number_format($roundOff, 2) }}</td>
@@ -636,7 +652,7 @@
 @unless ($pdfMode)
 <script>
 (function () {
-    var newInvoiceUrl = @json(parse_url(route('customer-invoices.create'), PHP_URL_PATH) ?: '/customer-invoices/create', JSON_UNESCAPED_SLASHES);
+    var newInvoiceUrl = @json(parse_url(route($afterPrintCreateRoute), PHP_URL_PATH));
     var leaving = false;
     var sawBeforePrint = false;
 

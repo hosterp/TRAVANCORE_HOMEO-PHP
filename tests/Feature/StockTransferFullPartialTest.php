@@ -172,6 +172,7 @@ class StockTransferFullPartialTest extends TestCase
     {
         $seed = $this->seedTransferStock(10);
         $this->actingAs($seed['user']);
+        $beforeCount = PharmacyStockTransfer::query()->count();
 
         $response = $this->from(route('stock.transfers.create', [
             'from_rack_id' => $seed['rackA']->id,
@@ -191,7 +192,7 @@ class StockTransferFullPartialTest extends TestCase
 
         $response->assertSessionHasErrors();
         $this->assertEqualsWithDelta(10.0, $seed['stock']->fresh()->stock, 0.01);
-        $this->assertSame(0, PharmacyStockTransfer::query()->count());
+        $this->assertSame($beforeCount, PharmacyStockTransfer::query()->count());
     }
 
     public function test_draft_ready_validate_workflow_moves_stock_on_validate(): void

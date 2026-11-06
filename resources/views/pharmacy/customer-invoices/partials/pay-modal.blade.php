@@ -9,7 +9,7 @@
         ? (string) $invoice->payment_mode
         : 'cash';
 @endphp
-{{-- Pay fields stay hidden; Pay (F12) goes straight to the password wizard. --}}
+{{-- Pay (F12) opens password immediately; submit saves invoice then pays and opens print. --}}
 <form method="post" action="{{ route('customer-invoices.pay', $invoice) }}" id="pay-modal-form" hidden aria-hidden="true">
     @csrf
     <input type="hidden" name="staff_password" id="pay-staff-password-hidden" value="">
@@ -71,10 +71,14 @@
     var amountEl = document.getElementById('pay-amount');
     var cashEl = document.getElementById('pay-cash-given');
     var modeEl = document.getElementById('pay-mode');
+    var dateEl = document.getElementById('pay-date');
+    var refEl = document.getElementById('pay-ref');
     var staffPasswordEl = document.getElementById('pay-staff-password');
     var remarksEl = document.getElementById('pay-remarks');
     var staffPasswordHidden = document.getElementById('pay-staff-password-hidden');
     var remarksHidden = document.getElementById('pay-remarks-hidden');
+    var payInvoiceId = @json($invoice->id ?? null);
+    var printAfterPayStorageKey = 'cci_print_after_pay_id';
 
     function money(n) {
         var v = parseFloat(n);
@@ -87,6 +91,11 @@
     function syncPayAmountFromInvoice() {
         var balanceEl = document.getElementById('summary-balance');
         var totalEl = document.getElementById('summary-total');
+        var invoiceForm = document.getElementById('invoice-form');
+        var invoiceMode = invoiceForm ? invoiceForm.querySelector('[name="payment_mode"]') : null;
+        if (modeEl && invoiceMode && invoiceMode.value) {
+            modeEl.value = invoiceMode.value;
+        }
         var amount = 0;
         if (balanceEl) {
             amount = money(balanceEl.value);
@@ -110,24 +119,39 @@
         var amount = syncPayAmountFromInvoice();
         if (amount < 0.01) {
             window.alert('Add products and save before paying this bill.');
-            return;
+            return false;
         }
         passwordWizard.hidden = false;
         passwordWizard.setAttribute('aria-hidden', 'false');
         document.body.classList.add('pay-modal-open');
         if (staffPasswordEl) {
             staffPasswordEl.value = '';
-            staffPasswordEl.focus();
+            window.setTimeout(function () {
+                staffPasswordEl.focus();
+            }, 30);
         }
         if (remarksEl) {
             remarksEl.value = '';
         }
+        return true;
     }
 
     function closePasswordWizard() {
         passwordWizard.hidden = true;
         passwordWizard.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('pay-modal-open');
+    }
+
+    function ensureHiddenOnForm(targetForm, name, value) {
+        var el = targetForm.querySelector('input[name="' + name + '"]');
+        if (!el) {
+            el = document.createElement('input');
+            el.type = 'hidden';
+            el.name = name;
+            targetForm.appendChild(el);
+        }
+        el.value = value == null ? '' : String(value);
+        return el;
     }
 
     function submitWithPassword() {
@@ -143,33 +167,113 @@
             }
             return;
         }
-        syncPayAmountFromInvoice();
+
+        var amount = syncPayAmountFromInvoice();
+        if (amount < 0.01) {
+            window.alert('Add products before paying this bill.');
+            return;
+        }
+
         if (staffPasswordHidden) {
             staffPasswordHidden.value = password;
         }
         if (remarksHidden) {
             remarksHidden.value = remarksEl ? remarksEl.value : '';
         }
+
+        if (payInvoiceId) {
+            try {
+                sessionStorage.setItem(printAfterPayStorageKey, String(payInvoiceId));
+            } catch (err) {}
+        }
+        if (typeof window.pharmacyAllowUnload === 'function') {
+            window.pharmacyAllowUnload();
+        }
+
+        // Prefer save-then-pay on the invoice form so unsaved lines are kept, then print opens.
+        var invoiceForm = document.getElementById('invoice-form');
+        if (invoiceForm && payInvoiceId) {
+            ensureHiddenOnForm(invoiceForm, 'pay_after_save', '1');
+            ensureHiddenOnForm(invoiceForm, 'staff_password', password);
+            ensureHiddenOnForm(invoiceForm, 'remarks', remarksEl ? remarksEl.value : '');
+            ensureHiddenOnForm(invoiceForm, 'payment_amount', amountEl ? amountEl.value : amount.toFixed(2));
+            ensureHiddenOnForm(invoiceForm, 'payment_mode', modeEl ? modeEl.value : 'cash');
+            ensureHiddenOnForm(invoiceForm, 'cash_given', cashEl ? cashEl.value : amount.toFixed(2));
+            ensureHiddenOnForm(invoiceForm, 'payment_date', dateEl ? dateEl.value : '');
+            ensureHiddenOnForm(invoiceForm, 'payment_ref', refEl ? refEl.value : '');
+            ['timer_started_at', 'timer_ended_at', 'timer_break_seconds', 'timer_breaks_json'].forEach(function (name) {
+                var fromPay = form.querySelector('[name="' + name + '"]');
+                var fromInvoice = invoiceForm.querySelector('[name="' + name + '"]');
+                var value = fromPay ? fromPay.value : (fromInvoice ? fromInvoice.value : '');
+                ensureHiddenOnForm(invoiceForm, name, value || (name === 'timer_break_seconds' ? '0' : (name === 'timer_breaks_json' ? '[]' : '')));
+            });
+
+            // Do not re-open password wizard after this save.
+            invoiceForm.querySelectorAll('[name="open_pay"]').forEach(function (el) {
+                if (el.tagName === 'INPUT' && el.type === 'hidden') {
+                    el.remove();
+                } else {
+                    el.disabled = true;
+                }
+            });
+
+            if (typeof invoiceForm.requestSubmit === 'function') {
+                invoiceForm.requestSubmit();
+            } else {
+                invoiceForm.submit();
+            }
+            return;
+        }
+
         form.submit();
     }
 
     function openPrintWizard() {
         var printBtn = document.getElementById('btn-print-invoice');
-        if (!printBtn || !printBtn.href) {
+        var path = '';
+        if (printBtn && printBtn.href) {
+            try {
+                path = new URL(printBtn.href, window.location.origin).pathname;
+            } catch (err) {
+                path = printBtn.getAttribute('href') || '';
+            }
+        }
+        if (!path && payInvoiceId) {
+            path = '/customer-invoices/' + encodeURIComponent(String(payInvoiceId)) + '/print';
+        }
+        if (!path) {
             return false;
         }
-        window.location.assign(printBtn.href);
-        return true;
+        if (typeof window.openPharmacyPrintOverlay === 'function') {
+            return !!window.openPharmacyPrintOverlay(path, { autoPrint: true });
+        }
+        if (printBtn && printBtn.href) {
+            window.location.assign(printBtn.href);
+            return true;
+        }
+        return false;
     }
 
     function handlePayF12() {
         if (!passwordWizard.hidden) {
-            return;
+            return true;
         }
-        var payBtn = document.getElementById('btn-pay-invoice');
-        if (payBtn && !payBtn.disabled) {
-            payBtn.click();
-        }
+        return openPasswordWizard();
+    }
+
+    function bindPayButtonsToPasswordWizard() {
+        ['btn-pay-invoice', 'btn-pay-invoice-cn'].forEach(function (id) {
+            var btn = document.getElementById(id);
+            if (!btn || btn.getAttribute('data-pay-wizard-bound') === '1') {
+                return;
+            }
+            btn.setAttribute('data-pay-wizard-bound', '1');
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                openPasswordWizard();
+            });
+        });
     }
 
     window.pharmacyPayFlow = {
@@ -179,7 +283,9 @@
         handleF12: handlePayF12
     };
 
-    // After Pay / F12 saves the invoice, open password wizard only (no register-payment page).
+    bindPayButtonsToPasswordWizard();
+
+    // After legacy open_pay save redirect, open password wizard.
     if (@json(session('open_pay', false)) || new URLSearchParams(window.location.search).get('open_pay') === '1') {
         window.setTimeout(function () {
             openPasswordWizard();
@@ -188,6 +294,10 @@
 
     if (@json(session('open_print', false))) {
         window.setTimeout(function () {
+            var overlay = document.getElementById('pay-print-overlay');
+            if (overlay && overlay.getAttribute('aria-hidden') === 'false') {
+                return;
+            }
             openPrintWizard();
         }, 120);
     }

@@ -16,7 +16,25 @@ class PharmacyStockTransfer extends Model
 
     public const STATE_CANCELLED = 'cancelled';
 
-    protected $fillable = ['name', 'date', 'from_rack_id', 'to_rack_id', 'state', 'note'];
+    protected $fillable = [
+        'name',
+        'date',
+        'from_rack_id',
+        'to_rack_id',
+        'state',
+        'note',
+        'from_office_key',
+        'to_office_key',
+        'to_office_rack_name',
+    ];
+
+    public function isCrossOffice(): bool
+    {
+        $from = (string) ($this->from_office_key ?: 'main');
+        $to = (string) ($this->to_office_key ?: $from);
+
+        return $from !== $to;
+    }
 
     protected $casts = ['date' => 'date'];
 

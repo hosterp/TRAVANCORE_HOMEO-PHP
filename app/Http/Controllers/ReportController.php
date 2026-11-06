@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ParsesReportFilterInput;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceLine;
 use App\Models\PartnerPayment;
@@ -27,6 +28,8 @@ use RuntimeException;
 
 class ReportController extends Controller
 {
+    use ParsesReportFilterInput;
+
     public function __construct(
         private readonly WkhtmlToPdf $wkhtmlToPdf,
     ) {}
@@ -260,14 +263,16 @@ class ReportController extends Controller
     protected function purchaseFilters(Request $request): array
     {
         $data = $request->validate([
-            'date_from' => ['nullable', 'date'],
-            'date_to' => ['nullable', 'date'],
-            'medicine_id' => ['nullable', 'exists:pharmacy_medicines,id'],
-            'packing_id' => ['nullable', 'exists:pharmacy_packings,id'],
-            'potency_id' => ['nullable', 'exists:pharmacy_potencies,id'],
-            'company_id' => ['nullable', 'exists:pharmacy_companies,id'],
-            'group_id' => ['nullable', 'exists:pharmacy_groups,id'],
+            'date_from' => ['nullable', 'string', 'max:20'],
+            'date_to' => ['nullable', 'string', 'max:20'],
+            'medicine_id' => ['nullable'],
+            'packing_id' => ['nullable'],
+            'potency_id' => ['nullable'],
+            'company_id' => ['nullable'],
+            'group_id' => ['nullable'],
         ]);
+
+        $this->normalizeReportDates($data, ['date_from', 'date_to']);
 
         if (! empty($data['date_from']) && ! empty($data['date_to']) && $data['date_from'] > $data['date_to']) {
             [$data['date_from'], $data['date_to']] = [$data['date_to'], $data['date_from']];
@@ -276,11 +281,11 @@ class ReportController extends Controller
         return [
             'date_from' => $data['date_from'] ?? null,
             'date_to' => $data['date_to'] ?? null,
-            'medicine_id' => $data['medicine_id'] ?? null,
-            'packing_id' => $data['packing_id'] ?? null,
-            'potency_id' => $data['potency_id'] ?? null,
-            'company_id' => $data['company_id'] ?? null,
-            'group_id' => $data['group_id'] ?? null,
+            'medicine_id' => $this->resolveMasterId($data['medicine_id'] ?? null, PharmacyMedicine::class),
+            'packing_id' => $this->resolveMasterId($data['packing_id'] ?? null, PharmacyPacking::class),
+            'potency_id' => $this->resolveMasterId($data['potency_id'] ?? null, PharmacyPotency::class),
+            'company_id' => $this->resolveMasterId($data['company_id'] ?? null, PharmacyCompany::class),
+            'group_id' => $this->resolveMasterId($data['group_id'] ?? null, PharmacyGroup::class),
         ];
     }
 
@@ -349,7 +354,7 @@ class ReportController extends Controller
             ->when(filled($filters['potency_id']), fn ($q) => $q->where('potency_id', $filters['potency_id']))
             ->when(filled($filters['company_id']), fn ($q) => $q->where('company_id', $filters['company_id']))
             ->when(filled($filters['group_id']), fn ($q) => $q->where('group_id', $filters['group_id']))
-            ->limit(2000)
+            ->limit(1500)
             ->get()
             ->map(function (CustomerInvoiceLine $line) {
                 $invoice = $line->invoice;
@@ -437,11 +442,13 @@ class ReportController extends Controller
     protected function customerPendingInvoiceFilters(Request $request): array
     {
         $data = $request->validate([
-            'date_from' => ['nullable', 'date'],
-            'date_to' => ['nullable', 'date'],
-            'pharmacy_customer_id' => ['nullable', 'exists:pharmacy_customers,id'],
-            'responsible_person_id' => ['nullable', 'exists:pharmacy_responsibles,id'],
+            'date_from' => ['nullable', 'string', 'max:20'],
+            'date_to' => ['nullable', 'string', 'max:20'],
+            'pharmacy_customer_id' => ['nullable'],
+            'responsible_person_id' => ['nullable'],
         ]);
+
+        $this->normalizeReportDates($data, ['date_from', 'date_to']);
 
         if (! empty($data['date_from']) && ! empty($data['date_to']) && $data['date_from'] > $data['date_to']) {
             [$data['date_from'], $data['date_to']] = [$data['date_to'], $data['date_from']];
@@ -450,8 +457,8 @@ class ReportController extends Controller
         return [
             'date_from' => $data['date_from'] ?? null,
             'date_to' => $data['date_to'] ?? null,
-            'pharmacy_customer_id' => $data['pharmacy_customer_id'] ?? null,
-            'responsible_person_id' => $data['responsible_person_id'] ?? null,
+            'pharmacy_customer_id' => $this->resolveMasterId($data['pharmacy_customer_id'] ?? null, PharmacyCustomer::class),
+            'responsible_person_id' => $this->resolveMasterId($data['responsible_person_id'] ?? null, PharmacyResponsible::class),
         ];
     }
 
@@ -482,7 +489,7 @@ class ReportController extends Controller
             ->orderBy('invoice_date')
             ->orderBy('id');
 
-        return $query->limit(2000)->get()->map(function (CustomerInvoice $invoice) {
+        return $query->limit(1000)->get()->map(function (CustomerInvoice $invoice) {
             $customer = $invoice->customer;
             $customerLabel = trim((string) ($customer?->name ?? ''));
             if ($customer?->place) {
@@ -511,10 +518,12 @@ class ReportController extends Controller
     protected function supplierInvoiceFilters(Request $request): array
     {
         $data = $request->validate([
-            'date_from' => ['nullable', 'date'],
-            'date_to' => ['nullable', 'date'],
-            'pharmacy_supplier_id' => ['nullable', 'exists:pharmacy_suppliers,id'],
+            'date_from' => ['nullable', 'string', 'max:20'],
+            'date_to' => ['nullable', 'string', 'max:20'],
+            'pharmacy_supplier_id' => ['nullable'],
         ]);
+
+        $this->normalizeReportDates($data, ['date_from', 'date_to']);
 
         if (! empty($data['date_from']) && ! empty($data['date_to']) && $data['date_from'] > $data['date_to']) {
             [$data['date_from'], $data['date_to']] = [$data['date_to'], $data['date_from']];
@@ -523,7 +532,7 @@ class ReportController extends Controller
         return [
             'date_from' => $data['date_from'] ?? null,
             'date_to' => $data['date_to'] ?? null,
-            'pharmacy_supplier_id' => $data['pharmacy_supplier_id'] ?? null,
+            'pharmacy_supplier_id' => $this->resolveMasterId($data['pharmacy_supplier_id'] ?? null, PharmacySupplier::class),
         ];
     }
 
@@ -547,7 +556,7 @@ class ReportController extends Controller
             ->orderBy('supplier_invoice_lines.id')
             ->select('supplier_invoice_lines.*');
 
-        return $query->limit(5000)->get()->map(function (SupplierInvoiceLine $line) {
+        return $query->limit(1500)->get()->map(function (SupplierInvoiceLine $line) {
             $exp = $line->exp;
             $expLabel = '';
             if ($exp) {
@@ -572,15 +581,17 @@ class ReportController extends Controller
     protected function customerInvoiceFilters(Request $request): array
     {
         $data = $request->validate([
-            'date_from' => ['nullable', 'date'],
-            'date_to' => ['nullable', 'date'],
-            'pharmacy_customer_id' => ['nullable', 'exists:pharmacy_customers,id'],
-            'medicine_id' => ['nullable', 'exists:pharmacy_medicines,id'],
-            'potency_id' => ['nullable', 'exists:pharmacy_potencies,id'],
-            'group_id' => ['nullable', 'exists:pharmacy_groups,id'],
-            'company_id' => ['nullable', 'exists:pharmacy_companies,id'],
-            'packing_id' => ['nullable', 'exists:pharmacy_packings,id'],
+            'date_from' => ['nullable', 'string', 'max:20'],
+            'date_to' => ['nullable', 'string', 'max:20'],
+            'pharmacy_customer_id' => ['nullable'],
+            'medicine_id' => ['nullable'],
+            'potency_id' => ['nullable'],
+            'group_id' => ['nullable'],
+            'company_id' => ['nullable'],
+            'packing_id' => ['nullable'],
         ]);
+
+        $this->normalizeReportDates($data, ['date_from', 'date_to']);
 
         if (! empty($data['date_from']) && ! empty($data['date_to']) && $data['date_from'] > $data['date_to']) {
             [$data['date_from'], $data['date_to']] = [$data['date_to'], $data['date_from']];
@@ -589,12 +600,12 @@ class ReportController extends Controller
         return [
             'date_from' => $data['date_from'] ?? null,
             'date_to' => $data['date_to'] ?? null,
-            'pharmacy_customer_id' => $data['pharmacy_customer_id'] ?? null,
-            'medicine_id' => $data['medicine_id'] ?? null,
-            'potency_id' => $data['potency_id'] ?? null,
-            'group_id' => $data['group_id'] ?? null,
-            'company_id' => $data['company_id'] ?? null,
-            'packing_id' => $data['packing_id'] ?? null,
+            'pharmacy_customer_id' => $this->resolveMasterId($data['pharmacy_customer_id'] ?? null, PharmacyCustomer::class),
+            'medicine_id' => $this->resolveMasterId($data['medicine_id'] ?? null, PharmacyMedicine::class),
+            'potency_id' => $this->resolveMasterId($data['potency_id'] ?? null, PharmacyPotency::class),
+            'group_id' => $this->resolveMasterId($data['group_id'] ?? null, PharmacyGroup::class),
+            'company_id' => $this->resolveMasterId($data['company_id'] ?? null, PharmacyCompany::class),
+            'packing_id' => $this->resolveMasterId($data['packing_id'] ?? null, PharmacyPacking::class),
         ];
     }
 
@@ -650,7 +661,7 @@ class ReportController extends Controller
             ->orderBy('customer_invoice_lines.id')
             ->select('customer_invoice_lines.*');
 
-        return $query->limit(5000)->get()->map(function (CustomerInvoiceLine $line) {
+        return $query->limit(1500)->get()->map(function (CustomerInvoiceLine $line) {
             $customer = $line->invoice?->customer;
             $customerLabel = trim((string) ($customer?->name ?? ''));
             if ($customer?->place) {
@@ -733,11 +744,17 @@ class ReportController extends Controller
 
     public function customerPayments(Request $request): View
     {
-        $dateFrom = $request->input('from', $request->input('date_from', now()->startOfMonth()->toDateString()));
-        $dateTo = $request->input('to', $request->input('date_to', now()->toDateString()));
-        $customerId = $request->filled('pharmacy_customer_id') ? $request->integer('pharmacy_customer_id') : null;
+        $dateFrom = $this->parseFlexibleDate($request->input('from', $request->input('date_from')))
+            ?? now()->startOfMonth()->toDateString();
+        $dateTo = $this->parseFlexibleDate($request->input('to', $request->input('date_to')))
+            ?? now()->toDateString();
+        if ($dateFrom > $dateTo) {
+            [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
+        }
+
+        $customerId = $this->resolveMasterId($request->input('pharmacy_customer_id'), PharmacyCustomer::class);
         $receiptNumber = trim((string) $request->input('receipt_number', ''));
-        $userId = $request->filled('user_id') ? $request->integer('user_id') : null;
+        $userId = $this->resolveMasterId($request->input('user_id'), User::class);
         $userName = $userId
             ? User::query()->whereKey($userId)->value('name')
             : null;

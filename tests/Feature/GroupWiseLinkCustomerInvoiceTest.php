@@ -18,6 +18,59 @@ class GroupWiseLinkCustomerInvoiceTest extends TestCase
 {
     use DatabaseTransactions;
 
+    public function test_customer_invoice_does_not_set_group_from_product_alone_without_link_match(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $this->actingAs($user);
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'CI Med Alone '.uniqid(),
+            'hsn' => '30049099',
+            'type' => 'rate',
+            'tax' => 12,
+        ]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'CI Med Alone Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_sold' => true,
+            'is_available' => true,
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'CI Med Alone Pot '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'CI Med Alone Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'CI Med Alone Co '.uniqid()]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $response = $this->put(route('customer-invoices.update', $invoice), [
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'lines' => [[
+                'medicine_id' => $medicine->id,
+                'potency_id' => $potency->id,
+                'packing_id' => $packing->id,
+                'company_id' => $company->id,
+                // Product has a group configured, but no matching Group Link combination.
+                'group_id' => '',
+                'tax_percent' => '',
+                'hsn' => '',
+                'qty' => 1,
+                'mrp' => 80,
+                'discount_percent' => 0,
+            ]],
+        ]);
+
+        $response->assertSessionHasErrors(['lines.0.group_id']);
+        $this->assertSame(0, $invoice->fresh('lines')->lines->count());
+    }
+
     public function test_customer_invoice_form_embeds_group_wise_link_payload(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
@@ -66,6 +119,8 @@ class GroupWiseLinkCustomerInvoiceTest extends TestCase
         $response->assertSee('"tax":18', false);
         $response->assertSee('"hsn":"4011"', false);
         $response->assertSee('data-group-id="'.$group->id.'"', false);
+        $response->assertSee('Product alone must not set Group', false);
+        $response->assertSee('Cross-check only after Potency + Pack + Company', false);
     }
 
     public function test_customer_invoice_save_auto_fills_group_tax_hsn_from_group_link(): void

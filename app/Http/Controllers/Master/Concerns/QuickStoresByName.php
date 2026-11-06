@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Master\Concerns;
 
+use App\Support\PharmacyMasterOptions;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,6 +41,7 @@ trait QuickStoresByName
 
         /** @var Model $item */
         $item = $modelClass::query()->create(array_merge(['name' => $name], $extraAttributes));
+        PharmacyMasterOptions::forgetAll();
 
         return response()->json([
             'id' => $item->getKey(),
@@ -78,6 +80,7 @@ trait QuickStoresByName
         }
 
         $item->update(['name' => $name]);
+        PharmacyMasterOptions::forgetAll();
 
         return response()->json([
             'id' => $item->getKey(),

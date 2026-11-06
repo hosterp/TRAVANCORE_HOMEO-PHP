@@ -70,7 +70,8 @@
         font-weight: 700;
         color: #111;
     }
-    .sir-field input[type="date"],
+    .sir-field input.rpt-date-input,
+    .sir-field input[type="text"],
     .sir-field select {
         width: 100%;
         height: 36px;
@@ -81,7 +82,7 @@
         background: #fff;
         box-sizing: border-box;
     }
-    .sir-field input[type="date"] {
+    .sir-field input.rpt-date-input {
         background: #e2e2ff;
         border-color: #c4c4f5;
     }
@@ -129,23 +130,57 @@
         </div>
 
         <form method="get" action="{{ route('reports.supplier-invoices.print') }}" id="sir-form" target="_blank">
+            @php
+                $fmtDate = function ($value) {
+                    if (! $value) {
+                        return '';
+                    }
+                    try {
+                        return \Illuminate\Support\Carbon::parse($value)->format('d/m/Y');
+                    } catch (\Throwable) {
+                        return (string) $value;
+                    }
+                };
+                $selectedName = function ($items, $id) {
+                    if (! $id) {
+                        return '';
+                    }
+                    foreach ($items as $item) {
+                        if ((int) $item->id === (int) $id) {
+                            return (string) $item->name;
+                        }
+                    }
+
+                    return '';
+                };
+            @endphp
             <div class="sir-body">
                 <div class="sir-field">
                     <label for="sir-supplier">Supplier Name</label>
-                    <select id="sir-supplier" name="pharmacy_supplier_id">
-                        <option value=""></option>
+                    <input type="hidden" name="pharmacy_supplier_id" id="sir-supplier-id" value="{{ $f['pharmacy_supplier_id'] ?? '' }}">
+                    <input
+                        id="sir-supplier"
+                        type="text"
+                        list="sir-supplier-options"
+                        value="{{ $selectedName($suppliers, $f['pharmacy_supplier_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="sir-supplier-id"
+                        data-rpt-list="sir-supplier-options"
+                    >
+                    <datalist id="sir-supplier-options">
                         @foreach ($suppliers as $supplier)
-                            <option value="{{ $supplier->id }}" @selected((string) ($f['pharmacy_supplier_id'] ?? '') === (string) $supplier->id)>{{ $supplier->name }}</option>
+                            <option value="{{ $supplier->name }}" data-id="{{ $supplier->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
                 <div class="sir-field">
                     <label for="sir-date-from">Date From</label>
-                    <input id="sir-date-from" type="date" name="date_from" value="{{ $f['date_from'] ?? '' }}">
+                    <input id="sir-date-from" class="rpt-date-input" type="text" name="date_from" value="{{ $fmtDate($f['date_from'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
                 </div>
                 <div class="sir-field">
                     <label for="sir-date-to">Date To</label>
-                    <input id="sir-date-to" type="date" name="date_to" value="{{ $f['date_to'] ?? '' }}">
+                    <input id="sir-date-to" class="rpt-date-input" type="text" name="date_to" value="{{ $fmtDate($f['date_to'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
                 </div>
             </div>
 
@@ -156,4 +191,5 @@
         </form>
     </div>
 </div>
+@include('pharmacy.reports.partials.report-datalist-sync')
 @endsection

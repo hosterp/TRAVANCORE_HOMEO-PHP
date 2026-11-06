@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Master\Concerns\NamesSortedPager;
 use App\Http\Controllers\Master\Concerns\QuickStoresByName;
 use App\Models\PharmacyMedicine;
+use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -71,6 +72,7 @@ class MedicineController extends Controller
     {
         $data = $this->validated($request);
         $medicine = PharmacyMedicine::create($data);
+        PharmacyMasterOptions::forgetAll();
 
         return redirect()
             ->route('masters.medicines.edit', $medicine)
@@ -88,6 +90,7 @@ class MedicineController extends Controller
     {
         $data = $this->validated($request, $medicine->id);
         $medicine->update($data);
+        PharmacyMasterOptions::forgetAll();
 
         return redirect()
             ->route('masters.medicines.edit', $medicine)
@@ -97,6 +100,7 @@ class MedicineController extends Controller
     public function destroy(PharmacyMedicine $medicine): RedirectResponse
     {
         $medicine->delete();
+        PharmacyMasterOptions::forgetAll();
 
         return redirect()->route('masters.medicines.index')->with('success', 'Medicine deleted.');
     }

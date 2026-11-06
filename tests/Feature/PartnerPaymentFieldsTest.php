@@ -9,6 +9,7 @@ use App\Models\PharmacyCustomer;
 use App\Models\User;
 use App\Services\Pharmacy\PaymentAllocationService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class PartnerPaymentFieldsTest extends TestCase
@@ -43,6 +44,12 @@ class PartnerPaymentFieldsTest extends TestCase
         $response->assertSee('name="use_advance"', false);
         $response->assertSee('id="cpay-use-advance"', false);
         $response->assertSee('syncUseAdvanceIntoPaymentAmount', false);
+        $response->assertSee('id="cpay-customer-search"', false);
+        $response->assertSee('id="cpay-responsible-search"', false);
+        $response->assertSee('list="cpay-customer-options"', false);
+        $response->assertSee('Type to filter customer…');
+        $response->assertDontSee('<select name="pharmacy_customer_id"', false);
+        $response->assertDontSee('<select name="responsible_person_id"', false);
         $response->assertSee('Scan or type invoice');
     }
 
@@ -192,6 +199,8 @@ class PartnerPaymentFieldsTest extends TestCase
             'is_quotation_invoice' => false,
         ]);
 
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
         $response = $this->post(route('partner-payments.store'), [
             'date' => now()->toDateString(),
             'pharmacy_customer_id' => $customer->id,
@@ -205,6 +214,7 @@ class PartnerPaymentFieldsTest extends TestCase
             'cheque_ifsc' => 'SBIN0001234',
             'bank_detail_id' => '',
             'after_action' => 'pay_bill',
+            'password' => 'staff123',
         ]);
 
         $payment = PartnerPayment::query()->where('pharmacy_customer_id', $customer->id)->latest('id')->first();
@@ -348,7 +358,11 @@ class PartnerPaymentFieldsTest extends TestCase
             'state' => 'draft',
         ]);
 
-        $response = $this->post(route('partner-payments.allocate', $payment));
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $response = $this->post(route('partner-payments.allocate', $payment), [
+            'password' => 'staff123',
+        ]);
 
         $response->assertRedirect();
         $this->assertSame('paid', $payment->fresh()->state);

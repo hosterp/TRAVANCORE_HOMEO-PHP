@@ -7,13 +7,18 @@ use App\Models\CustomerInvoice;
 use App\Models\EntryStock;
 use App\Models\PartnerPayment;
 use App\Models\PharmacyHomeCard;
+use App\Support\PharmacyOffice;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 /**
  * Port of Odoo pharmacy.home KPI cards (counts + styling).
  */
 class DashboardCardService
 {
+    private const KPI_CACHE_SECONDS = 45;
+
     private const STYLE_MAP = [
         'STORE' => ['icon' => 'fa-building', 'accent' => 'accent-store'],
         'NET AMOUNT' => ['icon' => 'fa-line-chart', 'accent' => 'accent-sales'],
@@ -47,7 +52,10 @@ class DashboardCardService
         return $cards
             ->map(function (PharmacyHomeCard $card) {
                 $style = $this->resolveStyle($card->name);
-                $count = $this->computeCount($card->name);
+                $count = $this->cachedKpi(
+                    'count:'.md5(strtoupper($card->name)),
+                    fn (): string => $this->computeCount($card->name),
+                );
 
                 return [
                     'id' => $card->id,
@@ -61,6 +69,22 @@ class DashboardCardService
                 ];
             })
             ->all();
+    }
+
+    /**
+     * @param  callable(): string  $callback
+     */
+    private function cachedKpi(string $key, callable $callback): string
+    {
+        if (app()->runningUnitTests()) {
+            return $callback();
+        }
+
+        return (string) Cache::remember(
+            'pharmacy.dashboard.kpi.'.$key,
+            self::KPI_CACHE_SECONDS,
+            $callback,
+        );
     }
 
     /**
@@ -107,21 +131,36 @@ class DashboardCardService
     {
         $date = $date ? Carbon::parse($date)->toDateString() : Carbon::yesterday()->toDateString();
 
-        $base = $this->baseCustomerInvoices()->whereDate('invoice_date', $date);
+        $resolve = function () use ($date): array {
+            $base = $this->baseCustomerInvoices()->whereDate('invoice_date', $date);
 
-        $youGot = (clone $base)->where('payment_state', 'paid')->sum('total');
-        $youGave = (clone $base)
-            ->where(function ($q) {
-                $q->whereNull('payment_state')
-                    ->orWhereNotIn('payment_state', ['paid', 'in_payment', 'reversed']);
-            })
-            ->sum('balance');
+            $youGot = (clone $base)->where('payment_state', 'paid')->sum('total');
+            $youGave = (clone $base)
+                ->where(function ($q) {
+                    $q->whereNull('payment_state')
+                        ->orWhereNotIn('payment_state', ['paid', 'in_payment', 'reversed']);
+                })
+                ->sum('balance');
 
-        return [
-            'report_date' => $date,
-            'you_got' => round((float) $youGot, 2),
-            'you_gave' => round((float) $youGave, 2),
-        ];
+            return [
+                'report_date' => $date,
+                'you_got' => round((float) $youGot, 2),
+                'you_gave' => round((float) $youGave, 2),
+            ];
+        };
+
+        if (app()->runningUnitTests()) {
+            return $resolve();
+        }
+
+        /** @var array{report_date: string, you_got: float, you_gave: float} $cached */
+        $cached = Cache::remember(
+            'pharmacy.dashboard.net_amount.'.$date,
+            self::KPI_CACHE_SECONDS,
+            $resolve,
+        );
+
+        return $cached;
     }
 
     /**
@@ -129,16 +168,62 @@ class DashboardCardService
      */
     private function secondaryLines(string $name): array
     {
-        if (! str_contains(strtoupper($name), 'NET AMOUNT')) {
-            return [];
+        $upper = strtoupper($name);
+
+        if (str_contains($upper, 'NET AMOUNT')) {
+            $breakdown = $this->netAmountYesterdayBreakdown();
+
+            return [
+                ['label' => 'You Gave', 'value' => '₹ '.number_format($breakdown['you_gave'], 2)],
+                ['label' => 'You Got', 'value' => '₹ '.number_format($breakdown['you_got'], 2)],
+            ];
         }
 
-        $breakdown = $this->netAmountYesterdayBreakdown();
+        $officeKey = $this->storeOfficeKey($name);
+        if ($officeKey !== null) {
+            return [
+                [
+                    'label' => 'Office',
+                    'value' => PharmacyOffice::label($officeKey),
+                ],
+            ];
+        }
 
-        return [
-            ['label' => 'You Gave', 'value' => '₹ '.number_format($breakdown['you_gave'], 2)],
-            ['label' => 'You Got', 'value' => '₹ '.number_format($breakdown['you_got'], 2)],
-        ];
+        return [];
+    }
+
+    /**
+     * Map dashboard STORE1 / STORE2 cards onto configured pharmacy offices.
+     */
+    private function storeOfficeKey(string $name): ?string
+    {
+        $compact = strtoupper((string) preg_replace('/\s+/', '', $name));
+
+        if (preg_match('/^STORE0*1$/', $compact) === 1) {
+            return PharmacyOffice::mainKey();
+        }
+
+        if (preg_match('/^STORE0*2$/', $compact) === 1) {
+            return 'branch';
+        }
+
+        return null;
+    }
+
+    private function storeStockCount(string $officeKey): string
+    {
+        $office = PharmacyOffice::find($officeKey);
+        if ($office === null) {
+            return 'Offline';
+        }
+
+        try {
+            return (string) EntryStock::on($office['connection'])
+                ->whereRaw('(stock - hold_qty) > 0')
+                ->count();
+        } catch (Throwable) {
+            return 'Offline';
+        }
     }
 
     private function baseCustomerInvoices()
@@ -201,8 +286,9 @@ class DashboardCardService
         if (str_contains($upper, 'LOW STOCK')) {
             return (string) EntryStock::query()->where('stock', '<', 50)->count();
         }
-        if (str_contains($upper, 'STORE')) {
-            return 'Offline';
+        $storeOfficeKey = $this->storeOfficeKey($name);
+        if ($storeOfficeKey !== null) {
+            return $this->storeStockCount($storeOfficeKey);
         }
 
         return '0';
@@ -224,7 +310,7 @@ class DashboardCardService
             return route('cheque-entries.index', ['filter' => 'today_clearance']);
         }
         if (str_contains($upper, 'CREDIT PAYMENT')) {
-            return route('partner-payments.index', ['state' => 'confirmed']);
+            return route('partner-payments.index');
         }
         if (str_contains($upper, 'NEAREST EXPIRY')) {
             return route('stock-alerts.nearest');
@@ -240,6 +326,16 @@ class DashboardCardService
         }
         if (str_contains($upper, 'EMPLOYEE')) {
             return route('employee-performance.index');
+        }
+
+        $storeOfficeKey = $this->storeOfficeKey($name);
+        if ($storeOfficeKey !== null) {
+            if (PharmacyOffice::find($storeOfficeKey) !== null) {
+                return route('stock.entries.index', ['office' => $storeOfficeKey]);
+            }
+
+            // Branch office not configured yet — open location transfer so staff can still act.
+            return route('stock.transfers.create');
         }
 
         return null;

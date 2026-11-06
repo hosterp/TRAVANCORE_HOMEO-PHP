@@ -6,20 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\CustomerDiscount;
 use App\Models\CustomerInvoice;
 use App\Models\EntryStock;
-use App\Models\PharmacyCompany;
 use App\Models\PharmacyCustomer;
-use App\Models\PharmacyDoctor;
-use App\Models\PharmacyGroup;
-use App\Models\PharmacyMedicine;
-use App\Models\PharmacyPacking;
-use App\Models\PharmacyPotency;
-use App\Models\PharmacyRack;
-use App\Models\PharmacyResponsible;
 use App\Services\Pharmacy\CashCreditTimerLogService;
 use App\Services\Pharmacy\CustomerGroupDiscountResolver;
 use App\Services\Pharmacy\CustomerInvoiceService;
 use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\WkhtmlToPdf;
+use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -218,6 +211,23 @@ class CustomerInvoiceController extends Controller
         }
 
         $this->rememberWorkTimerState($request, (int) $customerInvoice->id);
+
+        // F12 / Pay password submit: save lines first, then register payment and open print.
+        if ($request->boolean('pay_after_save')) {
+            $fresh = $customerInvoice->fresh('lines') ?? $customerInvoice;
+            $balance = round((float) ($fresh->balance ?? $fresh->total ?? 0), 2);
+            if ($balance > 0) {
+                $request->merge([
+                    'payment_amount' => $balance,
+                    'cash_given' => $request->input('cash_given', $balance),
+                    'payment_mode' => $request->input('payment_mode', $fresh->payment_mode ?: 'cash'),
+                    'payment_date' => $request->input('payment_date', now()->toDateString()),
+                    'payment_ref' => $request->input('payment_ref', $fresh->displayNumber()),
+                ]);
+            }
+
+            return $this->pay($request, $fresh);
+        }
 
         $redirect = redirect()->route('customer-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
 
@@ -602,27 +612,27 @@ class CustomerInvoiceController extends Controller
 
         return view($view, [
             'invoice' => $invoice,
-            'customers' => PharmacyCustomer::query()->withOpenCreditTotal()->orderBy('name')->get(),
-            'doctors' => PharmacyDoctor::orderBy('name')->get(),
-            'responsibles' => PharmacyResponsible::orderBy('name')->get(),
-            'discounts' => CustomerDiscount::orderBy('name')->get(),
+            'customers' => PharmacyMasterOptions::customers(),
+            'doctors' => PharmacyMasterOptions::doctors(),
+            'responsibles' => PharmacyMasterOptions::responsibles(),
+            'discounts' => CustomerDiscount::query()->orderBy('name')->get(['id', 'name']),
             // Master → customer invoice lines (Product, Potency, Pack, Company, Group, Rack).
-            'medicines' => PharmacyMedicine::query()
-                ->where(function ($query) {
-                    $query->where('can_be_sold', true)->orWhereNull('can_be_sold');
-                })
-                ->orderBy('name')
-                ->get(),
-            'potencies' => PharmacyPotency::orderBy('name')->get(),
-            'packings' => PharmacyPacking::orderBy('name')->get(),
-            'companies' => PharmacyCompany::orderBy('name')->get(),
-            'groups' => PharmacyGroup::orderBy('name')->get(),
-            'racks' => PharmacyRack::orderBy('name')->get(),
+            'medicines' => PharmacyMasterOptions::sellableMedicines(),
+            'potencies' => PharmacyMasterOptions::potencies(),
+            'packings' => PharmacyMasterOptions::packings(),
+            'companies' => PharmacyMasterOptions::companies(),
+            'groups' => PharmacyMasterOptions::groups(),
+            'racks' => PharmacyMasterOptions::racks(),
             // Group master → Group Link / Potency Link for CI autofill of Group, Tax, HSN.
             ...$this->groupWiseLinks->formPayload(),
             // Customer Group Discount (Price Category) → line discount % autofill.
             ...$this->customerGroupDiscounts->formPayload(),
-            'stocks' => EntryStock::with(['medicine', 'rack'])->whereRaw('(stock - hold_qty) > 0')->limit(200)->get(),
+            'stocks' => EntryStock::query()
+                ->with(['medicine:id,name', 'rack:id,name'])
+                ->whereRaw('(stock - hold_qty) > 0')
+                ->orderByDesc('id')
+                ->limit(100)
+                ->get(['id', 'medicine_id', 'rack_id', 'batch', 'stock', 'hold_qty', 'mrp', 'exp_date']),
             'holdBills' => CustomerInvoice::query()
                 ->where('is_holding_invoice', true)
                 ->orderByDesc('id')
@@ -778,15 +788,7 @@ class CustomerInvoiceController extends Controller
                 }
             }
 
-            // Seed group from medicine when stock/batch left it blank.
-            if (empty($line['group_id']) && ! empty($line['medicine_id'])) {
-                $medicineGroupId = PharmacyMedicine::query()
-                    ->whereKey($line['medicine_id'])
-                    ->value('pharmacy_group_id');
-                if ($medicineGroupId) {
-                    $line['group_id'] = $medicineGroupId;
-                }
-            }
+            // Do not seed Group from Product master alone — wait for Group Link combination match.
 
             $line['mfg'] = $this->normalizeMonthYearString($line['mfg'] ?? null);
             $line['exp'] = $this->normalizeExpiryDate($line['exp'] ?? null);
@@ -854,18 +856,8 @@ class CustomerInvoiceController extends Controller
                 continue;
             }
 
-            // Seed empty masters from Group Link when the line was not stock-picked complete.
-            $seed = $this->groupWiseLinks->seedFromMedicine(
-                $medicineId,
-                filled($line['group_id'] ?? null) ? (int) $line['group_id'] : null,
-            );
-            foreach (['group_id', 'potency_id', 'packing_id', 'company_id'] as $field) {
-                if (! filled($line[$field] ?? null) && filled($seed[$field] ?? null)) {
-                    $lines[$index][$field] = $seed[$field];
-                    $line[$field] = $seed[$field];
-                }
-            }
-
+            // Do not invent masters from Product alone — resolve only from entered line values
+            // (same as Supplier Invoice: Group/Tax/HSN after Group Link combination match).
             // Stock-picked lines already carry batch gst/hsn — only fill gaps.
             $resolved = $this->groupWiseLinks->resolve(
                 $medicineId,

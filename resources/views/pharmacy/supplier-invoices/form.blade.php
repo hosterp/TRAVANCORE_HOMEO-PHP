@@ -53,18 +53,41 @@
         border: 1px solid #e2e8f0;
         border-radius: 10px;
         background: #fff;
+        overflow: visible;
     }
     .si-odoo-col {
         display: flex;
         flex-direction: column;
         gap: 0.45rem;
         min-width: 0;
+        overflow: visible;
     }
     .si-odoo-field {
         display: grid;
         grid-template-columns: 6.5rem 1fr;
         gap: 0.4rem;
         align-items: center;
+        overflow: visible;
+    }
+    .si-odoo-field:has(#po-number-combobox) {
+        position: relative;
+        z-index: 40;
+    }
+    #po-number-combobox {
+        position: relative;
+        width: 100%;
+        min-width: 0;
+    }
+    #po-number-combobox .invoice-customer-search {
+        width: 100%;
+        min-height: 34px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 0.3rem 0.5rem;
+        font-size: 0.85rem;
+        background: #fff;
+        color: #0f172a;
+        box-sizing: border-box;
     }
     .si-odoo-field label {
         font-size: 0.72rem;
@@ -135,9 +158,12 @@
 
     .invoice-form-page .table-scroll {
         overflow-x: auto;
+        overflow-y: visible;
         width: 100%;
         border: 1px solid #bfdbfe;
         border-radius: 10px;
+        position: relative;
+        z-index: 1;
     }
     .invoice-form-page .invoice-lines-table {
         width: 100% !important;
@@ -148,6 +174,8 @@
     }
     .invoice-form-page .invoice-lines-table td:has(.invoice-master-combobox) {
         overflow: visible !important;
+        position: relative;
+        z-index: 2;
     }
     .invoice-form-page .si-odoo-field .invoice-master-combobox .js-master-combobox-search {
         width: 100%;
@@ -249,7 +277,9 @@
         color: #fff !important;
     }
     .invoice-form-page .invoice-lines-table td:has(.invoice-master-combobox) {
-        overflow: hidden;
+        overflow: visible !important;
+        position: relative;
+        z-index: 2;
     }
 
     .si-footer-row {
@@ -434,14 +464,31 @@
                     </div>
                     <div class="si-odoo-field">
                         <label for="po-number">PO Number</label>
-                        {{-- FTC-210: plain editable text — no PO dropdown / datalist / copy-lines picker. --}}
-                        <input
-                            type="text"
-                            id="po-number"
-                            name="po_number"
-                            value="{{ old('po_number', $invoice->po_number) }}"
-                            autocomplete="off"
-                        >
+                        @php
+                            $selectedPo = old('po_number', $invoice->po_number);
+                            $purchaseOrders = $purchaseOrders ?? collect();
+                        @endphp
+                        <div class="invoice-customer-combobox" id="po-number-combobox">
+                            <input
+                                type="text"
+                                id="po-number"
+                                name="po_number"
+                                class="invoice-customer-search"
+                                value="{{ $selectedPo }}"
+                                placeholder="Click to list or type PO number…"
+                                autocomplete="off"
+                                aria-autocomplete="list"
+                                aria-controls="po-number-suggestions"
+                                aria-expanded="false"
+                                title="Pick a purchase order from the list or type a reference"
+                            >
+                            <ul
+                                id="po-number-suggestions"
+                                class="invoice-customer-suggestions"
+                                role="listbox"
+                                hidden
+                            ></ul>
+                        </div>
                     </div>
                 </div>
 
@@ -707,9 +754,29 @@
     var supplierSearchField = document.getElementById('invoice-supplier-search');
     var addressField = document.getElementById('invoice-address');
     var previousInvoiceField = document.getElementById('previous-invoice');
+    var poNumberField = document.getElementById('po-number');
+    var poNumberSuggestions = document.getElementById('po-number-suggestions');
     var previousOptionsUrl = @json(route('supplier-invoices.previous-options'));
+    var purchaseOrderOptionsUrl = @json(route('purchase-orders.options'));
+    var purchaseOrderCopyLinesUrlTpl = @json(route('purchase-orders.copy-lines', ['purchase_order' => '__ID__']));
     var copyLinesUrlTpl = @json(route('supplier-invoices.copy-lines', ['supplier_invoice' => '__ID__']));
     var currentInvoiceId = @json($invoice->id);
+    var poOrderMeta = {};
+    var poOrderList = [];
+    var poActiveIndex = -1;
+    @foreach (($purchaseOrders ?? collect()) as $po)
+        poOrderMeta[@json($po->name)] = {
+            id: @json($po->id),
+            pharmacy_supplier_id: @json($po->pharmacy_supplier_id),
+            label: @json(collect([$po->name, $po->state ? ucfirst((string) $po->state) : null, $po->supplier?->name])->filter()->implode(' · '))
+        };
+        poOrderList.push({
+            id: @json($po->id),
+            name: @json($po->name),
+            pharmacy_supplier_id: @json($po->pharmacy_supplier_id),
+            label: @json(collect([$po->name, $po->state ? ucfirst((string) $po->state) : null, $po->supplier?->name])->filter()->implode(' · '))
+        });
+    @endforeach
 
     function selectedPreviousInvoiceId() {
         if (!previousInvoiceField) {
@@ -764,6 +831,319 @@
             });
     }
 
+    function lookupPurchaseOrderMeta(name) {
+        var key = String(name || '').trim();
+        if (!key) {
+            return null;
+        }
+        if (poOrderMeta[key]) {
+            return poOrderMeta[key];
+        }
+        var upper = key.toUpperCase();
+        var found = null;
+        Object.keys(poOrderMeta).some(function (metaKey) {
+            if (String(metaKey).toUpperCase() === upper) {
+                found = poOrderMeta[metaKey];
+                return true;
+            }
+            return false;
+        });
+        return found;
+    }
+
+    function clearPoSuggestionPlacement() {
+        if (!poNumberSuggestions) {
+            return;
+        }
+        poNumberSuggestions.classList.remove('is-fixed-placement');
+        poNumberSuggestions.style.top = '';
+        poNumberSuggestions.style.left = '';
+        poNumberSuggestions.style.width = '';
+        poNumberSuggestions.style.maxHeight = '';
+        poNumberSuggestions.style.right = '';
+    }
+
+    function placePoSuggestions() {
+        if (!poNumberSuggestions || !poNumberField || poNumberSuggestions.hidden) {
+            return;
+        }
+        var rect = poNumberField.getBoundingClientRect();
+        var viewportPad = 8;
+        var spaceBelow = window.innerHeight - rect.bottom - viewportPad;
+        var spaceAbove = rect.top - viewportPad;
+        var preferred = Math.min(280, Math.max(140, spaceBelow > 120 ? spaceBelow : spaceAbove));
+        var openUp = spaceBelow < 140 && spaceAbove > spaceBelow;
+        var top = openUp
+            ? Math.max(viewportPad, rect.top - preferred - 2)
+            : Math.min(window.innerHeight - preferred - viewportPad, rect.bottom + 2);
+        var width = Math.max(rect.width, 220);
+        var left = Math.min(
+            Math.max(viewportPad, rect.left),
+            Math.max(viewportPad, window.innerWidth - width - viewportPad)
+        );
+        poNumberSuggestions.classList.add('is-fixed-placement');
+        poNumberSuggestions.style.top = Math.round(top) + 'px';
+        poNumberSuggestions.style.left = Math.round(left) + 'px';
+        poNumberSuggestions.style.width = Math.round(width) + 'px';
+        poNumberSuggestions.style.maxHeight = Math.round(preferred) + 'px';
+        poNumberSuggestions.style.right = 'auto';
+    }
+
+    function hidePoSuggestions() {
+        if (!poNumberSuggestions || !poNumberField) {
+            return;
+        }
+        clearPoSuggestionPlacement();
+        poNumberSuggestions.hidden = true;
+        poNumberSuggestions.innerHTML = '';
+        poActiveIndex = -1;
+        poNumberField.setAttribute('aria-expanded', 'false');
+    }
+
+    function filterPoOrders(query) {
+        query = String(query || '').trim().toLowerCase();
+        if (!query) {
+            return poOrderList.slice(0, 50);
+        }
+        return poOrderList.filter(function (order) {
+            var hay = String(order.label || order.name || '').toLowerCase();
+            return hay.indexOf(query) !== -1;
+        }).slice(0, 50);
+    }
+
+    function renderPoSuggestions(query) {
+        if (!poNumberSuggestions || !poNumberField) {
+            return;
+        }
+        var filtered = filterPoOrders(query);
+        poNumberSuggestions.innerHTML = '';
+        if (!filtered.length) {
+            var empty = document.createElement('li');
+            empty.className = 'invoice-customer-suggestion';
+            empty.setAttribute('role', 'option');
+            empty.textContent = String(query || '').trim() ? 'No purchase order found' : 'No purchase orders in list';
+            poNumberSuggestions.appendChild(empty);
+            poActiveIndex = -1;
+        } else {
+            filtered.forEach(function (order, index) {
+                var li = document.createElement('li');
+                li.className = 'invoice-customer-suggestion';
+                li.setAttribute('role', 'option');
+                li.dataset.index = String(index);
+                li.dataset.name = order.name || '';
+                li.textContent = order.label || order.name || '';
+                poNumberSuggestions.appendChild(li);
+            });
+            poActiveIndex = 0;
+            poNumberSuggestions.querySelectorAll('.invoice-customer-suggestion').forEach(function (el, idx) {
+                el.classList.toggle('is-active', idx === poActiveIndex);
+            });
+        }
+        poNumberSuggestions.hidden = false;
+        poNumberField.setAttribute('aria-expanded', 'true');
+        poNumberSuggestions._filtered = filtered;
+        placePoSuggestions();
+    }
+
+    function selectPoOrder(order) {
+        if (!order || !order.name || !poNumberField) {
+            return;
+        }
+        poNumberField.value = order.name;
+        hidePoSuggestions();
+        var meta = lookupPurchaseOrderMeta(order.name) || order;
+        var poSupplierId = meta.pharmacy_supplier_id ? String(meta.pharmacy_supplier_id) : null;
+        if (poSupplierId && supplierField && supplierField.value !== poSupplierId) {
+            supplierField.value = poSupplierId;
+            if (window.PharmacyInvoiceMasterCombobox) {
+                window.PharmacyInvoiceMasterCombobox.syncSearchFromSelect(
+                    supplierField.closest('.invoice-master-combobox')
+                );
+            }
+            if (addressField) {
+                var supplierOpt = supplierField.options[supplierField.selectedIndex];
+                addressField.value = supplierOpt ? (supplierOpt.getAttribute('data-address') || '') : '';
+            }
+            refreshPreviousInvoices('');
+        }
+        loadPurchaseOrderLines();
+    }
+
+    function refreshPurchaseOrders(preserveValue) {
+        if (!poNumberField) {
+            return;
+        }
+        var hasPreserve = arguments.length > 0;
+        var keep = hasPreserve ? String(preserveValue || '') : String(poNumberField.value || '');
+        var url = purchaseOrderOptionsUrl;
+        if (supplierField && supplierField.value) {
+            url += '?pharmacy_supplier_id=' + encodeURIComponent(supplierField.value);
+        }
+        fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (res) { return res.json(); })
+            .then(function (data) {
+                poOrderMeta = {};
+                poOrderList = [];
+                (data.orders || []).forEach(function (order) {
+                    if (!order || !order.name) {
+                        return;
+                    }
+                    poOrderMeta[order.name] = {
+                        id: order.id,
+                        pharmacy_supplier_id: order.pharmacy_supplier_id || null,
+                        label: order.label || order.name
+                    };
+                    poOrderList.push({
+                        id: order.id,
+                        name: order.name,
+                        pharmacy_supplier_id: order.pharmacy_supplier_id || null,
+                        label: order.label || order.name
+                    });
+                });
+                if (hasPreserve) {
+                    poNumberField.value = keep;
+                }
+                if (poNumberField === document.activeElement) {
+                    renderPoSuggestions(poNumberField.value);
+                }
+            })
+            .catch(function () { /* ignore */ });
+    }
+
+    function selectedPurchaseOrderId() {
+        var meta = lookupPurchaseOrderMeta(poNumberField ? poNumberField.value : '');
+        return meta && meta.id ? String(meta.id) : null;
+    }
+
+    function loadPurchaseOrderLines() {
+        var orderId = selectedPurchaseOrderId();
+        if (!orderId) {
+            window.alert('Select a purchase order from the PO Number list first.');
+            return;
+        }
+
+        var hasFilled = false;
+        form.querySelectorAll('#invoice-lines-body .invoice-line-row').forEach(function (row) {
+            if (lineRowHasAnyValue(row)) {
+                hasFilled = true;
+            }
+        });
+        if (hasFilled) {
+            if (!window.confirm('Replace current lines with lines from the selected purchase order?')) {
+                return;
+            }
+        }
+
+        var url = purchaseOrderCopyLinesUrlTpl.replace('__ID__', encodeURIComponent(orderId));
+        fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (res) {
+                if (!res.ok) {
+                    throw new Error('Could not load purchase order lines.');
+                }
+                return res.json();
+            })
+            .then(function (data) {
+                var lines = data.lines || [];
+                if (!lines.length) {
+                    window.alert('That purchase order has no lines to add.');
+                    return;
+                }
+                if (data.order && data.order.pharmacy_supplier_id && supplierField && !supplierField.value) {
+                    supplierField.value = String(data.order.pharmacy_supplier_id);
+                    if (window.PharmacyInvoiceMasterCombobox) {
+                        window.PharmacyInvoiceMasterCombobox.syncSearchFromSelect(
+                            supplierField.closest('.invoice-master-combobox')
+                        );
+                    }
+                    if (addressField) {
+                        var opt = supplierField.options[supplierField.selectedIndex];
+                        addressField.value = opt ? (opt.getAttribute('data-address') || '') : '';
+                    }
+                    refreshPreviousInvoices('');
+                    refreshPurchaseOrders(data.order.name || '');
+                }
+                clearInvoiceLines();
+                lines.forEach(function (line) {
+                    var row = addLine();
+                    fillLineRow(row, line);
+                });
+                addLine();
+                recalcInvoice();
+                var firstProduct = form.querySelector('#invoice-lines-body .js-line-medicine');
+                if (firstProduct) {
+                    focusField(firstProduct);
+                }
+            })
+            .catch(function (err) {
+                window.alert(err.message || 'Could not load purchase order lines.');
+            });
+    }
+
+    if (poNumberField) {
+        poNumberField.addEventListener('focus', function () {
+            renderPoSuggestions('');
+            try { poNumberField.select(); } catch (err) {}
+        });
+        poNumberField.addEventListener('input', function () {
+            renderPoSuggestions(poNumberField.value);
+        });
+        poNumberField.addEventListener('keydown', function (e) {
+            var filtered = (poNumberSuggestions && poNumberSuggestions._filtered) || [];
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (poNumberSuggestions && poNumberSuggestions.hidden) {
+                    renderPoSuggestions(poNumberField.value);
+                    filtered = poNumberSuggestions._filtered || [];
+                }
+                if (filtered.length) {
+                    poActiveIndex = (poActiveIndex + 1) % filtered.length;
+                    poNumberSuggestions.querySelectorAll('.invoice-customer-suggestion').forEach(function (el, idx) {
+                        el.classList.toggle('is-active', idx === poActiveIndex);
+                    });
+                }
+                return;
+            }
+            if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (filtered.length) {
+                    poActiveIndex = poActiveIndex <= 0 ? filtered.length - 1 : poActiveIndex - 1;
+                    poNumberSuggestions.querySelectorAll('.invoice-customer-suggestion').forEach(function (el, idx) {
+                        el.classList.toggle('is-active', idx === poActiveIndex);
+                    });
+                }
+                return;
+            }
+            if (e.key === 'Escape') {
+                hidePoSuggestions();
+                return;
+            }
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (poActiveIndex >= 0 && filtered[poActiveIndex]) {
+                    selectPoOrder(filtered[poActiveIndex]);
+                }
+            }
+        });
+        poNumberField.addEventListener('blur', function () {
+            window.setTimeout(hidePoSuggestions, 150);
+        });
+        if (poNumberSuggestions) {
+            poNumberSuggestions.addEventListener('mousedown', function (e) {
+                var li = e.target.closest('.invoice-customer-suggestion');
+                if (!li || !li.dataset.name) {
+                    return;
+                }
+                e.preventDefault();
+                var filtered = poNumberSuggestions._filtered || [];
+                var idx = Number(li.dataset.index);
+                selectPoOrder(filtered[idx] || { name: li.dataset.name });
+            });
+        }
+        window.addEventListener('resize', placePoSuggestions);
+        window.addEventListener('scroll', placePoSuggestions, true);
+        refreshPurchaseOrders(@json(old('po_number', $invoice->po_number)));
+    }
+
     if (window.PharmacyInvoiceMasterCombobox) {
         window.PharmacyInvoiceMasterCombobox.bindAll(form);
     }
@@ -789,6 +1169,7 @@
                 addressField.value = option ? (option.getAttribute('data-address') || '') : '';
             }
             refreshPreviousInvoices('');
+            refreshPurchaseOrders(poNumberField ? poNumberField.value : '');
         });
     }
 
@@ -1706,10 +2087,9 @@
             return -1;
         }
 
-        var linkHasCombination = !!(link.potency_id || link.packing_id || link.company_id);
         var lineHasCombination = !!(potencyId && packingId && companyId);
-        // Medicine-only Group Link rows wait until the line combination is complete.
-        if (!linkHasCombination && !lineHasCombination) {
+        // Cross-check only after Potency + Pack + Company are entered on the line.
+        if (!lineHasCombination) {
             return -1;
         }
 
@@ -1904,18 +2284,17 @@
             return;
         }
 
+        // Prefer an already-chosen Group only as a tie-break — never invent Group from Product alone.
         var preferredGroupId = groupSelect.value || '';
-        if (!preferredGroupId) {
-            var medicineOption = medicineSelect.options[medicineSelect.selectedIndex];
-            preferredGroupId = medicineOption ? (medicineOption.getAttribute('data-group-id') || '') : '';
-        }
 
         var potencyId = potencySelect ? potencySelect.value : '';
+        var packingId = packingSelect ? packingSelect.value : '';
+        var companyId = companySelect ? companySelect.value : '';
         var match = findBestGroupProductMatch(
             medicineSelect.value,
             potencyId,
-            packingSelect ? packingSelect.value : '',
-            companySelect ? companySelect.value : '',
+            packingId,
+            companyId,
             preferredGroupId
         );
 
@@ -1956,15 +2335,10 @@
             return;
         }
 
-        // No combination match → if Group is known (seeded / chosen), use header tax/HSN.
-        var groupId = groupSelect.value || preferredGroupId;
-        if (!groupId) {
-            return;
+        // No combination match → Tax/HSN from group header only when Group was chosen manually.
+        if (groupSelect.value) {
+            applyResolvedTaxHsn(taxInput, hsnInput, groupSelect.value, null, null, potencyId);
         }
-        if (!groupSelect.value) {
-            setSelectValue(groupSelect, groupId);
-        }
-        applyResolvedTaxHsn(taxInput, hsnInput, groupId, null, null, potencyId);
     }
 
     function applyGroupProductLink(row, options) {
@@ -1972,31 +2346,8 @@
         if (!row) {
             return;
         }
-        var medicineSelect = row.querySelector('.js-line-medicine');
-        var groupSelect = row.querySelector('.js-line-group');
-        if (!medicineSelect || !groupSelect || !medicineSelect.value) {
-            resolveLineGroupTaxAndHsn(row);
-            return;
-        }
-
-        // Seed potency/pack/company/group from the medicine's Group Link row (not tax/HSN from blank link cells).
-        if (options.seedFromMedicine) {
-            var preferredGroupId = groupSelect.value || '';
-            if (!preferredGroupId) {
-                var medicineOption = medicineSelect.options[medicineSelect.selectedIndex];
-                preferredGroupId = medicineOption ? (medicineOption.getAttribute('data-group-id') || '') : '';
-            }
-            var seed = findMedicineSeedLink(medicineSelect.value, preferredGroupId);
-            if (seed && seed.link) {
-                setSelectValue(groupSelect, seed.groupId);
-                setSelectValue(row.querySelector('.js-line-potency'), seed.link.potency_id);
-                setSelectValue(row.querySelector('.js-line-packing'), seed.link.packing_id);
-                setSelectValue(row.querySelector('.js-line-company'), seed.link.company_id);
-            } else if (preferredGroupId) {
-                setSelectValue(groupSelect, preferredGroupId);
-            }
-        }
-
+        // Do not pre-fill Group / masters from Product alone.
+        // Cross-check entered Potency + Pack + Company against Group Link, then fill Group/Tax/HSN.
         resolveLineGroupTaxAndHsn(row);
     }
 
@@ -2004,17 +2355,8 @@
         if (!row) {
             return;
         }
-        var medicineSelect = row.querySelector('.js-line-medicine');
-        var groupSelect = row.querySelector('.js-line-group');
-        if (!medicineSelect || !groupSelect) {
-            return;
-        }
-        var option = medicineSelect.options[medicineSelect.selectedIndex];
-        var groupId = option ? (option.getAttribute('data-group-id') || '') : '';
-        if (groupId) {
-            setSelectValue(groupSelect, groupId);
-        }
-        applyGroupProductLink(row, { seedFromMedicine: true });
+        // Product alone must not set Group / Tax / HSN — wait for combination match.
+        applyGroupProductLink(row, { seedFromMedicine: false });
     }
 
     function bindMedicineMasterLink(row) {
@@ -2045,7 +2387,7 @@
         }
         groupSelect.dataset.groupLinkBound = '1';
         groupSelect.addEventListener('change', function () {
-            applyGroupProductLink(row, { seedFromMedicine: true });
+            applyGroupProductLink(row, { seedFromMedicine: false });
             syncLineRequiredFlags(row);
             if (typeof recalcInvoice === 'function') {
                 recalcInvoice();
@@ -2110,7 +2452,7 @@
         if (target.classList.contains('js-line-medicine')) {
             applyMedicineMasterDefaults(row);
         } else if (target.classList.contains('js-line-group')) {
-            applyGroupProductLink(row, { seedFromMedicine: true });
+            applyGroupProductLink(row, { seedFromMedicine: false });
         } else {
             resolveLineGroupTaxAndHsn(row);
         }
@@ -2163,6 +2505,10 @@
     var loadLineBtn = document.getElementById('load-invoice-line');
     if (loadLineBtn) {
         loadLineBtn.addEventListener('click', function () {
+            if (selectedPurchaseOrderId()) {
+                loadPurchaseOrderLines();
+                return;
+            }
             loadPreviousInvoiceLines();
         });
     }

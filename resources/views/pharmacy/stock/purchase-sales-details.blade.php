@@ -193,6 +193,34 @@
 @section('content')
 @php
     $f = $filters;
+    $fmtDate = function ($value) {
+        if (! $value) {
+            return '';
+        }
+        try {
+            return \Illuminate\Support\Carbon::parse($value)->format('d/m/Y');
+        } catch (\Throwable) {
+            return (string) $value;
+        }
+    };
+    $selectedName = function ($items, $id) {
+        if (! $id) {
+            return '';
+        }
+        foreach ($items as $item) {
+            if ((int) $item->id === (int) $id) {
+                return (string) $item->name;
+            }
+        }
+
+        return '';
+    };
+    $supplierName = $selectedName($suppliers, $f['pharmacy_supplier_id'] ?? null);
+    $medicineName = $selectedName($medicines, $f['medicine_id'] ?? null);
+    $companyName = $selectedName($companies, $f['company_id'] ?? null);
+    $potencyName = $selectedName($potencies, $f['potency_id'] ?? null);
+    $packingName = $selectedName($packings, $f['packing_id'] ?? null);
+    $groupName = $selectedName($groups, $f['group_id'] ?? null);
     $tabQuery = array_filter([
         'pharmacy_supplier_id' => $f['pharmacy_supplier_id'] ?? null,
         'medicine_id' => $f['medicine_id'] ?? null,
@@ -233,60 +261,120 @@
         <div class="psd-col">
             <div class="psd-field">
                 <label for="psd-supplier">Supplier</label>
-                <select id="psd-supplier" name="pharmacy_supplier_id">
-                    <option value="">—</option>
+                <input type="hidden" name="pharmacy_supplier_id" id="psd-supplier-id" value="{{ $f['pharmacy_supplier_id'] ?? '' }}">
+                <input
+                    id="psd-supplier"
+                    type="text"
+                    list="psd-supplier-options"
+                    value="{{ $supplierName }}"
+                    placeholder="Type to filter…"
+                    autocomplete="off"
+                    data-psd-master="psd-supplier-id"
+                    data-psd-list="psd-supplier-options"
+                >
+                <datalist id="psd-supplier-options">
                     @foreach ($suppliers as $supplier)
-                        <option value="{{ $supplier->id }}" @selected((int) ($f['pharmacy_supplier_id'] ?? 0) === (int) $supplier->id)>{{ $supplier->name }}</option>
+                        <option value="{{ $supplier->name }}" data-id="{{ $supplier->id }}"></option>
                     @endforeach
-                </select>
+                </datalist>
             </div>
             <div class="psd-field">
                 <label for="psd-product">Product</label>
-                <select id="psd-product" name="medicine_id">
-                    <option value="">SELECT</option>
+                <input type="hidden" name="medicine_id" id="psd-product-id" value="{{ $f['medicine_id'] ?? '' }}">
+                <input
+                    id="psd-product"
+                    type="text"
+                    list="psd-product-options"
+                    value="{{ $medicineName }}"
+                    placeholder="Type to filter…"
+                    autocomplete="off"
+                    data-psd-master="psd-product-id"
+                    data-psd-list="psd-product-options"
+                >
+                <datalist id="psd-product-options">
                     @foreach ($medicines as $medicine)
-                        <option value="{{ $medicine->id }}" @selected((int) ($f['medicine_id'] ?? 0) === (int) $medicine->id)>{{ $medicine->name }}</option>
+                        <option value="{{ $medicine->name }}" data-id="{{ $medicine->id }}"></option>
                     @endforeach
-                </select>
+                </datalist>
             </div>
             <div class="psd-field">
                 <label for="psd-company">Company</label>
-                <select id="psd-company" name="company_id">
-                    <option value="">SELECT</option>
+                <input type="hidden" name="company_id" id="psd-company-id" value="{{ $f['company_id'] ?? '' }}">
+                <input
+                    id="psd-company"
+                    type="text"
+                    list="psd-company-options"
+                    value="{{ $companyName }}"
+                    placeholder="Type to filter…"
+                    autocomplete="off"
+                    data-psd-master="psd-company-id"
+                    data-psd-list="psd-company-options"
+                >
+                <datalist id="psd-company-options">
                     @foreach ($companies as $company)
-                        <option value="{{ $company->id }}" @selected((int) ($f['company_id'] ?? 0) === (int) $company->id)>{{ $company->name }}</option>
+                        <option value="{{ $company->name }}" data-id="{{ $company->id }}"></option>
                     @endforeach
-                </select>
+                </datalist>
             </div>
         </div>
 
         <div class="psd-col">
             <div class="psd-field psd-field-accent">
                 <label for="psd-potency">Potency</label>
-                <select id="psd-potency" name="potency_id">
-                    <option value="">SELECT</option>
+                <input type="hidden" name="potency_id" id="psd-potency-id" value="{{ $f['potency_id'] ?? '' }}">
+                <input
+                    id="psd-potency"
+                    type="text"
+                    list="psd-potency-options"
+                    value="{{ $potencyName }}"
+                    placeholder="Type to filter…"
+                    autocomplete="off"
+                    data-psd-master="psd-potency-id"
+                    data-psd-list="psd-potency-options"
+                >
+                <datalist id="psd-potency-options">
                     @foreach ($potencies as $potency)
-                        <option value="{{ $potency->id }}" @selected((int) ($f['potency_id'] ?? 0) === (int) $potency->id)>{{ $potency->name }}</option>
+                        <option value="{{ $potency->name }}" data-id="{{ $potency->id }}"></option>
                     @endforeach
-                </select>
+                </datalist>
             </div>
             <div class="psd-field psd-field-accent">
                 <label for="psd-packing">Packing</label>
-                <select id="psd-packing" name="packing_id">
-                    <option value="">SELECT</option>
+                <input type="hidden" name="packing_id" id="psd-packing-id" value="{{ $f['packing_id'] ?? '' }}">
+                <input
+                    id="psd-packing"
+                    type="text"
+                    list="psd-packing-options"
+                    value="{{ $packingName }}"
+                    placeholder="Type to filter…"
+                    autocomplete="off"
+                    data-psd-master="psd-packing-id"
+                    data-psd-list="psd-packing-options"
+                >
+                <datalist id="psd-packing-options">
                     @foreach ($packings as $packing)
-                        <option value="{{ $packing->id }}" @selected((int) ($f['packing_id'] ?? 0) === (int) $packing->id)>{{ $packing->name }}</option>
+                        <option value="{{ $packing->name }}" data-id="{{ $packing->id }}"></option>
                     @endforeach
-                </select>
+                </datalist>
             </div>
             <div class="psd-field psd-field-accent">
                 <label for="psd-group">Group</label>
-                <select id="psd-group" name="group_id">
-                    <option value="">SELECT</option>
+                <input type="hidden" name="group_id" id="psd-group-id" value="{{ $f['group_id'] ?? '' }}">
+                <input
+                    id="psd-group"
+                    type="text"
+                    list="psd-group-options"
+                    value="{{ $groupName }}"
+                    placeholder="Type to filter…"
+                    autocomplete="off"
+                    data-psd-master="psd-group-id"
+                    data-psd-list="psd-group-options"
+                >
+                <datalist id="psd-group-options">
                     @foreach ($groups as $group)
-                        <option value="{{ $group->id }}" @selected((int) ($f['group_id'] ?? 0) === (int) $group->id)>{{ $group->name }}</option>
+                        <option value="{{ $group->name }}" data-id="{{ $group->id }}"></option>
                     @endforeach
-                </select>
+                </datalist>
             </div>
             <div class="psd-field psd-field-accent">
                 <label for="psd-batch">Batch</label>
@@ -297,27 +385,56 @@
         <div class="psd-col">
             <div class="psd-field">
                 <label for="psd-date-from">From Date</label>
-                <input id="psd-date-from" type="date" name="date_from" value="{{ $f['date_from'] ?? '' }}">
+                <input id="psd-date-from" type="text" name="date_from" value="{{ $fmtDate($f['date_from'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
             </div>
             <div class="psd-field">
                 <label for="psd-date-to">To Date</label>
-                <input id="psd-date-to" type="date" name="date_to" value="{{ $f['date_to'] ?? '' }}">
+                <input id="psd-date-to" type="text" name="date_to" value="{{ $fmtDate($f['date_to'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
             </div>
             <div class="psd-delivery-block">
                 <div class="psd-delivery-label">Delivery Date (Invoices Only)</div>
                 <div class="psd-delivery-row">
                     <div>
                         <label for="psd-del-from">From</label>
-                        <input id="psd-del-from" type="date" name="delivery_date_from" value="{{ $f['delivery_date_from'] ?? '' }}">
+                        <input id="psd-del-from" type="text" name="delivery_date_from" value="{{ $fmtDate($f['delivery_date_from'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
                     </div>
                     <div>
                         <label for="psd-del-to">To</label>
-                        <input id="psd-del-to" type="date" name="delivery_date_to" value="{{ $f['delivery_date_to'] ?? '' }}">
+                        <input id="psd-del-to" type="text" name="delivery_date_to" value="{{ $fmtDate($f['delivery_date_to'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
                     </div>
                 </div>
             </div>
         </div>
     </form>
+
+    @push('scripts')
+    <script>
+    (() => {
+        const syncMaster = (input) => {
+            const hidden = document.getElementById(input.getAttribute('data-psd-master') || '');
+            const list = document.getElementById(input.getAttribute('data-psd-list') || '');
+            if (!hidden || !list) {
+                return;
+            }
+            const typed = String(input.value || '').trim().toLowerCase();
+            if (!typed) {
+                hidden.value = '';
+                return;
+            }
+            const options = Array.from(list.querySelectorAll('option'));
+            const exact = options.find((opt) => String(opt.value || '').trim().toLowerCase() === typed);
+            hidden.value = exact ? (exact.getAttribute('data-id') || '') : '';
+        };
+
+        document.querySelectorAll('[data-psd-master]').forEach((input) => {
+            ['change', 'blur', 'input'].forEach((evt) => {
+                input.addEventListener(evt, () => syncMaster(input));
+            });
+            syncMaster(input);
+        });
+    })();
+    </script>
+    @endpush
 
     <div class="psd-tabs" role="tablist">
         <a

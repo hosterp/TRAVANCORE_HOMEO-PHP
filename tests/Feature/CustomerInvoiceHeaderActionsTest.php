@@ -333,13 +333,14 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $response->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
         $response->assertSee('TAX INVOICE');
         $response->assertSee('(Goods and services tax invoice rule)');
-        $response->assertSee('Odoo 17', false);
-        $response->assertSee('--odoo-primary', false);
         $response->assertSee('Party');
         $response->assertDontSee('Customer Name');
         $response->assertSee('Invoice No');
         $response->assertSee('PRODUCT NAME');
         $response->assertDontSee('>RATE</th>', false);
+        $response->assertDontSee('>EXPIRY</th>', false);
+        $response->assertSee('border: none', false);
+        $response->assertSee('font-family: Arial', false);
         $response->assertSee('line-email', false);
         $response->assertSee('GST%', false);
         $response->assertSee('GROSS AMT');

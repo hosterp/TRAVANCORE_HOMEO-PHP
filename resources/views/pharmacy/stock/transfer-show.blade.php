@@ -15,7 +15,11 @@
         <div>
             <h1 class="list-page-title">{{ $transfer->name }}</h1>
             <p class="list-page-subtitle">
-                {{ $transfer->fromRack?->name ?? '—' }} → {{ $transfer->toRack?->name ?? '—' }}
+                {{ strtoupper((string) ($transfer->from_office_key ?: 'main')) }}
+                {{ $transfer->fromRack?->name ?? '—' }}
+                →
+                {{ strtoupper((string) ($transfer->to_office_key ?: $transfer->from_office_key ?: 'main')) }}
+                {{ $transfer->isCrossOffice() ? ($transfer->to_office_rack_name ?: 'target DB') : ($transfer->toRack?->name ?? '—') }}
                 @if ($transfer->date) · {{ $transfer->date->format('d/m/Y') }} @endif
                 @if ($transfer->note) · {{ $transfer->note }} @endif
             </p>

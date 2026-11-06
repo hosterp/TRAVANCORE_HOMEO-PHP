@@ -58,7 +58,13 @@ class CustomerInvoicePayModalTest extends TestCase
         $response->assertSee('open_pay', false);
         $response->assertSee('pharmacyPayFlow', false);
         $response->assertSee('handleF12', false);
+        $response->assertSee('setupInvoiceF12Shortcut', false);
         $response->assertSee('openPrintWizard', false);
+        $response->assertSee('cci_print_after_pay_id', false);
+        $response->assertSee('openPharmacyPrintOverlay', false);
+        $response->assertSee('pay_after_save', false);
+        $response->assertSee('openPasswordWizard()', false);
+        $response->assertSee('type="button" name="open_pay"', false);
         $response->assertSee('Pay (F12)');
         $response->assertDontSee('Select a customer before paying this bill.');
     }
@@ -118,6 +124,93 @@ class CustomerInvoicePayModalTest extends TestCase
         $edit->assertDontSee('Register Payment');
         $edit->assertSee('Invoice Password Wizard');
         $edit->assertSee('openPasswordWizard();', false);
+    }
+
+    public function test_pay_after_save_registers_payment_and_opens_print(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Pay After Save Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit_amount' => 10000,
+            'credit_used_amount' => 0,
+            'credit_remaining_amount' => 10000,
+        ]);
+        $responsible = PharmacyResponsible::query()->create([
+            'name' => 'Pay After Save Responsible '.uniqid(),
+        ]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Pay After Save Med '.uniqid(),
+            'can_be_sold' => true,
+        ]);
+        $group = PharmacyGroup::query()->create([
+            'name' => 'Pay After Save Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Pay After Save Pot '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'Pay After Save Co '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Pay After Save Pack '.uniqid()]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'responsible_person_id' => $responsible->id,
+            'invoice_number' => 'RPAY-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'total' => 220,
+            'balance' => 220,
+            'subtotal' => 220,
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'payment_state' => 'not_paid',
+            'is_credit_customer' => true,
+        ]);
+
+        $response = $this->put(route('customer-invoices.update', $invoice), [
+            'pharmacy_customer_id' => $customer->id,
+            'responsible_person_id' => $responsible->id,
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'discount_total' => 0,
+            'pay_after_save' => '1',
+            'staff_password' => 'staff123',
+            'payment_amount' => 220,
+            'cash_given' => 220,
+            'payment_date' => now()->toDateString(),
+            'payment_ref' => $invoice->invoice_number,
+            'lines' => [[
+                'medicine_id' => $medicine->id,
+                'potency_id' => $potency->id,
+                'company_id' => $company->id,
+                'packing_id' => $packing->id,
+                'group_id' => $group->id,
+                'batch_no' => 'BATCH1',
+                'mfg_date' => now()->format('Y-m'),
+                'expiry_date' => now()->addYear()->format('Y-m'),
+                'mrp' => 220,
+                'qty' => 1,
+                'discount_percent' => 0,
+                'tax_percent' => 5,
+            ]],
+        ]);
+
+        $response->assertRedirect(route('customer-invoices.create', ['print_paid' => $invoice->id]));
+        $response->assertSessionHas('print_after_pay_id', $invoice->id);
+        $response->assertSessionHas('status', 'Payment registered.');
+
+        $invoice->refresh();
+        $this->assertSame('paid', $invoice->payment_state);
+        $this->assertEquals(0.0, (float) $invoice->balance);
     }
 
     public function test_register_payment_requires_correct_staff_password(): void
@@ -324,6 +417,7 @@ class CustomerInvoicePayModalTest extends TestCase
         $response->assertSee('data-new-invoice-url', false);
         $response->assertSee('data-print-overlay="1"', false);
         $response->assertSee('html=1', false);
+        $response->assertSee('cci_print_after_pay_id', false);
         $response->assertSee('location.replace', false);
         $response->assertSee('/customer-invoices/create', false);
         $response->assertSee('pharmacy-print-done', false);

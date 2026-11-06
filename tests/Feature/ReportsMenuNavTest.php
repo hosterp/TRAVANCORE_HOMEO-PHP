@@ -23,7 +23,7 @@ class ReportsMenuNavTest extends TestCase
         $home->assertSee('Employee Performance');
         $home->assertSee('Tax report');
         $home->assertSee('GST TAX report (Sales)');
-        $home->assertSee('Purchase Tax Report');
+        $home->assertDontSee('Purchase Tax Report');
         $home->assertSee('Expense Book');
         $home->assertSee('Expense Types');
         $home->assertSee('Invoice Report');
@@ -34,7 +34,7 @@ class ReportsMenuNavTest extends TestCase
         $home->assertSee(route('reports.sales'), false);
         $home->assertSee(route('employee-performance.index'), false);
         $home->assertSee(route('reports.tax'), false);
-        $home->assertSee(route('reports.purchase-tax'), false);
+        $home->assertDontSee(route('reports.purchase-tax'), false);
         $home->assertSee(route('expense-books.index'), false);
         $home->assertSee(route('masters.expense-types.index'), false);
         $home->assertSee(route('reports.customer-invoices'), false);

@@ -99,18 +99,37 @@ class HoldingInvoiceController extends CustomerInvoiceController
 
         $redirect = redirect()->route('holding-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
 
-        // Same as cash/credit invoice: Pay (F12) saves then opens the password wizard.
-        if ($request->boolean('open_pay')) {
-            return $redirect->with('open_pay', true);
+        // F12: save then open staff-password confirmation (no Pay on holding).
+        if ($request->boolean('open_holding_f12')) {
+            return $redirect->with('open_holding_f12', true);
         }
 
         return $redirect;
     }
 
     /**
+     * Confirm staff password after F12 save on a holding bill.
+     */
+    public function confirmSave(Request $request, CustomerInvoice $holding_invoice): RedirectResponse
+    {
+        if (! $holding_invoice->is_holding_invoice) {
+            return back()->withErrors(['state' => 'Not a holding invoice.']);
+        }
+
+        $data = $request->validate(['password' => ['required', 'string']]);
+
+        if (! $request->user() || ! $request->user()->verifyStaffPassword($data['password'])) {
+            return back()->withErrors(['password' => 'Invalid Staff Password.']);
+        }
+
+        return redirect()->route('holding-invoices.edit', $holding_invoice)
+            ->with('status', 'Holding invoice confirmed.');
+    }
+
+    /**
      * Import open holding bill into a new cash/credit customer invoice (Odoo "Import to Invoice").
      */
-    public function importToInvoice(CustomerInvoice $holdingInvoice): RedirectResponse
+    public function importToInvoice(Request $request, CustomerInvoice $holdingInvoice): RedirectResponse
     {
         if (! $holdingInvoice->is_holding_invoice) {
             return back()->withErrors(['import' => 'Not a holding invoice.']);
@@ -121,6 +140,12 @@ class HoldingInvoiceController extends CustomerInvoiceController
             || ! $holdingInvoice->holding_is_open
         ) {
             return back()->withErrors(['import' => 'This holding bill was already imported or is not open.']);
+        }
+
+        $data = $request->validate(['password' => ['required', 'string']]);
+
+        if (! $request->user() || ! $request->user()->verifyStaffPassword($data['password'])) {
+            return back()->withErrors(['password' => 'Invalid Staff Password.']);
         }
 
         // Import the saved holding bill as-is (Save first if lines were edited).

@@ -5,6 +5,11 @@
 @section('content')
 @php
     $editing = (bool) ($editing ?? false);
+    $fromOfficeKey = $fromOfficeKey ?? ($transfer->from_office_key ?? 'main');
+    $toOfficeKey = $toOfficeKey ?? ($transfer->to_office_key ?? $fromOfficeKey);
+    $offices = $offices ?? collect();
+    $transferTargets = $transferTargets ?? collect();
+    $targetRacks = $targetRacks ?? collect();
     $fromRack = $racks->firstWhere('id', (int) $fromRackId);
     $selectedLineIds = $editing
         ? $transfer->lines->pluck('entry_stock_id')->map(fn ($id) => (int) $id)->all()
@@ -13,12 +18,13 @@
         ? $transfer->lines->mapWithKeys(fn ($line) => [(int) $line->entry_stock_id => (float) $line->transfer_qty])->all()
         : [];
     $state = $editing ? $transfer->normalizedState() : 'draft';
+    $crossOffice = $fromOfficeKey !== $toOfficeKey;
 @endphp
 <div class="list-page stock-page stock-transfer-page">
     <div class="list-page-header">
         <div>
-            <h1 class="list-page-title">{{ $editing ? $transfer->name : 'New Stock Transfer' }}</h1>
-            <p class="list-page-subtitle">Odoo-style location transfer · Draft → Ready → Done</p>
+            <h1 class="list-page-title">{{ $editing ? $transfer->name : 'Medicine Location Transfer' }}</h1>
+            <p class="list-page-subtitle">From office / DB → target office / DB · Draft → Ready → Done</p>
         </div>
         <div class="header-actions cci-actions">
             <a class="btn-primary" href="{{ route('stock.transfers.create') }}">New</a>
@@ -42,6 +48,23 @@
 
     @unless ($editing)
         <form method="get" class="toolbar stock-transfer-rack-bar" action="{{ route('stock.transfers.create') }}">
+            <label>From Location
+                <select name="from_office_key" class="odoo-input" onchange="this.form.submit()" required>
+                    @foreach ($offices as $office)
+                        <option value="{{ $office['key'] }}" @selected((string) $fromOfficeKey === (string) $office['key'])>{{ $office['name'] }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label>To Location
+                <select name="to_office_key" class="odoo-input" onchange="this.form.submit()">
+                    <option value="{{ $fromOfficeKey }}">Same office (rack transfer)</option>
+                    @forelse ($transferTargets as $office)
+                        <option value="{{ $office['key'] }}" @selected((string) $toOfficeKey === (string) $office['key'])>{{ $office['name'] }} — target database</option>
+                    @empty
+                        <option value="" disabled>Configure OFFICE_BRANCH_DB_DATABASE for another office DB</option>
+                    @endforelse
+                </select>
+            </label>
             <label>From Rack
                 <select name="from_rack_id" class="odoo-input" onchange="this.form.submit()" required>
                     <option value="">Select</option>
@@ -60,26 +83,50 @@
                 @method('PUT')
             @endif
             <input type="hidden" name="from_rack_id" value="{{ $fromRackId }}">
+            <input type="hidden" name="from_office_key" value="{{ $fromOfficeKey }}">
+            <input type="hidden" name="to_office_key" value="{{ $toOfficeKey }}">
 
             <div class="toolbar stock-transfer-header-fields">
+                <label>From Location
+                    <input class="odoo-input" type="text" value="{{ $offices->firstWhere('key', $fromOfficeKey)['name'] ?? strtoupper($fromOfficeKey) }}" readonly>
+                </label>
+                <label>To Location
+                    <input class="odoo-input" type="text" value="{{ $crossOffice ? (($transferTargets->firstWhere('key', $toOfficeKey)['name'] ?? strtoupper($toOfficeKey)).' (target database)') : 'Same office' }}" readonly>
+                </label>
                 <label>From Rack
                     <input class="odoo-input" type="text" value="{{ $fromRack?->name }}" readonly>
                 </label>
-                <label>To Rack
-                    <select name="to_rack_id" class="odoo-input" required>
-                        <option value="">Select</option>
-                        @foreach ($racks as $r)
-                            @if ((int) $r->id !== (int) $fromRackId)
-                                <option value="{{ $r->id }}" @selected((string) old('to_rack_id', $transfer->to_rack_id) === (string) $r->id)>{{ $r->name }}</option>
-                            @endif
-                        @endforeach
-                    </select>
-                </label>
+                @if ($crossOffice)
+                    <label>To Rack (target DB)
+                        <select name="to_rack_id" class="odoo-input" id="to-office-rack-select">
+                            <option value="">Select target database rack…</option>
+                            @foreach ($targetRacks as $r)
+                                <option
+                                    value="{{ $r->id }}"
+                                    data-name="{{ $r->name }}"
+                                    @selected((string) old('to_office_rack_name', $transfer->to_office_rack_name) === (string) $r->name)
+                                >{{ $r->name }}</option>
+                            @endforeach
+                        </select>
+                        <input type="hidden" name="to_office_rack_name" id="to-office-rack-name" value="{{ old('to_office_rack_name', $transfer->to_office_rack_name) }}">
+                    </label>
+                @else
+                    <label>To Rack
+                        <select name="to_rack_id" class="odoo-input" required>
+                            <option value="">Select</option>
+                            @foreach ($racks as $r)
+                                @if ((int) $r->id !== (int) $fromRackId)
+                                    <option value="{{ $r->id }}" @selected((string) old('to_rack_id', $transfer->to_rack_id) === (string) $r->id)>{{ $r->name }}</option>
+                                @endif
+                            @endforeach
+                        </select>
+                    </label>
+                @endif
                 <label>Date
                     <input class="odoo-input" type="date" name="date" value="{{ old('date', optional($transfer->date)->toDateString() ?? now()->toDateString()) }}">
                 </label>
-                <label>Note
-                    <input class="odoo-input" type="text" name="note" value="{{ old('note', $transfer->note) }}" placeholder="Optional note">
+                <label>Remarks
+                    <input class="odoo-input" type="text" name="note" value="{{ old('note', $transfer->note) }}" placeholder="Optional remarks">
                 </label>
             </div>
 
@@ -292,6 +339,18 @@
     }
     if (clearBtn) {
         clearBtn.addEventListener('click', clearQty);
+    }
+
+    var toOfficeRack = document.getElementById('to-office-rack-select');
+    var toOfficeRackName = document.getElementById('to-office-rack-name');
+    if (toOfficeRack && toOfficeRackName) {
+        toOfficeRack.addEventListener('change', function () {
+            var opt = toOfficeRack.options[toOfficeRack.selectedIndex];
+            toOfficeRackName.value = opt && opt.dataset.name ? opt.dataset.name : '';
+        });
+        if (toOfficeRack.value) {
+            toOfficeRack.dispatchEvent(new Event('change'));
+        }
     }
 })();
 </script>

@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\CustomerInvoice;
-use App\Models\PartnerPayment;
 use App\Models\PharmacyCustomer;
 use App\Models\PharmacyHomeCard;
 use App\Models\PharmacyResponsible;
@@ -91,7 +90,7 @@ class DashboardDrilldownUiTest extends TestCase
             route('employee-performance.index'),
             route('payment-book.index'),
             route('customer-invoices.index'),
-            route('partner-payments.index', ['state' => 'confirmed']),
+            route('partner-payments.index'),
             route('cheque-entries.index', ['filter' => 'today_clearance']),
         ] as $url) {
             $response = $this->get($url);
@@ -101,48 +100,24 @@ class DashboardDrilldownUiTest extends TestCase
         }
     }
 
-    public function test_credit_payment_history_can_filter_credit_customers(): void
+    public function test_credit_payment_history_opens_customer_payment_tree(): void
     {
         $this->signIn();
 
-        $creditCustomer = PharmacyCustomer::query()->create([
-            'name' => 'Credit Filter '.uniqid(),
-            'is_credit_customer' => true,
-        ]);
-        $normalCustomer = PharmacyCustomer::query()->create([
-            'name' => 'Normal Filter '.uniqid(),
-            'is_credit_customer' => false,
-        ]);
+        PharmacyHomeCard::query()->delete();
+        PharmacyHomeCard::query()->create(['name' => 'Credit Payment History', 'sequence' => 40]);
 
-        $creditPayment = PartnerPayment::query()->create([
-            'name' => 'PAY/CR-'.uniqid(),
-            'date' => now()->toDateString(),
-            'pharmacy_customer_id' => $creditCustomer->id,
-            'payment_mode' => 'cash',
-            'received_amount' => 100,
-            'state' => 'confirmed',
-        ]);
-        $normalPayment = PartnerPayment::query()->create([
-            'name' => 'PAY/NM-'.uniqid(),
-            'date' => now()->toDateString(),
-            'pharmacy_customer_id' => $normalCustomer->id,
-            'payment_mode' => 'cash',
-            'received_amount' => 50,
-            'state' => 'confirmed',
-        ]);
+        $response = $this->get(route('pharmacy.home'));
+        $response->assertOk();
+        $response->assertSee(route('partner-payments.index'), false);
+        $response->assertDontSee('credit_only=1', false);
 
-        $all = $this->get(route('partner-payments.index', ['state' => 'confirmed']));
-        $all->assertOk();
-        $all->assertSee('Credit customers only');
-        $all->assertSee($creditPayment->name);
-        $all->assertSee($normalPayment->name);
-
-        $filtered = $this->get(route('partner-payments.index', ['state' => 'confirmed', 'credit_only' => 1]));
-        $filtered->assertOk();
-        $filtered->assertSee($creditPayment->name);
-        $filtered->assertDontSee($normalPayment->name);
-        $filtered->assertSee($creditCustomer->name);
-        $filtered->assertDontSee('value="'.$normalCustomer->id.'"', false);
+        $tree = $this->get(route('partner-payments.index'));
+        $tree->assertOk();
+        $tree->assertSee('payment-tree-table', false);
+        $tree->assertDontSee('Credit customers only');
+        $tree->assertSee('Paid');
+        $tree->assertSee('Cancelled');
     }
 
     public function test_payment_book_type_and_customer_fields_work_together(): void
@@ -231,6 +206,30 @@ class DashboardDrilldownUiTest extends TestCase
         $response->assertSee('Status Reference');
         $response->assertSee('Partially Paid');
         $response->assertSee('Bounced');
+    }
+
+    public function test_store_cards_link_to_office_stock_or_transfer(): void
+    {
+        $this->signIn();
+
+        PharmacyHomeCard::query()->delete();
+        PharmacyHomeCard::query()->create(['name' => 'STORE1', 'sequence' => 120]);
+        PharmacyHomeCard::query()->create(['name' => 'STORE2', 'sequence' => 130]);
+
+        $service = app(DashboardCardService::class);
+        $cards = collect($service->getCards())->keyBy('name');
+
+        $this->assertSame(route('stock.entries.index', ['office' => 'main']), $cards['STORE1']['detail_route']);
+        $this->assertNotSame('Offline', $cards['STORE1']['count_display']);
+        $this->assertSame(route('stock.transfers.create'), $cards['STORE2']['detail_route']);
+        $this->assertSame('Offline', $cards['STORE2']['count_display']);
+
+        $response = $this->get(route('pharmacy.home'));
+        $response->assertOk();
+        $response->assertSee('View Details');
+        $response->assertDontSee('Coming soon');
+        $response->assertSee(route('stock.entries.index', ['office' => 'main']), false);
+        $response->assertSee(route('stock.transfers.create'), false);
     }
 
     public function test_employee_performance_shows_kpi_dashboard_and_breakdown(): void

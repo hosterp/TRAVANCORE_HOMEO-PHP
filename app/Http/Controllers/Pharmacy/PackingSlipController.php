@@ -99,6 +99,11 @@ class PackingSlipController extends CustomerInvoiceController
 
         $redirect = redirect()->route('packing-slips.edit', $packing_slip)->with('status', 'Packing slip saved.');
 
+        // F12: save then open print (not save-as-hold).
+        if ($request->boolean('open_print')) {
+            return $redirect->with('open_print', true);
+        }
+
         if ($request->boolean('open_hold')) {
             return $redirect->with('open_hold', true);
         }

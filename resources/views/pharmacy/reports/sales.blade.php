@@ -4,6 +4,28 @@
 
 @php
     $f = $filters ?? [];
+    $fmtDate = function ($value) {
+        if (! $value) {
+            return '';
+        }
+        try {
+            return \Illuminate\Support\Carbon::parse($value)->format('d/m/Y');
+        } catch (\Throwable) {
+            return (string) $value;
+        }
+    };
+    $selectedName = function ($items, $id) {
+        if (! $id) {
+            return '';
+        }
+        foreach ($items as $item) {
+            if ((int) $item->id === (int) $id) {
+                return (string) $item->name;
+            }
+        }
+
+        return '';
+    };
     $qtyTotal = collect($rows)->sum('qty');
     $balanceTotal = collect($rows)->sum('balance');
     $amountTotal = collect($rows)->sum('total');
@@ -176,46 +198,86 @@
             <div class="sr-filter-col">
                 <div class="sr-field">
                     <label for="sr-customer">Customer</label>
-                    <select id="sr-customer" name="pharmacy_customer_id">
-                        <option value="">—</option>
+                    <input type="hidden" name="pharmacy_customer_id" id="sr-customer-id" value="{{ $f['pharmacy_customer_id'] ?? '' }}">
+                    <input
+                        id="sr-customer"
+                        type="text"
+                        list="sr-customer-options"
+                        value="{{ $selectedName($customers, $f['pharmacy_customer_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="sr-customer-id"
+                        data-rpt-list="sr-customer-options"
+                    >
+                    <datalist id="sr-customer-options">
                         @foreach ($customers as $customer)
-                            <option value="{{ $customer->id }}" @selected((string) ($f['pharmacy_customer_id'] ?? '') === (string) $customer->id)>{{ $customer->name }}</option>
+                            <option value="{{ $customer->name }}" data-id="{{ $customer->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
                 <div class="sr-field">
                     <label for="sr-responsible">Responsible Person</label>
-                    <select id="sr-responsible" name="responsible_person_id">
-                        <option value="">—</option>
+                    <input type="hidden" name="responsible_person_id" id="sr-responsible-id" value="{{ $f['responsible_person_id'] ?? '' }}">
+                    <input
+                        id="sr-responsible"
+                        type="text"
+                        list="sr-responsible-options"
+                        value="{{ $selectedName($responsibles, $f['responsible_person_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="sr-responsible-id"
+                        data-rpt-list="sr-responsible-options"
+                    >
+                    <datalist id="sr-responsible-options">
                         @foreach ($responsibles as $responsible)
-                            <option value="{{ $responsible->id }}" @selected((string) ($f['responsible_person_id'] ?? '') === (string) $responsible->id)>{{ $responsible->name }}</option>
+                            <option value="{{ $responsible->name }}" data-id="{{ $responsible->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
                 <div class="sr-field">
                     <label for="sr-product">Product</label>
-                    <select id="sr-product" name="medicine_id">
-                        <option value="">—</option>
+                    <input type="hidden" name="medicine_id" id="sr-product-id" value="{{ $f['medicine_id'] ?? '' }}">
+                    <input
+                        id="sr-product"
+                        type="text"
+                        list="sr-product-options"
+                        value="{{ $selectedName($medicines, $f['medicine_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="sr-product-id"
+                        data-rpt-list="sr-product-options"
+                    >
+                    <datalist id="sr-product-options">
                         @foreach ($medicines as $medicine)
-                            <option value="{{ $medicine->id }}" @selected((string) ($f['medicine_id'] ?? '') === (string) $medicine->id)>{{ $medicine->name }}</option>
+                            <option value="{{ $medicine->name }}" data-id="{{ $medicine->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
                 <div class="sr-field">
                     <label for="sr-date-from">Date From</label>
-                    <input id="sr-date-from" type="date" name="date_from" value="{{ $f['date_from'] ?? '' }}">
+                    <input id="sr-date-from" type="text" name="date_from" value="{{ $fmtDate($f['date_from'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
                 </div>
             </div>
 
             <div class="sr-filter-col">
                 <div class="sr-field">
                     <label for="sr-company">Company</label>
-                    <select id="sr-company" name="company_id">
-                        <option value="">—</option>
+                    <input type="hidden" name="company_id" id="sr-company-id" value="{{ $f['company_id'] ?? '' }}">
+                    <input
+                        id="sr-company"
+                        type="text"
+                        list="sr-company-options"
+                        value="{{ $selectedName($companies, $f['company_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="sr-company-id"
+                        data-rpt-list="sr-company-options"
+                    >
+                    <datalist id="sr-company-options">
                         @foreach ($companies as $company)
-                            <option value="{{ $company->id }}" @selected((string) ($f['company_id'] ?? '') === (string) $company->id)>{{ $company->name }}</option>
+                            <option value="{{ $company->name }}" data-id="{{ $company->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
                 <div class="sr-field">
                     <label for="sr-payment-mode">Payment Mode</label>
@@ -228,59 +290,111 @@
                 </div>
                 <div class="sr-field">
                     <label for="sr-group">Group</label>
-                    <select id="sr-group" name="group_id">
-                        <option value="">—</option>
+                    <input type="hidden" name="group_id" id="sr-group-id" value="{{ $f['group_id'] ?? '' }}">
+                    <input
+                        id="sr-group"
+                        type="text"
+                        list="sr-group-options"
+                        value="{{ $selectedName($groups, $f['group_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="sr-group-id"
+                        data-rpt-list="sr-group-options"
+                    >
+                    <datalist id="sr-group-options">
                         @foreach ($groups as $group)
-                            <option value="{{ $group->id }}" @selected((string) ($f['group_id'] ?? '') === (string) $group->id)>{{ $group->name }}</option>
+                            <option value="{{ $group->name }}" data-id="{{ $group->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
                 <div class="sr-field">
                     <label for="sr-date-to">Date To</label>
-                    <input id="sr-date-to" type="date" name="date_to" value="{{ $f['date_to'] ?? '' }}">
+                    <input id="sr-date-to" type="text" name="date_to" value="{{ $fmtDate($f['date_to'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
                 </div>
             </div>
 
             <div class="sr-filter-col">
                 <div class="sr-field">
                     <label for="sr-state">State</label>
-                    <select id="sr-state" name="state_id">
-                        <option value="">—</option>
+                    <input type="hidden" name="state_id" id="sr-state-id" value="{{ $f['state_id'] ?? '' }}">
+                    <input
+                        id="sr-state"
+                        type="text"
+                        list="sr-state-options"
+                        value="{{ $f['state_id'] ?? '' }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="sr-state-id"
+                        data-rpt-list="sr-state-options"
+                    >
+                    <datalist id="sr-state-options">
                         @foreach ($states as $state)
-                            <option value="{{ $state }}" @selected((string) ($f['state_id'] ?? '') === $state)>{{ $state }}</option>
+                            <option value="{{ $state }}" data-id="{{ $state }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
                 <div class="sr-field">
                     <label for="sr-potency">Potency</label>
-                    <select id="sr-potency" name="potency_id">
-                        <option value="">—</option>
+                    <input type="hidden" name="potency_id" id="sr-potency-id" value="{{ $f['potency_id'] ?? '' }}">
+                    <input
+                        id="sr-potency"
+                        type="text"
+                        list="sr-potency-options"
+                        value="{{ $selectedName($potencies, $f['potency_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="sr-potency-id"
+                        data-rpt-list="sr-potency-options"
+                    >
+                    <datalist id="sr-potency-options">
                         @foreach ($potencies as $potency)
-                            <option value="{{ $potency->id }}" @selected((string) ($f['potency_id'] ?? '') === (string) $potency->id)>{{ $potency->name }}</option>
+                            <option value="{{ $potency->name }}" data-id="{{ $potency->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
                 <div class="sr-field">
                     <label for="sr-packing">Packing</label>
-                    <select id="sr-packing" name="packing_id">
-                        <option value="">—</option>
+                    <input type="hidden" name="packing_id" id="sr-packing-id" value="{{ $f['packing_id'] ?? '' }}">
+                    <input
+                        id="sr-packing"
+                        type="text"
+                        list="sr-packing-options"
+                        value="{{ $selectedName($packings, $f['packing_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="sr-packing-id"
+                        data-rpt-list="sr-packing-options"
+                    >
+                    <datalist id="sr-packing-options">
                         @foreach ($packings as $packing)
-                            <option value="{{ $packing->id }}" @selected((string) ($f['packing_id'] ?? '') === (string) $packing->id)>{{ $packing->name }}</option>
+                            <option value="{{ $packing->name }}" data-id="{{ $packing->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
                 <div class="sr-field">
                     <label for="sr-doctor">Doctor</label>
-                    <select id="sr-doctor" name="pharmacy_doctor_id">
-                        <option value="">—</option>
+                    <input type="hidden" name="pharmacy_doctor_id" id="sr-doctor-id" value="{{ $f['pharmacy_doctor_id'] ?? '' }}">
+                    <input
+                        id="sr-doctor"
+                        type="text"
+                        list="sr-doctor-options"
+                        value="{{ $selectedName($doctors, $f['pharmacy_doctor_id'] ?? null) }}"
+                        placeholder="Type to filter…"
+                        autocomplete="off"
+                        data-rpt-master="sr-doctor-id"
+                        data-rpt-list="sr-doctor-options"
+                    >
+                    <datalist id="sr-doctor-options">
                         @foreach ($doctors as $doctor)
-                            <option value="{{ $doctor->id }}" @selected((string) ($f['pharmacy_doctor_id'] ?? '') === (string) $doctor->id)>{{ $doctor->name }}</option>
+                            <option value="{{ $doctor->name }}" data-id="{{ $doctor->id }}"></option>
                         @endforeach
-                    </select>
+                    </datalist>
                 </div>
             </div>
         </div>
     </form>
+
+    @include('pharmacy.reports.partials.report-datalist-sync')
 
     <div class="list-panel">
         <div class="sr-tabs" role="tablist">

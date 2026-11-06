@@ -130,8 +130,11 @@ class CustomerInvoiceService
         $sign = $invoice->is_credit_note ? -1.0 : 1.0;
         $invoice->subtotal = round($subtotal * $sign, 2);
         $invoice->tax_total = round($taxTotal * $sign, 2);
-        $invoice->cgst = round(($taxTotal / 2) * $sign, 2);
-        $invoice->sgst = round(($taxTotal / 2) * $sign, 2);
+        // Split once so CGST + SGST always equals tax_total (no 0.01 drift).
+        $cgstAbs = round($taxTotal / 2, 2);
+        $sgstAbs = round($taxTotal - $cgstAbs, 2);
+        $invoice->cgst = round($cgstAbs * $sign, 2);
+        $invoice->sgst = round($sgstAbs * $sign, 2);
         $invoice->total = round(($subtotal + $taxTotal + $expense) * $sign, 2);
         $paymentState = (string) ($invoice->payment_state ?? '');
         if ($paymentState === 'paid') {

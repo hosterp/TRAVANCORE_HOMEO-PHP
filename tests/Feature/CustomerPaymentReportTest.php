@@ -40,8 +40,8 @@ class CustomerPaymentReportTest extends TestCase
         $home->assertSee(route('reports.customer-payments'), false);
 
         $response = $this->get(route('reports.customer-payments', [
-            'from' => now()->toDateString(),
-            'to' => now()->toDateString(),
+            'from' => now()->format('d/m/Y'),
+            'to' => now()->format('d/m/Y'),
             'pharmacy_customer_id' => $customer->id,
             'receipt_number' => 'PAY/0250',
             'user_id' => $user->id,
@@ -50,6 +50,8 @@ class CustomerPaymentReportTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Customer Payment Report');
+        $response->assertSee('dd/mm/yyyy', false);
+        $response->assertDontSee('<select id="cpr_customer"', false);
         $response->assertSee('Date From');
         $response->assertSee('Date To');
         $response->assertSee('Customer Name');

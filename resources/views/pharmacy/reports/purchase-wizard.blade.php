@@ -76,7 +76,8 @@
         font-weight: 700;
         color: #111;
     }
-    .pr-field input[type="date"],
+    .pr-field input.rpt-date-input,
+    .pr-field input[type="text"],
     .pr-field select {
         width: 100%;
         height: 36px;
@@ -87,7 +88,7 @@
         background: #fff;
         box-sizing: border-box;
     }
-    .pr-field input[type="date"] {
+    .pr-field input.rpt-date-input {
         background: #e2e2ff;
         border-color: #c4c4f5;
     }
@@ -153,66 +154,31 @@
         </div>
 
         <form method="get" id="pr-form">
-            <div class="pr-body">
-                <div class="pr-col">
-                    <div class="pr-field">
-                        <label for="pr-date-from">Date From</label>
-                        <input id="pr-date-from" type="date" name="date_from" value="{{ $f['date_from'] ?? '' }}">
-                    </div>
-                    <div class="pr-field">
-                        <label for="pr-date-to">Date To</label>
-                        <input id="pr-date-to" type="date" name="date_to" value="{{ $f['date_to'] ?? '' }}">
-                    </div>
-                    <div class="pr-field">
-                        <label for="pr-product">Product</label>
-                        <select id="pr-product" name="medicine_id">
-                            <option value=""></option>
-                            @foreach ($medicines as $medicine)
-                                <option value="{{ $medicine->id }}" @selected((string) ($f['medicine_id'] ?? '') === (string) $medicine->id)>{{ $medicine->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="pr-field">
-                        <label for="pr-packing">Packing</label>
-                        <select id="pr-packing" name="packing_id">
-                            <option value=""></option>
-                            @foreach ($packings as $packing)
-                                <option value="{{ $packing->id }}" @selected((string) ($f['packing_id'] ?? '') === (string) $packing->id)>{{ $packing->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                </div>
+            @php
+                $fmtDate = function ($value) {
+                    if (! $value) {
+                        return '';
+                    }
+                    try {
+                        return \Illuminate\Support\Carbon::parse($value)->format('d/m/Y');
+                    } catch (\Throwable) {
+                        return (string) $value;
+                    }
+                };
+                $selectedName = function ($items, $id) {
+                    if (! $id) {
+                        return '';
+                    }
+                    foreach ($items as $item) {
+                        if ((int) $item->id === (int) $id) {
+                            return (string) $item->name;
+                        }
+                    }
 
-                <div class="pr-col">
-                    <div class="pr-field">
-                        <label for="pr-potency">Potency</label>
-                        <select id="pr-potency" name="potency_id">
-                            <option value=""></option>
-                            @foreach ($potencies as $potency)
-                                <option value="{{ $potency->id }}" @selected((string) ($f['potency_id'] ?? '') === (string) $potency->id)>{{ $potency->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="pr-field">
-                        <label for="pr-company">Company</label>
-                        <select id="pr-company" name="company_id">
-                            <option value=""></option>
-                            @foreach ($companies as $company)
-                                <option value="{{ $company->id }}" @selected((string) ($f['company_id'] ?? '') === (string) $company->id)>{{ $company->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="pr-field">
-                        <label for="pr-group">Group</label>
-                        <select id="pr-group" name="group_id">
-                            <option value=""></option>
-                            @foreach ($groups as $group)
-                                <option value="{{ $group->id }}" @selected((string) ($f['group_id'] ?? '') === (string) $group->id)>{{ $group->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                </div>
-            </div>
+                    return '';
+                };
+            @endphp
+            @include('pharmacy.reports.partials.purchase-report-filter-fields')
 
             <div class="pr-footer">
                 <button
@@ -236,4 +202,5 @@
         </form>
     </div>
 </div>
+@include('pharmacy.reports.partials.report-datalist-sync')
 @endsection
