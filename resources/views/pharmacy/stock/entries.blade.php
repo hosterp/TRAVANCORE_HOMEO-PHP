@@ -79,6 +79,9 @@
             <input type="hidden" name="wizard" value="1">
             <input type="hidden" name="expiry_medicine" value="{{ $expiryMedicine ? '1' : '0' }}">
         @endif
+        @if ($expiryBucket)
+            <input type="hidden" name="expiry" id="stock-entry-expiry" value="{{ $expiryBucket }}">
+        @endif
         @if (! $isWizard && $userIsMainOffice && $offices->isNotEmpty())
             <label>
                 Office / DB
@@ -107,29 +110,28 @@
             class="btn-ghost"
             href="{{ route('stock.entries.index', $isWizard ? ['wizard' => 1, 'expiry_medicine' => $expiryMedicine ? 1 : 0] : []) }}"
             id="stock-entry-clear"
-            @if ($q === '') hidden @endif
+            @if ($q === '' && ! $expiryBucket) hidden @endif
         >Clear</a>
+        <div class="stock-expiry-legend stock-expiry-legend-toolbar" aria-label="Expiring medicine filter">
+            <span class="stock-expiry-legend-title">Expiring medicine</span>
+            @foreach ($legend as $key => $item)
+                @php
+                    $isActiveBucket = $expiryBucket === $key;
+                    $bucketQuery = $isActiveBucket
+                        ? $legendBaseQuery
+                        : array_merge($legendBaseQuery, ['expiry' => $key]);
+                @endphp
+                <a
+                    class="stock-expiry-legend-item{{ $isActiveBucket ? ' is-active' : '' }}"
+                    href="{{ route('stock.entries.index', $bucketQuery) }}"
+                    title="{{ $isActiveBucket ? 'Clear expiry filter' : 'Filter: '.$item['label'] }}"
+                >
+                    <span class="stock-expiry-dot" style="background: {{ $item['dot'] }}"></span>
+                    {{ $item['label'] }}
+                </a>
+            @endforeach
+        </div>
     </form>
-
-    <div class="stock-expiry-legend" aria-label="Color and status reference">
-        <span class="stock-expiry-legend-title">Color &amp; Status Reference</span>
-        @foreach ($legend as $key => $item)
-            @php
-                $isActiveBucket = $expiryBucket === $key;
-                $bucketQuery = $isActiveBucket
-                    ? $legendBaseQuery
-                    : array_merge($legendBaseQuery, ['expiry' => $key]);
-            @endphp
-            <a
-                class="stock-expiry-legend-item{{ $isActiveBucket ? ' is-active' : '' }}"
-                href="{{ route('stock.entries.index', $bucketQuery) }}"
-                title="{{ $isActiveBucket ? 'Clear expiry filter' : 'Filter: '.$item['label'] }}"
-            >
-                <span class="stock-expiry-dot" style="background: {{ $item['dot'] }}"></span>
-                {{ $item['label'] }}
-            </a>
-        @endforeach
-    </div>
 
     <div class="list-panel">
         <div class="table-scroll">
@@ -202,6 +204,8 @@
     var endpoint = @json(route('stock.entries.index'));
     var isWizard = @json($isWizard);
     var expiryMedicine = @json($expiryMedicine);
+    var expiryBucket = @json($expiryBucket);
+    var officeKey = @json($officeKey ?? null);
     var colCount = isWizard ? 19 : 17;
     var timer = null;
     var lastQuery = input.value || '';
@@ -572,7 +576,9 @@
 
         var url = endpoint + '?ajax=1&q=' + encodeURIComponent(term)
             + (isWizard ? '&wizard=1' : '')
-            + (isWizard ? ('&expiry_medicine=' + (expiryMedicine ? '1' : '0')) : '');
+            + (isWizard ? ('&expiry_medicine=' + (expiryMedicine ? '1' : '0')) : '')
+            + (expiryBucket ? ('&expiry=' + encodeURIComponent(expiryBucket)) : '')
+            + (officeKey ? ('&office=' + encodeURIComponent(officeKey)) : '');
         return fetch(url, {
             headers: {
                 'Accept': 'application/json',
@@ -601,6 +607,12 @@
                 if (isWizard) {
                     params.push('wizard=1');
                     params.push('expiry_medicine=' + (expiryMedicine ? '1' : '0'));
+                }
+                if (expiryBucket) {
+                    params.push('expiry=' + encodeURIComponent(expiryBucket));
+                }
+                if (officeKey) {
+                    params.push('office=' + encodeURIComponent(officeKey));
                 }
                 var nextUrl = endpoint + (params.length ? ('?' + params.join('&')) : '');
                 if (window.history && window.history.replaceState) {
@@ -651,7 +663,7 @@
                 // Still refresh from server so pagination/totals stay correct.
             }
             fetchFiltered(term.trim());
-        }, 180);
+        }, 350);
     }
 
     input.addEventListener('input', onType);

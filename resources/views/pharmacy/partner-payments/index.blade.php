@@ -23,15 +23,6 @@
             <span class="odoo-list-title">Customer Payments</span>
         </div>
         <form method="get" class="odoo-search" role="search">
-            @if (! empty($filters['state']))
-                <input type="hidden" name="state" value="{{ $filters['state'] }}">
-            @endif
-            @if (! empty($filters['pharmacy_customer_id']))
-                <input type="hidden" name="pharmacy_customer_id" value="{{ $filters['pharmacy_customer_id'] }}">
-            @endif
-            @if (! empty($filters['credit_only']))
-                <input type="hidden" name="credit_only" value="1">
-            @endif
             <i class="fa fa-search" aria-hidden="true"></i>
             <input type="search" name="q" value="{{ $q ?? '' }}" placeholder="Search..." autocomplete="off">
         </form>
@@ -52,39 +43,12 @@
         </div>
     </div>
 
-    <form method="get" class="odoo-list-legend payment-credit-filter" id="payment-credit-filter">
-        @if (! empty($filters['state']))
-            <input type="hidden" name="state" value="{{ $filters['state'] }}">
-        @endif
-        @if (($q ?? '') !== '')
-            <input type="hidden" name="q" value="{{ $q }}">
-        @endif
-        <label class="odoo-legend-item">
-            <input type="checkbox" name="credit_only" value="1" @checked(! empty($filters['credit_only'])) onchange="this.form.submit()">
-            Credit customers only
-        </label>
-        <label class="odoo-legend-item">
-            Customer
-            <select name="pharmacy_customer_id" onchange="this.form.submit()">
-                <option value="">{{ ! empty($filters['credit_only']) ? 'All credit customers' : 'All customers' }}</option>
-                @foreach ($customers as $customerOption)
-                    <option value="{{ $customerOption->id }}" @selected(($filters['pharmacy_customer_id'] ?? null) == $customerOption->id)>
-                        {{ $customerOption->name }}{{ $customerOption->place ? ', '.$customerOption->place : '' }}
-                    </option>
-                @endforeach
-            </select>
-        </label>
-        @if (! empty($filters['credit_only']) || ! empty($filters['pharmacy_customer_id']))
-            <a class="btn-ghost" href="{{ route('partner-payments.index', array_filter(['state' => $filters['state'] ?? null, 'q' => ($q ?? '') !== '' ? $q : null])) }}">Clear</a>
-        @endif
-    </form>
-
     <div class="odoo-list-legend">
         <span class="odoo-legend-label">Color &amp; Status Reference:</span>
         <span class="odoo-legend-item"><span class="dot dot-orange"></span> Credit Customer</span>
-        <span class="odoo-legend-item"><span class="dot dot-green"></span> Paid</span>
+        <span class="odoo-legend-item"><span class="dot dot-blue"></span> Paid</span>
         <span class="odoo-legend-item"><span class="dot dot-grey"></span> Draft</span>
-        <span class="odoo-legend-item"><span class="dot dot-blue"></span> Cancelled</span>
+        <span class="odoo-legend-item"><span class="dot dot-red"></span> Cancelled</span>
     </div>
 
     <div class="odoo-list-sheet">
@@ -115,13 +79,12 @@
                         $isCreditCustomer = (bool) ($p->customer?->is_credit_customer ?? false);
                         $lineTotal = (float) $p->lines->sum('total');
                         $totalAmount = $lineTotal > 0 ? $lineTotal : (float) $p->received_amount;
-                        $selectedLines = $p->lines->where('selected', true);
-                        $balanceAmount = $selectedLines->isNotEmpty()
-                            ? (float) $selectedLines->sum('balance_after')
+                        $balanceAmount = $p->lines->isNotEmpty()
+                            ? (float) $p->lines->sum(fn ($line) => (float) ($line->selected ? $line->balance_after : $line->balance_due))
                             : max(0, $totalAmount - (float) $p->received_amount);
                         $rowClass = match (true) {
                             $state === 'cancelled' => 'row-cancelled',
-                            $state === 'paid' => 'row-paid',
+                            in_array($state, ['paid', 'confirmed'], true) => 'row-paid',
                             $state === 'draft' => 'row-draft',
                             $isCreditCustomer => 'row-credit',
                             default => '',
@@ -163,22 +126,30 @@
                         <td>{{ $statusLabel }}</td>
                         <td class="col-actions payment-tree-actions">
                             @if ($canConfirm)
-                                <form method="post" action="{{ route('partner-payments.confirm', $p) }}" class="inline-action">
-                                    @csrf
-                                    <button type="submit" class="pay-tree-btn pay-tree-confirm" title="Confirm">
-                                        <i class="fa fa-check" aria-hidden="true"></i>
-                                        <span>Confirm</span>
-                                    </button>
-                                </form>
+                                <button
+                                    type="button"
+                                    class="pay-tree-btn pay-tree-confirm js-cpay-tree-action"
+                                    title="Confirm"
+                                    data-action="{{ route('partner-payments.confirm', $p) }}"
+                                    data-title="Staff Password — Confirm"
+                                    data-submit="Confirm"
+                                >
+                                    <i class="fa fa-check" aria-hidden="true"></i>
+                                    <span>Confirm</span>
+                                </button>
                             @endif
                             @if ($canCancel)
-                                <form method="post" action="{{ route('partner-payments.cancel', $p) }}" class="inline-action" onsubmit="return confirm('Cancel this payment?')">
-                                    @csrf
-                                    <button type="submit" class="pay-tree-btn pay-tree-cancel" title="Cancel">
-                                        <i class="fa fa-times" aria-hidden="true"></i>
-                                        <span>Cancel</span>
-                                    </button>
-                                </form>
+                                <button
+                                    type="button"
+                                    class="pay-tree-btn pay-tree-cancel js-cpay-tree-action"
+                                    title="Cancel"
+                                    data-action="{{ route('partner-payments.cancel', $p) }}"
+                                    data-title="Staff Password — Cancel"
+                                    data-submit="Cancel Payment"
+                                >
+                                    <i class="fa fa-times" aria-hidden="true"></i>
+                                    <span>Cancel</span>
+                                </button>
                             @endif
                         </td>
                     </tr>
@@ -190,6 +161,14 @@
         </div>
     </div>
 </div>
+
+@include('pharmacy.customer-invoices.partials.staff-password-wizard', [
+    'wizardId' => 'cpay-tree-password-wizard',
+    'title' => 'Staff Password',
+    'formId' => 'cpay-tree-password-form',
+    'action' => '#',
+    'submitLabel' => 'Continue',
+])
 @endsection
 
 @push('styles')
@@ -233,6 +212,46 @@
             }
         });
     });
+
+    var wizard = document.getElementById('cpay-tree-password-wizard');
+    var form = document.getElementById('cpay-tree-password-form');
+    var titleEl = document.getElementById('cpay-tree-password-wizard-title');
+    var submitBtn = form ? form.querySelector('button[type="submit"]') : null;
+    var passwordInput = wizard ? wizard.querySelector('input[type="password"]') : null;
+
+    document.querySelectorAll('.js-cpay-tree-action').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!wizard || !form) {
+                return;
+            }
+            form.action = btn.getAttribute('data-action') || '#';
+            if (titleEl) {
+                titleEl.textContent = btn.getAttribute('data-title') || 'Staff Password';
+            }
+            if (submitBtn) {
+                submitBtn.textContent = btn.getAttribute('data-submit') || 'Continue';
+            }
+            if (passwordInput) {
+                passwordInput.value = '';
+            }
+            wizard.hidden = false;
+            wizard.setAttribute('aria-hidden', 'false');
+            if (passwordInput) {
+                passwordInput.focus();
+            }
+        });
+    });
+
+    if (wizard) {
+        wizard.querySelectorAll('.js-close-cpay-tree-password-wizard').forEach(function (el) {
+            el.addEventListener('click', function () {
+                wizard.hidden = true;
+                wizard.setAttribute('aria-hidden', 'true');
+            });
+        });
+    }
 })();
 </script>
 @endpush

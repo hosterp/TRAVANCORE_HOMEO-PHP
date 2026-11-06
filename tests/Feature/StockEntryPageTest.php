@@ -211,11 +211,12 @@ class StockEntryPageTest extends TestCase
         $response = $this->get(route('stock.entries.index'));
         $response->assertOk();
         $response->assertSee('Stock Entry');
-        $response->assertSee('Color & Status Reference');
+        $response->assertSee('Expiring medicine');
         $response->assertSee('Expiring in 30 Days');
         $response->assertSee('Expiring in 60 Days');
         $response->assertSee('Expiring in 150 Days');
         $response->assertSee('Expiring in 210 Days');
+        $response->assertSee('stock-expiry-legend-toolbar', false);
         $response->assertSee('Safe Medicine');
         $response->assertSee($medicine->name);
         $response->assertSee('SE-BATCH');

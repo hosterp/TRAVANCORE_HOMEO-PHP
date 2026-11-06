@@ -10,6 +10,7 @@ use App\Models\PharmacyResponsible;
 use App\Models\User;
 use App\Services\Pharmacy\PaymentAllocationService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class CustomerPaymentPageTest extends TestCase
@@ -158,6 +159,8 @@ class CustomerPaymentPageTest extends TestCase
         $response->assertSee('>Cancel</span>', false);
         $response->assertSee('pay-clickable-row', false);
         $response->assertSee('data-href="'.route('partner-payments.edit', $payment).'"', false);
+        $response->assertSee('js-cpay-tree-action', false);
+        $response->assertSee('cpay-tree-password-wizard', false);
         $response->assertSee(route('partner-payments.confirm', $payment), false);
         $response->assertSee(route('partner-payments.cancel', $payment), false);
     }
@@ -213,15 +216,17 @@ class CustomerPaymentPageTest extends TestCase
             'selected' => true,
         ]);
 
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
         $this->from(route('partner-payments.index'))
-            ->post(route('partner-payments.confirm', $payment))
+            ->post(route('partner-payments.confirm', $payment), ['password' => 'staff123'])
             ->assertRedirect(route('partner-payments.index'));
 
         $this->assertSame('confirmed', $payment->fresh()->state);
         $this->assertSame(600.0, (float) $invoice->fresh()->balance);
 
         $this->from(route('partner-payments.index'))
-            ->post(route('partner-payments.cancel', $payment))
+            ->post(route('partner-payments.cancel', $payment), ['password' => 'staff123'])
             ->assertRedirect(route('partner-payments.index'));
 
         $this->assertSame('cancelled', $payment->fresh()->state);
@@ -370,7 +375,7 @@ class CustomerPaymentPageTest extends TestCase
         $response->assertOk();
         $response->assertSee($creditCustomer->name);
         $response->assertDontSee($cashOnlyCustomer->name);
-        $response->assertSee('Select customer');
+        $response->assertSee('Type to filter customer');
     }
 
     public function test_draft_credit_bill_customer_appears_in_payment_dropdown(): void

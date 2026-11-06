@@ -25,15 +25,12 @@
             </nav>
             <div class="cpay-actions cpay-action-bar">
                 <a class="odoo-btn-new" href="{{ route('partner-payments.create') }}">New</a>
-                <button type="submit" form="cpay-main-form" name="after_action" value="pay_bill" class="btn-pay-bill">Pay Bill</button>
-                <button type="submit" form="cpay-main-form" name="after_action" value="confirm" class="btn-confirm-pay">Confirm</button>
+                <button type="button" class="btn-pay-bill js-cpay-submit" data-after-action="pay_bill">Pay Bill</button>
+                <button type="button" class="btn-confirm-pay js-cpay-submit" data-after-action="confirm">Confirm</button>
                 <span id="cpay-cheque-actions" class="cpay-cheque-actions" @if(! $isChequeMode) hidden @endif>
                     @if ($isEdit && $payment->isCheque())
-                        <form method="post" action="{{ route('partner-payments.bounce', $payment) }}" class="inline-action">
-                            @csrf
-                            <button type="submit" class="btn-bounce-cheque">Bounce Cheque</button>
-                        </form>
-                        <form method="post" action="{{ route('partner-payments.clear-cheque', $payment) }}" class="inline-action">
+                        <button type="button" class="btn-bounce-cheque js-open-cpay-bounce-wizard">Bounce Cheque</button>
+                        <form method="post" action="{{ route('partner-payments.clear-cheque', $payment) }}" class="inline-action" id="cpay-clear-cheque-form">
                             @csrf
                             <button type="submit" class="btn-clear-cheque">Clear Cheque</button>
                         </form>
@@ -81,6 +78,8 @@
         @if ($isEdit)
             @method('PUT')
         @endif
+        <input type="hidden" name="after_action" id="cpay-after-action" value="pay_bill">
+        <input type="hidden" name="password" id="cpay-staff-password" value="">
 
         <div class="cpay-info-grid {{ $isChequeMode ? 'cpay-info-grid-3' : '' }}" id="cpay-info-grid">
             <section class="cpay-card">
@@ -461,7 +460,7 @@
         }
 
         body.innerHTML = visible.map((row) => `
-            <tr data-number="${String(row.number).toLowerCase()}">
+            <tr data-number="${String(row.number).toLowerCase()}" data-invoice-id="${row.id}">
                 <td class="cell-strong">${row.number}</td>
                 <td>${row.invoice_date}</td>
                 <td class="num">${money(row.total)}</td>
@@ -470,7 +469,9 @@
                 <td><span class="badge badge-${String(row.status_key || 'not_paid').replace(/_/g, '-')}">${row.status}</span></td>
                 <td>${row.responsible || '—'}</td>
                 <td>${row.narration || ''}</td>
-                <td class="num"><input type="checkbox" disabled></td>
+                <td class="num">
+                    <input type="checkbox" class="js-cpay-invoice-select" name="selected_invoice_ids[]" value="${row.id}" form="cpay-main-form" checked aria-label="Select invoice ${row.number}">
+                </td>
             </tr>
         `).join('');
 
@@ -600,6 +601,108 @@
             fillBranchIfscFromOption(chequeBank.options[chequeBank.selectedIndex]);
         });
     }
+
+    const mainForm = document.getElementById('cpay-main-form');
+    const passwordWizard = document.getElementById('cpay-form-password-wizard');
+    const passwordForm = document.getElementById('cpay-form-password-form');
+    const passwordInput = passwordWizard ? passwordWizard.querySelector('input[type="password"]') : null;
+    const afterActionInput = document.getElementById('cpay-after-action');
+    const staffPasswordHidden = document.getElementById('cpay-staff-password');
+
+    const openPasswordWizard = () => {
+        if (!passwordWizard) {
+            return;
+        }
+        passwordWizard.hidden = false;
+        passwordWizard.setAttribute('aria-hidden', 'false');
+        if (passwordInput) {
+            passwordInput.value = '';
+            passwordInput.focus();
+        }
+    };
+
+    const closePasswordWizard = () => {
+        if (!passwordWizard) {
+            return;
+        }
+        passwordWizard.hidden = true;
+        passwordWizard.setAttribute('aria-hidden', 'true');
+    };
+
+    document.querySelectorAll('.js-cpay-submit').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            if (afterActionInput) {
+                afterActionInput.value = btn.getAttribute('data-after-action') || 'pay_bill';
+            }
+            syncCustomerFromSearch();
+            syncResponsibleFromSearch();
+            openPasswordWizard();
+        });
+    });
+
+    if (passwordWizard) {
+        passwordWizard.querySelectorAll('.js-close-cpay-form-password-wizard').forEach((el) => {
+            el.addEventListener('click', closePasswordWizard);
+        });
+    }
+
+    if (passwordForm && mainForm) {
+        passwordForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const pwd = passwordInput ? passwordInput.value : '';
+            if (!pwd) {
+                return;
+            }
+            if (staffPasswordHidden) {
+                staffPasswordHidden.value = pwd;
+            }
+            closePasswordWizard();
+            mainForm.requestSubmit();
+        });
+    }
+
+    @if ($errors->has('password'))
+        openPasswordWizard();
+    @endif
 })();
 </script>
 @endpush
+
+@include('pharmacy.customer-invoices.partials.staff-password-wizard', [
+    'wizardId' => 'cpay-form-password-wizard',
+    'title' => 'Staff Password',
+    'formId' => 'cpay-form-password-form',
+    'action' => '#',
+    'submitLabel' => 'Continue',
+])
+@if ($isEdit && $payment->isCheque())
+    @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
+        'wizardId' => 'cpay-bounce-password-wizard',
+        'title' => 'Staff Password — Bounce Cheque',
+        'formId' => 'cpay-bounce-password-form',
+        'action' => route('partner-payments.bounce', $payment),
+        'submitLabel' => 'Bounce Cheque',
+    ])
+    @push('scripts')
+    <script>
+    (function () {
+        var wizard = document.getElementById('cpay-bounce-password-wizard');
+        if (!wizard) return;
+        document.querySelectorAll('.js-open-cpay-bounce-wizard').forEach(function (el) {
+            el.addEventListener('click', function () {
+                wizard.hidden = false;
+                wizard.setAttribute('aria-hidden', 'false');
+                var input = wizard.querySelector('input[type="password"]');
+                if (input) { input.value = ''; input.focus(); }
+            });
+        });
+        wizard.querySelectorAll('.js-close-cpay-bounce-password-wizard').forEach(function (el) {
+            el.addEventListener('click', function () {
+                wizard.hidden = true;
+                wizard.setAttribute('aria-hidden', 'true');
+            });
+        });
+    })();
+    </script>
+    @endpush
+@endif

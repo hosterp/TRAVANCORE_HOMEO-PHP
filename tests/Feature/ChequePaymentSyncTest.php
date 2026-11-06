@@ -8,6 +8,7 @@ use App\Models\PartnerPayment;
 use App\Models\PharmacyCustomer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class ChequePaymentSyncTest extends TestCase
@@ -42,6 +43,8 @@ class ChequePaymentSyncTest extends TestCase
             'is_credit_customer' => true,
         ]);
 
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
         $response = $this->post(route('partner-payments.store'), [
             'date' => now()->toDateString(),
             'pharmacy_customer_id' => $customer->id,
@@ -55,6 +58,7 @@ class ChequePaymentSyncTest extends TestCase
             'cheque_ifsc' => 'FDRL000111',
             'bank_detail_id' => '',
             'after_action' => 'pay_bill',
+            'password' => 'staff123',
         ]);
 
         $payment = PartnerPayment::query()->where('pharmacy_customer_id', $customer->id)->latest('id')->first();
@@ -121,7 +125,9 @@ class ChequePaymentSyncTest extends TestCase
             'state' => 'posted',
         ]);
 
-        $this->post(route('partner-payments.bounce', $payment))->assertRedirect();
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->post(route('partner-payments.bounce', $payment), ['password' => 'staff123'])->assertRedirect();
 
         $this->assertSame('bounced', $payment->fresh()->state);
         $this->assertSame('bounced', ChequeEntry::query()->where('partner_payment_id', $payment->id)->value('state'));

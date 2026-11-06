@@ -354,7 +354,7 @@ class ReportController extends Controller
             ->when(filled($filters['potency_id']), fn ($q) => $q->where('potency_id', $filters['potency_id']))
             ->when(filled($filters['company_id']), fn ($q) => $q->where('company_id', $filters['company_id']))
             ->when(filled($filters['group_id']), fn ($q) => $q->where('group_id', $filters['group_id']))
-            ->limit(2000)
+            ->limit(1500)
             ->get()
             ->map(function (CustomerInvoiceLine $line) {
                 $invoice = $line->invoice;
@@ -489,7 +489,7 @@ class ReportController extends Controller
             ->orderBy('invoice_date')
             ->orderBy('id');
 
-        return $query->limit(2000)->get()->map(function (CustomerInvoice $invoice) {
+        return $query->limit(1000)->get()->map(function (CustomerInvoice $invoice) {
             $customer = $invoice->customer;
             $customerLabel = trim((string) ($customer?->name ?? ''));
             if ($customer?->place) {
@@ -556,7 +556,7 @@ class ReportController extends Controller
             ->orderBy('supplier_invoice_lines.id')
             ->select('supplier_invoice_lines.*');
 
-        return $query->limit(5000)->get()->map(function (SupplierInvoiceLine $line) {
+        return $query->limit(1500)->get()->map(function (SupplierInvoiceLine $line) {
             $exp = $line->exp;
             $expLabel = '';
             if ($exp) {
@@ -661,7 +661,7 @@ class ReportController extends Controller
             ->orderBy('customer_invoice_lines.id')
             ->select('customer_invoice_lines.*');
 
-        return $query->limit(5000)->get()->map(function (CustomerInvoiceLine $line) {
+        return $query->limit(1500)->get()->map(function (CustomerInvoiceLine $line) {
             $customer = $line->invoice?->customer;
             $customerLabel = trim((string) ($customer?->name ?? ''));
             if ($customer?->place) {

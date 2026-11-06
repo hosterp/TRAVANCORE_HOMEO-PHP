@@ -121,6 +121,9 @@
     </div>
 
     <form method="get" action="{{ route('stock.rack-details') }}" class="rack-stock-toolbar" id="rack-stock-filter-form">
+        @if ($expiryBucket)
+            <input type="hidden" name="expiry" value="{{ $expiryBucket }}">
+        @endif
         <label>
             Search
             <input
@@ -145,27 +148,26 @@
             <button class="btn-primary" type="submit">View</button>
             <a class="btn-ghost" href="{{ route('stock.rack-details') }}">Clear</a>
         </div>
+        <div class="stock-expiry-legend stock-expiry-legend-toolbar" aria-label="Expiring medicine filter">
+            <span class="stock-expiry-legend-title">Expiring medicine</span>
+            @foreach ($legend as $key => $item)
+                @php
+                    $isActiveBucket = $expiryBucket === $key;
+                    $bucketQuery = $isActiveBucket
+                        ? $legendBaseQuery
+                        : array_merge($legendBaseQuery, ['expiry' => $key]);
+                @endphp
+                <a
+                    class="stock-expiry-legend-item{{ $isActiveBucket ? ' is-active' : '' }}"
+                    href="{{ route('stock.rack-details', $bucketQuery) }}"
+                    title="{{ $isActiveBucket ? 'Clear expiry filter' : 'Filter: '.$item['label'] }}"
+                >
+                    <span class="stock-expiry-dot" style="background: {{ $item['dot'] }}"></span>
+                    {{ $item['label'] }}
+                </a>
+            @endforeach
+        </div>
     </form>
-
-    <div class="stock-expiry-legend" aria-label="Color and status reference">
-        <span class="stock-expiry-legend-title">Color &amp; Status Reference</span>
-        @foreach ($legend as $key => $item)
-            @php
-                $isActiveBucket = $expiryBucket === $key;
-                $bucketQuery = $isActiveBucket
-                    ? $legendBaseQuery
-                    : array_merge($legendBaseQuery, ['expiry' => $key]);
-            @endphp
-            <a
-                class="stock-expiry-legend-item{{ $isActiveBucket ? ' is-active' : '' }}"
-                href="{{ route('stock.rack-details', $bucketQuery) }}"
-                title="{{ $isActiveBucket ? 'Clear expiry filter' : 'Filter: '.$item['label'] }}"
-            >
-                <span class="stock-expiry-dot" style="background: {{ $item['dot'] }}"></span>
-                {{ $item['label'] }}
-            </a>
-        @endforeach
-    </div>
 
     <div class="list-panel">
         <div class="table-scroll">

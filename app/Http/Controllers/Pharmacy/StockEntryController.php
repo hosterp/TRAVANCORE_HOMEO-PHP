@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -47,22 +48,7 @@ class StockEntryController extends Controller
             $combined = $this->officeStock->stocksAcrossOffices(
                 $accessibleOffices->pluck('key')->all()
             );
-            if ($search !== '') {
-                $needle = mb_strtolower($search);
-                $combined = $combined->filter(function (EntryStock $stock) use ($needle): bool {
-                    $hay = mb_strtolower(implode(' ', array_filter([
-                        $stock->medicine?->name,
-                        $stock->potency?->name,
-                        $stock->packing?->name,
-                        $stock->company?->name,
-                        $stock->batch,
-                        $stock->rack?->name,
-                        $stock->getAttribute('office_name'),
-                    ])));
-
-                    return str_contains($hay, $needle);
-                })->values();
-            }
+            $combined = $this->filterStockCollection($combined, $search, $expiryFilter);
             $items = new \Illuminate\Pagination\LengthAwarePaginator(
                 $combined->forPage((int) $request->input('page', 1), 50)->values(),
                 $combined->count(),
@@ -72,21 +58,7 @@ class StockEntryController extends Controller
             );
         } elseif (! $wizard && $officeKey !== PharmacyOffice::mainKey() && PharmacyOffice::find($officeKey)) {
             $combined = $this->officeStock->stocksForOffice($officeKey);
-            if ($search !== '') {
-                $needle = mb_strtolower($search);
-                $combined = $combined->filter(function (EntryStock $stock) use ($needle): bool {
-                    $hay = mb_strtolower(implode(' ', array_filter([
-                        $stock->medicine?->name,
-                        $stock->potency?->name,
-                        $stock->packing?->name,
-                        $stock->company?->name,
-                        $stock->batch,
-                        $stock->rack?->name,
-                    ])));
-
-                    return str_contains($hay, $needle);
-                })->values();
-            }
+            $combined = $this->filterStockCollection($combined, $search, $expiryFilter);
             $items = new \Illuminate\Pagination\LengthAwarePaginator(
                 $combined->forPage((int) $request->input('page', 1), 50)->values(),
                 $combined->count(),
@@ -388,6 +360,38 @@ class StockEntryController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * @param  Collection<int, EntryStock>  $stocks
+     * @return Collection<int, EntryStock>
+     */
+    private function filterStockCollection($stocks, string $search, ?string $expiryFilter)
+    {
+        if ($expiryFilter) {
+            $stocks = $stocks->filter(function (EntryStock $stock) use ($expiryFilter): bool {
+                return ($stock->expiry_color_state ?: $stock->computeExpiryColorState()) === $expiryFilter;
+            })->values();
+        }
+
+        if ($search !== '') {
+            $needle = mb_strtolower($search);
+            $stocks = $stocks->filter(function (EntryStock $stock) use ($needle): bool {
+                $hay = mb_strtolower(implode(' ', array_filter([
+                    $stock->medicine?->name,
+                    $stock->potency?->name,
+                    $stock->packing?->name,
+                    $stock->company?->name,
+                    $stock->batch,
+                    $stock->rack?->name,
+                    $stock->getAttribute('office_name'),
+                ])));
+
+                return str_contains($hay, $needle);
+            })->values();
+        }
+
+        return $stocks;
     }
 
     /**

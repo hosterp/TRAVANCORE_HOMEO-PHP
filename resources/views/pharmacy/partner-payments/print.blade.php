@@ -12,20 +12,22 @@
     $paymentMode = ucfirst((string) ($payment->payment_mode ?? 'cash'));
     $receivedAmount = round((float) $payment->received_amount, 2);
 
-    $lines = $payment->lines
+    // Narration rows: paid/selected lines when present; otherwise all customer bills.
+    $paidLines = $payment->lines
         ->filter(fn ($line) => (bool) $line->selected && (float) $line->amount_to_pay > 0.004)
         ->values();
+    $lines = $paidLines->isNotEmpty() ? $paidLines : $payment->lines->values();
 
-    $grandTotal = round((float) $lines->sum('total'), 2);
-    if ($grandTotal <= 0) {
-        $grandTotal = round((float) $payment->lines->sum('total'), 2);
-    }
+    // Grand Total = full customer bill total on this payment (all line totals).
+    $grandTotal = round((float) $payment->lines->sum('total'), 2);
     if ($grandTotal <= 0) {
         $grandTotal = $receivedAmount;
     }
 
-    $balanceTotal = round((float) $lines->sum('balance_after'), 2);
-    if ($lines->isEmpty()) {
+    $balanceTotal = round((float) $payment->lines->sum(
+        fn ($line) => (float) ($line->selected ? $line->balance_after : $line->balance_due)
+    ), 2);
+    if ($payment->lines->isEmpty()) {
         $balanceTotal = max(0, round($grandTotal - $receivedAmount, 2));
     }
 
@@ -66,7 +68,8 @@
             cursor: pointer;
             font-family: inherit;
         }
-        .toolbar a.secondary { background: #64748b; }
+        .toolbar a.secondary,
+        .toolbar button.secondary { background: #64748b; }
         .toolbar a.toolbar-pdf { background: #0f766e; }
 
         .page {
@@ -218,7 +221,7 @@
 <div class="toolbar no-print">
     <button type="button" onclick="window.print()">Print</button>
     <a class="toolbar-pdf" href="{{ route('partner-payments.print', $payment) }}">Open PDF</a>
-    <a class="secondary" href="{{ route('partner-payments.show', $payment) }}">Back</a>
+    <button type="button" class="secondary" onclick="if (window.opener) { window.close(); } else { window.location.href='{{ route('partner-payments.show', $payment) }}'; }">Back</button>
 </div>
 @endunless
 

@@ -6,20 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Models\CustomerDiscount;
 use App\Models\CustomerInvoice;
 use App\Models\EntryStock;
-use App\Models\PharmacyCompany;
 use App\Models\PharmacyCustomer;
-use App\Models\PharmacyDoctor;
-use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
-use App\Models\PharmacyPacking;
-use App\Models\PharmacyPotency;
-use App\Models\PharmacyRack;
-use App\Models\PharmacyResponsible;
 use App\Services\Pharmacy\CashCreditTimerLogService;
 use App\Services\Pharmacy\CustomerGroupDiscountResolver;
 use App\Services\Pharmacy\CustomerInvoiceService;
 use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\WkhtmlToPdf;
+use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -619,27 +613,27 @@ class CustomerInvoiceController extends Controller
 
         return view($view, [
             'invoice' => $invoice,
-            'customers' => PharmacyCustomer::query()->withOpenCreditTotal()->orderBy('name')->get(),
-            'doctors' => PharmacyDoctor::orderBy('name')->get(),
-            'responsibles' => PharmacyResponsible::orderBy('name')->get(),
-            'discounts' => CustomerDiscount::orderBy('name')->get(),
+            'customers' => PharmacyMasterOptions::customers(),
+            'doctors' => PharmacyMasterOptions::doctors(),
+            'responsibles' => PharmacyMasterOptions::responsibles(),
+            'discounts' => CustomerDiscount::query()->orderBy('name')->get(['id', 'name']),
             // Master → customer invoice lines (Product, Potency, Pack, Company, Group, Rack).
-            'medicines' => PharmacyMedicine::query()
-                ->where(function ($query) {
-                    $query->where('can_be_sold', true)->orWhereNull('can_be_sold');
-                })
-                ->orderBy('name')
-                ->get(),
-            'potencies' => PharmacyPotency::orderBy('name')->get(),
-            'packings' => PharmacyPacking::orderBy('name')->get(),
-            'companies' => PharmacyCompany::orderBy('name')->get(),
-            'groups' => PharmacyGroup::orderBy('name')->get(),
-            'racks' => PharmacyRack::orderBy('name')->get(),
+            'medicines' => PharmacyMasterOptions::sellableMedicines(),
+            'potencies' => PharmacyMasterOptions::potencies(),
+            'packings' => PharmacyMasterOptions::packings(),
+            'companies' => PharmacyMasterOptions::companies(),
+            'groups' => PharmacyMasterOptions::groups(),
+            'racks' => PharmacyMasterOptions::racks(),
             // Group master → Group Link / Potency Link for CI autofill of Group, Tax, HSN.
             ...$this->groupWiseLinks->formPayload(),
             // Customer Group Discount (Price Category) → line discount % autofill.
             ...$this->customerGroupDiscounts->formPayload(),
-            'stocks' => EntryStock::with(['medicine', 'rack'])->whereRaw('(stock - hold_qty) > 0')->limit(200)->get(),
+            'stocks' => EntryStock::query()
+                ->with(['medicine:id,name', 'rack:id,name'])
+                ->whereRaw('(stock - hold_qty) > 0')
+                ->orderByDesc('id')
+                ->limit(100)
+                ->get(['id', 'medicine_id', 'rack_id', 'batch', 'stock', 'hold_qty', 'mrp', 'exp_date']),
             'holdBills' => CustomerInvoice::query()
                 ->where('is_holding_invoice', true)
                 ->orderByDesc('id')

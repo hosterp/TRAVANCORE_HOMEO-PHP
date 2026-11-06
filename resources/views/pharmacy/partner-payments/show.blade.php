@@ -7,7 +7,7 @@
     $state = strtolower((string) ($payment->state ?? 'draft'));
     $pipeline = ['draft', 'bounced', 'paid', 'confirmed', 'cancelled'];
     $customerName = trim(($payment->customer?->name ?? '—').($payment->customer?->place ? ', '.$payment->customer->place : ''));
-    $totalAmount = (float) $payment->lines->sum('total');
+    $totalAmount = (float) $payment->lines->sum('total'); // Grand total = all customer bills
     $balanceAmount = (float) $payment->lines->sum(fn ($line) => $line->selected ? $line->balance_after : $line->balance_due);
     $payAmount = (float) $payment->lines->sum('amount_to_pay');
     $advanceAmount = (float) ($payment->advance_amt ?? max(0, round((float) $payment->received_amount - $payAmount, 2)));
@@ -28,28 +28,19 @@
             <div class="cpay-actions cpay-action-bar">
                 <a class="odoo-btn-new" href="{{ route('partner-payments.create') }}">New</a>
                 @if ($payment->isDraft())
-                    <form method="post" action="{{ route('partner-payments.allocate', $payment) }}" class="inline-action">
-                        @csrf
-                        <button class="btn-pay-bill" type="submit">Pay Bill</button>
-                    </form>
+                    <button type="button" class="btn-pay-bill js-open-cpay-pay-wizard">Pay Bill</button>
                 @endif
                 @if ($payment->canConfirm())
-                    <form method="post" action="{{ route('partner-payments.confirm', $payment) }}" class="inline-action">
-                        @csrf
-                        <button class="btn-confirm-pay" type="submit">Confirm</button>
-                    </form>
+                    <button type="button" class="btn-confirm-pay js-open-cpay-confirm-wizard">Confirm</button>
                 @endif
-                <a class="btn-primary" href="{{ route('partner-payments.print', ['partner_payment' => $payment, 'html' => 1, 'autoprint' => 1]) }}" target="_blank">
+                <a class="btn-primary" href="{{ route('partner-payments.print', ['partner_payment' => $payment, 'html' => 1, 'autoprint' => 1]) }}" target="_blank" rel="noopener">
                     <i class="fa fa-print"></i> Print
                 </a>
                 @if ($payment->pharmacy_customer_id)
                     <a class="btn-secondary" href="#invoice-payment-history" id="btn-payment-history">Payment History</a>
                 @endif
                 @if ($payment->isCheque() && ! $payment->isBounced() && $payment->state !== 'cancelled')
-                    <form method="post" action="{{ route('partner-payments.bounce', $payment) }}" class="inline-action">
-                        @csrf
-                        <button class="btn-bounce-cheque" type="submit">Bounce Cheque</button>
-                    </form>
+                    <button type="button" class="btn-bounce-cheque js-open-cpay-bounce-wizard">Bounce Cheque</button>
                     <form method="post" action="{{ route('partner-payments.clear-cheque', $payment) }}" class="inline-action">
                         @csrf
                         <button class="btn-clear-cheque" type="submit">Clear Cheque</button>
@@ -63,10 +54,7 @@
                     </form>
                     <a class="btn-ghost" href="{{ route('partner-payments.edit', $payment) }}">Edit</a>
                 @elseif ($payment->isPaid() || $payment->isConfirmed())
-                    <form method="post" action="{{ route('partner-payments.cancel', $payment) }}" class="inline-action" onsubmit="return confirm('Cancel this payment?')">
-                        @csrf
-                        <button class="btn-cancel-pay" type="submit">Cancel</button>
-                    </form>
+                    <button type="button" class="btn-cancel-pay js-open-cpay-cancel-wizard">Cancel</button>
                 @else
                     <a class="btn-cancel-pay" href="{{ route('partner-payments.index') }}">Cancel</a>
                 @endif
@@ -115,12 +103,6 @@
             <strong>₹ {{ number_format($balanceAmount, 2) }}</strong>
         </div>
     </header>
-
-    <div class="cpay-print-row">
-        <a class="btn-primary" href="{{ route('partner-payments.print', ['partner_payment' => $payment, 'html' => 1, 'autoprint' => 1]) }}" target="_blank">
-            <i class="fa fa-print"></i> Print
-        </a>
-    </div>
 
     <div class="cpay-info-grid {{ $payment->isCheque() ? 'cpay-info-grid-3' : '' }}">
         <section class="cpay-card">
@@ -323,32 +305,105 @@
         ])
     </div>
 </div>
+
+@if ($payment->isDraft())
+    @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
+        'wizardId' => 'cpay-pay-password-wizard',
+        'title' => 'Staff Password — Pay Bill',
+        'formId' => 'cpay-pay-password-form',
+        'action' => route('partner-payments.allocate', $payment),
+        'submitLabel' => 'Pay Bill',
+    ])
+@endif
+@if ($payment->canConfirm())
+    @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
+        'wizardId' => 'cpay-confirm-password-wizard',
+        'title' => 'Staff Password — Confirm',
+        'formId' => 'cpay-confirm-password-form',
+        'action' => route('partner-payments.confirm', $payment),
+        'submitLabel' => 'Confirm',
+    ])
+@endif
+@if ($payment->isPaid() || $payment->isConfirmed())
+    @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
+        'wizardId' => 'cpay-cancel-password-wizard',
+        'title' => 'Staff Password — Cancel',
+        'formId' => 'cpay-cancel-password-form',
+        'action' => route('partner-payments.cancel', $payment),
+        'submitLabel' => 'Cancel Payment',
+    ])
+@endif
+@if ($payment->isCheque() && ! $payment->isBounced() && $payment->state !== 'cancelled')
+    @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
+        'wizardId' => 'cpay-bounce-password-wizard',
+        'title' => 'Staff Password — Bounce Cheque',
+        'formId' => 'cpay-bounce-password-form',
+        'action' => route('partner-payments.bounce', $payment),
+        'submitLabel' => 'Bounce Cheque',
+    ])
+@endif
+
 @push('scripts')
 <script>
 (function () {
     var btn = document.getElementById('btn-payment-history');
     var wrap = document.getElementById('invoice-payment-history-wrap');
-    if (!btn || !wrap) {
-        return;
-    }
-
-    function openHistoryTrees() {
-        wrap.hidden = false;
-        var section = document.getElementById('invoice-payment-history') || wrap;
-        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-
-    btn.addEventListener('click', function (event) {
-        event.preventDefault();
-        openHistoryTrees();
-        if (window.history && window.history.replaceState) {
-            window.history.replaceState(null, '', '#invoice-payment-history');
+    if (btn && wrap) {
+        function openHistoryTrees() {
+            wrap.hidden = false;
+            var section = document.getElementById('invoice-payment-history') || wrap;
+            section.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
-    });
 
-    if (window.location.hash === '#invoice-payment-history') {
-        openHistoryTrees();
+        btn.addEventListener('click', function (event) {
+            event.preventDefault();
+            openHistoryTrees();
+            if (window.history && window.history.replaceState) {
+                window.history.replaceState(null, '', '#invoice-payment-history');
+            }
+        });
+
+        if (window.location.hash === '#invoice-payment-history') {
+            openHistoryTrees();
+        }
     }
+
+    function bindWizard(openSelector, wizardId) {
+        var wizard = document.getElementById(wizardId);
+        if (!wizard) {
+            return;
+        }
+        var passwordInput = wizard.querySelector('input[type="password"]');
+        document.querySelectorAll(openSelector).forEach(function (el) {
+            el.addEventListener('click', function () {
+                wizard.hidden = false;
+                wizard.setAttribute('aria-hidden', 'false');
+                if (passwordInput) {
+                    passwordInput.value = '';
+                    passwordInput.focus();
+                }
+            });
+        });
+        wizard.querySelectorAll('.js-close-' + wizardId).forEach(function (el) {
+            el.addEventListener('click', function () {
+                wizard.hidden = true;
+                wizard.setAttribute('aria-hidden', 'true');
+            });
+        });
+    }
+
+    bindWizard('.js-open-cpay-pay-wizard', 'cpay-pay-password-wizard');
+    bindWizard('.js-open-cpay-confirm-wizard', 'cpay-confirm-password-wizard');
+    bindWizard('.js-open-cpay-cancel-wizard', 'cpay-cancel-password-wizard');
+    bindWizard('.js-open-cpay-bounce-wizard', 'cpay-bounce-password-wizard');
+
+    @if ($errors->has('password'))
+        var firstWizard = document.querySelector('.pay-modal[id^="cpay-"]');
+        if (firstWizard) {
+            firstWizard.hidden = false;
+            firstWizard.setAttribute('aria-hidden', 'false');
+        }
+    @endif
 })();
 </script>
 @endpush

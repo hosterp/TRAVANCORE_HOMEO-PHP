@@ -7,6 +7,7 @@ use App\Models\CustomerDiscount;
 use App\Models\PharmacyCustomer;
 use App\Support\IndianGst;
 use App\Support\IndianStates;
+use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -56,6 +57,7 @@ class CustomerController extends Controller
     {
         $data = $this->validated($request, null);
         PharmacyCustomer::create($data);
+        PharmacyMasterOptions::forgetAll();
 
         return redirect()->route('masters.customers.index')->with('success', 'Customer created.');
     }
@@ -68,6 +70,7 @@ class CustomerController extends Controller
     public function update(Request $request, PharmacyCustomer $customer): RedirectResponse
     {
         $customer->update($this->validated($request, $customer));
+        PharmacyMasterOptions::forgetAll();
 
         return redirect()->route('masters.customers.index')->with('success', 'Customer updated.');
     }
@@ -75,6 +78,7 @@ class CustomerController extends Controller
     public function destroy(PharmacyCustomer $customer): RedirectResponse
     {
         $customer->delete();
+        PharmacyMasterOptions::forgetAll();
 
         return redirect()->route('masters.customers.index')->with('success', 'Customer deleted.');
     }

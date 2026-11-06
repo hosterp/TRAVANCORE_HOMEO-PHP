@@ -26,17 +26,21 @@ class OfficeStockService
      *
      * @return Collection<int, EntryStock>
      */
-    public function stocksForOffice(string $officeKey, ?int $rackId = null): Collection
+    public function stocksForOffice(string $officeKey, ?int $rackId = null, ?int $limit = 500): Collection
     {
         $connection = PharmacyOffice::connectionFor($officeKey);
 
         $query = EntryStock::on($connection)
-            ->with(['medicine', 'potency', 'packing', 'company', 'rack', 'group'])
+            ->with(['medicine:id,name', 'potency:id,name', 'packing:id,name', 'company:id,name', 'rack:id,name', 'group:id,name'])
             ->whereRaw('(stock - hold_qty) > 0')
             ->orderByDesc('id');
 
         if ($rackId) {
             $query->where('rack_id', $rackId);
+        }
+
+        if ($limit !== null) {
+            $query->limit($limit);
         }
 
         return $query->get()->each(function (EntryStock $stock) use ($officeKey): void {
@@ -58,11 +62,7 @@ class OfficeStockService
             if (! PharmacyOffice::find($officeKey)) {
                 continue;
             }
-            $chunk = $this->stocksForOffice($officeKey);
-            if ($limitPerOffice !== null) {
-                $chunk = $chunk->take($limitPerOffice);
-            }
-            $rows = $rows->concat($chunk);
+            $rows = $rows->concat($this->stocksForOffice($officeKey, null, $limitPerOffice));
         }
 
         return $rows->values();

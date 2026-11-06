@@ -15,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class PartnerPaymentController extends Controller
@@ -29,23 +30,14 @@ class PartnerPaymentController extends Controller
     public function index(Request $request): View
     {
         $query = PartnerPayment::query()
-            ->with(['customer', 'responsiblePerson', 'lines'])
+            ->with([
+                'customer:id,name,place,is_credit_customer',
+                'responsiblePerson:id,name',
+                'lines:id,partner_payment_id,total,selected,balance_after,balance_due,amount_to_pay',
+            ])
             ->orderByDesc('date')
             ->orderByDesc('id');
 
-        if ($request->filled('state')) {
-            $query->where('state', $request->string('state'));
-        }
-        if ($request->filled('pharmacy_customer_id')) {
-            $query->where('pharmacy_customer_id', $request->integer('pharmacy_customer_id'));
-        }
-        $creditOnly = $request->boolean('credit_only');
-        if ($creditOnly) {
-            $query->where(function ($q): void {
-                $q->where('payment_mode', 'credit')
-                    ->orWhereHas('customer', fn ($c) => $c->where('is_credit_customer', true));
-            });
-        }
         if ($request->filled('q')) {
             $term = '%'.trim((string) $request->string('q')).'%';
             $query->where(function ($q) use ($term): void {
@@ -58,14 +50,7 @@ class PartnerPaymentController extends Controller
 
         return view('pharmacy.partner-payments.index', [
             'payments' => $query->paginate(80)->withQueryString(),
-            'customers' => PharmacyCustomer::query()
-                ->when($creditOnly, fn ($q) => $q->where('is_credit_customer', true))
-                ->orderBy('name')
-                ->get(),
-            'filters' => array_merge(
-                $request->only(['state', 'pharmacy_customer_id', 'q']),
-                ['credit_only' => $creditOnly],
-            ),
+            'filters' => $request->only(['q']),
             'q' => (string) $request->string('q'),
         ]);
     }
@@ -81,6 +66,8 @@ class PartnerPaymentController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $this->assertStaffPassword($request);
+
         $data = $this->validated($request);
         $data['state'] = 'draft';
         $data['validated_by'] = auth()->user()?->name;
@@ -88,10 +75,11 @@ class PartnerPaymentController extends Controller
         $data['name'] = $data['name'] ?? ('PAY/'.str_pad((string) $next, 5, '0', STR_PAD_LEFT));
 
         $payment = PartnerPayment::create($data);
+        $selectedIds = $this->selectedInvoiceIds($request);
 
         $afterAction = (string) $request->input('after_action', 'pay_bill');
         if ($afterAction === 'confirm') {
-            $this->allocation->confirm($payment->fresh());
+            $this->allocation->confirm($payment->fresh(), $selectedIds);
             $this->chequeSync->syncFromPartnerPayment($payment->fresh());
 
             return redirect()
@@ -99,7 +87,7 @@ class PartnerPaymentController extends Controller
                 ->with('status', 'Payment confirmed. Invoices and credit updated.');
         }
 
-        $this->allocation->markPaid($payment->fresh());
+        $this->allocation->markPaid($payment->fresh(), $selectedIds);
         $this->chequeSync->syncFromPartnerPayment($payment->fresh());
 
         return redirect()
@@ -160,12 +148,14 @@ class PartnerPaymentController extends Controller
     public function update(Request $request, PartnerPayment $partnerPayment): RedirectResponse
     {
         abort_unless($partnerPayment->isDraft(), 403, 'Only draft payments can be updated.');
+        $this->assertStaffPassword($request);
 
         $partnerPayment->update($this->validated($request));
+        $selectedIds = $this->selectedInvoiceIds($request);
 
         $afterAction = (string) $request->input('after_action', 'pay_bill');
         if ($afterAction === 'confirm') {
-            $this->allocation->confirm($partnerPayment->fresh());
+            $this->allocation->confirm($partnerPayment->fresh(), $selectedIds);
             $this->chequeSync->syncFromPartnerPayment($partnerPayment->fresh());
 
             return redirect()
@@ -173,7 +163,7 @@ class PartnerPaymentController extends Controller
                 ->with('status', 'Payment confirmed. Invoices and credit updated.');
         }
 
-        $this->allocation->markPaid($partnerPayment->fresh());
+        $this->allocation->markPaid($partnerPayment->fresh(), $selectedIds);
         $this->chequeSync->syncFromPartnerPayment($partnerPayment->fresh());
 
         return redirect()
@@ -192,27 +182,30 @@ class PartnerPaymentController extends Controller
             ->with('status', 'Payment deleted.');
     }
 
-    public function allocate(PartnerPayment $partnerPayment): RedirectResponse
+    public function allocate(Request $request, PartnerPayment $partnerPayment): RedirectResponse
     {
         abort_unless($partnerPayment->isDraft(), 403);
-        $this->allocation->markPaid($partnerPayment);
+        $this->assertStaffPassword($request);
+        $this->allocation->markPaid($partnerPayment, $this->selectedInvoiceIds($request));
         $this->chequeSync->syncFromPartnerPayment($partnerPayment->fresh());
 
         return back()->with('status', 'Payment marked as paid and bills allocated.');
     }
 
-    public function confirm(PartnerPayment $partnerPayment): RedirectResponse
+    public function confirm(Request $request, PartnerPayment $partnerPayment): RedirectResponse
     {
         abort_unless($partnerPayment->canConfirm(), 403);
-        $this->allocation->confirm($partnerPayment);
+        $this->assertStaffPassword($request);
+        $this->allocation->confirm($partnerPayment, $this->selectedInvoiceIds($request));
         $this->chequeSync->syncFromPartnerPayment($partnerPayment->fresh());
 
         return back()->with('status', 'Payment confirmed. Invoices and credit updated.');
     }
 
-    public function cancel(PartnerPayment $partnerPayment): RedirectResponse
+    public function cancel(Request $request, PartnerPayment $partnerPayment): RedirectResponse
     {
         abort_if($partnerPayment->state === 'cancelled', 403, 'Payment is already cancelled.');
+        $this->assertStaffPassword($request);
 
         $this->allocation->cancel($partnerPayment);
         $this->chequeSync->syncFromPartnerPayment($partnerPayment->fresh());
@@ -220,10 +213,11 @@ class PartnerPaymentController extends Controller
         return back()->with('status', 'Payment cancelled.');
     }
 
-    public function bounce(PartnerPayment $partnerPayment): RedirectResponse
+    public function bounce(Request $request, PartnerPayment $partnerPayment): RedirectResponse
     {
         abort_unless($partnerPayment->isCheque(), 422, 'Only cheque payments can be bounced.');
         abort_unless(in_array($partnerPayment->state, ['draft', 'confirmed', 'paid'], true), 403);
+        $this->assertStaffPassword($request);
 
         $partnerPayment->update(['state' => 'bounced']);
         $this->chequeSync->syncFromPartnerPayment($partnerPayment->fresh());
@@ -372,6 +366,9 @@ class PartnerPaymentController extends Controller
             'deposit_date' => ['nullable', 'date'],
             'bank_detail_id' => ['nullable', 'exists:bank_details,id'],
             'after_action' => ['nullable', 'in:pay_bill,confirm'],
+            'selected_invoice_ids' => ['nullable', 'array'],
+            'selected_invoice_ids.*' => ['integer'],
+            'password' => ['nullable', 'string'],
         ]);
 
         $data['paid_old_balance'] = $request->boolean('paid_old_balance');
@@ -381,9 +378,37 @@ class PartnerPaymentController extends Controller
         $data['advance_amt'] = 0;
         // Clearance date is optional for cheque drafts; set later via Clear Cheque.
         $data['deposit_date'] = $data['deposit_date'] ?? null;
-        unset($data['after_action']);
+        unset($data['after_action'], $data['selected_invoice_ids'], $data['password']);
 
         return $data;
+    }
+
+    /**
+     * @return list<int>|null
+     */
+    private function selectedInvoiceIds(Request $request): ?array
+    {
+        $ids = $request->input('selected_invoice_ids', []);
+        if (! is_array($ids) || $ids === []) {
+            return null;
+        }
+
+        return array_values(array_unique(array_map('intval', $ids)));
+    }
+
+    private function assertStaffPassword(Request $request): void
+    {
+        $data = $request->validate([
+            'password' => ['required', 'string'],
+        ], [
+            'password.required' => 'Staff password is required.',
+        ]);
+
+        if (! $request->user()?->verifyStaffPassword($data['password'])) {
+            throw ValidationException::withMessages([
+                'password' => 'Invalid Staff Password.',
+            ]);
+        }
     }
 
     /**

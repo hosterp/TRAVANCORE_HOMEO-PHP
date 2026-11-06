@@ -15,6 +15,7 @@ use App\Models\SupplierInvoice;
 use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\SupplierInvoiceService;
 use App\Services\Pharmacy\WkhtmlToPdf;
+use App\Support\PharmacyMasterOptions;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -639,32 +640,33 @@ class SupplierInvoiceController extends Controller
     {
         $supplierId = (int) (old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id) ?: 0);
 
+        $medicines = PharmacyMasterOptions::purchasableMedicines();
+        if ($invoice->exists) {
+            $selectedIds = $invoice->lines()
+                ->whereNotNull('medicine_id')
+                ->pluck('medicine_id')
+                ->unique()
+                ->filter()
+                ->values();
+            $missingIds = $selectedIds->diff($medicines->pluck('id'));
+            if ($missingIds->isNotEmpty()) {
+                $extra = PharmacyMedicine::query()
+                    ->whereIn('id', $missingIds)
+                    ->get(['id', 'name', 'can_be_purchased', 'pharmacy_group_id']);
+                $medicines = $medicines->concat($extra)->unique('id')->sortBy('name')->values();
+            }
+        }
+
         return view('pharmacy.supplier-invoices.form', [
             'invoice' => $invoice,
-            'suppliers' => PharmacySupplier::orderBy('name')->get(),
+            'suppliers' => PharmacyMasterOptions::suppliers(),
             // Master → supplier invoice lines (Product, Potency, Pack, Company, Group, Rack).
-            // Keep medicines already on this invoice even if can_be_purchased was turned off.
-            'medicines' => PharmacyMedicine::query()
-                ->where(function ($query) use ($invoice) {
-                    $query->where('can_be_purchased', true)->orWhereNull('can_be_purchased');
-                    if ($invoice->exists) {
-                        $selectedIds = $invoice->lines()
-                            ->whereNotNull('medicine_id')
-                            ->pluck('medicine_id')
-                            ->unique()
-                            ->filter();
-                        if ($selectedIds->isNotEmpty()) {
-                            $query->orWhereIn('id', $selectedIds);
-                        }
-                    }
-                })
-                ->orderBy('name')
-                ->get(),
-            'potencies' => PharmacyPotency::orderBy('name')->get(),
-            'packings' => PharmacyPacking::orderBy('name')->get(),
-            'companies' => PharmacyCompany::orderBy('name')->get(),
-            'groups' => PharmacyGroup::orderBy('name')->get(),
-            'racks' => PharmacyRack::orderBy('name')->get(),
+            'medicines' => $medicines,
+            'potencies' => PharmacyMasterOptions::potencies(),
+            'packings' => PharmacyMasterOptions::packings(),
+            'companies' => PharmacyMasterOptions::companies(),
+            'groups' => PharmacyMasterOptions::groups(),
+            'racks' => PharmacyMasterOptions::racks(),
             // Group master → Group Link / Potency Link rows for SI autofill of Group, Tax, HSN.
             ...$this->groupWiseLinks->formPayload(),
             'previousInvoices' => $supplierId > 0
