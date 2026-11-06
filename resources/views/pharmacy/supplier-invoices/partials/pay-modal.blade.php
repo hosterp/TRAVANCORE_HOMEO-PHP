@@ -85,6 +85,8 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
     var remarksHidden = document.getElementById('pay-remarks-hidden');
     var passwordErrorEl = document.getElementById('pay-staff-password-error');
     var hasSavedSupplier = @json($hasSavedSupplier);
+    var payInvoiceId = @json($invoice->id ?? null);
+    var printAfterPayStorageKey = 'si_print_after_pay_id';
     var openPayPending = !!window.pharmacySupplierPayPasswordPending;
     var openedOnce = false;
     var passwordHasFocus = false;
@@ -268,16 +270,41 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
         if (remarksHidden) {
             remarksHidden.value = remarksEl ? remarksEl.value : '';
         }
+        if (payInvoiceId) {
+            try {
+                sessionStorage.setItem(printAfterPayStorageKey, String(payInvoiceId));
+            } catch (err) {}
+        }
+        if (typeof window.pharmacyAllowUnload === 'function') {
+            window.pharmacyAllowUnload();
+        }
         form.submit();
     }
 
     function openPrintWizard() {
         var printBtn = document.getElementById('btn-print-invoice');
-        if (!printBtn || !printBtn.href) {
+        var path = '';
+        if (printBtn && printBtn.href) {
+            try {
+                path = new URL(printBtn.href, window.location.origin).pathname;
+            } catch (err) {
+                path = printBtn.getAttribute('href') || '';
+            }
+        }
+        if (!path && payInvoiceId) {
+            path = '/supplier-invoices/' + encodeURIComponent(String(payInvoiceId)) + '/print';
+        }
+        if (!path) {
             return false;
         }
-        window.location.assign(printBtn.href);
-        return true;
+        if (typeof window.openPharmacyPrintOverlay === 'function') {
+            return !!window.openPharmacyPrintOverlay(path, { autoPrint: true });
+        }
+        if (printBtn && printBtn.href) {
+            window.location.assign(printBtn.href);
+            return true;
+        }
+        return false;
     }
 
     window.pharmacyPayFlow = {

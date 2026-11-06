@@ -431,11 +431,11 @@
                 </div>
                 <div class="cci-actions">
                     @if ($invoice->exists && in_array($invoiceState, ['draft', 'posted'], true))
-                        <button type="submit" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Save invoice and open payment">Pay</button>
+                        <button type="submit" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Save invoice, open payment password, then print after pay">Pay</button>
                         <button form="cancel-form" class="btn-danger" type="submit">Cancel Invoice</button>
                     @endif
                     @if ($invoice->exists)
-                        <a class="btn-secondary" id="btn-print-invoice" href="{{ route('supplier-invoices.print', $invoice) }}" target="_blank">Print Invoice (F10)</a>
+                        <a class="btn-secondary" id="btn-print-invoice" href="{{ route('supplier-invoices.print', $invoice) }}" data-print-overlay="1">Print Invoice (F10)</a>
                     @endif
                     <span class="cci-action-sep" aria-hidden="true"></span>
                     <a class="btn-ghost" href="{{ route('supplier-invoices.index') }}">Back</a>
@@ -734,6 +734,248 @@
             onsubmit="return confirm('Discard this draft invoice and all changes?')"
         >@csrf</form>
         <form id="group-discount-form" method="post" action="{{ route('supplier-invoices.group-discount', $invoice) }}" style="display:none">@csrf</form>
+    @endif
+
+    @if ($invoice->exists)
+        @php
+            // html=1 so Cancel / afterprint can close overlay and open a new invoice.
+            $printAfterPayPath = session('print_after_pay_id')
+                ? rtrim((string) parse_url(
+                    route('supplier-invoices.print', (int) session('print_after_pay_id')),
+                    PHP_URL_PATH
+                ), '/').'?html=1'
+                : null;
+            $currentPrintPath = rtrim((string) parse_url(
+                route('supplier-invoices.print', $invoice),
+                PHP_URL_PATH
+            ), '/').'?html=1';
+            $newInvoicePath = parse_url(route('supplier-invoices.create'), PHP_URL_PATH) ?: '/supplier-invoices/create';
+        @endphp
+        <div
+            id="pay-print-overlay"
+            @if (! $printAfterPayPath) hidden aria-hidden="true" @else aria-hidden="false" @endif
+            data-current-print-path="{{ $currentPrintPath }}"
+            data-auto-print-path="{{ $printAfterPayPath ?? '' }}"
+            data-new-invoice-url="{{ $newInvoicePath }}"
+            style="position:fixed;inset:0;z-index:100000;background:#fff;flex-direction:column;{{ $printAfterPayPath ? 'display:flex;' : 'display:none;' }}"
+            aria-label="Print invoice"
+        >
+            <div style="flex:0 0 auto;display:flex;justify-content:flex-end;gap:0.5rem;padding:0.5rem 0.75rem;background:#0f172a;">
+                <button type="button" id="pay-print-overlay-print" class="btn-primary" style="margin:0;">
+                    Print
+                </button>
+                <button type="button" id="pay-print-overlay-close" class="btn-primary" style="margin:0;">
+                    Close / New Invoice
+                </button>
+            </div>
+            <iframe
+                id="pay-print-frame"
+                title="Print invoice"
+                src="{{ $printAfterPayPath ?: 'about:blank' }}"
+                style="flex:1 1 auto;width:100%;height:100%;border:0;background:#fff;"
+            ></iframe>
+        </div>
+        <script>
+        (function () {
+            var overlay = document.getElementById('pay-print-overlay');
+            var frame = document.getElementById('pay-print-frame');
+            var printPending = false;
+            var printTimer = null;
+            var closingToNew = false;
+            var frameAfterPrintBound = false;
+
+            function withHtmlPrintParam(path) {
+                if (!path || path === 'about:blank') {
+                    return path;
+                }
+                if (String(path).indexOf('html=1') !== -1) {
+                    return path;
+                }
+                return String(path) + (String(path).indexOf('?') === -1 ? '?' : '&') + 'html=1';
+            }
+
+            function printPathFromHref(href) {
+                if (!href) {
+                    return '';
+                }
+                try {
+                    var url = new URL(href, window.location.origin);
+                    return withHtmlPrintParam(url.pathname + (url.search || ''));
+                } catch (err) {
+                    return withHtmlPrintParam(String(href).split('#')[0]);
+                }
+            }
+
+            function bindFrameAfterPrint() {
+                if (!frame || !frame.contentWindow || frameAfterPrintBound) {
+                    return;
+                }
+                try {
+                    frame.contentWindow.addEventListener('afterprint', function () {
+                        closePrintOverlayAndOpenNewInvoice();
+                    });
+                    frameAfterPrintBound = true;
+                } catch (err) {}
+            }
+
+            function triggerFramePrint() {
+                if (!frame) {
+                    return;
+                }
+                bindFrameAfterPrint();
+                try {
+                    if (frame.contentWindow) {
+                        frame.contentWindow.focus();
+                        frame.contentWindow.print();
+                        return;
+                    }
+                } catch (err) {}
+                if (frame.src && frame.src !== 'about:blank') {
+                    window.open(frame.src, '_blank');
+                }
+            }
+
+            function scheduleFramePrint() {
+                printPending = true;
+                if (printTimer) {
+                    window.clearTimeout(printTimer);
+                }
+                printTimer = window.setTimeout(function () {
+                    if (!printPending) {
+                        return;
+                    }
+                    printPending = false;
+                    triggerFramePrint();
+                }, 350);
+            }
+
+            function closePayPrintOverlay() {
+                printPending = false;
+                if (printTimer) {
+                    window.clearTimeout(printTimer);
+                    printTimer = null;
+                }
+                if (!overlay) {
+                    return;
+                }
+                overlay.hidden = true;
+                overlay.setAttribute('aria-hidden', 'true');
+                overlay.style.display = 'none';
+                if (frame) {
+                    frame.src = 'about:blank';
+                }
+                frameAfterPrintBound = false;
+            }
+
+            function closePrintOverlayAndOpenNewInvoice() {
+                if (closingToNew) {
+                    return;
+                }
+                closingToNew = true;
+                var newUrl = overlay
+                    ? String(overlay.getAttribute('data-new-invoice-url') || '/supplier-invoices/create')
+                    : '/supplier-invoices/create';
+                closePayPrintOverlay();
+                window.location.replace(newUrl);
+            }
+
+            function openPharmacyPrintOverlay(path, options) {
+                options = options || {};
+                if (!overlay || !frame || !path) {
+                    return false;
+                }
+                path = withHtmlPrintParam(path);
+                var autoPrint = options.autoPrint !== false;
+                closingToNew = false;
+                overlay.hidden = false;
+                overlay.setAttribute('aria-hidden', 'false');
+                overlay.style.display = 'flex';
+                printPending = autoPrint;
+                frameAfterPrintBound = false;
+
+                frame.onload = function () {
+                    bindFrameAfterPrint();
+                    if (autoPrint) {
+                        scheduleFramePrint();
+                    }
+                };
+
+                if (frame.getAttribute('src') === path) {
+                    bindFrameAfterPrint();
+                    if (autoPrint) {
+                        scheduleFramePrint();
+                    }
+                    return true;
+                }
+                frame.src = path;
+                return true;
+            }
+
+            window.closePharmacyPrintOverlay = closePrintOverlayAndOpenNewInvoice;
+            window.openPharmacyPrintOverlay = openPharmacyPrintOverlay;
+
+            var closeBtn = document.getElementById('pay-print-overlay-close');
+            if (closeBtn) {
+                closeBtn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    closePrintOverlayAndOpenNewInvoice();
+                });
+            }
+
+            var overlayPrintBtn = document.getElementById('pay-print-overlay-print');
+            if (overlayPrintBtn) {
+                overlayPrintBtn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    triggerFramePrint();
+                });
+            }
+
+            var invoicePrintBtn = document.getElementById('btn-print-invoice');
+            if (invoicePrintBtn) {
+                invoicePrintBtn.addEventListener('click', function (e) {
+                    if (invoicePrintBtn.getAttribute('data-print-overlay') !== '1') {
+                        return;
+                    }
+                    e.preventDefault();
+                    var path = printPathFromHref(invoicePrintBtn.getAttribute('href'))
+                        || (overlay ? overlay.getAttribute('data-current-print-path') : '');
+                    openPharmacyPrintOverlay(path, { autoPrint: true });
+                });
+            }
+
+            window.addEventListener('message', function (event) {
+                var data = event.data || {};
+                if (data.type === 'pharmacy-print-done') {
+                    closePrintOverlayAndOpenNewInvoice();
+                }
+            });
+
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && overlay && !overlay.hidden) {
+                    closePrintOverlayAndOpenNewInvoice();
+                }
+            });
+
+            var autoPath = overlay ? String(overlay.getAttribute('data-auto-print-path') || '') : '';
+            if (!autoPath) {
+                try {
+                    var storedPayPrintId = sessionStorage.getItem('si_print_after_pay_id');
+                    if (storedPayPrintId) {
+                        sessionStorage.removeItem('si_print_after_pay_id');
+                        autoPath = '/supplier-invoices/' + encodeURIComponent(storedPayPrintId) + '/print?html=1';
+                    }
+                } catch (err) {}
+            } else {
+                try {
+                    sessionStorage.removeItem('si_print_after_pay_id');
+                } catch (err) {}
+            }
+            if (autoPath) {
+                openPharmacyPrintOverlay(autoPath, { autoPrint: true });
+            }
+        })();
+        </script>
     @endif
 
 </div>
@@ -2031,7 +2273,17 @@
         if (e.key === 'F10') {
             e.preventDefault();
             @if ($invoice->exists)
-                window.open(@json(route('supplier-invoices.print', $invoice)), '_blank');
+                @php
+                    $f10PrintUrl = route('supplier-invoices.print', $invoice);
+                    $f10PrintPath = rtrim((string) parse_url($f10PrintUrl, PHP_URL_PATH), '/').'?html=1';
+                @endphp
+                if (window.pharmacyPayFlow && typeof window.pharmacyPayFlow.openPrintWizard === 'function') {
+                    window.pharmacyPayFlow.openPrintWizard();
+                } else if (typeof window.openPharmacyPrintOverlay === 'function') {
+                    window.openPharmacyPrintOverlay(@json($f10PrintPath), { autoPrint: true });
+                } else {
+                    window.open(@json($f10PrintUrl), '_blank');
+                }
             @endif
         }
     });

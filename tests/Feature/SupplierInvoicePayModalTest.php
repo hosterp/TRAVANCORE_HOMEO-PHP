@@ -252,9 +252,8 @@ class SupplierInvoicePayModalTest extends TestCase
         $this->assertSame('draft', $invoice->fresh()->state);
 
         $ok = $this->post(route('supplier-invoices.pay', $invoice), $payload + ['staff_password' => 'staff123']);
-        $ok->assertRedirect(route('supplier-invoices.edit', $invoice));
-        $ok->assertSessionMissing('open_print_after_pay');
-        $ok->assertSessionMissing('print_after_pay_id');
+        $ok->assertRedirect(route('supplier-invoices.create', ['print_paid' => $invoice->id]));
+        $ok->assertSessionHas('print_after_pay_id', $invoice->id);
 
         $invoice->refresh();
         $this->assertSame('paid', $invoice->state);
@@ -267,14 +266,12 @@ class SupplierInvoicePayModalTest extends TestCase
 
         $after = $this->followRedirects($ok);
         $after->assertOk();
-        // Paid form — no print-preview overlay / Close·New Invoice after payment (FTC-206).
-        $after->assertDontSee('pay-print-overlay');
-        $after->assertDontSee('pay-print-overlay-print');
-        $after->assertDontSee('pay-print-overlay-close');
-        $after->assertDontSee('Close / New Invoice');
-        $after->assertDontSee('window.open(printUrl');
-        $after->assertSee('name="validated_by"', false);
-        $after->assertSee('value="'.$user->name.'"', false);
+        $after->assertSee('id="pay-print-overlay"', false);
+        $after->assertSee('pay-print-overlay-print', false);
+        $after->assertSee('pay-print-overlay-close', false);
+        $after->assertSee('Close / New Invoice', false);
+        $after->assertSee('si_print_after_pay_id', false);
+        $after->assertSee('/supplier-invoices/'.$invoice->id.'/print?html=1', false);
     }
 
     public function test_pay_sets_validated_by_to_logged_in_user_name(): void
@@ -306,7 +303,8 @@ class SupplierInvoicePayModalTest extends TestCase
             'staff_password' => 'staff123',
         ]);
 
-        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
+        $response->assertRedirect(route('supplier-invoices.create', ['print_paid' => $invoice->id]));
+        $response->assertSessionHas('print_after_pay_id', $invoice->id);
         $this->assertSame('paid', $invoice->fresh()->state);
         $this->assertSame($user->name, $invoice->fresh()->validated_by);
 
@@ -370,43 +368,13 @@ class SupplierInvoicePayModalTest extends TestCase
             'remarks' => 'Retry after stock already created',
         ]);
 
-        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
-        $response->assertSessionMissing('open_print_after_pay');
+        $response->assertRedirect(route('supplier-invoices.create', ['print_paid' => $invoice->id]));
+        $response->assertSessionHas('print_after_pay_id', $invoice->id);
         $this->assertSame('paid', $invoice->fresh()->state);
         $this->assertSame(1, EntryStock::query()->where('line_uid', $lineUid)->count());
     }
 
-    public function test_paid_form_has_no_print_preview_or_close_new_invoice_buttons(): void
-    {
-        $user = User::where('email', 'admin@homeo.local')->first()
-            ?? User::factory()->create(['email' => 'admin@homeo.local']);
-
-        $this->actingAs($user);
-
-        $invoice = SupplierInvoice::query()->create([
-            'pharmacy_supplier_id' => $this->supplierId(),
-            'invoice_date' => now()->toDateString(),
-            'state' => 'paid',
-            'total' => 100,
-            'balance' => 0,
-        ]);
-
-        $response = $this->withSession([
-            'open_print_after_pay' => true,
-            'print_after_pay_id' => $invoice->id,
-        ])->get(route('supplier-invoices.edit', $invoice));
-
-        $response->assertOk();
-        $response->assertDontSee('id="pay-print-overlay"', false);
-        $response->assertDontSee('pay-print-overlay-print');
-        $response->assertDontSee('pay-print-overlay-close');
-        $response->assertDontSee('Close / New Invoice');
-        $response->assertDontSee('window.open(printUrl');
-        // Standard Print Invoice action remains available; overlay chrome does not.
-        $response->assertSee('Print Invoice (F10)', false);
-    }
-
-    public function test_create_ignores_legacy_print_paid_query(): void
+    public function test_create_with_print_paid_opens_pay_print_overlay(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -423,12 +391,14 @@ class SupplierInvoicePayModalTest extends TestCase
 
         $response = $this->get(route('supplier-invoices.create', ['print_paid' => $paidId]));
         $response->assertRedirect();
-        $response->assertSessionMissing('print_after_pay_id');
-        $response->assertSessionMissing('open_print_after_pay');
+        $response->assertSessionHas('print_after_pay_id', $paidId);
 
         $edit = $this->followRedirects($response);
         $edit->assertOk();
-        $edit->assertDontSee('pay-print-overlay');
-        $edit->assertDontSee('Close / New Invoice');
+        $edit->assertSee('id="pay-print-overlay"', false);
+        $edit->assertSee('pay-print-overlay-print', false);
+        $edit->assertSee('pay-print-overlay-close', false);
+        $edit->assertSee('Close / New Invoice', false);
+        $edit->assertSee('/supplier-invoices/'.$paidId.'/print?html=1', false);
     }
 }

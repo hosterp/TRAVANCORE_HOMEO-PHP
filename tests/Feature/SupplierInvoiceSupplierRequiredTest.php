@@ -142,8 +142,8 @@ class SupplierInvoiceSupplierRequiredTest extends TestCase
             'staff_password' => 'staff123',
         ]);
 
-        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
-        $response->assertSessionMissing('open_print_after_pay');
+        $response->assertRedirect(route('supplier-invoices.create', ['print_paid' => $invoice->id]));
+        $response->assertSessionHas('print_after_pay_id', $invoice->id);
         $this->assertSame('paid', $invoice->fresh()->state);
     }
 }

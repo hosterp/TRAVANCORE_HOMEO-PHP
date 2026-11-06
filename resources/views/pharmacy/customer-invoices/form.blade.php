@@ -626,13 +626,18 @@
         && ! $isPaidInvoice
         && in_array($invoiceState, ['open', 'holding', 'posted'], true);
     $isFormReadonly = $isPaidInvoice || $isMovedToHolding || $isOpenHoldingReadonly;
+    // Use denormalized credit columns for the full catalog (avoids 2 SUM queries × every customer).
+    // Live effectiveCreditUsed() only for the selected customer so the banner can exclude this invoice.
     $customersCatalog = ($customers ?? collect())->map(function ($c) use ($invoice) {
-        // Exclude the invoice being edited so the banner can project its total once.
-        $exceptId = ((int) $c->id === (int) $invoice->pharmacy_customer_id && $invoice->exists)
-            ? (int) $invoice->id
-            : null;
-        $optionUsed = $c->effectiveCreditUsed($exceptId);
-        $optionRemaining = max(0, round($c->creditLimitValue() - $optionUsed, 2));
+        $isSelected = $invoice->exists
+            && (int) $c->id === (int) $invoice->pharmacy_customer_id;
+        if ($isSelected) {
+            $optionUsed = $c->effectiveCreditUsed((int) $invoice->id);
+            $optionRemaining = max(0, round($c->creditLimitValue() - $optionUsed, 2));
+        } else {
+            $optionUsed = round((float) ($c->credit_used_amount ?? 0), 2);
+            $optionRemaining = round((float) ($c->credit_remaining_amount ?? max(0, $c->creditLimitValue() - $optionUsed)), 2);
+        }
 
         return [
             'id' => $c->id,

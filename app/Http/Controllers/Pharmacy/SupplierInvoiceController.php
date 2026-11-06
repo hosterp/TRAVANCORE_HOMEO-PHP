@@ -198,11 +198,15 @@ class SupplierInvoiceController extends Controller
 
         $redirect = redirect()->route('supplier-invoices.edit', $invoice);
 
-        // Reflash status only — do not revive the old pay→create print-preview overlay.
-        foreach (['status', 'success'] as $flashKey) {
+        // create() always redirects to edit — reflash so pay→create→edit keeps print overlay data.
+        foreach (['status', 'success', 'print_after_pay_id'] as $flashKey) {
             if (session()->has($flashKey)) {
                 $redirect->with($flashKey, session($flashKey));
             }
+        }
+
+        if ($request->filled('print_paid')) {
+            $redirect->with('print_after_pay_id', (int) $request->query('print_paid'));
         }
 
         return $redirect;
@@ -378,11 +382,11 @@ class SupplierInvoiceController extends Controller
             return back()->withErrors(['pay' => $e->getMessage()]);
         }
 
-        // Stay on the paid bill. No print-preview overlay / Close·New Invoice chrome (FTC-205/206).
-        // Users print via Print Invoice (F10) when they want it.
+        // Same as customer invoice: new draft first, then print overlay for the paid bill.
         return redirect()
-            ->route('supplier-invoices.edit', $supplierInvoice)
-            ->with('status', 'Payment registered.');
+            ->route('supplier-invoices.create', ['print_paid' => $supplierInvoice->id])
+            ->with('status', 'Payment registered.')
+            ->with('print_after_pay_id', $supplierInvoice->id);
     }
 
     public function cancel(SupplierInvoice $supplierInvoice): RedirectResponse
