@@ -134,6 +134,6 @@ class SupplierMenuNavTest extends TestCase
             ->assertSee('>New Order</th>', false)
             ->assertSee('Add a line')
             ->assertSee('appendManualOrderLine', false)
-            ->assertSee('Set filters and click Stock Load.');
+            ->assertSee('Select a Supplier, set filters, and click Stock Load.');
     }
 }

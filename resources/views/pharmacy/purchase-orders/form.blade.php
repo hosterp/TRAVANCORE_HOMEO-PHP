@@ -615,9 +615,13 @@
                                 @if ($isConfirmed)
                                     Confirmed order lines are on the Orders tab.
                                 @elseif ($loadStock)
-                                    No stock rows matched these filters.
+                                    @if (empty($filters['pharmacy_supplier_id']))
+                                        Select a Supplier, then click Stock Load.
+                                    @else
+                                        No stock rows matched these filters for this supplier.
+                                    @endif
                                 @else
-                                    Set filters and click Stock Load.
+                                    Select a Supplier, set filters, and click Stock Load.
                                 @endif
                             </td>
                         </tr>
@@ -860,6 +864,12 @@
 
     if (stockLoadBtn && loadForm) {
         stockLoadBtn.addEventListener('click', function () {
+            var supplier = document.getElementById('po-supplier');
+            if (!supplier || !String(supplier.value || '').trim()) {
+                window.alert('Select a Supplier before Stock Load.');
+                focusComboboxSearch('po-supplier');
+                return;
+            }
             copyFiltersToLoadForm();
             loadForm.submit();
         });

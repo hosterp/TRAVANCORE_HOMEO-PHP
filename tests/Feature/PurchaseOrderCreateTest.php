@@ -12,6 +12,8 @@ use App\Models\PharmacyRack;
 use App\Models\PharmacySupplier;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
+use App\Models\SupplierInvoice;
+use App\Models\SupplierInvoiceLine;
 use App\Models\User;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -223,6 +225,119 @@ class PurchaseOrderCreateTest extends TestCase
         $this->assertSame(3.0, (float) $order->lines()->first()->qty);
     }
 
+    public function test_stock_load_filters_by_supplier_posted_bills_only(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplierA = PharmacySupplier::query()->create(['name' => 'Stock Load A '.uniqid()]);
+        $supplierB = PharmacySupplier::query()->create(['name' => 'Stock Load B '.uniqid()]);
+        $medicineA = PharmacyMedicine::query()->create([
+            'name' => 'Stock Load Med A '.uniqid(),
+            'can_be_purchased' => true,
+        ]);
+        $medicineB = PharmacyMedicine::query()->create([
+            'name' => 'Stock Load Med B '.uniqid(),
+            'can_be_purchased' => true,
+        ]);
+        $uidA = (string) Str::uuid();
+        $uidB = (string) Str::uuid();
+        $uidDraft = (string) Str::uuid();
+
+        $invoiceA = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplierA->id,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'posted',
+            'total' => 100,
+        ]);
+        SupplierInvoiceLine::query()->create([
+            'supplier_invoice_id' => $invoiceA->id,
+            'medicine_id' => $medicineA->id,
+            'received_qty' => 10,
+            'qty' => 10,
+            'line_uid' => $uidA,
+        ]);
+        EntryStock::query()->create([
+            'medicine_id' => $medicineA->id,
+            'stock' => 10,
+            'item_qty' => 10,
+            'hold_qty' => 0,
+            'stock_date' => now()->toDateString(),
+            'line_uid' => $uidA,
+        ]);
+
+        $invoiceB = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplierB->id,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'paid',
+            'total' => 50,
+        ]);
+        SupplierInvoiceLine::query()->create([
+            'supplier_invoice_id' => $invoiceB->id,
+            'medicine_id' => $medicineB->id,
+            'received_qty' => 5,
+            'qty' => 5,
+            'line_uid' => $uidB,
+        ]);
+        EntryStock::query()->create([
+            'medicine_id' => $medicineB->id,
+            'stock' => 5,
+            'item_qty' => 5,
+            'hold_qty' => 0,
+            'stock_date' => now()->toDateString(),
+            'line_uid' => $uidB,
+        ]);
+
+        $draft = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplierA->id,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+            'total' => 20,
+        ]);
+        SupplierInvoiceLine::query()->create([
+            'supplier_invoice_id' => $draft->id,
+            'medicine_id' => $medicineA->id,
+            'received_qty' => 2,
+            'qty' => 2,
+            'line_uid' => $uidDraft,
+        ]);
+        EntryStock::query()->create([
+            'medicine_id' => $medicineA->id,
+            'stock' => 2,
+            'item_qty' => 2,
+            'hold_qty' => 0,
+            'stock_date' => now()->toDateString(),
+            'line_uid' => $uidDraft,
+            'batch' => 'DRAFT-ONLY',
+        ]);
+
+        $withoutSupplier = $this->get(route('purchase-orders.create', [
+            'tab' => 'stock',
+            'load' => 1,
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+        ]));
+        $withoutSupplier->assertOk();
+        $withoutSupplier->assertSee('Select a Supplier, then click Stock Load.');
+        $withoutSupplier->assertDontSee($medicineA->name, false);
+        $withoutSupplier->assertDontSee($medicineB->name, false);
+
+        $loaded = $this->get(route('purchase-orders.create', [
+            'tab' => 'stock',
+            'load' => 1,
+            'pharmacy_supplier_id' => $supplierA->id,
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+        ]));
+        $loaded->assertOk();
+        $loaded->assertSee($medicineA->name, false);
+        $loaded->assertDontSee($medicineB->name, false);
+        $loaded->assertDontSee('DRAFT-ONLY', false);
+        $loaded->assertSee('Select a Supplier before Stock Load.', false);
+    }
+
     public function test_create_form_uses_editable_master_combobox_fields(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
@@ -258,5 +373,7 @@ class PurchaseOrderCreateTest extends TestCase
         $response->assertSee('clip-path: inset(50%)', false);
         $response->assertSee('min-width: 0 !important', false);
         $response->assertSee('select:not(.invoice-master-select-sr)', false);
+        $response->assertSee('Select a Supplier before Stock Load.', false);
+        $response->assertSee('Select a Supplier, set filters, and click Stock Load.');
     }
 }

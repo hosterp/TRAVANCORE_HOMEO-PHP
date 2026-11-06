@@ -623,13 +623,38 @@ class PurchaseOrderController extends Controller
     }
 
     /**
+     * Stock Load: only batches received on posted/paid supplier bills for the selected supplier.
+     *
      * @param  array<string, mixed>  $filters
      * @return Collection<int, EntryStock>
      */
     private function filteredStocks(array $filters)
     {
+        $supplierId = ! empty($filters['pharmacy_supplier_id'])
+            ? (int) $filters['pharmacy_supplier_id']
+            : null;
+
+        // Supplier is required — without it Stock Load must not leak other vendors' batches.
+        if ($supplierId === null) {
+            return collect();
+        }
+
         return EntryStock::query()
             ->with(['medicine', 'potency', 'company', 'group', 'packing', 'rack'])
+            ->whereIn('line_uid', function ($query) use ($supplierId) {
+                $query->select('supplier_invoice_lines.line_uid')
+                    ->from('supplier_invoice_lines')
+                    ->join(
+                        'supplier_invoices',
+                        'supplier_invoices.id',
+                        '=',
+                        'supplier_invoice_lines.supplier_invoice_id'
+                    )
+                    ->where('supplier_invoices.pharmacy_supplier_id', $supplierId)
+                    ->whereIn('supplier_invoices.state', ['posted', 'paid'])
+                    ->whereNotNull('supplier_invoice_lines.line_uid')
+                    ->where('supplier_invoice_lines.line_uid', '!=', '');
+            })
             ->when(! empty($filters['medicine_id']), fn ($q) => $q->where('medicine_id', $filters['medicine_id']))
             ->when(! empty($filters['potency_id']), fn ($q) => $q->where('potency_id', $filters['potency_id']))
             ->when(! empty($filters['company_id']), fn ($q) => $q->where('company_id', $filters['company_id']))
