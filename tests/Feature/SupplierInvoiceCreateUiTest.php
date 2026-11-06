@@ -149,6 +149,8 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('Balance');
         $response->assertSee('Load Invoice Line');
         $response->assertSee('Add a line');
+        $response->assertSee('copyCompanyFromPreviousLine', false);
+        $response->assertSee('previousInvoiceLineRow', false);
         $response->assertSee('Discard');
         $response->assertSee('id="discard-form"', false);
         $response->assertSee('Draft');

@@ -116,6 +116,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('>Rack</th>', false);
         $response->assertSee('name="lines[0][rack_id]"', false);
         $response->assertSee('Add a line');
+        $response->assertSee('copyCompanyFromPreviousLine', false);
+        $response->assertSee('previousInvoiceLineRow', false);
         $response->assertDontSee('Select Holding Invoice');
         $response->assertSee('Select Hold Bill');
         $response->assertSee('id="select-hold-bill-search"', false);

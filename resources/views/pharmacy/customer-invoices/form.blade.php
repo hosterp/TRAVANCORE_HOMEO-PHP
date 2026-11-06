@@ -5148,6 +5148,45 @@
         }
     });
 
+    function previousInvoiceLineRow(row) {
+        var prev = row ? row.previousElementSibling : null;
+        while (prev && !prev.classList.contains('invoice-line-row')) {
+            prev = prev.previousElementSibling;
+        }
+
+        return prev;
+    }
+
+    /**
+     * Carry Company from the previous invoice line onto an empty company cell
+     * (same-customer multi-line entry — user asked for auto-fetch from prior line).
+     */
+    function copyCompanyFromPreviousLine(row) {
+        if (!row) {
+            return;
+        }
+        var companySelect = row.querySelector('.js-line-company');
+        if (!companySelect || String(companySelect.value || '').trim() !== '') {
+            return;
+        }
+        var prev = previousInvoiceLineRow(row);
+        if (!prev) {
+            return;
+        }
+        var prevCompany = prev.querySelector('.js-line-company');
+        var prevValue = prevCompany ? String(prevCompany.value || '').trim() : '';
+        if (!prevValue) {
+            return;
+        }
+        var label = null;
+        if (prevCompany.selectedIndex >= 0 && prevCompany.options[prevCompany.selectedIndex]) {
+            label = prevCompany.options[prevCompany.selectedIndex].textContent;
+        }
+        setSelectValue(companySelect, prevValue, label);
+        companySelect.dispatchEvent(new Event('change', { bubbles: true }));
+        syncLineRequiredFlags(row);
+    }
+
     function addLine() {
         var tbody = document.getElementById('invoice-lines-body');
         var tpl = document.getElementById('invoice-line-row-tpl');
@@ -5159,9 +5198,20 @@
         tbody.insertAdjacentHTML('beforeend', html);
         var row = tbody.lastElementChild;
         bindLineRow(row);
+        copyCompanyFromPreviousLine(row);
         syncLineRequiredFlags(row);
         return row;
     }
+
+    // Pre-rendered / next blank rows: fill Company when the user moves onto the line.
+    form.addEventListener('focusin', function (e) {
+        var row = e.target && e.target.closest
+            ? e.target.closest('#invoice-lines-body .invoice-line-row')
+            : null;
+        if (row) {
+            copyCompanyFromPreviousLine(row);
+        }
+    });
 
     function focusNextRowProduct(fromField) {
         var row = fromField.closest('.invoice-line-row');
