@@ -3845,10 +3845,9 @@
             return -1;
         }
 
-        var linkHasCombination = !!(link.potency_id || link.packing_id || link.company_id);
         var lineHasCombination = !!(potencyId && packingId && companyId);
-        // Medicine-only Group Link rows wait until the line combination is complete.
-        if (!linkHasCombination && !lineHasCombination) {
+        // Cross-check only after Potency + Pack + Company are entered on the line.
+        if (!lineHasCombination) {
             return -1;
         }
 
@@ -4025,18 +4024,17 @@
             return;
         }
 
+        // Prefer an already-chosen Group only as a tie-break — never invent Group from Product alone.
         var preferredGroupId = groupSelect.value || '';
-        if (!preferredGroupId) {
-            var medicineOption = medicineSelect.options[medicineSelect.selectedIndex];
-            preferredGroupId = medicineOption ? (medicineOption.getAttribute('data-group-id') || '') : '';
-        }
 
         var potencyId = potencySelect ? potencySelect.value : '';
+        var packingId = packingSelect ? packingSelect.value : '';
+        var companyId = companySelect ? companySelect.value : '';
         var match = findBestGroupProductMatch(
             medicineSelect.value,
             potencyId,
-            packingSelect ? packingSelect.value : '',
-            companySelect ? companySelect.value : '',
+            packingId,
+            companyId,
             preferredGroupId
         );
 
@@ -4079,13 +4077,9 @@
             return;
         }
 
-        // No combination match → if Group is known (seeded / chosen), use header tax/HSN.
-        var groupId = groupSelect.value || preferredGroupId;
-        if (groupId) {
-            if (!groupSelect.value) {
-                setSelectValue(groupSelect, groupId);
-            }
-            applyResolvedTaxHsn(taxInput, hsnInput, groupId, null, null, potencyId);
+        // No combination match → Tax/HSN from group header only when Group was chosen manually.
+        if (groupSelect.value) {
+            applyResolvedTaxHsn(taxInput, hsnInput, groupSelect.value, null, null, potencyId);
         }
 
         // FTC-181: Customer Group Discount for matching company/group/potency/packing.
@@ -4097,31 +4091,8 @@
         if (!row) {
             return;
         }
-        var medicineSelect = row.querySelector('.js-line-medicine');
-        var groupSelect = row.querySelector('.js-line-group');
-        if (!medicineSelect || !groupSelect || !medicineSelect.value) {
-            resolveLineGroupTaxAndHsn(row);
-            return;
-        }
-
-        // Seed potency/pack/company/group from the medicine's Group Link row (not tax/HSN from blank link cells).
-        if (options.seedFromMedicine) {
-            var preferredGroupId = groupSelect.value || '';
-            if (!preferredGroupId) {
-                var medicineOption = medicineSelect.options[medicineSelect.selectedIndex];
-                preferredGroupId = medicineOption ? (medicineOption.getAttribute('data-group-id') || '') : '';
-            }
-            var seed = findMedicineSeedLink(medicineSelect.value, preferredGroupId);
-            if (seed && seed.link) {
-                setSelectValue(groupSelect, seed.groupId);
-                setSelectValue(row.querySelector('.js-line-potency'), seed.link.potency_id);
-                setSelectValue(row.querySelector('.js-line-packing'), seed.link.packing_id);
-                setSelectValue(row.querySelector('.js-line-company'), seed.link.company_id);
-            } else if (preferredGroupId) {
-                setSelectValue(groupSelect, preferredGroupId);
-            }
-        }
-
+        // Do not pre-fill Group / masters from Product alone.
+        // Cross-check entered Potency + Pack + Company against Group Link, then fill Group/Tax/HSN.
         resolveLineGroupTaxAndHsn(row);
     }
 
@@ -4129,17 +4100,8 @@
         if (!row) {
             return;
         }
-        var medicineSelect = row.querySelector('.js-line-medicine');
-        var groupSelect = row.querySelector('.js-line-group');
-        if (!medicineSelect || !groupSelect) {
-            return;
-        }
-        var option = medicineSelect.options[medicineSelect.selectedIndex];
-        var groupId = option ? (option.getAttribute('data-group-id') || '') : '';
-        if (groupId) {
-            setSelectValue(groupSelect, groupId);
-        }
-        applyGroupProductLink(row, { seedFromMedicine: true });
+        // Product alone must not set Group / Tax / HSN — wait for combination match.
+        applyGroupProductLink(row, { seedFromMedicine: false });
     }
 
     function bindMedicineMasterLink(row) {
@@ -6385,18 +6347,8 @@
         setSelectValue(row.querySelector('.js-line-potency'), stock.potency_id, stock.potency_name);
         setSelectValue(row.querySelector('.js-line-company'), stock.company_id, stock.company_name);
         setSelectValue(row.querySelector('.js-line-packing'), stock.packing_id, stock.packing_name);
-        var groupId = stock.group_id || '';
-        var groupName = stock.group_name || null;
-        if (!groupId) {
-            var medicineSelect = row.querySelector('.js-line-medicine');
-            var medicineOpt = medicineSelect && medicineSelect.selectedIndex >= 0
-                ? medicineSelect.options[medicineSelect.selectedIndex]
-                : null;
-            if (medicineOpt && medicineOpt.getAttribute('data-group-id')) {
-                groupId = medicineOpt.getAttribute('data-group-id');
-            }
-        }
-        setSelectValue(row.querySelector('.js-line-group'), groupId, groupName);
+        // Keep batch group if present; otherwise leave blank until Group Link combination matches.
+        setSelectValue(row.querySelector('.js-line-group'), stock.group_id || '', stock.group_name || null);
         setSelectValue(row.querySelector('.js-line-rack'), stock.rack_id, stock.rack_name);
 
         var batchEl = row.querySelector('.js-line-batch');
@@ -6432,6 +6384,9 @@
             unitP.value = stock.mrp;
         }
 
+        // Configured Group / Group Link → fill Group + Tax/HSN when stock left them blank.
+        resolveLineGroupTaxAndHsn(row);
+        applyCustomerGroupDiscountToRow(row);
         syncLineRequiredFlags(row);
         calcLineRow(row);
         return row;

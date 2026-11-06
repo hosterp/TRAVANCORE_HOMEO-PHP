@@ -12,9 +12,10 @@ use Illuminate\Support\Collection;
  * Resolves Group / Tax / HSN for supplier and customer invoice lines from Group master
  * "Group Link" (product-wise) and "Potency Link" rows — same rules as the SI/CI form JS.
  *
- * On product pick, seed potency/pack/company/group from the Group Link row. Tax/HSN come from
- * the link when set; blank link tax/HSN (FTC-177.1) fall back to Potency Link then group header.
- * Priority: product link combination → potency link → group header (when Group is known).
+ * Product alone never sets Group / Tax / HSN. After Potency + Pack + Company are entered,
+ * cross-check Group Link combinations; only a match fills Group / Tax / HSN. Blank link
+ * tax/HSN (FTC-177.1) fall back to Potency Link then group header. Priority: product link
+ * combination → potency link → group header (only when Group was chosen explicitly).
  */
 class GroupWiseLinkResolver
 {
@@ -41,8 +42,8 @@ class GroupWiseLinkResolver
     }
 
     /**
-     * Seed empty potency/pack/company/group from the medicine's Group Link row
-     * (does not copy blank link tax/HSN — those come from resolve()).
+     * Optionally seed empty potency/pack/company from the medicine's Group Link row.
+     * Never seeds group_id — Group / Tax / HSN come only from resolve() after a combination match.
      *
      * @return array{
      *     group_id: int|null,
@@ -80,14 +81,16 @@ class GroupWiseLinkResolver
                 ->first();
         }
 
-        // No Group Link row → do not invent group from medicine master alone.
-        // Potency Link resolution must be free to set the correct group (FTC-522).
+        // No Group Link row → do not invent Group / masters from Product alone.
+        // Group / Tax / HSN are applied only after a combination match in resolve().
         if ($link === null) {
             return $empty;
         }
 
+        // Seed potency/pack/company from the link for convenience — never Group here.
+        // Group is set only when resolve() confirms the entered combination.
         return [
-            'group_id' => (int) $link->pharmacy_group_id,
+            'group_id' => null,
             'potency_id' => $link->potency_id ? (int) $link->potency_id : null,
             'packing_id' => $link->packing_id ? (int) $link->packing_id : null,
             'company_id' => $link->company_id ? (int) $link->company_id : null,
@@ -135,14 +138,13 @@ class GroupWiseLinkResolver
             return $this->valuesFromPotencyLink($potencyMatch);
         }
 
-        // No combination match — still apply group header tax/HSN when Group is known
-        // (seeded from Group Link or chosen on the line / medicine master).
-        $headerGroupId = $explicitGroupId ?: $scoringGroupId;
-        if ($headerGroupId) {
-            $group = PharmacyGroup::query()->find($headerGroupId);
+        // No link match — apply group header Tax/HSN only when Group was chosen explicitly
+        // on the line (never from Product master alone).
+        if ($explicitGroupId) {
+            $group = PharmacyGroup::query()->find($explicitGroupId);
 
             return [
-                'group_id' => $headerGroupId,
+                'group_id' => $explicitGroupId,
                 'tax' => $group !== null ? (float) $group->tax : null,
                 'hsn' => $group?->hsn,
             ];
@@ -274,10 +276,9 @@ class GroupWiseLinkResolver
             return -1;
         }
 
-        $linkHasCombination = filled($link->potency_id) || filled($link->packing_id) || filled($link->company_id);
         $lineHasCombination = $potencyId && $packingId && $companyId;
-        // Medicine-only Group Link rows must wait until the line combination is complete.
-        if (! $linkHasCombination && ! $lineHasCombination) {
+        // Cross-check only after Potency + Pack + Company are entered on the line.
+        if (! $lineHasCombination) {
             return -1;
         }
 

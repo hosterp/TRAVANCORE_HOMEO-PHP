@@ -76,13 +76,15 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
             'is_available' => true,
         ]);
         $potency = PharmacyPotency::query()->create(['name' => 'GWL Header Pot '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'GWL Header Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'GWL Header Co '.uniqid()]);
 
         PharmacyGroupProductLink::query()->create([
             'pharmacy_group_id' => $group->id,
             'medicine_id' => $medicine->id,
             'potency_id' => $potency->id,
-            'packing_id' => null,
-            'company_id' => null,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
             'tax' => 0,
             'hsn' => null,
         ]);
@@ -90,6 +92,8 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
         $resolved = app(GroupWiseLinkResolver::class)->resolve(
             $medicine->id,
             $potency->id,
+            $packing->id,
+            $company->id,
         );
 
         $this->assertSame($group->id, $resolved['group_id']);
@@ -97,7 +101,7 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
         $this->assertSame('3006', $resolved['hsn']);
     }
 
-    public function test_resolver_uses_group_header_when_medicine_has_group_but_no_link(): void
+    public function test_resolver_does_not_use_group_from_medicine_alone_without_link_or_explicit_group(): void
     {
         $group = PharmacyGroup::query()->create([
             'name' => 'GWL Header Only '.uniqid(),
@@ -114,9 +118,17 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
 
         $resolved = app(GroupWiseLinkResolver::class)->resolve($medicine->id);
 
-        $this->assertSame($group->id, $resolved['group_id']);
-        $this->assertSame(12.0, $resolved['tax']);
-        $this->assertSame('3025', $resolved['hsn']);
+        $this->assertNull($resolved['group_id']);
+        $this->assertNull($resolved['tax']);
+        $this->assertNull($resolved['hsn']);
+
+        $explicit = app(GroupWiseLinkResolver::class)->resolve(
+            $medicine->id,
+            preferredGroupId: $group->id,
+        );
+        $this->assertSame($group->id, $explicit['group_id']);
+        $this->assertSame(12.0, $explicit['tax']);
+        $this->assertSame('3025', $explicit['hsn']);
     }
 
     public function test_resolver_uses_header_until_medicine_only_link_combination_complete(): void
@@ -147,11 +159,11 @@ class GroupWiseLinkSupplierInvoiceTest extends TestCase
             'hsn' => '3027',
         ]);
 
-        // Incomplete line → group header defaults (not the link tax/HSN yet).
+        // Incomplete line → no Group/Tax/HSN until Potency + Pack + Company are entered.
         $incomplete = app(GroupWiseLinkResolver::class)->resolve($medicine->id);
-        $this->assertSame($group->id, $incomplete['group_id']);
-        $this->assertSame(12.0, $incomplete['tax']);
-        $this->assertSame('3026', $incomplete['hsn']);
+        $this->assertNull($incomplete['group_id']);
+        $this->assertNull($incomplete['tax']);
+        $this->assertNull($incomplete['hsn']);
 
         $complete = app(GroupWiseLinkResolver::class)->resolve(
             $medicine->id,

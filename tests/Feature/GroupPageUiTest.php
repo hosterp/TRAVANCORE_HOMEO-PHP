@@ -8,6 +8,7 @@ use App\Models\PharmacyMedicine;
 use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
 use App\Models\User;
+use App\Support\PharmacyMasterOptions;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
@@ -84,6 +85,12 @@ class GroupPageUiTest extends TestCase
         $packing = PharmacyPacking::query()->create(['name' => 'GL PACK '.uniqid()]);
         $company = PharmacyCompany::query()->create(['name' => 'GL CO '.uniqid()]);
 
+        // Warm stale cache (medicine has no group yet) — store must invalidate it.
+        PharmacyMasterOptions::forgetAll();
+        $stale = PharmacyMasterOptions::sellableMedicines()->firstWhere('id', $medicine->id);
+        $this->assertNotNull($stale);
+        $this->assertNull($stale->pharmacy_group_id);
+
         $name = 'GROUP LINK '.uniqid();
         $store = $this->post(route('masters.groups.store'), [
             'name' => $name,
@@ -105,5 +112,11 @@ class GroupPageUiTest extends TestCase
         $store->assertRedirect(route('masters.groups.edit', $group));
         $this->assertSame($group->id, (int) $medicine->fresh()->pharmacy_group_id);
         $this->assertSame(1, $group->productLinks()->count());
+
+        // Master options cache must refresh so CI product options carry data-group-id immediately.
+        $cached = PharmacyMasterOptions::sellableMedicines()
+            ->firstWhere('id', $medicine->id);
+        $this->assertNotNull($cached);
+        $this->assertSame($group->id, (int) $cached->pharmacy_group_id);
     }
 }

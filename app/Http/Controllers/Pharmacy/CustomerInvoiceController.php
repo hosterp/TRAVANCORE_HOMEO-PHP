@@ -7,7 +7,6 @@ use App\Models\CustomerDiscount;
 use App\Models\CustomerInvoice;
 use App\Models\EntryStock;
 use App\Models\PharmacyCustomer;
-use App\Models\PharmacyMedicine;
 use App\Services\Pharmacy\CashCreditTimerLogService;
 use App\Services\Pharmacy\CustomerGroupDiscountResolver;
 use App\Services\Pharmacy\CustomerInvoiceService;
@@ -789,15 +788,7 @@ class CustomerInvoiceController extends Controller
                 }
             }
 
-            // Seed group from medicine when stock/batch left it blank.
-            if (empty($line['group_id']) && ! empty($line['medicine_id'])) {
-                $medicineGroupId = PharmacyMedicine::query()
-                    ->whereKey($line['medicine_id'])
-                    ->value('pharmacy_group_id');
-                if ($medicineGroupId) {
-                    $line['group_id'] = $medicineGroupId;
-                }
-            }
+            // Do not seed Group from Product master alone — wait for Group Link combination match.
 
             $line['mfg'] = $this->normalizeMonthYearString($line['mfg'] ?? null);
             $line['exp'] = $this->normalizeExpiryDate($line['exp'] ?? null);
