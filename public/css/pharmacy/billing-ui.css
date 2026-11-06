@@ -78,14 +78,19 @@ body.pharmacy-app {
 }
 
 .invoice-form-page .table-scroll {
-    overflow-x: hidden !important;
+    /* Keep combobox lists visible above the invoice line tree. */
+    overflow: visible !important;
     width: 100%;
+    position: relative;
+    z-index: 1;
 }
 
 .invoice-form-page .invoice-lines-table {
     width: 100% !important;
     min-width: 0 !important;
     table-layout: fixed !important;
+    position: relative;
+    z-index: 1;
 }
 
 .invoice-form-page .invoice-lines-table th,
@@ -94,8 +99,22 @@ body.pharmacy-app {
     overflow: hidden;
 }
 
-.invoice-form-page .invoice-lines-table td:has(.line-select-wrap) {
-    overflow: visible;
+.invoice-form-page .invoice-lines-table td:has(.line-select-wrap),
+.invoice-form-page .invoice-lines-table td:has(.invoice-master-combobox) {
+    overflow: visible !important;
+}
+
+.invoice-form-page .invoice-lines-table tr:has(.invoice-master-combobox:focus-within),
+.invoice-form-page .invoice-lines-table tr:has(.invoice-master-suggestions:not([hidden])) {
+    position: relative;
+    z-index: 40;
+}
+
+.invoice-form-page .invoice-lines-table td:has(.invoice-master-combobox:focus-within),
+.invoice-form-page .invoice-lines-table td:has(.invoice-master-suggestions:not([hidden])) {
+    position: relative;
+    z-index: 41;
+    overflow: visible !important;
 }
 
 .invoice-form-page .invoice-lines-table input,
@@ -388,6 +407,8 @@ body.pharmacy-app {
     table-layout: fixed;
     margin: 0 auto;
     font-size: 0.9rem;
+    position: relative;
+    z-index: 30;
 }
 
 .invoice-header-table td {
@@ -412,19 +433,29 @@ body.pharmacy-app {
     overflow: visible;
 }
 
-.invoice-header-value:has(.invoice-customer-combobox) {
+.invoice-header-value:has(.invoice-customer-combobox),
+.invoice-header-value:has(.invoice-master-combobox) {
     position: relative;
-    z-index: 5;
+    z-index: 35;
     overflow: visible;
 }
 
 .invoice-header-table .cci-col-label { width: 9%; }
 .invoice-header-table .cci-col-value { width: 16%; }
 
-.invoice-customer-combobox {
+.invoice-customer-combobox,
+.invoice-master-combobox {
     position: relative;
     width: 100%;
     min-width: 0;
+    z-index: 1;
+}
+
+.invoice-customer-combobox:focus-within,
+.invoice-master-combobox:focus-within,
+.invoice-customer-combobox:has(.invoice-customer-suggestions:not([hidden])),
+.invoice-master-combobox:has(.invoice-master-suggestions:not([hidden])) {
+    z-index: 80;
 }
 
 .invoice-customer-type-filter {
@@ -474,7 +505,7 @@ body.pharmacy-app {
 
 .invoice-customer-suggestions {
     position: absolute;
-    z-index: 80;
+    z-index: 2000;
     top: calc(100% + 2px);
     left: 0;
     right: 0;
@@ -487,6 +518,13 @@ body.pharmacy-app {
     border: 1px solid #94a3b8;
     border-radius: 6px;
     box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+}
+
+.invoice-customer-suggestions.is-fixed-placement,
+.invoice-master-suggestions.is-fixed-placement {
+    position: fixed !important;
+    right: auto !important;
+    z-index: 10050;
 }
 
 .invoice-customer-suggestion {
@@ -585,12 +623,6 @@ body.pharmacy-app {
     pointer-events: none;
 }
 
-.invoice-master-combobox {
-    position: relative;
-    width: 100%;
-    min-width: 0;
-}
-
 .invoice-master-combobox .invoice-master-select-sr {
     position: absolute !important;
     width: 1px !important;
@@ -613,7 +645,7 @@ body.pharmacy-app {
 
 .invoice-master-suggestions {
     position: absolute;
-    z-index: 90;
+    z-index: 2000;
     top: calc(100% + 2px);
     left: 0;
     right: 0;
@@ -626,6 +658,10 @@ body.pharmacy-app {
     border: 1px solid #94a3b8;
     border-radius: 6px;
     box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+}
+
+.invoice-form-page .form-panel {
+    overflow: visible !important;
 }
 
 .invoice-master-suggestion {
@@ -659,7 +695,22 @@ body.pharmacy-app {
 }
 
 .invoice-form-page .invoice-lines-table td:has(.invoice-master-combobox) {
-    overflow: visible;
+    overflow: visible !important;
+}
+
+/* Header / SI fields: keep open lists above the lines tree. */
+.si-odoo-header,
+.si-odoo-field:has(.invoice-master-combobox),
+.si-odoo-field:has(.invoice-customer-suggestions),
+.cci-lines-toolbar {
+    position: relative;
+    z-index: 25;
+}
+
+.si-odoo-field:has(.invoice-master-combobox:focus-within),
+.si-odoo-field:has(.invoice-master-suggestions:not([hidden])),
+.si-odoo-field:has(.invoice-customer-suggestions:not([hidden])) {
+    z-index: 90;
 }
 
 /* Product / potency / company / pack / group line fields: black text (not mint green). */

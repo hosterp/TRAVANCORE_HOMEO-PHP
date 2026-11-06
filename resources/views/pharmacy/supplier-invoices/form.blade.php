@@ -158,9 +158,12 @@
 
     .invoice-form-page .table-scroll {
         overflow-x: auto;
+        overflow-y: visible;
         width: 100%;
         border: 1px solid #bfdbfe;
         border-radius: 10px;
+        position: relative;
+        z-index: 1;
     }
     .invoice-form-page .invoice-lines-table {
         width: 100% !important;
@@ -171,6 +174,8 @@
     }
     .invoice-form-page .invoice-lines-table td:has(.invoice-master-combobox) {
         overflow: visible !important;
+        position: relative;
+        z-index: 2;
     }
     .invoice-form-page .si-odoo-field .invoice-master-combobox .js-master-combobox-search {
         width: 100%;
@@ -272,7 +277,9 @@
         color: #fff !important;
     }
     .invoice-form-page .invoice-lines-table td:has(.invoice-master-combobox) {
-        overflow: hidden;
+        overflow: visible !important;
+        position: relative;
+        z-index: 2;
     }
 
     .si-footer-row {
@@ -844,10 +851,49 @@
         return found;
     }
 
+    function clearPoSuggestionPlacement() {
+        if (!poNumberSuggestions) {
+            return;
+        }
+        poNumberSuggestions.classList.remove('is-fixed-placement');
+        poNumberSuggestions.style.top = '';
+        poNumberSuggestions.style.left = '';
+        poNumberSuggestions.style.width = '';
+        poNumberSuggestions.style.maxHeight = '';
+        poNumberSuggestions.style.right = '';
+    }
+
+    function placePoSuggestions() {
+        if (!poNumberSuggestions || !poNumberField || poNumberSuggestions.hidden) {
+            return;
+        }
+        var rect = poNumberField.getBoundingClientRect();
+        var viewportPad = 8;
+        var spaceBelow = window.innerHeight - rect.bottom - viewportPad;
+        var spaceAbove = rect.top - viewportPad;
+        var preferred = Math.min(280, Math.max(140, spaceBelow > 120 ? spaceBelow : spaceAbove));
+        var openUp = spaceBelow < 140 && spaceAbove > spaceBelow;
+        var top = openUp
+            ? Math.max(viewportPad, rect.top - preferred - 2)
+            : Math.min(window.innerHeight - preferred - viewportPad, rect.bottom + 2);
+        var width = Math.max(rect.width, 220);
+        var left = Math.min(
+            Math.max(viewportPad, rect.left),
+            Math.max(viewportPad, window.innerWidth - width - viewportPad)
+        );
+        poNumberSuggestions.classList.add('is-fixed-placement');
+        poNumberSuggestions.style.top = Math.round(top) + 'px';
+        poNumberSuggestions.style.left = Math.round(left) + 'px';
+        poNumberSuggestions.style.width = Math.round(width) + 'px';
+        poNumberSuggestions.style.maxHeight = Math.round(preferred) + 'px';
+        poNumberSuggestions.style.right = 'auto';
+    }
+
     function hidePoSuggestions() {
         if (!poNumberSuggestions || !poNumberField) {
             return;
         }
+        clearPoSuggestionPlacement();
         poNumberSuggestions.hidden = true;
         poNumberSuggestions.innerHTML = '';
         poActiveIndex = -1;
@@ -896,6 +942,7 @@
         poNumberSuggestions.hidden = false;
         poNumberField.setAttribute('aria-expanded', 'true');
         poNumberSuggestions._filtered = filtered;
+        placePoSuggestions();
     }
 
     function selectPoOrder(order) {
@@ -1092,6 +1139,8 @@
                 selectPoOrder(filtered[idx] || { name: li.dataset.name });
             });
         }
+        window.addEventListener('resize', placePoSuggestions);
+        window.addEventListener('scroll', placePoSuggestions, true);
         refreshPurchaseOrders(@json(old('po_number', $invoice->po_number)));
     }
 

@@ -55,8 +55,10 @@
         box-sizing: border-box !important;
     }
     .invoice-form-page .table-scroll {
-        overflow-x: hidden !important;
+        overflow: visible !important;
         width: 100%;
+        position: relative;
+        z-index: 1;
     }
     .invoice-form-page .invoice-lines-table {
         width: 100% !important;
@@ -69,6 +71,11 @@
         padding: 0.28rem 0.22rem !important;
         vertical-align: middle !important;
         overflow: hidden;
+    }
+    .invoice-form-page .invoice-lines-table td:has(.invoice-master-combobox) {
+        overflow: visible !important;
+        position: relative;
+        z-index: 2;
     }
     .invoice-form-page .invoice-lines-table th {
         white-space: nowrap !important;
@@ -4827,10 +4834,49 @@
         });
     }
 
+    function clearCustomerSuggestionPlacement() {
+        if (!customerSuggestions) {
+            return;
+        }
+        customerSuggestions.classList.remove('is-fixed-placement');
+        customerSuggestions.style.top = '';
+        customerSuggestions.style.left = '';
+        customerSuggestions.style.width = '';
+        customerSuggestions.style.maxHeight = '';
+        customerSuggestions.style.right = '';
+    }
+
+    function placeCustomerSuggestions() {
+        if (!customerSuggestions || !customerSearchField || customerSuggestions.hidden) {
+            return;
+        }
+        var rect = customerSearchField.getBoundingClientRect();
+        var viewportPad = 8;
+        var spaceBelow = window.innerHeight - rect.bottom - viewportPad;
+        var spaceAbove = rect.top - viewportPad;
+        var preferred = Math.min(320, Math.max(140, spaceBelow > 120 ? spaceBelow : spaceAbove));
+        var openUp = spaceBelow < 140 && spaceAbove > spaceBelow;
+        var top = openUp
+            ? Math.max(viewportPad, rect.top - preferred - 2)
+            : Math.min(window.innerHeight - preferred - viewportPad, rect.bottom + 2);
+        var width = Math.max(rect.width, 220);
+        var left = Math.min(
+            Math.max(viewportPad, rect.left),
+            Math.max(viewportPad, window.innerWidth - width - viewportPad)
+        );
+        customerSuggestions.classList.add('is-fixed-placement');
+        customerSuggestions.style.top = Math.round(top) + 'px';
+        customerSuggestions.style.left = Math.round(left) + 'px';
+        customerSuggestions.style.width = Math.round(width) + 'px';
+        customerSuggestions.style.maxHeight = Math.round(preferred) + 'px';
+        customerSuggestions.style.right = 'auto';
+    }
+
     function hideCustomerSuggestions() {
         if (!customerSuggestions) {
             return;
         }
+        clearCustomerSuggestionPlacement();
         customerSuggestions.hidden = true;
         customerSuggestions.innerHTML = '';
         customerActiveIndex = -1;
@@ -4888,6 +4934,7 @@
         updateCustomerActiveSuggestion();
         customerSuggestions.hidden = false;
         customerSearchField.setAttribute('aria-expanded', 'true');
+        placeCustomerSuggestions();
     }
 
     function updateCustomerActiveSuggestion() {
@@ -5141,6 +5188,9 @@
                 }
             });
         }
+
+        window.addEventListener('resize', placeCustomerSuggestions);
+        window.addEventListener('scroll', placeCustomerSuggestions, true);
     }
 
     if (customerField && isDebitNoteForm) {
