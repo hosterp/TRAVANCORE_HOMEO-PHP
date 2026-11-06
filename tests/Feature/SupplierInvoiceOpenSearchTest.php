@@ -46,9 +46,14 @@ class SupplierInvoiceOpenSearchTest extends TestCase
         $response->assertSee('name="pharmacy_supplier_id"', false);
         $response->assertSee('name="date_from"', false);
         $response->assertSee('name="date_to"', false);
+        // search=1 must be a hidden field so GET busy/disable handlers cannot drop it.
+        $response->assertSee('name="search"', false);
+        $response->assertSee('type="hidden"', false);
         $response->assertSee('Invoice Number');
         $response->assertSee('Choose filters and click Get Invoice Details.');
         $response->assertSee('Back');
+        // Layout busy UX must not disable GET submitters (that strips named params like search=1).
+        $response->assertSee("method === 'get'", false);
     }
 
     public function test_open_search_lists_matching_invoices(): void

@@ -105,7 +105,15 @@
             if (!q) {
                 return true;
             }
-            return opt.text.toLowerCase().indexOf(q) !== -1;
+            // A-wise only (same as invoice-master-combobox): name or word prefix, not contains.
+            var lower = String(opt.text || '').trim().toLowerCase();
+            if (lower.indexOf(q) === 0) {
+                return true;
+            }
+            var tokens = lower.match(/[a-z0-9]+/g) || [];
+            return tokens.some(function (word) {
+                return word.indexOf(q) === 0;
+            });
         });
 
         listEl.innerHTML = '';
@@ -217,6 +225,14 @@
             return false;
         }
         if (select.classList.contains('js-no-searchable-select')) {
+            return false;
+        }
+        // Combobox-backed masters already have A-wise typeahead — do not attach contains search.
+        if (select.classList.contains('invoice-master-select-sr')
+            || select.closest('.invoice-master-combobox')) {
+            return false;
+        }
+        if (select.getAttribute('aria-hidden') === 'true' || select.tabIndex < 0) {
             return false;
         }
         // Invoice / billing forms: long master dropdowns need type-to-search.

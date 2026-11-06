@@ -69,8 +69,20 @@ class CustomerInvoiceOpenSearchTest extends TestCase
         ]));
         $list->assertOk();
         $list->assertSee('Open Search');
+        $list->assertSee('name="search"', false);
         $list->assertSee($source->displayNumber(), false);
         $list->assertSee('Add All Invoice Line');
+
+        // Filters alone (no search flag) must not list invoices — matches the button gate.
+        $gated = $this->get(route('customer-invoices.open-search', [
+            'from' => $draft->id,
+            'pharmacy_customer_id' => $customer->id,
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+        ]));
+        $gated->assertOk();
+        $gated->assertSee('Choose filters and click Get Invoice Details.');
+        $gated->assertDontSee($source->displayNumber(), false);
 
         $copy = $this->post(route('customer-invoices.add-lines-from', [
             'customer_invoice' => $draft,

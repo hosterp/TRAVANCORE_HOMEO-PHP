@@ -20,6 +20,15 @@
         return opt ? String(opt.textContent || '').trim() : '';
     }
 
+    /**
+     * A-wise match only: full name starts with query, or any word token starts with query.
+     * Tokens split on non-alphanumeric so "ADONIS VER" matches "ver", but "ADAM&EVE" does
+     * not match "v" (contains-anywhere matching is intentionally not used).
+     */
+    function nameTokens(name) {
+        return String(name || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+    }
+
     function nameMatchesQuery(name, query) {
         name = String(name || '').trim().toLowerCase();
         query = String(query || '').trim().toLowerCase();
@@ -29,7 +38,8 @@
         if (name.indexOf(query) === 0) {
             return true;
         }
-        return name.split(/\s+/).some(function (word) {
+        // Word-prefix only — never substring "contains" (ADAM&EVE must not match "v").
+        return nameTokens(name).some(function (word) {
             return word.indexOf(query) === 0;
         });
     }
@@ -63,19 +73,22 @@
         }
         var starts = [];
         var wordStarts = [];
+        var q = query.toLowerCase();
         Array.prototype.forEach.call(select.options, function (opt) {
             if (!opt.value) {
                 return;
             }
             var name = optionLabel(opt);
-            var lower = name.toLowerCase();
-            var q = query.toLowerCase();
             if (!name) {
                 return;
             }
+            var lower = name.toLowerCase();
+            // Prefix of full name first (A-wise), then prefix of a word token — never "contains".
             if (lower.indexOf(q) === 0) {
                 starts.push(opt);
-            } else if (nameMatchesQuery(name, query)) {
+            } else if (nameTokens(name).some(function (word) {
+                return word.indexOf(q) === 0;
+            })) {
                 wordStarts.push(opt);
             }
         });
@@ -807,6 +820,8 @@
         bindWrap: bindWrap,
         syncSearchFromSelect: syncSearchFromSelect,
         placeSuggestions: placeSuggestions,
+        filterOptions: filterOptions,
+        nameMatchesQuery: nameMatchesQuery,
         syncRow: function (row) {
             if (!row) {
                 return;

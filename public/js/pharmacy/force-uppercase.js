@@ -11,7 +11,7 @@
     };
 
     function shouldUppercase(el) {
-        if (!el || el.disabled || el.readOnly) {
+        if (!el || typeof el.getAttribute !== 'function' || el.disabled || el.readOnly) {
             return false;
         }
         if (el.dataset && el.dataset.noUppercase !== undefined) {
@@ -34,7 +34,7 @@
     }
 
     function isEmailField(el) {
-        if (!el) {
+        if (!el || typeof el.getAttribute !== 'function') {
             return false;
         }
         var type = (el.getAttribute('type') || '').toLowerCase();
@@ -70,7 +70,7 @@
     };
 
     function isSkippedNameField(el) {
-        if (!el) {
+        if (!el || typeof el.getAttribute !== 'function') {
             return false;
         }
         var raw = String(el.getAttribute('name') || el.id || '').toLowerCase();
