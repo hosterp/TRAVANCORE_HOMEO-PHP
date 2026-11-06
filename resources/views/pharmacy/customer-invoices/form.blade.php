@@ -4084,6 +4084,11 @@
         if (!row) {
             return;
         }
+        // Company from previous line only after Product is entered (not on focus/add-line).
+        var medicineSelect = row.querySelector('.js-line-medicine');
+        if (medicineSelect && String(medicineSelect.value || '').trim() !== '') {
+            copyCompanyFromPreviousLine(row);
+        }
         // Product alone must not set Group / Tax / HSN — wait for combination match.
         applyGroupProductLink(row, { seedFromMedicine: false });
     }
@@ -4742,6 +4747,7 @@
         customerSuggestions.style.width = '';
         customerSuggestions.style.maxHeight = '';
         customerSuggestions.style.right = '';
+        customerSuggestions.style.minWidth = '';
     }
 
     function placeCustomerSuggestions() {
@@ -4750,24 +4756,37 @@
         }
         var rect = customerSearchField.getBoundingClientRect();
         var viewportPad = 8;
-        var spaceBelow = window.innerHeight - rect.bottom - viewportPad;
-        var spaceAbove = rect.top - viewportPad;
-        var preferred = Math.min(320, Math.max(140, spaceBelow > 120 ? spaceBelow : spaceAbove));
-        var openUp = spaceBelow < 140 && spaceAbove > spaceBelow;
+        var gap = 2;
+        var spaceBelow = Math.max(0, window.innerHeight - rect.bottom - viewportPad);
+        var spaceAbove = Math.max(0, rect.top - viewportPad);
+        // Prefer below the input; only flip up when there is clearly more room above.
+        var openUp = spaceBelow < 120 && spaceAbove > spaceBelow;
+        // Never pull the panel up into the input — shrink height to the available space instead.
+        var maxPanel = 320;
+        var preferred = openUp
+            ? Math.min(maxPanel, Math.max(96, spaceAbove))
+            : Math.min(maxPanel, Math.max(96, spaceBelow || maxPanel));
         var top = openUp
-            ? Math.max(viewportPad, rect.top - preferred - 2)
-            : Math.min(window.innerHeight - preferred - viewportPad, rect.bottom + 2);
+            ? Math.max(viewportPad, rect.top - preferred - gap)
+            : rect.bottom + gap;
         var width = Math.max(rect.width, 220);
         var left = Math.min(
             Math.max(viewportPad, rect.left),
             Math.max(viewportPad, window.innerWidth - width - viewportPad)
         );
+        var host = customerSearchField.closest('.invoice-customer-combobox');
+        // Portal to <body> so neighboring header cells cannot paint through the list.
+        if (customerSuggestions.parentNode !== document.body) {
+            document.body.appendChild(customerSuggestions);
+        }
         customerSuggestions.classList.add('is-fixed-placement');
         customerSuggestions.style.top = Math.round(top) + 'px';
         customerSuggestions.style.left = Math.round(left) + 'px';
         customerSuggestions.style.width = Math.round(width) + 'px';
+        customerSuggestions.style.minWidth = Math.round(width) + 'px';
         customerSuggestions.style.maxHeight = Math.round(preferred) + 'px';
         customerSuggestions.style.right = 'auto';
+        customerSuggestions._customerHost = host;
     }
 
     function hideCustomerSuggestions() {
@@ -4777,6 +4796,11 @@
         clearCustomerSuggestionPlacement();
         customerSuggestions.hidden = true;
         customerSuggestions.innerHTML = '';
+        var host = customerSuggestions._customerHost
+            || (customerSearchField ? customerSearchField.closest('.invoice-customer-combobox') : null);
+        if (host && customerSuggestions.parentNode !== host) {
+            host.appendChild(customerSuggestions);
+        }
         customerActiveIndex = -1;
         customerFiltered = [];
         if (customerSearchField) {
@@ -5159,8 +5183,8 @@
     }
 
     /**
-     * Carry Company from the previous invoice line onto an empty company cell
-     * (same-customer multi-line entry — user asked for auto-fetch from prior line).
+     * Carry Company from the previous invoice line onto an empty company cell.
+     * Called only after Product is entered on this row.
      */
     function copyCompanyFromPreviousLine(row) {
         if (!row) {
@@ -5199,20 +5223,9 @@
         tbody.insertAdjacentHTML('beforeend', html);
         var row = tbody.lastElementChild;
         bindLineRow(row);
-        copyCompanyFromPreviousLine(row);
         syncLineRequiredFlags(row);
         return row;
     }
-
-    // Pre-rendered / next blank rows: fill Company when the user moves onto the line.
-    form.addEventListener('focusin', function (e) {
-        var row = e.target && e.target.closest
-            ? e.target.closest('#invoice-lines-body .invoice-line-row')
-            : null;
-        if (row) {
-            copyCompanyFromPreviousLine(row);
-        }
-    });
 
     function focusNextRowProduct(fromField) {
         var row = fromField.closest('.invoice-line-row');

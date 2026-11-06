@@ -2660,6 +2660,11 @@
         if (!row) {
             return;
         }
+        // Company from previous line only after Product is entered (not on focus/add-line).
+        var medicineSelect = row.querySelector('.js-line-medicine');
+        if (medicineSelect && String(medicineSelect.value || '').trim() !== '') {
+            copyCompanyFromPreviousLine(row);
+        }
         // Product alone must not set Group / Tax / HSN — wait for combination match.
         applyGroupProductLink(row, { seedFromMedicine: false });
     }
@@ -2792,8 +2797,8 @@
     }
 
     /**
-     * Carry Company from the previous invoice line onto an empty company cell
-     * (same-supplier multi-line entry — user asked for auto-fetch from prior line).
+     * Carry Company from the previous invoice line onto an empty company cell.
+     * Called only after Product is entered on this row.
      */
     function copyCompanyFromPreviousLine(row) {
         if (!row) {
@@ -2828,20 +2833,9 @@
         tbody.insertAdjacentHTML('beforeend', html);
         var row = tbody.lastElementChild;
         bindLineRow(row);
-        copyCompanyFromPreviousLine(row);
         recalcInvoice();
         return row;
     }
-
-    // Pre-rendered blank rows: fill Company when the user moves onto the next line.
-    form.addEventListener('focusin', function (e) {
-        var row = e.target && e.target.closest
-            ? e.target.closest('#invoice-lines-body .invoice-line-row')
-            : null;
-        if (row) {
-            copyCompanyFromPreviousLine(row);
-        }
-    });
 
     var addLineBtn = document.getElementById('add-invoice-line');
     if (addLineBtn) {

@@ -118,6 +118,16 @@ class InvoiceMasterQuickCreateTest extends TestCase
         // Typing "v" must not use contains-anywhere matching (ADAM&EVE / AD LIV false positives).
         $this->assertStringContainsString('never "contains"', $comboboxJs);
         $this->assertStringContainsString('nameTokens', $comboboxJs);
+        // Dropdown must sit below the input (rect.bottom + gap), not Math.min-shift up into the field.
+        $this->assertStringContainsString('rect.bottom + gap', $comboboxJs);
+        $this->assertStringContainsString('Never pull the panel up into the input', $comboboxJs);
+        $this->assertStringNotContainsString(
+            'Math.min(window.innerHeight - preferred - viewportPad, rect.bottom + 2)',
+            $comboboxJs
+        );
+        // Portaled to body so header-table rows (e.g. Doctor) cannot paint through the list.
+        $this->assertStringContainsString('document.body.appendChild(list)', $comboboxJs);
+        $this->assertStringContainsString('restoreSuggestionsList', $comboboxJs);
     }
 
     public function test_a_wise_product_filter_rejects_contains_only_matches(): void

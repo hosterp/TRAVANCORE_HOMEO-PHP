@@ -151,6 +151,7 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('Add a line');
         $response->assertSee('copyCompanyFromPreviousLine', false);
         $response->assertSee('previousInvoiceLineRow', false);
+        $response->assertSee('Company from previous line only after Product is entered', false);
         $response->assertSee('Discard');
         $response->assertSee('id="discard-form"', false);
         $response->assertSee('Draft');
