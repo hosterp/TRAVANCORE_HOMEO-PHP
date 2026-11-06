@@ -583,7 +583,7 @@
                         <th style="width:7%">Company *</th>
                         <th style="width:5.5%">Batch</th>
                         <th style="width:6.5%">Pack *</th>
-                        <th style="width:6.5%">Group *</th>
+                        <th style="width:6.5%">Group</th>
                         <th style="width:5.5%">HSN</th>
                         <th style="width:5.5%">Mfd</th>
                         <th style="width:7%">Exp</th>
@@ -1540,25 +1540,57 @@
         });
     }
 
+    function reportLineRequired(missing) {
+        if (!missing) {
+            return;
+        }
+        missing.setAttribute('required', 'required');
+        focusField(missing);
+        var label = missing.getAttribute('data-required-label') || 'This field';
+        // Always alert — master selects are visually hidden (combobox), so native
+        // reportValidity often shows nothing and Save looks like it "did nothing".
+        alert(label + ' is required.');
+        if (typeof missing.reportValidity === 'function') {
+            missing.reportValidity();
+        }
+    }
+
     function validateRequiredLineFields() {
         var rows = form.querySelectorAll('#invoice-lines-body .invoice-line-row');
+        var activeCount = 0;
         for (var r = 0; r < rows.length; r++) {
             var row = rows[r];
             syncLineRequiredFlags(row);
             if (!lineRowHasAnyValue(row)) {
                 continue;
             }
+            activeCount += 1;
             var missing = firstIncompleteRequiredInRow(row);
             if (missing) {
-                focusField(missing);
-                if (typeof missing.reportValidity === 'function') {
-                    missing.reportValidity();
-                } else {
-                    var label = missing.getAttribute('data-required-label') || 'This field';
-                    alert(label + ' is required.');
-                }
+                reportLineRequired(missing);
                 return false;
             }
+        }
+        // Empty form: still require Product / Potency / Company / Pack on the first line.
+        if (activeCount === 0 && rows.length) {
+            var first = rows[0];
+            ['js-line-medicine', 'js-line-potency', 'js-line-company', 'js-line-packing'].forEach(function (cls) {
+                var el = first.querySelector('.' + cls);
+                if (el) {
+                    el.classList.add('js-line-required');
+                    el.setAttribute('required', 'required');
+                }
+            });
+            var firstMissing = first.querySelector('.js-line-medicine')
+                || first.querySelector('.js-line-potency')
+                || first.querySelector('.js-line-company')
+                || first.querySelector('.js-line-packing');
+            if (firstMissing) {
+                firstMissing.setAttribute('required', 'required');
+                focusField(firstMissing);
+            }
+            alert('Product, Potency, Company and Pack are required before saving.');
+            return false;
         }
         return true;
     }

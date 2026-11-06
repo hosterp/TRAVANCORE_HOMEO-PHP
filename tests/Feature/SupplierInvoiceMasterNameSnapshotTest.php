@@ -176,41 +176,41 @@ class SupplierInvoiceMasterNameSnapshotTest extends TestCase
 
         $masters['medicine']->delete();
 
-        $response = $this->put(route('supplier-invoices.update', $invoice), [
-            'pharmacy_supplier_id' => $supplier->id,
-            'supplier_invoice_no' => 'SNAP-RESAVE-1',
-            'invoice_date' => now()->toDateString(),
-            'delivery_date' => now()->toDateString(),
-            'bill_discount' => 0,
-            'lines' => [
-                0 => [
-                    'line_uid' => $lineUid,
-                    'medicine_id' => '',
-                    'medicine_name' => $medicineName,
-                    'potency_id' => $masters['potency']->id,
-                    'company_id' => $masters['company']->id,
-                    'packing_id' => $masters['packing']->id,
-                    'group_id' => $masters['group']->id,
-                    'mrp' => 75,
-                    'received_qty' => 3,
-                    'ordered_qty' => 3,
-                    'free_qty' => 0,
-                    'discount_percent' => 0,
-                    'tax_percent' => 5,
-                    'u_price' => 75,
+        // Same as customer invoice: product must be a real master id — typed/orphaned
+        // name alone is not enough to save the line after the medicine was deleted.
+        $response = $this->from(route('supplier-invoices.edit', $invoice))->put(
+            route('supplier-invoices.update', $invoice),
+            [
+                'pharmacy_supplier_id' => $supplier->id,
+                'supplier_invoice_no' => 'SNAP-RESAVE-1',
+                'invoice_date' => now()->toDateString(),
+                'delivery_date' => now()->toDateString(),
+                'bill_discount' => 0,
+                'lines' => [
+                    0 => [
+                        'line_uid' => $lineUid,
+                        'medicine_id' => '',
+                        'medicine_name' => $medicineName,
+                        'potency_id' => $masters['potency']->id,
+                        'company_id' => $masters['company']->id,
+                        'packing_id' => $masters['packing']->id,
+                        'group_id' => $masters['group']->id,
+                        'mrp' => 75,
+                        'received_qty' => 3,
+                        'ordered_qty' => 3,
+                        'free_qty' => 0,
+                        'discount_percent' => 0,
+                        'tax_percent' => 5,
+                        'u_price' => 75,
+                    ],
                 ],
-            ],
-        ]);
+            ]
+        );
 
         $response->assertRedirect(route('supplier-invoices.edit', $invoice));
-        $response->assertSessionHasNoErrors();
-
-        $line = $invoice->fresh()->lines()->first();
-        $this->assertNotNull($line);
-        $this->assertNull($line->medicine_id);
-        // ForceUppercaseInput middleware uppercases posted string fields.
-        $this->assertSame(mb_strtoupper($medicineName), $line->medicine_name);
+        $response->assertSessionHasErrors(['lines.0.medicine_id']);
         $this->assertSame(1, $invoice->fresh()->lines()->count());
+        $this->assertSame($medicineName, $invoice->fresh()->lines()->first()->medicine_name);
     }
 
     /**

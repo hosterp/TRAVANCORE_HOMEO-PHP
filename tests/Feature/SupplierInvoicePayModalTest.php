@@ -3,6 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\EntryStock;
+use App\Models\PharmacyCompany;
+use App\Models\PharmacyGroup;
+use App\Models\PharmacyMedicine;
+use App\Models\PharmacyPacking;
+use App\Models\PharmacyPotency;
 use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoice;
 use App\Models\SupplierInvoiceLine;
@@ -20,6 +25,41 @@ class SupplierInvoicePayModalTest extends TestCase
     {
         return (int) (PharmacySupplier::query()->value('id')
             ?? PharmacySupplier::query()->create(['name' => 'Pay Modal Supplier '.uniqid()])->id);
+    }
+
+    /**
+     * @return array{medicine_id:int,potency_id:int,company_id:int,packing_id:int,group_id:int,mrp:float,received_qty:float,ordered_qty:float,free_qty:float,discount_percent:float,tax_percent:float,u_price:float}
+     */
+    private function completeLinePayload(): array
+    {
+        return [
+            'medicine_id' => PharmacyMedicine::query()->value('id')
+                ?? PharmacyMedicine::query()->create([
+                    'name' => 'Pay Modal Med '.uniqid(),
+                    'is_available' => true,
+                    'can_be_sold' => true,
+                    'can_be_purchased' => true,
+                ])->id,
+            'potency_id' => PharmacyPotency::query()->value('id')
+                ?? PharmacyPotency::query()->create(['name' => 'Pay Modal Pot '.uniqid()])->id,
+            'company_id' => PharmacyCompany::query()->value('id')
+                ?? PharmacyCompany::query()->create(['name' => 'Pay Modal Co '.uniqid()])->id,
+            'packing_id' => PharmacyPacking::query()->value('id')
+                ?? PharmacyPacking::query()->create(['name' => 'Pay Modal Pack '.uniqid()])->id,
+            'group_id' => PharmacyGroup::query()->value('id')
+                ?? PharmacyGroup::query()->create([
+                    'name' => 'Pay Modal Group '.uniqid(),
+                    'tax' => 5,
+                    'type' => 'medicine',
+                ])->id,
+            'mrp' => 100,
+            'received_qty' => 1,
+            'ordered_qty' => 1,
+            'free_qty' => 0,
+            'discount_percent' => 0,
+            'tax_percent' => 5,
+            'u_price' => 100,
+        ];
     }
 
     public function test_edit_page_opens_password_wizard_without_register_payment(): void
@@ -102,7 +142,9 @@ class SupplierInvoicePayModalTest extends TestCase
             'supplier_invoice_no' => 'PAY-OPEN-1',
             'invoice_date' => now()->toDateString(),
             'open_pay' => '1',
-            'lines' => [],
+            'lines' => [
+                0 => $this->completeLinePayload(),
+            ],
         ]);
 
         $response->assertRedirect(route('supplier-invoices.edit', $invoice));

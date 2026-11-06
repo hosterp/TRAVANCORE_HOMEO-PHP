@@ -85,7 +85,7 @@
     </td>
     <td>
         <div class="invoice-master-combobox" data-create-url="{{ route('masters.groups.quick-store') }}">
-            <select name="lines[{{ $i }}][group_id]" class="js-line-group js-line-required invoice-master-select-sr" data-required-label="Group" tabindex="-1" aria-hidden="true">
+            <select name="lines[{{ $i }}][group_id]" class="js-line-group invoice-master-select-sr" tabindex="-1" aria-hidden="true">
                 <option value="">—</option>
                 @foreach ($groups as $g)
                     <option value="{{ $g->id }}" @selected(($line->group_id ?? null) == $g->id)>{{ $g->name }}</option>

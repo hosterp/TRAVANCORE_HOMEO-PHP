@@ -2,6 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\PharmacyCompany;
+use App\Models\PharmacyGroup;
+use App\Models\PharmacyMedicine;
+use App\Models\PharmacyPacking;
+use App\Models\PharmacyPotency;
 use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoice;
 use App\Models\User;
@@ -103,7 +108,8 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('>Company *</th>', false);
         $response->assertSee('>Batch</th>', false);
         $response->assertSee('>Pack *</th>', false);
-        $response->assertSee('>Group *</th>', false);
+        $response->assertSee('>Group</th>', false);
+        $response->assertDontSee('>Group *</th>', false);
         $response->assertSee('>Mfd</th>', false);
         $response->assertSee('>Exp</th>', false);
         $response->assertSee('js-line-mfd', false);
@@ -117,6 +123,7 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('>Rec *</th>', false);
         $response->assertSee('js-line-required', false);
         $response->assertSee('validateRequiredLineFields', false);
+        $response->assertSee('Product, Potency, Company and Pack are required before saving.', false);
         $response->assertSee('>Free</th>', false);
         $response->assertSee('>Dis%</th>', false);
         $response->assertSee('>U Price</th>', false);
@@ -264,6 +271,34 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $this->assertNull($invoice->fresh()->supplier_invoice_no);
     }
 
+    /**
+     * @return array{medicine_id:int,potency_id:int,company_id:int,packing_id:int,group_id:int}
+     */
+    private function completeLineMasters(): array
+    {
+        return [
+            'medicine_id' => PharmacyMedicine::query()->value('id')
+                ?? PharmacyMedicine::query()->create([
+                    'name' => 'SI UI Med '.uniqid(),
+                    'is_available' => true,
+                    'can_be_sold' => true,
+                    'can_be_purchased' => true,
+                ])->id,
+            'potency_id' => PharmacyPotency::query()->value('id')
+                ?? PharmacyPotency::query()->create(['name' => 'SI UI Pot '.uniqid()])->id,
+            'company_id' => PharmacyCompany::query()->value('id')
+                ?? PharmacyCompany::query()->create(['name' => 'SI UI Co '.uniqid()])->id,
+            'packing_id' => PharmacyPacking::query()->value('id')
+                ?? PharmacyPacking::query()->create(['name' => 'SI UI Pack '.uniqid()])->id,
+            'group_id' => PharmacyGroup::query()->value('id')
+                ?? PharmacyGroup::query()->create([
+                    'name' => 'SI UI Group '.uniqid(),
+                    'tax' => 5,
+                    'type' => 'medicine',
+                ])->id,
+        ];
+    }
+
     public function test_remarks_persist_on_update_and_show_on_form_and_show_pages(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
@@ -288,7 +323,17 @@ class SupplierInvoiceCreateUiTest extends TestCase
             'delivery_date' => now()->toDateString(),
             'bill_discount' => 0,
             'remarks' => 'Short expiry batch — verify before sale',
-            'lines' => [],
+            'lines' => [
+                0 => array_merge($this->completeLineMasters(), [
+                    'mrp' => 100,
+                    'received_qty' => 1,
+                    'ordered_qty' => 1,
+                    'free_qty' => 0,
+                    'discount_percent' => 0,
+                    'tax_percent' => 5,
+                    'u_price' => 100,
+                ]),
+            ],
         ]);
 
         $response->assertRedirect(route('supplier-invoices.edit', $invoice));
