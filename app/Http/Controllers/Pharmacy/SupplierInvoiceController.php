@@ -321,6 +321,10 @@ class SupplierInvoiceController extends Controller
             return back()->withErrors(['state' => 'Cancelled invoices cannot be edited.']);
         }
 
+        if ($supplierInvoice->state === 'paid' && ! $request->boolean('pay_after_save')) {
+            return back()->withErrors(['state' => 'Paid invoices cannot be edited.']);
+        }
+
         // Validate before deleting lines — otherwise a failed save wipes the grid.
         $header = $this->validatedHeader($request);
         $previousNameSnapshots = $this->lineMasterNameSnapshots($supplierInvoice);
@@ -335,6 +339,23 @@ class SupplierInvoiceController extends Controller
 
         $keptUids = $supplierInvoice->lines()->pluck('line_uid')->filter();
         $this->service->removeOrphanStock($previousUids->diff($keptUids));
+
+        // Pay password submit: save lines first, then register payment and open print.
+        if ($request->boolean('pay_after_save')) {
+            $fresh = $supplierInvoice->fresh('lines') ?? $supplierInvoice;
+            $balance = round((float) ($fresh->balance ?? $fresh->total ?? 0), 2);
+            if ($balance > 0) {
+                $request->merge([
+                    'payment_amount' => $balance,
+                    'cash_given' => $request->input('cash_given', $balance),
+                    'payment_mode' => $request->input('payment_mode', 'cash'),
+                    'payment_date' => $request->input('payment_date', now()->toDateString()),
+                    'payment_ref' => $request->input('payment_ref', $fresh->displayNumber()),
+                ]);
+            }
+
+            return $this->pay($request, $fresh);
+        }
 
         $redirect = redirect()->route('supplier-invoices.edit', $supplierInvoice)->with('status', 'Updated.');
 
@@ -382,9 +403,10 @@ class SupplierInvoiceController extends Controller
             return back()->withErrors(['pay' => $e->getMessage()]);
         }
 
-        // Same as customer invoice: new draft first, then print overlay for the paid bill.
+        // Stay on the paid bill so status pills show Paid, then open the print overlay.
+        // Close / New Invoice on the overlay still starts a fresh draft.
         return redirect()
-            ->route('supplier-invoices.create', ['print_paid' => $supplierInvoice->id])
+            ->route('supplier-invoices.edit', $supplierInvoice)
             ->with('status', 'Payment registered.')
             ->with('print_after_pay_id', $supplierInvoice->id);
     }

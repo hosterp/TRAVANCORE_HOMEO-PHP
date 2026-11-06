@@ -93,7 +93,52 @@ class SupplierInvoicePayModalTest extends TestCase
         $response->assertSee('clearFocusRetries', false);
         $response->assertSee('pharmacySupplierPayPasswordPending', false);
         $response->assertSee('js-open-pay-modal', false);
+        $response->assertSee('pay_after_save', false);
+        $response->assertSee('type="button" name="open_pay"', false);
         $response->assertSee(route('supplier-invoices.pay', $invoice), false);
+    }
+
+    public function test_pay_after_save_marks_invoice_paid_and_opens_print(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $this->supplierId(),
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'state' => 'draft',
+            'total' => 0,
+            'balance' => 0,
+        ]);
+
+        $response = $this->put(route('supplier-invoices.update', $invoice), [
+            'pharmacy_supplier_id' => $this->supplierId(),
+            'supplier_invoice_no' => 'PAY-AFTER-1',
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'bill_discount' => 0,
+            'pay_after_save' => '1',
+            'staff_password' => 'staff123',
+            'payment_mode' => 'cash',
+            'payment_date' => now()->toDateString(),
+            'lines' => [
+                0 => $this->completeLinePayload(),
+            ],
+        ]);
+
+        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
+        $response->assertSessionHas('print_after_pay_id', $invoice->id);
+        $this->assertSame('paid', $invoice->fresh()->state);
+        $this->assertSame(0.0, (float) $invoice->fresh()->balance);
+
+        $edit = $this->followRedirects($response);
+        $edit->assertOk();
+        $edit->assertSee('cci-status-pill is-active">Paid', false);
+        $edit->assertSee('id="pay-print-overlay"', false);
     }
 
     public function test_show_page_pay_button_opens_password_wizard(): void
@@ -252,7 +297,7 @@ class SupplierInvoicePayModalTest extends TestCase
         $this->assertSame('draft', $invoice->fresh()->state);
 
         $ok = $this->post(route('supplier-invoices.pay', $invoice), $payload + ['staff_password' => 'staff123']);
-        $ok->assertRedirect(route('supplier-invoices.create', ['print_paid' => $invoice->id]));
+        $ok->assertRedirect(route('supplier-invoices.edit', $invoice));
         $ok->assertSessionHas('print_after_pay_id', $invoice->id);
 
         $invoice->refresh();
@@ -266,6 +311,7 @@ class SupplierInvoicePayModalTest extends TestCase
 
         $after = $this->followRedirects($ok);
         $after->assertOk();
+        $after->assertSee('cci-status-pill is-active">Paid', false);
         $after->assertSee('id="pay-print-overlay"', false);
         $after->assertSee('pay-print-overlay-print', false);
         $after->assertSee('pay-print-overlay-close', false);
@@ -303,13 +349,14 @@ class SupplierInvoicePayModalTest extends TestCase
             'staff_password' => 'staff123',
         ]);
 
-        $response->assertRedirect(route('supplier-invoices.create', ['print_paid' => $invoice->id]));
+        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
         $response->assertSessionHas('print_after_pay_id', $invoice->id);
         $this->assertSame('paid', $invoice->fresh()->state);
         $this->assertSame($user->name, $invoice->fresh()->validated_by);
 
-        $edit = $this->get(route('supplier-invoices.edit', $invoice));
+        $edit = $this->followRedirects($response);
         $edit->assertOk();
+        $edit->assertSee('cci-status-pill is-active">Paid', false);
         $edit->assertSee('Validated By');
         $edit->assertSee('value="'.$user->name.'"', false);
     }
@@ -368,7 +415,7 @@ class SupplierInvoicePayModalTest extends TestCase
             'remarks' => 'Retry after stock already created',
         ]);
 
-        $response->assertRedirect(route('supplier-invoices.create', ['print_paid' => $invoice->id]));
+        $response->assertRedirect(route('supplier-invoices.edit', $invoice));
         $response->assertSessionHas('print_after_pay_id', $invoice->id);
         $this->assertSame('paid', $invoice->fresh()->state);
         $this->assertSame(1, EntryStock::query()->where('line_uid', $lineUid)->count());
