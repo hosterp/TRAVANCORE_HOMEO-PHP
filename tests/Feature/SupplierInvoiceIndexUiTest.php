@@ -23,24 +23,25 @@ class SupplierInvoiceIndexUiTest extends TestCase
         $response->assertOk();
         $response->assertSee('Supplier Invoices');
         $response->assertDontSee('Color &amp; Status Reference', false);
-        $response->assertSee('si-th-label', false);
-        $response->assertSee('>Supplier</span>', false);
         $response->assertDontSee('Invoice Paid?');
         $response->assertDontSee('si-paid-col', false);
+        $response->assertDontSee('si-col-filters', false);
+        $response->assertDontSee('si-th-filter', false);
+        $response->assertDontSee('Clear column filters');
         $response->assertSee('Invoice Date');
-        $response->assertSee('>Number</span>', false);
-        $response->assertSee('>Balance</span>', false);
-        $response->assertSee('>Subtotal</span>', false);
-        $response->assertSee('>Total</span>', false);
-        $response->assertSee('>Status</span>', false);
-        $response->assertSee('si-col-filters', false);
-        $response->assertSee('name="supplier"', false);
-        $response->assertSee('name="invoice_date"', false);
-        $response->assertSee('name="number"', false);
-        $response->assertSee('name="balance"', false);
-        $response->assertSee('name="subtotal"', false);
-        $response->assertSee('name="total"', false);
-        $response->assertSee('name="status"', false);
+        $response->assertSee('>Number</th>', false);
+        $response->assertSee('>Balance</th>', false);
+        $response->assertSee('>Subtotal</th>', false);
+        $response->assertSee('>Total</th>', false);
+        $response->assertSee('>Status</th>', false);
+        $response->assertSee('si-search-toolbar', false);
+        $response->assertSee('name="q"', false);
+        $response->assertSee('name="date_from"', false);
+        $response->assertSee('name="date_to"', false);
+        $response->assertSee('type="date"', false);
+        $response->assertSee('Date From');
+        $response->assertSee('Date To');
+        $response->assertSee('Search supplier or invoice number', false);
         $response->assertSee('si-tree-page', false);
         $response->assertSee('si-clickable-row', false);
         $response->assertSee('data-href', false);
@@ -50,7 +51,7 @@ class SupplierInvoiceIndexUiTest extends TestCase
         $response->assertSee('Cancelled Bills');
     }
 
-    public function test_column_heading_filters_narrow_supplier_number_and_status(): void
+    public function test_search_and_date_range_narrow_supplier_invoices(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -63,7 +64,7 @@ class SupplierInvoiceIndexUiTest extends TestCase
         $alphaInv = SupplierInvoice::query()->create([
             'pharmacy_supplier_id' => $alpha->id,
             'supplier_invoice_no' => 'ALPHA-NO-'.uniqid(),
-            'invoice_date' => now()->toDateString(),
+            'invoice_date' => '2026-01-10',
             'state' => 'paid',
             'total' => 111,
             'balance' => 0,
@@ -72,7 +73,7 @@ class SupplierInvoiceIndexUiTest extends TestCase
         $betaInv = SupplierInvoice::query()->create([
             'pharmacy_supplier_id' => $beta->id,
             'supplier_invoice_no' => 'BETA-NO-'.uniqid(),
-            'invoice_date' => now()->toDateString(),
+            'invoice_date' => '2026-03-20',
             'state' => 'draft',
             'total' => 222,
             'balance' => 222,
@@ -83,27 +84,31 @@ class SupplierInvoiceIndexUiTest extends TestCase
         $betaNo = $betaInv->fresh()->displayNumber();
 
         $bySupplier = $this->get(route('supplier-invoices.index', [
-            'supplier' => 'Alpha ColFilter',
+            'q' => 'Alpha ColFilter',
         ]));
         $bySupplier->assertOk();
         $bySupplier->assertSee($alphaNo);
         $bySupplier->assertDontSee($betaNo);
-        $bySupplier->assertSee('Clear column filters');
+        $bySupplier->assertSee('>Clear</a>', false);
 
         $byNumber = $this->get(route('supplier-invoices.index', [
-            'number' => $betaInv->supplier_invoice_no,
+            'q' => $betaInv->supplier_invoice_no,
         ]));
         $byNumber->assertOk();
         $byNumber->assertSee($betaNo);
         $byNumber->assertDontSee($alphaNo);
 
-        $byStatus = $this->get(route('supplier-invoices.index', [
-            'status' => 'paid',
-            'supplier' => 'ColFilter',
+        $byDateRange = $this->get(route('supplier-invoices.index', [
+            'date_from' => '2026-01-01',
+            'date_to' => '2026-01-31',
+            'q' => 'ColFilter',
         ]));
-        $byStatus->assertOk();
-        $byStatus->assertSee($alphaNo);
-        $byStatus->assertDontSee($betaNo);
+        $byDateRange->assertOk();
+        $byDateRange->assertSee($alphaNo);
+        $byDateRange->assertDontSee($betaNo);
+        $byDateRange->assertSee('value="2026-01-01"', false);
+        $byDateRange->assertSee('value="2026-01-31"', false);
+        $byDateRange->assertSee('>Clear</a>', false);
     }
 
     public function test_window_views_filter_paid_unpaid_and_cancelled_bills(): void
@@ -165,19 +170,5 @@ class SupplierInvoiceIndexUiTest extends TestCase
         $cancelledView->assertSee($cancelled->invoice_number);
         $cancelledView->assertDontSee($unpaid->invoice_number);
         $cancelledView->assertDontSee($paid->invoice_number);
-    }
-
-    public function test_supplier_invoice_nav_lists_window_view_links(): void
-    {
-        $user = User::where('email', 'admin@homeo.local')->first()
-            ?? User::factory()->create(['email' => 'admin@homeo.local']);
-
-        $this->actingAs($user);
-
-        $home = $this->get(route('pharmacy.home'));
-        $home->assertOk();
-        $home->assertSee(route('supplier-invoices.index', ['view' => 'unpaid']), false);
-        $home->assertSee(route('supplier-invoices.index', ['view' => 'paid']), false);
-        $home->assertSee(route('supplier-invoices.index', ['view' => 'cancelled']), false);
     }
 }

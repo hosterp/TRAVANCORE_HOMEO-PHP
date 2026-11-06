@@ -66,7 +66,6 @@
     .si-tree-page tr.si-clickable-row:hover td {
         background: #eff6ff;
     }
-    /* Odoo-style window view / search filter facets */
     .si-tree-page .si-window-views {
         display: flex;
         flex-wrap: wrap;
@@ -110,47 +109,45 @@
         width: 0.5rem;
         height: 0.5rem;
     }
-    .si-tree-page .si-th-stack {
+    .si-tree-page .si-search-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 0.75rem 1rem;
+        margin: 0 0 0.85rem;
+    }
+    .si-tree-page .si-search-toolbar .odoo-search {
+        flex: 1 1 18rem;
+        max-width: 28rem;
+        margin: 0;
+    }
+    .si-tree-page .si-date-field {
         display: flex;
         flex-direction: column;
-        gap: 0.35rem;
-        min-width: 5.5rem;
+        gap: 0.25rem;
+        min-width: 9.5rem;
     }
-    .si-tree-page .si-th-label {
-        line-height: 1.2;
+    .si-tree-page .si-date-field label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #64748b;
     }
-    .si-tree-page .si-th-filter,
-    .si-tree-page select.si-th-filter {
-        width: 100%;
-        min-width: 0;
-        box-sizing: border-box;
-        border: 1px solid rgba(255, 255, 255, 0.55);
-        border-radius: 4px;
+    .si-tree-page .si-date-field input[type="date"] {
+        min-height: 2.15rem;
+        padding: 0.35rem 0.5rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
         background: #fff;
         color: #0f172a;
-        font-size: 0.75rem;
-        font-weight: 500;
-        text-transform: none;
-        letter-spacing: normal;
-        padding: 0.28rem 0.4rem;
-        line-height: 1.2;
+        font-size: 0.85rem;
     }
-    .si-tree-page .si-th-filter::placeholder {
-        color: #94a3b8;
-        text-transform: none;
-    }
-    .si-tree-page .si-th-filter:focus {
-        outline: 2px solid #93c5fd;
-        outline-offset: 1px;
-        border-color: #fff;
-    }
-    .si-tree-page .si-check-col .si-th-stack {
-        min-width: 0;
+    .si-tree-page .si-search-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
         align-items: center;
-    }
-    .si-tree-page .si-col-filters-clear {
-        margin: 0 0 0.65rem;
-        font-size: 0.8rem;
     }
 </style>
 @endpush
@@ -159,16 +156,10 @@
 @php
     $activeView = $activeView ?? 'all';
     $title = $title ?? 'Supplier Invoices';
-    $filters = $filters ?? [
-        'supplier' => '',
-        'invoice_date' => '',
-        'number' => '',
-        'balance' => '',
-        'subtotal' => '',
-        'total' => '',
-        'status' => '',
-    ];
-    $hasColumnFilters = collect($filters)->contains(fn ($value) => trim((string) $value) !== '');
+    $q = $q ?? '';
+    $dateFrom = $dateFrom ?? '';
+    $dateTo = $dateTo ?? '';
+    $hasSearchFilters = $q !== '' || $dateFrom !== '' || $dateTo !== '';
     $windowViews = $windowViews ?? [
         'all' => 'All Bills',
         'unpaid' => 'Unpaid Bills',
@@ -203,11 +194,12 @@
             default => 'si-dot-draft',
         };
     };
-    $viewQuery = static function (string $viewKey) use ($filters): array {
-        $query = array_filter(
-            $filters,
-            static fn ($value) => trim((string) $value) !== ''
-        );
+    $viewQuery = static function (string $viewKey) use ($q, $dateFrom, $dateTo): array {
+        $query = array_filter([
+            'q' => $q,
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+        ], static fn ($value) => trim((string) $value) !== '');
         if ($viewKey !== 'all') {
             $query['view'] = $viewKey;
         }
@@ -242,166 +234,101 @@
         @endforeach
     </nav>
 
-    @if ($hasColumnFilters)
-        <div class="si-col-filters-clear">
-            <a class="btn-ghost" href="{{ route('supplier-invoices.index', $activeView === 'all' ? [] : ['view' => $activeView]) }}">Clear column filters</a>
-        </div>
-    @endif
-
-    <form method="get" action="{{ route('supplier-invoices.index') }}" id="si-col-filters" class="si-col-filters">
+    <form method="get" action="{{ route('supplier-invoices.index') }}" class="si-search-toolbar" id="si-search-toolbar" role="search">
         @if ($activeView !== 'all')
             <input type="hidden" name="view" value="{{ $activeView }}">
         @endif
-        <div class="list-panel">
-            <div class="table-scroll">
-                <table class="pro-table">
-                    <thead>
-                    <tr>
-                        <th class="si-check-col">
-                            <div class="si-th-stack">
-                                <span class="si-th-label" aria-hidden="true">&nbsp;</span>
-                                <input type="checkbox" disabled aria-label="Select all">
-                            </div>
-                        </th>
-                        <th>
-                            <div class="si-th-stack">
-                                <span class="si-th-label">Supplier</span>
-                                <input
-                                    type="search"
-                                    class="si-th-filter"
-                                    name="supplier"
-                                    value="{{ $filters['supplier'] }}"
-                                    placeholder="Search…"
-                                    autocomplete="off"
-                                    aria-label="Filter by supplier"
-                                >
-                            </div>
-                        </th>
-                        <th>
-                            <div class="si-th-stack">
-                                <span class="si-th-label">Invoice Date</span>
-                                <input
-                                    type="search"
-                                    class="si-th-filter"
-                                    name="invoice_date"
-                                    value="{{ $filters['invoice_date'] }}"
-                                    placeholder="dd/mm/yyyy"
-                                    autocomplete="off"
-                                    aria-label="Filter by invoice date"
-                                >
-                            </div>
-                        </th>
-                        <th>
-                            <div class="si-th-stack">
-                                <span class="si-th-label">Number</span>
-                                <input
-                                    type="search"
-                                    class="si-th-filter"
-                                    name="number"
-                                    value="{{ $filters['number'] }}"
-                                    placeholder="Search…"
-                                    autocomplete="off"
-                                    aria-label="Filter by number"
-                                >
-                            </div>
-                        </th>
-                        <th class="num">
-                            <div class="si-th-stack">
-                                <span class="si-th-label">Balance</span>
-                                <input
-                                    type="search"
-                                    class="si-th-filter"
-                                    name="balance"
-                                    value="{{ $filters['balance'] }}"
-                                    placeholder="Search…"
-                                    autocomplete="off"
-                                    inputmode="decimal"
-                                    aria-label="Filter by balance"
-                                >
-                            </div>
-                        </th>
-                        <th class="num">
-                            <div class="si-th-stack">
-                                <span class="si-th-label">Subtotal</span>
-                                <input
-                                    type="search"
-                                    class="si-th-filter"
-                                    name="subtotal"
-                                    value="{{ $filters['subtotal'] }}"
-                                    placeholder="Search…"
-                                    autocomplete="off"
-                                    inputmode="decimal"
-                                    aria-label="Filter by subtotal"
-                                >
-                            </div>
-                        </th>
-                        <th class="num">
-                            <div class="si-th-stack">
-                                <span class="si-th-label">Total</span>
-                                <input
-                                    type="search"
-                                    class="si-th-filter"
-                                    name="total"
-                                    value="{{ $filters['total'] }}"
-                                    placeholder="Search…"
-                                    autocomplete="off"
-                                    inputmode="decimal"
-                                    aria-label="Filter by total"
-                                >
-                            </div>
-                        </th>
-                        <th>
-                            <div class="si-th-stack">
-                                <span class="si-th-label">Status</span>
-                                <select class="si-th-filter" name="status" aria-label="Filter by status">
-                                    <option value="">All</option>
-                                    <option value="draft" @selected($filters['status'] === 'draft')>Draft</option>
-                                    <option value="open" @selected(in_array($filters['status'], ['open', 'posted'], true))>Open</option>
-                                    <option value="paid" @selected($filters['status'] === 'paid')>Paid</option>
-                                    <option value="cancelled" @selected($filters['status'] === 'cancelled')>Cancelled</option>
-                                </select>
-                            </div>
-                        </th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    @forelse ($invoices as $inv)
-                        @php
-                            $openRoute = strtolower((string) $inv->state) === 'draft'
-                                ? route('supplier-invoices.edit', $inv)
-                                : route('supplier-invoices.show', $inv);
-                        @endphp
-                        <tr
-                            class="si-clickable-row"
-                            data-href="{{ $openRoute }}"
-                            tabindex="0"
-                            role="link"
-                            aria-label="Open invoice {{ $inv->displayNumber() }}"
-                        >
-                            <td class="si-check-col"><input type="checkbox" class="si-row-check" aria-label="Select invoice {{ $inv->displayNumber() }}"></td>
-                            <td>{{ $inv->supplier?->name ?: '—' }}</td>
-                            <td>{{ optional($inv->invoice_date)->format('d/m/Y') }}</td>
-                            <td class="cell-strong">
-                                <a class="si-row-link" href="{{ $openRoute }}">{{ $inv->displayNumber() }}</a>
-                            </td>
-                            <td class="num">{{ number_format((float) ($inv->balance ?? $inv->total ?? 0), 2) }}</td>
-                            <td class="num">{{ number_format((float) ($inv->subtotal ?? 0), 2) }}</td>
-                            <td class="num">{{ number_format((float) ($inv->total ?? 0), 2) }}</td>
-                            <td>
-                                <span class="si-status {{ $statusClass($inv->state) }}">{{ $statusLabel($inv->state) }}</span>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="8" class="empty-row">No supplier invoices match these filters.</td></tr>
-                    @endforelse
-                    </tbody>
-                </table>
-            </div>
-            @if(method_exists($invoices, 'hasPages') && $invoices->hasPages())
-                <div class="list-pagination">{{ $invoices->links() }}</div>
+        <div class="odoo-search">
+            <i class="fa fa-search" aria-hidden="true"></i>
+            <input
+                type="search"
+                name="q"
+                value="{{ $q }}"
+                placeholder="Search supplier or invoice number…"
+                autocomplete="off"
+                aria-label="Search supplier invoices"
+            >
+        </div>
+        <div class="si-date-field">
+            <label for="si-date-from">Date From</label>
+            <input
+                id="si-date-from"
+                type="date"
+                name="date_from"
+                value="{{ $dateFrom }}"
+                title="Date from"
+            >
+        </div>
+        <div class="si-date-field">
+            <label for="si-date-to">Date To</label>
+            <input
+                id="si-date-to"
+                type="date"
+                name="date_to"
+                value="{{ $dateTo }}"
+                title="Date to"
+            >
+        </div>
+        <div class="si-search-actions">
+            <button type="submit" class="btn-primary btn-sm">Search</button>
+            @if ($hasSearchFilters)
+                <a class="btn-ghost btn-sm" href="{{ route('supplier-invoices.index', $activeView === 'all' ? [] : ['view' => $activeView]) }}">Clear</a>
             @endif
         </div>
     </form>
+
+    <div class="list-panel">
+        <div class="table-scroll">
+            <table class="pro-table">
+                <thead>
+                <tr>
+                    <th class="si-check-col"><input type="checkbox" disabled aria-label="Select all"></th>
+                    <th>Supplier</th>
+                    <th>Invoice Date</th>
+                    <th>Number</th>
+                    <th class="num">Balance</th>
+                    <th class="num">Subtotal</th>
+                    <th class="num">Total</th>
+                    <th>Status</th>
+                </tr>
+                </thead>
+                <tbody>
+                @forelse ($invoices as $inv)
+                    @php
+                        $openRoute = strtolower((string) $inv->state) === 'draft'
+                            ? route('supplier-invoices.edit', $inv)
+                            : route('supplier-invoices.show', $inv);
+                    @endphp
+                    <tr
+                        class="si-clickable-row"
+                        data-href="{{ $openRoute }}"
+                        tabindex="0"
+                        role="link"
+                        aria-label="Open invoice {{ $inv->displayNumber() }}"
+                    >
+                        <td class="si-check-col"><input type="checkbox" class="si-row-check" aria-label="Select invoice {{ $inv->displayNumber() }}"></td>
+                        <td>{{ $inv->supplier?->name ?: '—' }}</td>
+                        <td>{{ optional($inv->invoice_date)->format('d/m/Y') }}</td>
+                        <td class="cell-strong">
+                            <a class="si-row-link" href="{{ $openRoute }}">{{ $inv->displayNumber() }}</a>
+                        </td>
+                        <td class="num">{{ number_format((float) ($inv->balance ?? $inv->total ?? 0), 2) }}</td>
+                        <td class="num">{{ number_format((float) ($inv->subtotal ?? 0), 2) }}</td>
+                        <td class="num">{{ number_format((float) ($inv->total ?? 0), 2) }}</td>
+                        <td>
+                            <span class="si-status {{ $statusClass($inv->state) }}">{{ $statusLabel($inv->state) }}</span>
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="8" class="empty-row">No supplier invoices match these filters.</td></tr>
+                @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if(method_exists($invoices, 'hasPages') && $invoices->hasPages())
+            <div class="list-pagination">{{ $invoices->links() }}</div>
+        @endif
+    </div>
 </div>
 @endsection
 
@@ -433,37 +360,26 @@
         });
     });
 
-    var filterForm = document.getElementById('si-col-filters');
-    if (!filterForm) {
+    var form = document.getElementById('si-search-toolbar');
+    if (!form) {
         return;
     }
 
-    var debounceTimer = null;
-    function submitFilters() {
-        if (typeof filterForm.requestSubmit === 'function') {
-            filterForm.requestSubmit();
-        } else {
-            filterForm.submit();
-        }
-    }
-
-    filterForm.querySelectorAll('input.si-th-filter').forEach(function (input) {
+    form.querySelectorAll('input[type="date"]').forEach(function (input) {
         input.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                submitFilters();
+            if (e.key === 'Tab' || e.key === 'Escape' || e.key === 'Enter') {
+                return;
+            }
+            e.preventDefault();
+        });
+        input.addEventListener('change', function () {
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit();
+            } else {
+                form.submit();
             }
         });
-        input.addEventListener('input', function () {
-            window.clearTimeout(debounceTimer);
-            debounceTimer = window.setTimeout(submitFilters, 450);
-        });
     });
-
-    var statusFilter = filterForm.querySelector('select.si-th-filter[name="status"]');
-    if (statusFilter) {
-        statusFilter.addEventListener('change', submitFilters);
-    }
 })();
 </script>
 @endpush
