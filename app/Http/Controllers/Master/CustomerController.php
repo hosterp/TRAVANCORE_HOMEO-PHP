@@ -50,7 +50,11 @@ class CustomerController extends Controller
 
     public function create(): View
     {
-        return view('pharmacy.masters.customers.form', $this->formData(new PharmacyCustomer));
+        $customer = new PharmacyCustomer([
+            'is_b2c' => true,
+        ]);
+
+        return view('pharmacy.masters.customers.form', $this->formData($customer));
     }
 
     public function store(Request $request): RedirectResponse

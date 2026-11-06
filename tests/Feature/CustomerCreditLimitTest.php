@@ -37,6 +37,14 @@ class CustomerCreditLimitTest extends TestCase
         $response->assertSee('Add Credit');
         $response->assertSee('name="credit_add_amount"', false);
         $response->assertSee('name="credit_limit_amount"', false);
+        $this->assertMatchesRegularExpression(
+            '/name="is_b2c"[^>]*\bchecked\b/',
+            $response->getContent()
+        );
+        $this->assertDoesNotMatchRegularExpression(
+            '/name="is_b2b"[^>]*\bchecked\b/',
+            $response->getContent()
+        );
     }
 
     public function test_customer_index_search_filters_by_name_and_mobile(): void
@@ -50,11 +58,13 @@ class CustomerCreditLimitTest extends TestCase
             'name' => 'Searchable Alpha '.uniqid(),
             'mobile' => '9000011111',
             'place' => 'Kollam',
+            'old_balance' => 1250.5,
         ]);
         $other = PharmacyCustomer::query()->create([
             'name' => 'Other Beta '.uniqid(),
             'mobile' => '9000022222',
             'place' => 'Trivandrum',
+            'old_balance' => 0,
         ]);
 
         $list = $this->get(route('masters.customers.index'));
@@ -62,12 +72,15 @@ class CustomerCreditLimitTest extends TestCase
         $list->assertSee('name="q"', false);
         $list->assertSee('Search');
         $list->assertSee('customer-list-search', false);
+        $list->assertSee('>Old Balance</th>', false);
 
         $byName = $this->get(route('masters.customers.index', ['q' => $match->name]));
         $byName->assertOk();
         $byName->assertSee($match->name);
         $byName->assertDontSee($other->name);
         $byName->assertSee('value="'.$match->name.'"', false);
+        $byName->assertSee('>Old Balance</th>', false);
+        $byName->assertSee('1250.50', false);
 
         $byMobile = $this->get(route('masters.customers.index', ['q' => '9000011111']));
         $byMobile->assertOk();
