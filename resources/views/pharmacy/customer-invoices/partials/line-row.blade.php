@@ -19,7 +19,7 @@
 >
     <td>
         <input type="hidden" name="lines[{{ $i }}][entry_stock_id]" class="js-line-stock-id" value="{{ $line->entry_stock_id ?? '' }}">
-        <div class="invoice-master-combobox" data-create-url="{{ route('masters.medicines.quick-store') }}" data-edit-url="{{ route('masters.medicines.quick-update', ['medicine' => '__ID__']) }}">
+        <div class="invoice-master-combobox" data-options-url="{{ route('masters.options', ['type' => 'medicines']) }}" data-create-url="{{ route('masters.medicines.quick-store') }}" data-edit-url="{{ route('masters.medicines.quick-update', ['medicine' => '__ID__']) }}">
             <select name="lines[{{ $i }}][medicine_id]" class="js-line-medicine js-line-required invoice-master-select-sr" data-required-label="Product" tabindex="-1" aria-hidden="true">
                 <option value="">—</option>
                 @foreach ($medicines as $m)
@@ -35,7 +35,7 @@
         </div>
     </td>
     <td>
-        <div class="invoice-master-combobox" data-create-url="{{ route('masters.potencies.quick-store') }}" data-edit-url="{{ route('masters.potencies.quick-update', ['potency' => '__ID__']) }}">
+        <div class="invoice-master-combobox" data-options-url="{{ route('masters.options', ['type' => 'potencies']) }}" data-create-url="{{ route('masters.potencies.quick-store') }}" data-edit-url="{{ route('masters.potencies.quick-update', ['potency' => '__ID__']) }}">
             <select name="lines[{{ $i }}][potency_id]" class="js-line-potency js-line-required invoice-master-select-sr" data-required-label="Potency" tabindex="-1" aria-hidden="true">
                 <option value="">—</option>
                 @foreach ($potencies as $p)
@@ -47,7 +47,7 @@
         </div>
     </td>
     <td>
-        <div class="invoice-master-combobox" data-create-url="{{ route('masters.companies.quick-store') }}" data-edit-url="{{ route('masters.companies.quick-update', ['company' => '__ID__']) }}">
+        <div class="invoice-master-combobox" data-options-url="{{ route('masters.options', ['type' => 'companies']) }}" data-create-url="{{ route('masters.companies.quick-store') }}" data-edit-url="{{ route('masters.companies.quick-update', ['company' => '__ID__']) }}">
             <select name="lines[{{ $i }}][company_id]" class="js-line-company js-line-required invoice-master-select-sr" data-required-label="Company" tabindex="-1" aria-hidden="true">
                 <option value="">—</option>
                 @foreach ($companies as $c)
@@ -73,7 +73,7 @@
     <td><input name="lines[{{ $i }}][mfg]" class="js-line-mfg js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $mfgValue }}" aria-label="MFG"></td>
     <td><input name="lines[{{ $i }}][exp]" class="js-line-exp js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $expValue }}" aria-label="EXP"></td>
     <td>
-        <div class="invoice-master-combobox" data-create-url="{{ route('masters.packings.quick-store') }}" data-edit-url="{{ route('masters.packings.quick-update', ['packing' => '__ID__']) }}">
+        <div class="invoice-master-combobox" data-options-url="{{ route('masters.options', ['type' => 'packings']) }}" data-create-url="{{ route('masters.packings.quick-store') }}" data-edit-url="{{ route('masters.packings.quick-update', ['packing' => '__ID__']) }}">
             <select name="lines[{{ $i }}][packing_id]" class="js-line-packing js-line-required invoice-master-select-sr" data-required-label="Pack" tabindex="-1" aria-hidden="true">
                 <option value="">—</option>
                 @foreach ($packings as $p)
@@ -85,7 +85,7 @@
         </div>
     </td>
     <td>
-        <div class="invoice-master-combobox" data-create-url="{{ route('masters.groups.quick-store') }}" data-edit-url="{{ route('masters.groups.quick-update', ['group' => '__ID__']) }}">
+        <div class="invoice-master-combobox" data-options-url="{{ route('masters.options', ['type' => 'groups']) }}" data-create-url="{{ route('masters.groups.quick-store') }}" data-edit-url="{{ route('masters.groups.quick-update', ['group' => '__ID__']) }}">
             <select name="lines[{{ $i }}][group_id]" class="js-line-group js-line-required invoice-master-select-sr" data-required-label="Group" tabindex="-1" aria-hidden="true">
                 <option value="">—</option>
                 @foreach ($groups as $g)
@@ -106,7 +106,7 @@
     <td><input type="number" step="0.01" name="lines[{{ $i }}][total]" class="js-line-total" value="{{ $line->total ?? '' }}" readonly aria-label="Line total"></td>
     <td><input name="lines[{{ $i }}][hsn]" class="js-line-hsn" value="{{ $line->hsn ?? '' }}" aria-label="HSN"></td>
     <td>
-        <div class="invoice-master-combobox" data-create-url="{{ route('masters.racks.quick-store') }}" data-edit-url="{{ route('masters.racks.quick-update', ['rack' => '__ID__']) }}">
+        <div class="invoice-master-combobox" data-options-url="{{ route('masters.options', ['type' => 'racks']) }}" data-create-url="{{ route('masters.racks.quick-store') }}" data-edit-url="{{ route('masters.racks.quick-update', ['rack' => '__ID__']) }}">
             <select name="lines[{{ $i }}][rack_id]" class="js-line-rack invoice-master-select-sr" tabindex="-1" aria-hidden="true">
                 <option value="">—</option>
                 @foreach ($racks as $rack)

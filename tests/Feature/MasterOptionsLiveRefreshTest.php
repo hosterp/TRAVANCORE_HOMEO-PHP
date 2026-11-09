@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\CustomerInvoice;
 use App\Models\PharmacyCustomer;
 use App\Models\PharmacyDoctor;
+use App\Models\PharmacyMedicine;
 use App\Models\User;
 use App\Support\PharmacyMasterOptions;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -63,7 +64,32 @@ class MasterOptionsLiveRefreshTest extends TestCase
             ->assertSee('pharmacy-masters', false)
             ->assertSee('masters\/customers\/options', false)
             ->assertSee('/masters/options/doctors', false)
-            ->assertSee('/masters/options/responsibles', false);
+            ->assertSee('/masters/options/responsibles', false)
+            ->assertSee('/masters/options/medicines', false)
+            ->assertSee('/masters/options/potencies', false)
+            ->assertSee('/masters/options/companies', false)
+            ->assertSee('/masters/options/packings', false)
+            ->assertSee('/masters/options/groups', false)
+            ->assertSee('/masters/options/racks', false);
+    }
+
+    public function test_master_medicine_options_include_new_product(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $name = 'LIVE PRODUCT '.strtoupper(uniqid());
+        PharmacyMedicine::query()->create([
+            'name' => $name,
+            'can_be_sold' => true,
+        ]);
+        PharmacyMasterOptions::forgetAll();
+
+        $this->getJson(route('masters.options', ['type' => 'medicines']))
+            ->assertOk()
+            ->assertJsonFragment(['name' => $name]);
     }
 
     public function test_master_doctor_options_include_new_doctor(): void

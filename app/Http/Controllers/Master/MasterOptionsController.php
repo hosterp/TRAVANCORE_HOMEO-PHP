@@ -39,7 +39,11 @@ class MasterOptionsController extends Controller
             'responsibles' => PharmacyMasterOptions::responsibles()
                 ->map(fn ($row) => ['id' => $row->id, 'name' => $row->name]),
             'medicines' => PharmacyMasterOptions::sellableMedicines()
-                ->map(fn ($row) => ['id' => $row->id, 'name' => $row->name]),
+                ->map(fn ($row) => [
+                    'id' => $row->id,
+                    'name' => $row->name,
+                    'pharmacy_group_id' => $row->pharmacy_group_id,
+                ]),
             'potencies' => PharmacyMasterOptions::potencies()
                 ->map(fn ($row) => ['id' => $row->id, 'name' => $row->name]),
             'packings' => PharmacyMasterOptions::packings()

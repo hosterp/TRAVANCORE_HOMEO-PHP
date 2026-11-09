@@ -466,24 +466,77 @@
         } catch (e) {}
     }
 
+    var masterOptionsFetchByUrl = {};
+    var masterOptionsFetchedAtByUrl = {};
+
+    function itemExtraAttrs(item) {
+        var extra = null;
+        if (!item) {
+            return extra;
+        }
+        if (item.address != null) {
+            extra = extra || {};
+            extra['data-address'] = item.address || '';
+        }
+        if (item.pharmacy_group_id != null && item.pharmacy_group_id !== '') {
+            extra = extra || {};
+            extra['data-group-id'] = String(item.pharmacy_group_id);
+        }
+        return extra;
+    }
+
+    function applyItemsToSelect(select, items) {
+        if (!select) {
+            return;
+        }
+        var selected = select.value;
+        var blank = document.createElement('option');
+        blank.value = '';
+        blank.textContent = '—';
+        select.innerHTML = '';
+        select.appendChild(blank);
+        (items || []).forEach(function (item) {
+            if (!item || item.id == null) {
+                return;
+            }
+            ensureOption(select, item.id, item.name, itemExtraAttrs(item));
+        });
+        if (selected) {
+            select.value = String(selected);
+        }
+    }
+
+    function wrapsForOptionsUrl(url) {
+        var wraps = [];
+        document.querySelectorAll('.invoice-master-combobox[data-options-url]').forEach(function (wrap) {
+            if (wrap.getAttribute('data-options-url') === url) {
+                wraps.push(wrap);
+            }
+        });
+        var tpl = document.getElementById('invoice-line-row-tpl');
+        if (tpl) {
+            tpl.querySelectorAll('.invoice-master-combobox[data-options-url]').forEach(function (wrap) {
+                if (wrap.getAttribute('data-options-url') === url) {
+                    wraps.push(wrap);
+                }
+            });
+        }
+        return wraps;
+    }
+
     function refreshOptionsFromUrl(wrap, force) {
         var url = wrap ? wrap.getAttribute('data-options-url') : '';
         if (!wrap || !url) {
             return Promise.resolve();
         }
         var now = Date.now();
-        if (!force && wrap._masterOptionsFetchedAt && (now - wrap._masterOptionsFetchedAt) < 3000) {
+        if (!force && masterOptionsFetchedAtByUrl[url] && (now - masterOptionsFetchedAtByUrl[url]) < 3000) {
             return Promise.resolve();
         }
-        if (wrap._masterOptionsFetchPromise) {
-            return wrap._masterOptionsFetchPromise;
+        if (masterOptionsFetchByUrl[url]) {
+            return masterOptionsFetchByUrl[url];
         }
-        var select = wrap.querySelector('select');
-        if (!select) {
-            return Promise.resolve();
-        }
-        var selected = select.value;
-        wrap._masterOptionsFetchPromise = fetch(url, {
+        masterOptionsFetchByUrl[url] = fetch(url, {
             method: 'GET',
             credentials: 'same-origin',
             headers: {
@@ -494,38 +547,32 @@
             .then(parseJsonResponse)
             .then(function (body) {
                 var items = body && Array.isArray(body.items) ? body.items : [];
-                var blank = document.createElement('option');
-                blank.value = '';
-                blank.textContent = '—';
-                select.innerHTML = '';
-                select.appendChild(blank);
-                items.forEach(function (item) {
-                    if (!item || item.id == null) {
-                        return;
-                    }
-                    var extra = null;
-                    if (item.address != null) {
-                        extra = { 'data-address': item.address || '' };
-                    }
-                    ensureOption(select, item.id, item.name, extra);
+                var fetchedAt = Date.now();
+                masterOptionsFetchedAtByUrl[url] = fetchedAt;
+                wrapsForOptionsUrl(url).forEach(function (targetWrap) {
+                    applyItemsToSelect(targetWrap.querySelector('select'), items);
+                    targetWrap._masterOptionsFetchedAt = fetchedAt;
+                    syncSearchFromSelect(targetWrap);
                 });
-                if (selected) {
-                    select.value = String(selected);
-                }
-                wrap._masterOptionsFetchedAt = Date.now();
-                syncSearchFromSelect(wrap);
+                return items;
             })
             .catch(function () {
                 return null;
             })
             .finally(function () {
-                wrap._masterOptionsFetchPromise = null;
+                delete masterOptionsFetchByUrl[url];
             });
-        return wrap._masterOptionsFetchPromise;
+        return masterOptionsFetchByUrl[url];
     }
 
     function refreshAllOptions(force) {
+        var seen = {};
         document.querySelectorAll('.invoice-master-combobox[data-options-url]').forEach(function (wrap) {
+            var url = wrap.getAttribute('data-options-url') || '';
+            if (!url || seen[url]) {
+                return;
+            }
+            seen[url] = true;
             refreshOptionsFromUrl(wrap, force !== false);
         });
     }
