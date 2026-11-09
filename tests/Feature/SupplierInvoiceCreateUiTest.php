@@ -89,6 +89,10 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('Address');
         $response->assertSee('name="address"', false);
         $response->assertSee('<textarea id="invoice-address"', false);
+        $response->assertSee('name="supplier_state"', false);
+        $response->assertSee('Statewise Number');
+        $response->assertSee('Kerala-32');
+        $response->assertSee('data-state-code', false);
         $response->assertSee('Inv Date');
         $response->assertSee('Inv Amount');
         $response->assertSee('id="invoice-amount"', false);

@@ -1,15 +1,18 @@
 @extends('layouts.pharmacy')
 
-@section('title', 'Employee Performance')
+@section('title', 'Employee Performance KPIs')
 
 @section('content')
 <div class="list-page payment-book">
     <div class="list-page-header">
         <div>
-            <h1 class="list-page-title">Employee Performance</h1>
+            <h1 class="list-page-title">KPI Dashboard</h1>
             <p class="list-page-subtitle">Today’s posted invoices · {{ \Illuminate\Support\Carbon::parse($reportDate)->format('d M Y') }}</p>
         </div>
-        <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
+        <div class="list-page-header-actions" style="display:flex;gap:0.5rem;align-items:center;">
+            <a class="btn-primary" href="{{ route('employee-performance.index') }}">Employee Performance</a>
+            <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
+        </div>
     </div>
 
     <div class="kpi-grid" id="employee-performance-kpis">
@@ -51,41 +54,6 @@
                 </tbody>
             </table>
         </div>
-    </div>
-
-    <h2 class="kpi-section-title">Today’s invoices</h2>
-    <div class="list-panel">
-        <div class="table-scroll">
-            <table class="pro-table">
-                <thead>
-                <tr>
-                    <th>Invoice</th>
-                    <th>Customer</th>
-                    <th>Employee</th>
-                    <th class="num">Total</th>
-                    <th>Mode</th>
-                    <th>Payment State</th>
-                </tr>
-                </thead>
-                <tbody>
-                @forelse ($invoices as $inv)
-                    <tr>
-                        <td class="cell-strong">{{ $inv->invoice_number }}</td>
-                        <td>{{ $inv->customer?->name }}</td>
-                        <td>{{ $inv->responsiblePerson?->name ?? 'Unassigned' }}</td>
-                        <td class="num">₹ {{ number_format($inv->total, 2) }}</td>
-                        <td>{{ ucfirst($inv->payment_mode) }}</td>
-                        <td><span class="badge badge-{{ strtolower(str_replace(' ', '-', $inv->payment_state ?? 'draft')) }}">{{ $inv->payment_state }}</span></td>
-                    </tr>
-                @empty
-                    <tr><td colspan="6" class="empty-row">No posted invoices today.</td></tr>
-                @endforelse
-                </tbody>
-            </table>
-        </div>
-        @if(method_exists($invoices, 'links') && $invoices->hasPages())
-            <div class="list-pagination">{{ $invoices->links() }}</div>
-        @endif
     </div>
 </div>
 @endsection

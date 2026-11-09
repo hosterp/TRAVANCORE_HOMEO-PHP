@@ -32,6 +32,7 @@ use App\Http\Controllers\Pharmacy\CreditNoteController;
 use App\Http\Controllers\Pharmacy\CustomerInvoiceController;
 use App\Http\Controllers\Pharmacy\DebitNoteController;
 use App\Http\Controllers\Pharmacy\EmployeeController;
+use App\Http\Controllers\Pharmacy\EmployeePerformanceController;
 use App\Http\Controllers\Pharmacy\EnquiryController;
 use App\Http\Controllers\Pharmacy\ExpenseBookController;
 use App\Http\Controllers\Pharmacy\GstTaxReportController;
@@ -298,7 +299,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/enquiries/{enquiry}/print-pdf', [EnquiryController::class, 'printPdf'])->name('enquiries.print-pdf');
 
     Route::get('/unpaid-dues', [StockAlertController::class, 'unpaidDues'])->name('unpaid-dues.index');
-    Route::get('/employee-performance', [StockAlertController::class, 'employeePerformance'])->name('employee-performance.index');
+    Route::get('/employee-performance', [EmployeePerformanceController::class, 'index'])->name('employee-performance.index');
+    Route::get('/employee-performance/kpi', [EmployeePerformanceController::class, 'kpi'])->name('employee-performance.kpi');
+    Route::get('/employee-performance/{user}/bills', [EmployeePerformanceController::class, 'bills'])->name('employee-performance.bills');
     Route::get('/stock-alerts', [StockAlertController::class, 'lowStock'])->name('stock-alerts.index');
     Route::get('/stock-alerts/expired', [StockAlertController::class, 'expired'])->name('stock-alerts.expired');
     Route::get('/stock-alerts/nearest', [StockAlertController::class, 'nearest'])->name('stock-alerts.nearest');

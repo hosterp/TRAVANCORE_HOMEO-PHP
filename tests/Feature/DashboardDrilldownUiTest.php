@@ -235,7 +235,7 @@ class DashboardDrilldownUiTest extends TestCase
     public function test_employee_performance_shows_kpi_dashboard_and_breakdown(): void
     {
         $this->signIn();
-        $response = $this->get(route('employee-performance.index'));
+        $response = $this->get(route('employee-performance.kpi'));
         $beforeKpi = $response->viewData('kpi');
 
         $workerA = PharmacyResponsible::query()->create(['name' => 'Perf Worker A '.uniqid()]);
@@ -248,7 +248,7 @@ class DashboardDrilldownUiTest extends TestCase
             ]);
         }
 
-        $response = $this->get(route('employee-performance.index'));
+        $response = $this->get(route('employee-performance.kpi'));
         $response->assertOk();
         $response->assertSee('Invoice Count');
         $response->assertSee('Total Amount');

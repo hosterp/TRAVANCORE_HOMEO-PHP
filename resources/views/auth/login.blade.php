@@ -29,7 +29,7 @@
             </ul>
         @endif
 
-        <form method="post" action="{{ route('login') }}" class="login-form">
+        <form method="post" action="{{ route('login', absolute: false) }}" class="login-form">
             @csrf
             <div class="field">
                 <label for="email">Email</label>

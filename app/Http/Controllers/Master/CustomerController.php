@@ -172,14 +172,14 @@ class CustomerController extends Controller
     }
 
     /**
-     * @return array{item: PharmacyCustomer, discounts: Collection<int, CustomerDiscount>, states: list<string>}
+     * @return array{item: PharmacyCustomer, discounts: Collection<int, CustomerDiscount>, states: array<string, string>}
      */
     private function formData(PharmacyCustomer $item): array
     {
         return [
             'item' => $item,
             'discounts' => CustomerDiscount::orderBy('name')->get(),
-            'states' => IndianStates::names(),
+            'states' => IndianStates::options(),
         ];
     }
 
@@ -192,7 +192,7 @@ class CustomerController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string'],
             'place' => ['nullable', 'string', 'max:255'],
-            'state' => ['nullable', 'string', 'max:255', Rule::in(IndianStates::names())],
+            'state' => ['nullable', 'string', 'max:255', Rule::in(IndianStates::acceptedValues())],
             'reg_no' => ['nullable', 'string', 'max:255'],
             'is_b2b' => ['sometimes', 'boolean'],
             'is_b2c' => ['sometimes', 'boolean'],
@@ -215,7 +215,7 @@ class CustomerController extends Controller
         $data['is_b2c'] = $request->boolean('is_b2c');
         $data['is_interstate'] = $request->boolean('is_interstate');
         $data['is_credit_customer'] = $request->boolean('is_credit_customer');
-        $data['state'] = filled($data['state'] ?? null) ? (string) $data['state'] : null;
+        $data['state'] = IndianStates::normalize($data['state'] ?? null);
         $data['old_balance'] = round((float) ($data['old_balance'] ?? 0), 2);
         $data['advance_amount'] = round((float) ($data['advance_amount'] ?? 0), 2);
 

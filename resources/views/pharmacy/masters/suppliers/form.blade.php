@@ -47,12 +47,21 @@
                     </div>
                     <div class="form-row">
                         <label for="state">State</label>
+                        @php
+                            $selectedState = \App\Support\IndianStates::normalize(old('state', $item->state));
+                            $selectedStateCode = \App\Support\IndianStates::codeFrom($selectedState);
+                        @endphp
                         <select id="state" name="state">
                             <option value="">— Select state —</option>
-                            @foreach ($states as $stateName)
-                                <option value="{{ $stateName }}" @selected(old('state', $item->state) === $stateName)>{{ $stateName }}</option>
+                            @foreach ($states as $stateValue => $stateLabel)
+                                <option value="{{ $stateValue }}" @selected($selectedState === $stateValue)>{{ $stateLabel }}</option>
                             @endforeach
                         </select>
+                        <small class="form-hint">Includes GST statewise number (e.g. Kerala-32).</small>
+                    </div>
+                    <div class="form-row">
+                        <label for="state_code">Statewise Number</label>
+                        <input id="state_code" type="text" value="{{ $selectedStateCode }}" readonly placeholder="—" data-state-code>
                     </div>
                     <div class="form-row">
                         <label for="address">Address</label>
@@ -111,4 +120,20 @@
 
 @push('scripts')
 <script src="{{ asset('js/pharmacy/gst-input.js') }}"></script>
+<script>
+(function () {
+    var stateEl = document.getElementById('state');
+    var stateCodeEl = document.querySelector('[data-state-code]');
+    if (!stateEl || !stateCodeEl) {
+        return;
+    }
+    function syncStateCode() {
+        var value = String(stateEl.value || '');
+        var match = value.match(/-(\d{2})$/);
+        stateCodeEl.value = match ? match[1] : '';
+    }
+    stateEl.addEventListener('change', syncStateCode);
+    syncStateCode();
+})();
+</script>
 @endpush

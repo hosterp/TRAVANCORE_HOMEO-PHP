@@ -28,6 +28,7 @@ class ForceUppercaseInput
         'type',
         'discount_type',
         'state',
+        'supplier_state',
         'status',
         'timer_status',
         'action',

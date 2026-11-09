@@ -76,6 +76,7 @@ class SupplierInvoice extends Model
         'invoice_amount',
         'previous_invoice',
         'address',
+        'supplier_state',
         'state',
         'tax',
         'subtotal',
