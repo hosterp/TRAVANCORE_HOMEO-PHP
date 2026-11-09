@@ -6,6 +6,14 @@
 @php
     $displayName = old('name', $item->name) ?: 'New';
     $activeTab = old('active_tab', 'group_link');
+    $medicineCreateUrl = route('masters.medicines.quick-store');
+    $medicineEditUrl = route('masters.medicines.quick-update', ['medicine' => '__ID__']);
+    $potencyCreateUrl = route('masters.potencies.quick-store');
+    $potencyEditUrl = route('masters.potencies.quick-update', ['potency' => '__ID__']);
+    $packingCreateUrl = route('masters.packings.quick-store');
+    $packingEditUrl = route('masters.packings.quick-update', ['packing' => '__ID__']);
+    $companyCreateUrl = route('masters.companies.quick-store');
+    $companyEditUrl = route('masters.companies.quick-update', ['company' => '__ID__']);
 @endphp
 <div class="odoo-form-page">
     @if($errors->any())
@@ -90,7 +98,7 @@
 
                 <div class="odoo-notebook-content odoo-tab-panel {{ $activeTab === 'group_link' ? 'is-active' : '' }}" data-panel="group_link">
                     <div class="odoo-embed-table-wrap">
-                        <table class="odoo-embed-table" id="product-links-table">
+                        <table class="odoo-embed-table odoo-embed-table-combobox" id="product-links-table">
                             <thead>
                             <tr>
                                 <th>Product</th>
@@ -106,36 +114,48 @@
                             @foreach($productLinks as $i => $line)
                                 <tr>
                                     <td>
-                                        <select name="product_links[{{ $i }}][medicine_id]" class="odoo-input">
-                                            <option value="">—</option>
-                                            @foreach($medicines as $m)
-                                                <option value="{{ $m->id }}" @selected(($line['medicine_id'] ?? null) == $m->id)>{{ $m->name }}</option>
-                                            @endforeach
-                                        </select>
+                                        @include('pharmacy.masters.partials.master-combobox-cell', [
+                                            'fieldName' => "product_links[{$i}][medicine_id]",
+                                            'options' => $medicines,
+                                            'selectedId' => $line['medicine_id'] ?? null,
+                                            'optionsType' => 'medicines',
+                                            'createRoute' => $medicineCreateUrl,
+                                            'editRoute' => $medicineEditUrl,
+                                            'ariaLabel' => 'Product',
+                                        ])
                                     </td>
                                     <td>
-                                        <select name="product_links[{{ $i }}][potency_id]" class="odoo-input">
-                                            <option value="">—</option>
-                                            @foreach($potencies as $p)
-                                                <option value="{{ $p->id }}" @selected(($line['potency_id'] ?? null) == $p->id)>{{ $p->name }}</option>
-                                            @endforeach
-                                        </select>
+                                        @include('pharmacy.masters.partials.master-combobox-cell', [
+                                            'fieldName' => "product_links[{$i}][potency_id]",
+                                            'options' => $potencies,
+                                            'selectedId' => $line['potency_id'] ?? null,
+                                            'optionsType' => 'potencies',
+                                            'createRoute' => $potencyCreateUrl,
+                                            'editRoute' => $potencyEditUrl,
+                                            'ariaLabel' => 'Potency',
+                                        ])
                                     </td>
                                     <td>
-                                        <select name="product_links[{{ $i }}][packing_id]" class="odoo-input">
-                                            <option value="">—</option>
-                                            @foreach($packings as $p)
-                                                <option value="{{ $p->id }}" @selected(($line['packing_id'] ?? null) == $p->id)>{{ $p->name }}</option>
-                                            @endforeach
-                                        </select>
+                                        @include('pharmacy.masters.partials.master-combobox-cell', [
+                                            'fieldName' => "product_links[{$i}][packing_id]",
+                                            'options' => $packings,
+                                            'selectedId' => $line['packing_id'] ?? null,
+                                            'optionsType' => 'packings',
+                                            'createRoute' => $packingCreateUrl,
+                                            'editRoute' => $packingEditUrl,
+                                            'ariaLabel' => 'Packing',
+                                        ])
                                     </td>
                                     <td>
-                                        <select name="product_links[{{ $i }}][company_id]" class="odoo-input">
-                                            <option value="">—</option>
-                                            @foreach($companies as $c)
-                                                <option value="{{ $c->id }}" @selected(($line['company_id'] ?? null) == $c->id)>{{ $c->name }}</option>
-                                            @endforeach
-                                        </select>
+                                        @include('pharmacy.masters.partials.master-combobox-cell', [
+                                            'fieldName' => "product_links[{$i}][company_id]",
+                                            'options' => $companies,
+                                            'selectedId' => $line['company_id'] ?? null,
+                                            'optionsType' => 'companies',
+                                            'createRoute' => $companyCreateUrl,
+                                            'editRoute' => $companyEditUrl,
+                                            'ariaLabel' => 'Company',
+                                        ])
                                     </td>
                                     <td><input class="odoo-input num" type="number" step="0.01" name="product_links[{{ $i }}][tax]" value="{{ $line['tax'] ?? 0 }}"></td>
                                     <td><input class="odoo-input" type="text" name="product_links[{{ $i }}][hsn]" value="{{ $line['hsn'] ?? '' }}"></td>
@@ -150,7 +170,7 @@
 
                 <div class="odoo-notebook-content odoo-tab-panel {{ $activeTab === 'potency_link' ? 'is-active' : '' }}" data-panel="potency_link" @if($activeTab !== 'potency_link') style="display:none" @endif>
                     <div class="odoo-embed-table-wrap">
-                        <table class="odoo-embed-table" id="potency-links-table">
+                        <table class="odoo-embed-table odoo-embed-table-combobox" id="potency-links-table">
                             <thead>
                             <tr>
                                 <th>Potency</th>
@@ -163,12 +183,15 @@
                             @foreach($potencyLinks as $i => $line)
                                 <tr>
                                     <td>
-                                        <select name="potency_links[{{ $i }}][potency_id]" class="odoo-input">
-                                            <option value="">—</option>
-                                            @foreach($potencies as $p)
-                                                <option value="{{ $p->id }}" @selected(($line['potency_id'] ?? null) == $p->id)>{{ $p->name }}</option>
-                                            @endforeach
-                                        </select>
+                                        @include('pharmacy.masters.partials.master-combobox-cell', [
+                                            'fieldName' => "potency_links[{$i}][potency_id]",
+                                            'options' => $potencies,
+                                            'selectedId' => $line['potency_id'] ?? null,
+                                            'optionsType' => 'potencies',
+                                            'createRoute' => $potencyCreateUrl,
+                                            'editRoute' => $potencyEditUrl,
+                                            'ariaLabel' => 'Potency',
+                                        ])
                                     </td>
                                     <td><input class="odoo-input num" type="number" step="0.01" name="potency_links[{{ $i }}][tax]" value="{{ $line['tax'] ?? 0 }}"></td>
                                     <td><input class="odoo-input" type="text" name="potency_links[{{ $i }}][hsn]" value="{{ $line['hsn'] ?? '' }}"></td>
@@ -193,36 +216,48 @@
 <template id="product-link-row-tpl">
     <tr>
         <td>
-            <select name="product_links[__I__][medicine_id]" class="odoo-input">
-                <option value="">—</option>
-                @foreach($medicines as $m)
-                    <option value="{{ $m->id }}">{{ $m->name }}</option>
-                @endforeach
-            </select>
+            @include('pharmacy.masters.partials.master-combobox-cell', [
+                'fieldName' => 'product_links[__I__][medicine_id]',
+                'options' => $medicines,
+                'selectedId' => null,
+                'optionsType' => 'medicines',
+                'createRoute' => $medicineCreateUrl,
+                'editRoute' => $medicineEditUrl,
+                'ariaLabel' => 'Product',
+            ])
         </td>
         <td>
-            <select name="product_links[__I__][potency_id]" class="odoo-input">
-                <option value="">—</option>
-                @foreach($potencies as $p)
-                    <option value="{{ $p->id }}">{{ $p->name }}</option>
-                @endforeach
-            </select>
+            @include('pharmacy.masters.partials.master-combobox-cell', [
+                'fieldName' => 'product_links[__I__][potency_id]',
+                'options' => $potencies,
+                'selectedId' => null,
+                'optionsType' => 'potencies',
+                'createRoute' => $potencyCreateUrl,
+                'editRoute' => $potencyEditUrl,
+                'ariaLabel' => 'Potency',
+            ])
         </td>
         <td>
-            <select name="product_links[__I__][packing_id]" class="odoo-input">
-                <option value="">—</option>
-                @foreach($packings as $p)
-                    <option value="{{ $p->id }}">{{ $p->name }}</option>
-                @endforeach
-            </select>
+            @include('pharmacy.masters.partials.master-combobox-cell', [
+                'fieldName' => 'product_links[__I__][packing_id]',
+                'options' => $packings,
+                'selectedId' => null,
+                'optionsType' => 'packings',
+                'createRoute' => $packingCreateUrl,
+                'editRoute' => $packingEditUrl,
+                'ariaLabel' => 'Packing',
+            ])
         </td>
         <td>
-            <select name="product_links[__I__][company_id]" class="odoo-input">
-                <option value="">—</option>
-                @foreach($companies as $c)
-                    <option value="{{ $c->id }}">{{ $c->name }}</option>
-                @endforeach
-            </select>
+            @include('pharmacy.masters.partials.master-combobox-cell', [
+                'fieldName' => 'product_links[__I__][company_id]',
+                'options' => $companies,
+                'selectedId' => null,
+                'optionsType' => 'companies',
+                'createRoute' => $companyCreateUrl,
+                'editRoute' => $companyEditUrl,
+                'ariaLabel' => 'Company',
+            ])
         </td>
         <td><input class="odoo-input num" type="number" step="0.01" name="product_links[__I__][tax]" value="0"></td>
         <td><input class="odoo-input" type="text" name="product_links[__I__][hsn]" value=""></td>
@@ -233,12 +268,15 @@
 <template id="potency-link-row-tpl">
     <tr>
         <td>
-            <select name="potency_links[__I__][potency_id]" class="odoo-input">
-                <option value="">—</option>
-                @foreach($potencies as $p)
-                    <option value="{{ $p->id }}">{{ $p->name }}</option>
-                @endforeach
-            </select>
+            @include('pharmacy.masters.partials.master-combobox-cell', [
+                'fieldName' => 'potency_links[__I__][potency_id]',
+                'options' => $potencies,
+                'selectedId' => null,
+                'optionsType' => 'potencies',
+                'createRoute' => $potencyCreateUrl,
+                'editRoute' => $potencyEditUrl,
+                'ariaLabel' => 'Potency',
+            ])
         </td>
         <td><input class="odoo-input num" type="number" step="0.01" name="potency_links[__I__][tax]" value="0"></td>
         <td><input class="odoo-input" type="text" name="potency_links[__I__][hsn]" value=""></td>
@@ -248,6 +286,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}?v={{ @filemtime(public_path('js/pharmacy/invoice-master-combobox.js')) ?: time() }}"></script>
 <script>
 (function () {
     var activeInput = document.getElementById('active_tab');
@@ -264,8 +303,14 @@
         });
     });
 
+    function bindMasterComboboxes(root) {
+        if (window.PharmacyInvoiceMasterCombobox && typeof window.PharmacyInvoiceMasterCombobox.bindAll === 'function') {
+            window.PharmacyInvoiceMasterCombobox.bindAll(root || document);
+        }
+    }
+
     function bindRemove(root) {
-        root.querySelectorAll('.js-remove-row').forEach(function (btn) {
+        (root || document).querySelectorAll('.js-remove-row').forEach(function (btn) {
             btn.onclick = function () {
                 var tr = btn.closest('tr');
                 var tbody = tr.parentElement;
@@ -274,6 +319,7 @@
         });
     }
     bindRemove(document);
+    bindMasterComboboxes(document);
 
     function addRow(tableId, tplId) {
         var tbody = document.querySelector('#' + tableId + ' tbody');
@@ -281,13 +327,43 @@
         var idx = tbody.rows.length;
         var html = tpl.replace(/__I__/g, String(idx));
         tbody.insertAdjacentHTML('beforeend', html);
-        bindRemove(tbody);
+        var row = tbody.rows[tbody.rows.length - 1];
+        bindRemove(row);
+        bindMasterComboboxes(row);
     }
 
     var addProduct = document.getElementById('add-product-link');
     if (addProduct) addProduct.addEventListener('click', function () { addRow('product-links-table', 'product-link-row-tpl'); });
     var addPotency = document.getElementById('add-potency-link');
     if (addPotency) addPotency.addEventListener('click', function () { addRow('potency-links-table', 'potency-link-row-tpl'); });
+
+    // Keep lists fresh when returning from Master create in another tab.
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible'
+            && window.PharmacyInvoiceMasterCombobox
+            && typeof window.PharmacyInvoiceMasterCombobox.refreshAllOptions === 'function') {
+            window.PharmacyInvoiceMasterCombobox.refreshAllOptions(true);
+        }
+    });
+    window.addEventListener('storage', function (ev) {
+        if (ev && ev.key === 'pharmacy-masters-rev'
+            && window.PharmacyInvoiceMasterCombobox
+            && typeof window.PharmacyInvoiceMasterCombobox.refreshAllOptions === 'function') {
+            window.PharmacyInvoiceMasterCombobox.refreshAllOptions(true);
+        }
+    });
+    try {
+        if (typeof BroadcastChannel !== 'undefined') {
+            var mastersChannel = new BroadcastChannel('pharmacy-masters');
+            mastersChannel.onmessage = function (ev) {
+                if (ev && ev.data && ev.data.type === 'masters-changed'
+                    && window.PharmacyInvoiceMasterCombobox
+                    && typeof window.PharmacyInvoiceMasterCombobox.refreshAllOptions === 'function') {
+                    window.PharmacyInvoiceMasterCombobox.refreshAllOptions(true);
+                }
+            };
+        }
+    } catch (e) {}
 })();
 </script>
 @endpush

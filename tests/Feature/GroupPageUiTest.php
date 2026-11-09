@@ -40,8 +40,17 @@ class GroupPageUiTest extends TestCase
         $create->assertSee('Potency Link');
         $create->assertSee('Add a line');
         $create->assertSee('Create</a>', false);
-        $create->assertDontSee('invoice-master-combobox', false);
-        $create->assertDontSee('Type to filter or create', false);
+        $create->assertSee('invoice-master-combobox', false);
+        $create->assertSee('js-master-combobox-search', false);
+        $create->assertDontSee('Type to search or create', false);
+        $create->assertSee(route('masters.medicines.quick-store'), false);
+        $create->assertSee(route('masters.potencies.quick-store'), false);
+        $create->assertSee(route('masters.packings.quick-store'), false);
+        $create->assertSee(route('masters.companies.quick-store'), false);
+        $create->assertSee('/masters/options/medicines', false);
+        $create->assertSee('/masters/options/potencies', false);
+        $create->assertSee('PharmacyInvoiceMasterCombobox', false);
+        $create->assertSee('bindMasterComboboxes', false);
 
         $potency = PharmacyPotency::query()->first()
             ?? PharmacyPotency::create(['name' => '0/14']);
