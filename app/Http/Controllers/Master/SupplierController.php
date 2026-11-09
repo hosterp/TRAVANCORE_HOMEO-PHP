@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Master;
 use App\Http\Controllers\Controller;
 use App\Models\PharmacySupplier;
 use App\Support\IndianStates;
+use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,6 +53,7 @@ class SupplierController extends Controller
     public function store(Request $request): RedirectResponse
     {
         PharmacySupplier::create($this->validated($request));
+        PharmacyMasterOptions::forgetAll();
 
         return redirect()->route('masters.suppliers.index')->with('success', 'Supplier created.');
     }
@@ -64,6 +66,7 @@ class SupplierController extends Controller
     public function update(Request $request, PharmacySupplier $supplier): RedirectResponse
     {
         $supplier->update($this->validated($request));
+        PharmacyMasterOptions::forgetAll();
 
         return redirect()->route('masters.suppliers.index')->with('success', 'Supplier updated.');
     }
@@ -71,6 +74,7 @@ class SupplierController extends Controller
     public function destroy(PharmacySupplier $supplier): RedirectResponse
     {
         $supplier->delete();
+        PharmacyMasterOptions::forgetAll();
 
         return redirect()->route('masters.suppliers.index')->with('success', 'Supplier deleted.');
     }
@@ -90,22 +94,24 @@ class SupplierController extends Controller
             'is_b2c' => true,
             'is_interstate' => false,
         ]);
+        PharmacyMasterOptions::forgetAll();
 
         return response()->json([
             'id' => $supplier->id,
             'name' => $supplier->name,
             'address' => $supplier->address ?? '',
+            'state' => $supplier->state ?? '',
         ], 201);
     }
 
     /**
-     * @return array{item: PharmacySupplier, states: list<string>}
+     * @return array{item: PharmacySupplier, states: array<string, string>}
      */
     private function formData(PharmacySupplier $item): array
     {
         return [
             'item' => $item,
-            'states' => IndianStates::names(),
+            'states' => IndianStates::options(),
         ];
     }
 
@@ -114,7 +120,7 @@ class SupplierController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'place' => ['nullable', 'string', 'max:255'],
-            'state' => ['nullable', 'string', 'max:255', Rule::in(IndianStates::names())],
+            'state' => ['nullable', 'string', 'max:255', Rule::in(IndianStates::acceptedValues())],
             'reg_no' => ['nullable', 'string', 'max:255'],
             'is_b2b' => ['sometimes', 'boolean'],
             'is_b2c' => ['sometimes', 'boolean'],
@@ -129,7 +135,7 @@ class SupplierController extends Controller
         $data['is_b2b'] = $request->boolean('is_b2b');
         $data['is_b2c'] = $request->boolean('is_b2c');
         $data['is_interstate'] = $request->boolean('is_interstate');
-        $data['state'] = filled($data['state'] ?? null) ? (string) $data['state'] : null;
+        $data['state'] = IndianStates::normalize($data['state'] ?? null);
 
         if ($data['is_b2b']) {
             $gst = strtoupper((string) ($data['gst_no'] ?? ''));

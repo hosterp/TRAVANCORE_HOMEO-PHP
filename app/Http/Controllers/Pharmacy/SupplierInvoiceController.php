@@ -15,6 +15,7 @@ use App\Models\SupplierInvoice;
 use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\SupplierInvoiceService;
 use App\Services\Pharmacy\WkhtmlToPdf;
+use App\Support\IndianStates;
 use App\Support\PharmacyMasterOptions;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,6 +26,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -697,6 +699,7 @@ class SupplierInvoiceController extends Controller
         return view('pharmacy.supplier-invoices.form', [
             'invoice' => $invoice,
             'suppliers' => PharmacyMasterOptions::suppliers(),
+            'states' => IndianStates::options(),
             // Master → supplier invoice lines (Product, Potency, Pack, Company, Group, Rack).
             'medicines' => $medicines,
             'potencies' => PharmacyMasterOptions::potencies(),
@@ -806,7 +809,7 @@ class SupplierInvoiceController extends Controller
      */
     private function validatedHeader(Request $request): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'pharmacy_supplier_id' => ['required', 'exists:pharmacy_suppliers,id'],
             'supplier_invoice_no' => ['required', 'string', 'max:100'],
             // Free-typed PO reference is allowed (FTC-210); known names still link / copy lines.
@@ -816,6 +819,7 @@ class SupplierInvoiceController extends Controller
             'invoice_amount' => ['nullable', 'numeric', 'min:0'],
             'previous_invoice' => ['nullable', 'string', 'max:100'],
             'address' => ['nullable', 'string'],
+            'supplier_state' => ['nullable', 'string', 'max:255', Rule::in(IndianStates::acceptedValues())],
             'bill_discount' => ['nullable', 'numeric', 'min:0'],
             'validated_by' => ['nullable', 'string', 'max:150'],
             'remarks' => ['nullable', 'string'],
@@ -824,6 +828,10 @@ class SupplierInvoiceController extends Controller
             'pharmacy_supplier_id.exists' => 'Select a valid supplier.',
             'supplier_invoice_no.required' => 'Invoice No is required.',
         ]);
+
+        $data['supplier_state'] = IndianStates::normalize($data['supplier_state'] ?? null);
+
+        return $data;
     }
 
     /**

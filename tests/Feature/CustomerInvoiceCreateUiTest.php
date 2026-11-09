@@ -215,7 +215,9 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('>Save this record</button>', false);
         $response->assertSee('>Discard this record</button>', false);
         $response->assertSee('setupPrevNextSavePrompt', false);
-        $response->assertSee('custom dialog only', false);
+        $response->assertSee('shouldPromptBeforeLeave', false);
+        $response->assertSee('isLatestInvoiceRecord', false);
+        $response->assertSee('discardThenGo', false);
         $response->assertSee('allowUnloadAndGo', false);
         $response->assertSee('cci_nav_after_save', false);
         $response->assertSee('js-cci-nav-empty', false);

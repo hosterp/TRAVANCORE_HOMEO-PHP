@@ -63,13 +63,22 @@
                     </div>
                     <div class="form-row">
                         <label for="state">State</label>
+                        @php
+                            $selectedState = \App\Support\IndianStates::normalize(old('state', $item->state));
+                            $selectedStateCode = \App\Support\IndianStates::codeFrom($selectedState);
+                        @endphp
                         <select id="state" name="state">
                             <option value="">— Select state —</option>
-                            @foreach ($states as $stateName)
-                                <option value="{{ $stateName }}" @selected(old('state', $item->state) === $stateName)>{{ $stateName }}</option>
+                            @foreach ($states as $stateValue => $stateLabel)
+                                <option value="{{ $stateValue }}" @selected($selectedState === $stateValue)>{{ $stateLabel }}</option>
                             @endforeach
                         </select>
+                        <small class="form-hint">Includes GST statewise number (e.g. Kerala-32).</small>
                     </div>
+                </div>
+                <div class="form-row">
+                    <label for="state_code">Statewise Number</label>
+                    <input id="state_code" type="text" value="{{ $selectedStateCode }}" readonly placeholder="—" data-state-code>
                 </div>
             </section>
 
@@ -177,6 +186,22 @@
     var addEl = document.getElementById('credit_add_amount');
     var daysEl = document.getElementById('credit_limit_days');
     var endDateEl = document.getElementById('credit_end_date');
+    var stateEl = document.getElementById('state');
+    var stateCodeEl = document.querySelector('[data-state-code]');
+
+    function syncStateCode() {
+        if (!stateEl || !stateCodeEl) {
+            return;
+        }
+        var value = String(stateEl.value || '');
+        var match = value.match(/-(\d{2})$/);
+        stateCodeEl.value = match ? match[1] : '';
+    }
+
+    if (stateEl && stateCodeEl) {
+        stateEl.addEventListener('change', syncStateCode);
+        syncStateCode();
+    }
 
     function syncRemaining() {
         if (!limitEl || !usedEl || !remainingEl) {

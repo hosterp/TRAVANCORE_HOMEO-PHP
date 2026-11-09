@@ -88,6 +88,42 @@ class CustomerController extends Controller
     }
 
     /**
+     * Live customer catalog for open invoice forms (refresh without full page reload).
+     */
+    public function options(): JsonResponse
+    {
+        $customers = PharmacyMasterOptions::customers()->map(function (PharmacyCustomer $customer): array {
+            $optionUsed = round((float) ($customer->credit_used_amount ?? 0), 2);
+            $optionRemaining = round(
+                (float) ($customer->credit_remaining_amount
+                    ?? max(0, $customer->creditLimitValue() - $optionUsed)),
+                2
+            );
+
+            return [
+                'id' => $customer->id,
+                'name' => $customer->name,
+                'phone' => $customer->phone,
+                'address' => $customer->address ?? '',
+                'old_balance' => round((float) ($customer->old_balance ?? 0), 2),
+                'credit_limit' => round($customer->creditLimitValue(), 2),
+                'credit_used' => $optionUsed,
+                'credit_remaining' => $optionRemaining,
+                'is_credit_customer' => (bool) $customer->is_credit_customer,
+                'is_b2b' => (bool) $customer->is_b2b,
+                'is_b2c' => (bool) $customer->is_b2c,
+                'discount_category_id' => $customer->discount_category_id
+                    ? (int) $customer->discount_category_id
+                    : null,
+            ];
+        })->values();
+
+        return response()->json([
+            'customers' => $customers,
+        ]);
+    }
+
+    /**
      * Quick-create from customer invoice Customer dropdown.
      */
     public function quickStore(Request $request): JsonResponse
@@ -110,6 +146,7 @@ class CustomerController extends Controller
             'is_b2b' => $request->boolean('is_b2b'),
             'is_b2c' => $request->boolean('is_b2c'),
         ]);
+        PharmacyMasterOptions::forgetAll();
 
         return response()->json($this->quickCustomerPayload($customer), 201);
     }
@@ -128,6 +165,7 @@ class CustomerController extends Controller
             'name' => trim($data['name']),
             'phone' => filled($data['phone'] ?? null) ? trim((string) $data['phone']) : null,
         ])->save();
+        PharmacyMasterOptions::forgetAll();
 
         return response()->json($this->quickCustomerPayload($customer->fresh()));
     }
@@ -172,14 +210,14 @@ class CustomerController extends Controller
     }
 
     /**
-     * @return array{item: PharmacyCustomer, discounts: Collection<int, CustomerDiscount>, states: list<string>}
+     * @return array{item: PharmacyCustomer, discounts: Collection<int, CustomerDiscount>, states: array<string, string>}
      */
     private function formData(PharmacyCustomer $item): array
     {
         return [
             'item' => $item,
             'discounts' => CustomerDiscount::orderBy('name')->get(),
-            'states' => IndianStates::names(),
+            'states' => IndianStates::options(),
         ];
     }
 
@@ -192,7 +230,7 @@ class CustomerController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string'],
             'place' => ['nullable', 'string', 'max:255'],
-            'state' => ['nullable', 'string', 'max:255', Rule::in(IndianStates::names())],
+            'state' => ['nullable', 'string', 'max:255', Rule::in(IndianStates::acceptedValues())],
             'reg_no' => ['nullable', 'string', 'max:255'],
             'is_b2b' => ['sometimes', 'boolean'],
             'is_b2c' => ['sometimes', 'boolean'],
@@ -215,7 +253,7 @@ class CustomerController extends Controller
         $data['is_b2c'] = $request->boolean('is_b2c');
         $data['is_interstate'] = $request->boolean('is_interstate');
         $data['is_credit_customer'] = $request->boolean('is_credit_customer');
-        $data['state'] = filled($data['state'] ?? null) ? (string) $data['state'] : null;
+        $data['state'] = IndianStates::normalize($data['state'] ?? null);
         $data['old_balance'] = round((float) ($data['old_balance'] ?? 0), 2);
         $data['advance_amount'] = round((float) ($data['advance_amount'] ?? 0), 2);
 

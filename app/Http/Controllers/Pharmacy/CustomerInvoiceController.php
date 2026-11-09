@@ -14,6 +14,7 @@ use App\Services\Pharmacy\CustomerInvoiceService;
 use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\WkhtmlToPdf;
 use App\Support\PharmacyMasterOptions;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -232,13 +233,17 @@ class CustomerInvoiceController extends Controller
 
         $redirect = redirect()->route('customer-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
 
-        // Save full bill first, then open Hold / Pay wizards so lines are not trimmed.
+        // Save full bill first, then open Hold / Pay / Print so expense and lines are persisted.
         if ($request->boolean('open_hold')) {
             return $redirect->with('open_hold', true);
         }
 
         if ($request->boolean('open_pay')) {
             return $redirect->with('open_pay', true);
+        }
+
+        if ($request->boolean('open_print')) {
+            return $redirect->with('open_print', true);
         }
 
         return $redirect;
@@ -317,6 +322,112 @@ class CustomerInvoiceController extends Controller
             ->with('status', 'Invoice cancelled; stock adjusted.');
     }
 
+    /**
+     * Leave-page discard for the newest invoice.
+     * Deletes only a pristine empty draft (no customer / lines / header data).
+     * Any invoice that already has saved content is kept; unsaved form edits are dropped by navigating away.
+     */
+    public function discard(Request $request, CustomerInvoice $customerInvoice): JsonResponse|RedirectResponse
+    {
+        $redirectTo = $this->safeInternalRedirect($request->input('redirect_to'));
+        $fallback = $this->indexRouteForInvoice($customerInvoice);
+
+        $deleted = false;
+        if ($this->isPristineEmptyDraft($customerInvoice)) {
+            $customerInvoice->lines()->delete();
+            $customerInvoice->delete();
+            $deleted = true;
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'deleted' => $deleted,
+                'redirect' => $redirectTo,
+            ]);
+        }
+
+        return redirect($redirectTo ?: route($fallback))
+            ->with('status', $deleted ? 'Empty draft discarded.' : 'Changes discarded.');
+    }
+
+    /**
+     * True only for New → never-filled draft shells. Existing invoices with any
+     * saved customer, lines, or header values must never be deleted on discard.
+     */
+    protected function isPristineEmptyDraft(CustomerInvoice $invoice): bool
+    {
+        $isDraft = strtolower((string) $invoice->state) === 'draft'
+            && strtolower((string) ($invoice->status ?? 'draft')) === 'draft'
+            && strtolower((string) ($invoice->payment_state ?? '')) !== 'paid';
+
+        if (! $isDraft) {
+            return false;
+        }
+
+        $invoice->loadCount('lines');
+        if ((int) $invoice->lines_count > 0) {
+            return false;
+        }
+
+        if (filled($invoice->pharmacy_customer_id)
+            || filled($invoice->pharmacy_doctor_id)
+            || filled($invoice->responsible_person_id)
+            || filled($invoice->address)
+            || filled($invoice->phone)
+            || filled($invoice->expense_note)
+            || (float) ($invoice->expense_amt ?? 0) > 0
+            || (float) ($invoice->expense ?? 0) > 0
+            || (float) ($invoice->subtotal ?? 0) > 0
+            || (float) ($invoice->total ?? 0) > 0
+            || (float) ($invoice->discount_total ?? 0) > 0
+            || (float) ($invoice->tax_amount ?? 0) > 0
+        ) {
+            return false;
+        }
+
+        // Saved at least once after create → already an existing record; never delete.
+        if ($invoice->created_at && $invoice->updated_at
+            && $invoice->updated_at->gt($invoice->created_at->copy()->addSecond())
+        ) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @return non-empty-string|null
+     */
+    protected function safeInternalRedirect(mixed $target): ?string
+    {
+        if (! is_string($target)) {
+            return null;
+        }
+
+        $target = trim($target);
+        if ($target === '' || ! str_starts_with($target, '/') || str_starts_with($target, '//')) {
+            return null;
+        }
+
+        return $target;
+    }
+
+    /**
+     * @return non-empty-string
+     */
+    protected function indexRouteForInvoice(CustomerInvoice $invoice): string
+    {
+        return match (true) {
+            (bool) $invoice->is_holding_invoice => 'holding-invoices.index',
+            (bool) $invoice->is_packing_invoice => 'packing-slips.index',
+            (bool) $invoice->is_credit_note => 'credit-notes.index',
+            (bool) $invoice->is_debit_note => 'debit-notes.index',
+            (bool) $invoice->is_quotation_invoice => 'quotations.index',
+            (bool) $invoice->is_b2b_invoice => 'b2b-invoices.index',
+            default => 'customer-invoices.index',
+        };
+    }
+
     public function post(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
     {
         $timing = $this->timerLogService->timingFromRequest($request->all());
@@ -388,6 +499,17 @@ class CustomerInvoiceController extends Controller
             'lines.potency',
             'lines.packing',
         ]);
+
+        // F10 print can pass live form expense before/without a full redirect save.
+        if (request()->exists('expense_amt')) {
+            $expenseAmt = round((float) request('expense_amt'), 2);
+            $customerInvoice->expense_amt = $expenseAmt;
+            $customerInvoice->expense = $expenseAmt;
+        }
+        if (request()->exists('expense_note')) {
+            $expenseNote = trim((string) request('expense_note'));
+            $customerInvoice->expense_note = $expenseNote === '' ? null : $expenseNote;
+        }
 
         // HTML for tests / debugging: ?html=1 — default is A4 PDF (browser print preview stays correct).
         if (request()->boolean('html') || request()->boolean('noprint')) {
@@ -735,11 +857,20 @@ class CustomerInvoiceController extends Controller
         $header['discount_rate'] = $header['discount_rate'] ?? 0;
         $header['discount_total'] = $header['discount_total'] ?? 0;
         $header['expense_amt'] = (float) ($header['expense_amt'] ?? 0);
-        $header['expense'] = $header['expense_amt'];
         $header['expense_note'] = isset($header['expense_note']) ? trim((string) $header['expense_note']) : null;
         if ($header['expense_note'] === '') {
             $header['expense_note'] = null;
         }
+        // If staff typed a number into Expense Note and left Amt empty, treat it as the amount.
+        if (
+            $header['expense_amt'] <= 0.00001
+            && $header['expense_note'] !== null
+            && preg_match('/^\d+(?:\.\d{1,2})?$/', $header['expense_note']) === 1
+        ) {
+            $header['expense_amt'] = round((float) $header['expense_note'], 2);
+            $header['expense_note'] = null;
+        }
+        $header['expense'] = $header['expense_amt'];
         if ($request->user()) {
             $header['billed_by'] = $request->user()->id;
         }

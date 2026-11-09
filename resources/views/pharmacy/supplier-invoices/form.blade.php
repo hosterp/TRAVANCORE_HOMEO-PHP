@@ -401,6 +401,11 @@
     $selectedSupplierId = old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id);
     $selectedSupplier = $suppliers->firstWhere('id', (int) $selectedSupplierId);
     $addressValue = old('address', $invoice->address ?: ($selectedSupplier->address ?? ''));
+    $selectedSupplierState = \App\Support\IndianStates::normalize(
+        old('supplier_state', $invoice->supplier_state ?: ($selectedSupplier->state ?? null))
+    );
+    $selectedSupplierStateCode = \App\Support\IndianStates::codeFrom($selectedSupplierState);
+    $states = $states ?? \App\Support\IndianStates::options();
 @endphp
 <div class="list-page invoice-page invoice-form-page">
     @if (session('status') || session('success'))
@@ -454,9 +459,13 @@
                             <select name="pharmacy_supplier_id" id="invoice-supplier" class="js-invoice-supplier invoice-master-select-sr" required tabindex="-1" aria-hidden="true">
                                 <option value="">—</option>
                                 @foreach ($suppliers as $s)
+                                    @php
+                                        $optionState = \App\Support\IndianStates::normalize($s->state ?? null);
+                                    @endphp
                                     <option
                                         value="{{ $s->id }}"
                                         data-address="{{ $s->address }}"
+                                        data-state="{{ $optionState }}"
                                         @selected($selectedSupplierId == $s->id)
                                     >{{ $s->name }}</option>
                                 @endforeach
@@ -513,6 +522,20 @@
                     <div class="si-odoo-field si-odoo-address">
                         <label for="invoice-address">Address</label>
                         <textarea id="invoice-address" name="address" rows="4">{{ $addressValue }}</textarea>
+                    </div>
+                    <div class="si-odoo-field">
+                        <label for="invoice-supplier-state">State</label>
+                        <select id="invoice-supplier-state" name="supplier_state">
+                            <option value="">— Select state —</option>
+                            @foreach ($states as $stateValue => $stateLabel)
+                                <option value="{{ $stateValue }}" @selected($selectedSupplierState === $stateValue)>{{ $stateLabel }}</option>
+                            @endforeach
+                        </select>
+                        <small class="form-hint">Includes GST statewise number (e.g. Kerala-32).</small>
+                    </div>
+                    <div class="si-odoo-field">
+                        <label for="invoice-state-code">Statewise Number</label>
+                        <input id="invoice-state-code" type="text" value="{{ $selectedSupplierStateCode }}" readonly placeholder="—" data-state-code>
                     </div>
                 </div>
 
@@ -1004,6 +1027,8 @@
     var supplierField = document.getElementById('invoice-supplier');
     var supplierSearchField = document.getElementById('invoice-supplier-search');
     var addressField = document.getElementById('invoice-address');
+    var supplierStateField = document.getElementById('invoice-supplier-state');
+    var supplierStateCodeField = document.querySelector('[data-state-code]');
     var previousInvoiceField = document.getElementById('previous-invoice');
     var poNumberField = document.getElementById('po-number');
     var poNumberSuggestions = document.getElementById('po-number-suggestions');
@@ -1211,9 +1236,8 @@
                     supplierField.closest('.invoice-master-combobox')
                 );
             }
-            if (addressField) {
-                var supplierOpt = supplierField.options[supplierField.selectedIndex];
-                addressField.value = supplierOpt ? (supplierOpt.getAttribute('data-address') || '') : '';
+            if (supplierField) {
+                applySupplierOptionDetails(supplierField.options[supplierField.selectedIndex]);
             }
             refreshPreviousInvoices('');
         }
@@ -1306,9 +1330,8 @@
                             supplierField.closest('.invoice-master-combobox')
                         );
                     }
-                    if (addressField) {
-                        var opt = supplierField.options[supplierField.selectedIndex];
-                        addressField.value = opt ? (opt.getAttribute('data-address') || '') : '';
+                    if (supplierField) {
+                        applySupplierOptionDetails(supplierField.options[supplierField.selectedIndex]);
                     }
                     refreshPreviousInvoices('');
                     refreshPurchaseOrders(data.order.name || '');
@@ -1413,12 +1436,34 @@
         supplierSearchField.removeAttribute('autofocus');
     }
 
+    function syncSupplierStateCode() {
+        if (!supplierStateCodeField) {
+            return;
+        }
+        var value = supplierStateField ? String(supplierStateField.value || '') : '';
+        var match = value.match(/-(\d{2})$/);
+        supplierStateCodeField.value = match ? match[1] : '';
+    }
+
+    function applySupplierOptionDetails(option) {
+        if (addressField) {
+            addressField.value = option ? (option.getAttribute('data-address') || '') : '';
+        }
+        if (supplierStateField) {
+            var nextState = option ? (option.getAttribute('data-state') || '') : '';
+            supplierStateField.value = nextState;
+            syncSupplierStateCode();
+        }
+    }
+
+    if (supplierStateField) {
+        supplierStateField.addEventListener('change', syncSupplierStateCode);
+        syncSupplierStateCode();
+    }
+
     if (supplierField) {
         supplierField.addEventListener('change', function () {
-            if (addressField) {
-                var option = supplierField.options[supplierField.selectedIndex];
-                addressField.value = option ? (option.getAttribute('data-address') || '') : '';
-            }
+            applySupplierOptionDetails(supplierField.options[supplierField.selectedIndex]);
             refreshPreviousInvoices('');
             refreshPurchaseOrders(poNumberField ? poNumberField.value : '');
         });
@@ -2893,9 +2938,8 @@
                             supplierField.closest('.invoice-master-combobox')
                         );
                     }
-                    if (addressField) {
-                        var opt = supplierField.options[supplierField.selectedIndex];
-                        addressField.value = opt ? (opt.getAttribute('data-address') || '') : '';
+                    if (supplierField) {
+                        applySupplierOptionDetails(supplierField.options[supplierField.selectedIndex]);
                     }
                     refreshPreviousInvoices(data.invoice.number || '');
                 }

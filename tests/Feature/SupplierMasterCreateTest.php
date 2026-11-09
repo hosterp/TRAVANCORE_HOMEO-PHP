@@ -67,19 +67,22 @@ class SupplierMasterCreateTest extends TestCase
         $create->assertSee('name="is_interstate"', false);
         $create->assertSee('Interstate');
         $create->assertDontSee('Interstate Customer');
-        $create->assertSee('Kerala');
-        $create->assertSee('Tamil Nadu');
-        $create->assertSee('Ladakh');
+        $create->assertSee('Kerala-32');
+        $create->assertSee('Tamil Nadu-33');
+        $create->assertSee('Statewise Number');
+        $create->assertSee('LADAKH (NEWLY ADDED)-38');
         $create->assertSee('name="mobile"', false);
         $create->assertSee('name="email"', false);
 
         $name = 'Tree Supplier '.uniqid();
+        $regNo = 'REG-'.uniqid();
+        $dlNo = 'DL-'.uniqid();
         $this->post(route('masters.suppliers.store'), [
             'name' => $name,
             'place' => 'Kochi',
-            'state' => 'Kerala',
-            'reg_no' => 'REG-1001',
-            'dl_no' => 'DL-9001',
+            'state' => 'Kerala-32',
+            'reg_no' => $regNo,
+            'dl_no' => $dlNo,
             'is_b2c' => '1',
             'is_interstate' => '1',
             'mobile' => '9876543210',
@@ -88,13 +91,13 @@ class SupplierMasterCreateTest extends TestCase
 
         $this->assertTrue(
             (bool) PharmacySupplier::query()
-                ->where('reg_no', 'REG-1001')
+                ->where('reg_no', strtoupper($regNo))
                 ->where('is_interstate', true)
-                ->where('state', 'Kerala')
+                ->where('state', 'Kerala-32')
                 ->exists()
         );
 
-        $list = $this->get(route('masters.suppliers.index'));
+        $list = $this->get(route('masters.suppliers.index', ['q' => strtoupper($regNo)]));
         $list->assertOk();
         $list->assertSee('>Reg No</th>', false);
         $list->assertSee('>B2C</th>', false);
@@ -102,8 +105,8 @@ class SupplierMasterCreateTest extends TestCase
         $list->assertSee('>Mobile</th>', false);
         $list->assertSee('>Email</th>', false);
         $list->assertDontSee('>Place</th>', false);
-        $list->assertSee('REG-1001');
-        $list->assertSee('DL-9001');
+        $list->assertSee(strtoupper($regNo));
+        $list->assertSee(strtoupper($dlNo));
         $list->assertSee('9876543210');
         $list->assertSee('supplier@example.com');
         $list->assertSee('Yes');

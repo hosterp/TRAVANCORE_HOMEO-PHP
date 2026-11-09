@@ -3556,3 +3556,59 @@ body.pay-modal-open { overflow: hidden; }
     color: #334155;
     margin: 1rem 0 0.5rem;
 }
+
+/* Employee Performance (Odoo-aligned) */
+.employee-performance-heading {
+    color: #dc2626;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+.employee-performance-date-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.85rem 1.25rem;
+    margin: 0.35rem 0 0.9rem;
+}
+.employee-performance-date-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.1rem;
+}
+.employee-performance-date-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #495057;
+}
+.employee-performance-date-field input[type="date"] {
+    min-width: 11rem;
+    padding: 0.4rem 0.55rem;
+    border: 1px solid #ced4da;
+    border-radius: 0.35rem;
+    background: #fff;
+}
+.employee-performance-search-btn {
+    min-width: 6.5rem;
+}
+.employee-performance-bills-table tbody tr.is-credit-row {
+    background: #fff8db;
+}
+.employee-performance-bills-table .badge-open {
+    background: #fd7e14;
+    color: #fff;
+}
+.employee-performance-bills-table .badge-paid {
+    background: #198754;
+    color: #fff;
+}
+.employee-performance-bills-table .badge-draft {
+    background: #e9ecef;
+    color: #495057;
+}
+.employee-performance-workers .col-actions {
+    width: 9rem;
+    text-align: right;
+}

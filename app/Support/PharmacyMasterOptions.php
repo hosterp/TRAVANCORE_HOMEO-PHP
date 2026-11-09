@@ -87,7 +87,9 @@ class PharmacyMasterOptions
     public static function suppliers(): Collection
     {
         return Cache::remember('pharmacy.masters.suppliers.basic', self::TTL_SECONDS, function () {
-            return PharmacySupplier::query()->orderBy('name')->get(['id', 'name', 'place', 'mobile']);
+            return PharmacySupplier::query()
+                ->orderBy('name')
+                ->get(['id', 'name', 'place', 'mobile', 'address', 'state']);
         });
     }
 

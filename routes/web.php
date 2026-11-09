@@ -13,6 +13,7 @@ use App\Http\Controllers\Master\DoctorController;
 use App\Http\Controllers\Master\ExpenseTypeController;
 use App\Http\Controllers\Master\FiscalYearController;
 use App\Http\Controllers\Master\GroupController;
+use App\Http\Controllers\Master\MasterOptionsController;
 use App\Http\Controllers\Master\MedicineController;
 use App\Http\Controllers\Master\PackingController;
 use App\Http\Controllers\Master\PotencyController;
@@ -32,6 +33,7 @@ use App\Http\Controllers\Pharmacy\CreditNoteController;
 use App\Http\Controllers\Pharmacy\CustomerInvoiceController;
 use App\Http\Controllers\Pharmacy\DebitNoteController;
 use App\Http\Controllers\Pharmacy\EmployeeController;
+use App\Http\Controllers\Pharmacy\EmployeePerformanceController;
 use App\Http\Controllers\Pharmacy\EnquiryController;
 use App\Http\Controllers\Pharmacy\ExpenseBookController;
 use App\Http\Controllers\Pharmacy\GstTaxReportController;
@@ -87,6 +89,11 @@ Route::middleware('auth')->group(function () {
         Route::put('groups/{group}/quick', [GroupController::class, 'quickUpdate'])->name('groups.quick-update');
         Route::resource('groups', GroupController::class)->except(['show']);
         Route::resource('stock-locations', StockLocationController::class)->except(['show']);
+        Route::get('options/{type}', MasterOptionsController::class)
+            ->whereIn('type', MasterOptionsController::TYPES)
+            ->name('options');
+        Route::get('customers/options', [CustomerController::class, 'options'])
+            ->name('customers.options');
         Route::get('customers/{customer}/credit-snapshot', [CustomerController::class, 'creditSnapshot'])
             ->name('customers.credit-snapshot');
         Route::post('customers/quick', [CustomerController::class, 'quickStore'])
@@ -148,6 +155,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/customer-invoices/{customer_invoice}/verify', [CustomerInvoiceController::class, 'verify'])->name('customer-invoices.verify');
     Route::post('/customer-invoices/{customer_invoice}/hold', [CustomerInvoiceController::class, 'hold'])->name('customer-invoices.hold');
     Route::post('/customer-invoices/{customer_invoice}/cancel', [CustomerInvoiceController::class, 'cancel'])->name('customer-invoices.cancel');
+    Route::post('/customer-invoices/{customer_invoice}/discard', [CustomerInvoiceController::class, 'discard'])->name('customer-invoices.discard');
     Route::post('/customer-invoices/{customer_invoice}/post', [CustomerInvoiceController::class, 'post'])->name('customer-invoices.post');
     Route::post('/customer-invoices/{customer_invoice}/pay', [CustomerInvoiceController::class, 'pay'])->name('customer-invoices.pay');
     Route::get('/customer-invoices/{customer_invoice}/print', [CustomerInvoiceController::class, 'print'])->name('customer-invoices.print');
@@ -298,7 +306,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/enquiries/{enquiry}/print-pdf', [EnquiryController::class, 'printPdf'])->name('enquiries.print-pdf');
 
     Route::get('/unpaid-dues', [StockAlertController::class, 'unpaidDues'])->name('unpaid-dues.index');
-    Route::get('/employee-performance', [StockAlertController::class, 'employeePerformance'])->name('employee-performance.index');
+    Route::get('/employee-performance', [EmployeePerformanceController::class, 'index'])->name('employee-performance.index');
+    Route::get('/employee-performance/kpi', [EmployeePerformanceController::class, 'kpi'])->name('employee-performance.kpi');
+    Route::get('/employee-performance/{user}/bills', [EmployeePerformanceController::class, 'bills'])->name('employee-performance.bills');
     Route::get('/stock-alerts', [StockAlertController::class, 'lowStock'])->name('stock-alerts.index');
     Route::get('/stock-alerts/expired', [StockAlertController::class, 'expired'])->name('stock-alerts.expired');
     Route::get('/stock-alerts/nearest', [StockAlertController::class, 'nearest'])->name('stock-alerts.nearest');

@@ -18,6 +18,13 @@
     $invoiceAmount = (float) ($invoice->total ?? 0);
     $expenseAmtEarly = round((float) ($invoice->expense_amt ?? $invoice->expense ?? 0), 2);
     $showExpenseEarly = ! (bool) ($invoice->is_credit_note ?? false) && $expenseAmtEarly > 0.004;
+    // If total was stored without expense, still include expense on the printed invoice amount.
+    if ($showExpenseEarly) {
+        $totalWithoutExpense = round($grossAmount + $cgst + $sgst, 2);
+        if (abs($invoiceAmount - $totalWithoutExpense) <= 0.05) {
+            $invoiceAmount = round($totalWithoutExpense + $expenseAmtEarly, 2);
+        }
+    }
     if ($grossAmount <= 0.004 && $invoiceAmount > 0.004) {
         $grossAmount = max(0, round($invoiceAmount - $cgst - $sgst - ($showExpenseEarly ? $expenseAmtEarly : 0), 2));
     }
@@ -67,7 +74,8 @@
     $doctorName = trim((string) ($invoice->doctor?->name ?? ''));
     $invNo = $invoice->displayNumber();
     $invDate = optional($invoice->invoice_date)->format('d/m/y');
-    $expenseNote = trim((string) ($invoice->expense_note ?? $invoice->expense ?? ''));
+    // Never fall back expense_note to numeric expense — that printed "Expense (0)" when amt was zero.
+    $expenseNote = trim((string) ($invoice->expense_note ?? ''));
     $expenseAmt = round((float) ($invoice->expense_amt ?? $invoice->expense ?? 0), 2);
     $showExpenseOnPrint = ! (bool) ($invoice->is_credit_note ?? false) && ($expenseAmt > 0.004 || $expenseNote !== '');
 
