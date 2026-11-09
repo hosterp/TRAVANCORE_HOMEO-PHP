@@ -2416,6 +2416,17 @@ button.odoo-add-line {
     border-bottom: 1px solid #e9ecef;
     font-size: 0.9rem;
 }
+.odoo-embed-table-combobox td:has(.invoice-master-combobox) {
+    min-width: 9rem;
+    overflow: visible;
+}
+.odoo-embed-table-combobox .invoice-master-combobox {
+    min-width: 8rem;
+}
+.odoo-embed-table-combobox .js-master-combobox-search {
+    width: 100%;
+    min-height: 2rem;
+}
 .odoo-add-line {
     display: inline-block;
     margin-top: 0.35rem;
