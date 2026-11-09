@@ -1419,7 +1419,7 @@
                         <input type="hidden" name="expense_amt" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}">
                     @elseif (! $isCreditNoteForm)
                         <tr>
-                            <td class="cci-summary-label">Expense</td>
+                            <td class="cci-summary-label">Expense Note</td>
                             <td><input type="text" name="expense_note" id="invoice-expense-note" value="{{ old('expense_note', $invoice->expense_note ?? '') }}" placeholder="Expense note" autocomplete="off"></td>
                         </tr>
                     @else
@@ -1429,7 +1429,7 @@
                         @unless ($isDebitNoteForm || $isCreditNoteForm)
                             <tr>
                                 <td class="cci-summary-label">Expense Amt</td>
-                                <td class="num"><input type="number" step="0.01" name="expense_amt" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}"></td>
+                                <td class="num"><input type="number" step="0.01" min="0" name="expense_amt" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}" title="Included on F10 print after save"></td>
                             </tr>
                         @else
                             @unless ($isDebitNoteForm)
@@ -1710,12 +1710,80 @@
                 window.location.replace(newUrl);
             }
 
+            function syncNumericExpenseNoteToAmt() {
+                var amtEl = document.getElementById('invoice-expense-amt');
+                var noteEl = document.getElementById('invoice-expense-note');
+                if (!amtEl || !noteEl || noteEl.tagName !== 'INPUT') {
+                    return;
+                }
+                var raw = String(noteEl.value || '').trim();
+                if (!/^\d+(?:\.\d{1,2})?$/.test(raw)) {
+                    return;
+                }
+                var current = parseFloat(String(amtEl.value || '0').replace(/,/g, ''));
+                if (isFinite(current) && current > 0.004) {
+                    return;
+                }
+                amtEl.value = raw;
+                noteEl.value = '';
+            }
+
+            function liveExpenseQueryString() {
+                syncNumericExpenseNoteToAmt();
+                var parts = [];
+                var amtEl = document.getElementById('invoice-expense-amt');
+                var noteEl = document.getElementById('invoice-expense-note');
+                var amt = amtEl ? parseFloat(String(amtEl.value || '0').replace(/,/g, '')) : 0;
+                if (isFinite(amt) && amt > 0.004) {
+                    parts.push('expense_amt=' + encodeURIComponent(amt.toFixed(2)));
+                }
+                if (noteEl && noteEl.tagName === 'INPUT') {
+                    var note = String(noteEl.value || '').trim();
+                    if (note !== '') {
+                        parts.push('expense_note=' + encodeURIComponent(note));
+                    }
+                }
+                return parts.join('&');
+            }
+
+            function appendLiveExpenseToPrintPath(path) {
+                path = withHtmlPrintParam(path);
+                var q = liveExpenseQueryString();
+                if (!q) {
+                    return path;
+                }
+                return path + (String(path).indexOf('?') === -1 ? '?' : '&') + q;
+            }
+
+            function persistInvoiceFormForPrint() {
+                var invoiceForm = document.getElementById('invoice-form');
+                if (!invoiceForm || invoiceForm.getAttribute('data-paid-readonly') === '1') {
+                    return Promise.resolve(false);
+                }
+                syncNumericExpenseNoteToAmt();
+                var fd = new FormData(invoiceForm);
+                fd.delete('open_print');
+                return fetch(invoiceForm.getAttribute('action'), {
+                    method: 'POST',
+                    body: fd,
+                    credentials: 'same-origin',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'text/html'
+                    }
+                }).then(function () {
+                    return true;
+                }).catch(function () {
+                    return false;
+                });
+            }
+
             function openPharmacyPrintOverlay(path, options) {
                 options = options || {};
                 if (!overlay || !frame || !path) {
                     return false;
                 }
-                path = withHtmlPrintParam(path);
+                path = options.skipExpenseAppend ? withHtmlPrintParam(path) : appendLiveExpenseToPrintPath(path);
                 var autoPrint = options.autoPrint !== false;
                 closingToNew = false;
                 overlay.hidden = false;
@@ -1732,10 +1800,11 @@
                 };
 
                 if (frame.getAttribute('src') === path) {
-                    bindFrameAfterPrint();
-                    if (autoPrint) {
-                        scheduleFramePrint();
-                    }
+                    // Force reload when expense query changed on same base path.
+                    frame.src = 'about:blank';
+                    window.setTimeout(function () {
+                        frame.src = path;
+                    }, 0);
                     return true;
                 }
                 frame.src = path;
@@ -1745,6 +1814,8 @@
             // Same-origin iframe Cancel / afterprint call this (or postMessage).
             window.closePharmacyPrintOverlay = closePrintOverlayAndOpenNewInvoice;
             window.openPharmacyPrintOverlay = openPharmacyPrintOverlay;
+            window.pharmacyAppendLiveExpenseToPrintPath = appendLiveExpenseToPrintPath;
+            window.pharmacyPersistInvoiceFormForPrint = persistInvoiceFormForPrint;
 
             var closeBtn = document.getElementById('pay-print-overlay-close');
             if (closeBtn) {
@@ -1772,7 +1843,10 @@
                     e.preventDefault();
                     var path = printPathFromHref(invoicePrintBtn.getAttribute('href'))
                         || (overlay ? overlay.getAttribute('data-current-print-path') : '');
-                    openPharmacyPrintOverlay(path, { autoPrint: true });
+                    // Persist form (incl. Expense Amt), then print with live expense query so it always shows.
+                    persistInvoiceFormForPrint().finally(function () {
+                        openPharmacyPrintOverlay(path, { autoPrint: true });
+                    });
                 });
             }
 
@@ -5369,9 +5443,25 @@
     }
 
     var expenseAmt = document.getElementById('invoice-expense-amt');
+    var expenseNote = document.getElementById('invoice-expense-note');
     if (expenseAmt) {
         expenseAmt.addEventListener('input', recalcInvoice);
         expenseAmt.addEventListener('change', recalcInvoice);
+    }
+    // Numeric text in Expense Note → copy into Expense Amt so F10 print includes it.
+    if (expenseNote && expenseAmt && expenseNote.tagName === 'INPUT') {
+        expenseNote.addEventListener('change', function () {
+            var raw = String(expenseNote.value || '').trim();
+            if (!/^\d+(?:\.\d{1,2})?$/.test(raw)) {
+                return;
+            }
+            if (num(expenseAmt) > 0) {
+                return;
+            }
+            expenseAmt.value = raw;
+            expenseNote.value = '';
+            recalcInvoice();
+        });
     }
 
     recalcInvoice();
@@ -6946,6 +7036,7 @@
                     path = printBtnAfterSave.getAttribute('href') || '';
                 }
                 if (path) {
+                    // Form already has saved Expense Amt; overlay appends it to the print URL.
                     window.openPharmacyPrintOverlay(path, { autoPrint: true });
                 }
             }, 60);
@@ -7401,17 +7492,22 @@
                 return;
             }
             var printBtn = document.getElementById('btn-print-invoice');
-            if (printBtn && typeof window.openPharmacyPrintOverlay === 'function') {
-                var path = '';
+            var path = '';
+            if (printBtn) {
                 try {
                     path = new URL(printBtn.href, window.location.origin).pathname;
                 } catch (err) {
                     path = printBtn.getAttribute('href') || '';
                 }
-                if (path) {
+            }
+            if (path && typeof window.openPharmacyPrintOverlay === 'function') {
+                var persist = typeof window.pharmacyPersistInvoiceFormForPrint === 'function'
+                    ? window.pharmacyPersistInvoiceFormForPrint()
+                    : Promise.resolve(false);
+                persist.finally(function () {
                     window.openPharmacyPrintOverlay(path, { autoPrint: true });
-                    return;
-                }
+                });
+                return;
             }
             if (printBtn && printBtn.href) {
                 window.open(printBtn.href, '_blank');

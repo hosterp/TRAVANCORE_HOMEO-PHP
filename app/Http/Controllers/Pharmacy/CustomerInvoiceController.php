@@ -232,13 +232,17 @@ class CustomerInvoiceController extends Controller
 
         $redirect = redirect()->route('customer-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
 
-        // Save full bill first, then open Hold / Pay wizards so lines are not trimmed.
+        // Save full bill first, then open Hold / Pay / Print so expense and lines are persisted.
         if ($request->boolean('open_hold')) {
             return $redirect->with('open_hold', true);
         }
 
         if ($request->boolean('open_pay')) {
             return $redirect->with('open_pay', true);
+        }
+
+        if ($request->boolean('open_print')) {
+            return $redirect->with('open_print', true);
         }
 
         return $redirect;
@@ -388,6 +392,17 @@ class CustomerInvoiceController extends Controller
             'lines.potency',
             'lines.packing',
         ]);
+
+        // F10 print can pass live form expense before/without a full redirect save.
+        if (request()->exists('expense_amt')) {
+            $expenseAmt = round((float) request('expense_amt'), 2);
+            $customerInvoice->expense_amt = $expenseAmt;
+            $customerInvoice->expense = $expenseAmt;
+        }
+        if (request()->exists('expense_note')) {
+            $expenseNote = trim((string) request('expense_note'));
+            $customerInvoice->expense_note = $expenseNote === '' ? null : $expenseNote;
+        }
 
         // HTML for tests / debugging: ?html=1 — default is A4 PDF (browser print preview stays correct).
         if (request()->boolean('html') || request()->boolean('noprint')) {
@@ -735,11 +750,20 @@ class CustomerInvoiceController extends Controller
         $header['discount_rate'] = $header['discount_rate'] ?? 0;
         $header['discount_total'] = $header['discount_total'] ?? 0;
         $header['expense_amt'] = (float) ($header['expense_amt'] ?? 0);
-        $header['expense'] = $header['expense_amt'];
         $header['expense_note'] = isset($header['expense_note']) ? trim((string) $header['expense_note']) : null;
         if ($header['expense_note'] === '') {
             $header['expense_note'] = null;
         }
+        // If staff typed a number into Expense Note and left Amt empty, treat it as the amount.
+        if (
+            $header['expense_amt'] <= 0.00001
+            && $header['expense_note'] !== null
+            && preg_match('/^\d+(?:\.\d{1,2})?$/', $header['expense_note']) === 1
+        ) {
+            $header['expense_amt'] = round((float) $header['expense_note'], 2);
+            $header['expense_note'] = null;
+        }
+        $header['expense'] = $header['expense_amt'];
         if ($request->user()) {
             $header['billed_by'] = $request->user()->id;
         }
