@@ -454,6 +454,82 @@
         });
     }
 
+    function notifyMastersChanged() {
+        try {
+            localStorage.setItem('pharmacy-masters-rev', String(Date.now()));
+            if (typeof BroadcastChannel !== 'undefined') {
+                new BroadcastChannel('pharmacy-masters').postMessage({
+                    type: 'masters-changed',
+                    at: Date.now(),
+                });
+            }
+        } catch (e) {}
+    }
+
+    function refreshOptionsFromUrl(wrap, force) {
+        var url = wrap ? wrap.getAttribute('data-options-url') : '';
+        if (!wrap || !url) {
+            return Promise.resolve();
+        }
+        var now = Date.now();
+        if (!force && wrap._masterOptionsFetchedAt && (now - wrap._masterOptionsFetchedAt) < 3000) {
+            return Promise.resolve();
+        }
+        if (wrap._masterOptionsFetchPromise) {
+            return wrap._masterOptionsFetchPromise;
+        }
+        var select = wrap.querySelector('select');
+        if (!select) {
+            return Promise.resolve();
+        }
+        var selected = select.value;
+        wrap._masterOptionsFetchPromise = fetch(url, {
+            method: 'GET',
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        })
+            .then(parseJsonResponse)
+            .then(function (body) {
+                var items = body && Array.isArray(body.items) ? body.items : [];
+                var blank = document.createElement('option');
+                blank.value = '';
+                blank.textContent = '—';
+                select.innerHTML = '';
+                select.appendChild(blank);
+                items.forEach(function (item) {
+                    if (!item || item.id == null) {
+                        return;
+                    }
+                    var extra = null;
+                    if (item.address != null) {
+                        extra = { 'data-address': item.address || '' };
+                    }
+                    ensureOption(select, item.id, item.name, extra);
+                });
+                if (selected) {
+                    select.value = String(selected);
+                }
+                wrap._masterOptionsFetchedAt = Date.now();
+                syncSearchFromSelect(wrap);
+            })
+            .catch(function () {
+                return null;
+            })
+            .finally(function () {
+                wrap._masterOptionsFetchPromise = null;
+            });
+        return wrap._masterOptionsFetchPromise;
+    }
+
+    function refreshAllOptions(force) {
+        document.querySelectorAll('.invoice-master-combobox[data-options-url]').forEach(function (wrap) {
+            refreshOptionsFromUrl(wrap, force !== false);
+        });
+    }
+
     function createRecord(wrap, name) {
         var url = wrap.getAttribute('data-create-url') || '';
         var select = wrap.querySelector('select');
@@ -475,6 +551,10 @@
             body: JSON.stringify({ name: name }),
         })
             .then(parseJsonResponse)
+            .then(function (body) {
+                notifyMastersChanged();
+                return body;
+            })
             .finally(function () {
                 wrap.classList.remove('is-creating');
             });
@@ -684,12 +764,15 @@
         });
 
         search.addEventListener('focus', function () {
-            var typed = String(search.value || '').trim();
-            if (typed || wrap.getAttribute('data-list-all-on-focus') === '1') {
-                renderSuggestions(wrap, search.value);
-            } else {
-                hideSuggestions(wrap);
-            }
+            var show = function () {
+                var typed = String(search.value || '').trim();
+                if (typed || wrap.getAttribute('data-list-all-on-focus') === '1') {
+                    renderSuggestions(wrap, search.value);
+                } else {
+                    hideSuggestions(wrap);
+                }
+            };
+            refreshOptionsFromUrl(wrap, false).then(show).catch(show);
         });
 
         search.addEventListener('keydown', function (e) {
@@ -869,5 +952,7 @@
         },
         ensureOption: ensureOption,
         propagateOption: propagateOption,
+        refreshOptionsFromUrl: refreshOptionsFromUrl,
+        refreshAllOptions: refreshAllOptions,
     };
 })(window);

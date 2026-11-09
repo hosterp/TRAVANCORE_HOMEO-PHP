@@ -14,6 +14,7 @@ use App\Services\Pharmacy\CustomerInvoiceService;
 use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\WkhtmlToPdf;
 use App\Support\PharmacyMasterOptions;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -319,6 +320,112 @@ class CustomerInvoiceController extends Controller
 
         return redirect()->route($indexRoute)
             ->with('status', 'Invoice cancelled; stock adjusted.');
+    }
+
+    /**
+     * Leave-page discard for the newest invoice.
+     * Deletes only a pristine empty draft (no customer / lines / header data).
+     * Any invoice that already has saved content is kept; unsaved form edits are dropped by navigating away.
+     */
+    public function discard(Request $request, CustomerInvoice $customerInvoice): JsonResponse|RedirectResponse
+    {
+        $redirectTo = $this->safeInternalRedirect($request->input('redirect_to'));
+        $fallback = $this->indexRouteForInvoice($customerInvoice);
+
+        $deleted = false;
+        if ($this->isPristineEmptyDraft($customerInvoice)) {
+            $customerInvoice->lines()->delete();
+            $customerInvoice->delete();
+            $deleted = true;
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'deleted' => $deleted,
+                'redirect' => $redirectTo,
+            ]);
+        }
+
+        return redirect($redirectTo ?: route($fallback))
+            ->with('status', $deleted ? 'Empty draft discarded.' : 'Changes discarded.');
+    }
+
+    /**
+     * True only for New → never-filled draft shells. Existing invoices with any
+     * saved customer, lines, or header values must never be deleted on discard.
+     */
+    protected function isPristineEmptyDraft(CustomerInvoice $invoice): bool
+    {
+        $isDraft = strtolower((string) $invoice->state) === 'draft'
+            && strtolower((string) ($invoice->status ?? 'draft')) === 'draft'
+            && strtolower((string) ($invoice->payment_state ?? '')) !== 'paid';
+
+        if (! $isDraft) {
+            return false;
+        }
+
+        $invoice->loadCount('lines');
+        if ((int) $invoice->lines_count > 0) {
+            return false;
+        }
+
+        if (filled($invoice->pharmacy_customer_id)
+            || filled($invoice->pharmacy_doctor_id)
+            || filled($invoice->responsible_person_id)
+            || filled($invoice->address)
+            || filled($invoice->phone)
+            || filled($invoice->expense_note)
+            || (float) ($invoice->expense_amt ?? 0) > 0
+            || (float) ($invoice->expense ?? 0) > 0
+            || (float) ($invoice->subtotal ?? 0) > 0
+            || (float) ($invoice->total ?? 0) > 0
+            || (float) ($invoice->discount_total ?? 0) > 0
+            || (float) ($invoice->tax_amount ?? 0) > 0
+        ) {
+            return false;
+        }
+
+        // Saved at least once after create → already an existing record; never delete.
+        if ($invoice->created_at && $invoice->updated_at
+            && $invoice->updated_at->gt($invoice->created_at->copy()->addSecond())
+        ) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @return non-empty-string|null
+     */
+    protected function safeInternalRedirect(mixed $target): ?string
+    {
+        if (! is_string($target)) {
+            return null;
+        }
+
+        $target = trim($target);
+        if ($target === '' || ! str_starts_with($target, '/') || str_starts_with($target, '//')) {
+            return null;
+        }
+
+        return $target;
+    }
+
+    /**
+     * @return non-empty-string
+     */
+    protected function indexRouteForInvoice(CustomerInvoice $invoice): string
+    {
+        return match (true) {
+            (bool) $invoice->is_holding_invoice => 'holding-invoices.index',
+            (bool) $invoice->is_packing_invoice => 'packing-slips.index',
+            (bool) $invoice->is_credit_note => 'credit-notes.index',
+            (bool) $invoice->is_debit_note => 'debit-notes.index',
+            (bool) $invoice->is_quotation_invoice => 'quotations.index',
+            (bool) $invoice->is_b2b_invoice => 'b2b-invoices.index',
+            default => 'customer-invoices.index',
+        };
     }
 
     public function post(Request $request, CustomerInvoice $customerInvoice): RedirectResponse

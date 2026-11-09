@@ -13,6 +13,7 @@ use App\Http\Controllers\Master\DoctorController;
 use App\Http\Controllers\Master\ExpenseTypeController;
 use App\Http\Controllers\Master\FiscalYearController;
 use App\Http\Controllers\Master\GroupController;
+use App\Http\Controllers\Master\MasterOptionsController;
 use App\Http\Controllers\Master\MedicineController;
 use App\Http\Controllers\Master\PackingController;
 use App\Http\Controllers\Master\PotencyController;
@@ -88,6 +89,11 @@ Route::middleware('auth')->group(function () {
         Route::put('groups/{group}/quick', [GroupController::class, 'quickUpdate'])->name('groups.quick-update');
         Route::resource('groups', GroupController::class)->except(['show']);
         Route::resource('stock-locations', StockLocationController::class)->except(['show']);
+        Route::get('options/{type}', MasterOptionsController::class)
+            ->whereIn('type', MasterOptionsController::TYPES)
+            ->name('options');
+        Route::get('customers/options', [CustomerController::class, 'options'])
+            ->name('customers.options');
         Route::get('customers/{customer}/credit-snapshot', [CustomerController::class, 'creditSnapshot'])
             ->name('customers.credit-snapshot');
         Route::post('customers/quick', [CustomerController::class, 'quickStore'])
@@ -149,6 +155,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/customer-invoices/{customer_invoice}/verify', [CustomerInvoiceController::class, 'verify'])->name('customer-invoices.verify');
     Route::post('/customer-invoices/{customer_invoice}/hold', [CustomerInvoiceController::class, 'hold'])->name('customer-invoices.hold');
     Route::post('/customer-invoices/{customer_invoice}/cancel', [CustomerInvoiceController::class, 'cancel'])->name('customer-invoices.cancel');
+    Route::post('/customer-invoices/{customer_invoice}/discard', [CustomerInvoiceController::class, 'discard'])->name('customer-invoices.discard');
     Route::post('/customer-invoices/{customer_invoice}/post', [CustomerInvoiceController::class, 'post'])->name('customer-invoices.post');
     Route::post('/customer-invoices/{customer_invoice}/pay', [CustomerInvoiceController::class, 'pay'])->name('customer-invoices.pay');
     Route::get('/customer-invoices/{customer_invoice}/print', [CustomerInvoiceController::class, 'print'])->name('customer-invoices.print');

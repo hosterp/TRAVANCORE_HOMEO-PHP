@@ -954,6 +954,7 @@
                         <div
                             class="invoice-master-combobox"
                             data-list-all-on-focus="1"
+                            data-options-url="{{ route('masters.options', ['type' => 'responsibles']) }}"
                             @unless ($isPackingForm || $isCreditNoteForm)
                                 data-create-url="{{ route('masters.responsibles.quick-store') }}"
                             @endunless
@@ -1016,7 +1017,7 @@
                                 }
                             }
                         @endphp
-                        <div class="invoice-master-combobox" data-create-url="{{ route('masters.doctors.quick-store') }}" data-edit-url="{{ route('masters.doctors.quick-update', ['doctor' => '__ID__']) }}">
+                        <div class="invoice-master-combobox" data-options-url="{{ route('masters.options', ['type' => 'doctors']) }}" data-create-url="{{ route('masters.doctors.quick-store') }}" data-edit-url="{{ route('masters.doctors.quick-update', ['doctor' => '__ID__']) }}">
                             <select
                                 name="pharmacy_doctor_id"
                                 id="invoice-doctor"
@@ -1284,8 +1285,11 @@
                     @endif
                 </div>
                 <div class="cci-prev-next">
-                    @if ($invoice->exists)
-                        @php
+                    @php
+                        $prevInvoice = null;
+                        $nextInvoice = null;
+                        $isLatestNavInvoice = false;
+                        if ($invoice->exists) {
                             $navQuery = \App\Models\CustomerInvoice::query();
                             if ($isCreditNoteForm) {
                                 $navQuery->where('is_credit_note', true);
@@ -1313,7 +1317,10 @@
                                 ->where('id', '>', $invoice->id)
                                 ->orderBy('id')
                                 ->first();
-                        @endphp
+                            $isLatestNavInvoice = $nextInvoice === null;
+                        }
+                    @endphp
+                    @if ($invoice->exists)
                         @if ($prevInvoice)
                             <a class="btn-ghost btn-sm js-cci-nav-link" href="{{ route($prefix.'.edit', $prevInvoice) }}">Prev</a>
                         @else
@@ -2173,11 +2180,14 @@
     var creditExceptInvoiceId = @json($invoice->id ?? null);
     var liveCredit = { limit: 0, used: 0, remaining: 0 };
     var createCustomerUrl = @json(route('masters.customers.quick-store'));
+    var customerOptionsUrl = @json(route('masters.customers.options'));
     var isCreditNoteForm = form.getAttribute('data-is-credit-note') === '1';
     var isDebitNoteForm = form.getAttribute('data-is-debit-note') === '1';
     // Credit notes list existing customers only (no quick-create).
     var allowCustomerCreate = !isCreditNoteForm;
     var customerCatalog = @json($isDebitNoteForm ? [] : $customersCatalog);
+    var customerCatalogFetchedAt = 0;
+    var customerCatalogFetchPromise = null;
     var supplierInvoiceOptionsUrl = @json(
         $isDebitNoteForm
             ? route('debit-notes.supplier-invoice-options')
@@ -2734,6 +2744,70 @@
         }
         customerCatalog.push(rec);
         return rec;
+    }
+
+    function notifyMastersChanged() {
+        try {
+            localStorage.setItem('pharmacy-masters-rev', String(Date.now()));
+            if (typeof BroadcastChannel !== 'undefined') {
+                new BroadcastChannel('pharmacy-masters').postMessage({
+                    type: 'masters-changed',
+                    at: Date.now()
+                });
+            }
+        } catch (e) {}
+    }
+
+    function refreshCustomerCatalog(force) {
+        if (isDebitNoteForm || !customerOptionsUrl) {
+            return Promise.resolve(customerCatalog);
+        }
+        var now = Date.now();
+        if (!force && customerCatalogFetchedAt && (now - customerCatalogFetchedAt) < 3000) {
+            return Promise.resolve(customerCatalog);
+        }
+        if (customerCatalogFetchPromise) {
+            return customerCatalogFetchPromise;
+        }
+        customerCatalogFetchPromise = fetch(customerOptionsUrl, {
+            method: 'GET',
+            credentials: 'same-origin',
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+            .then(function (res) {
+                if (!res.ok) {
+                    throw new Error('Could not refresh customers.');
+                }
+                return res.json();
+            })
+            .then(function (body) {
+                var rows = body && Array.isArray(body.customers) ? body.customers : [];
+                customerCatalog = rows.map(normalizeCustomerRec).filter(Boolean);
+                customerCatalogFetchedAt = Date.now();
+                return customerCatalog;
+            })
+            .catch(function () {
+                return customerCatalog;
+            })
+            .finally(function () {
+                customerCatalogFetchPromise = null;
+            });
+        return customerCatalogFetchPromise;
+    }
+
+    function refreshInvoiceMasterOptions(force) {
+        if (window.PharmacyInvoiceMasterCombobox
+            && typeof window.PharmacyInvoiceMasterCombobox.refreshAllOptions === 'function') {
+            window.PharmacyInvoiceMasterCombobox.refreshAllOptions(force !== false);
+        }
+    }
+
+    function refreshLiveMasterLists(force) {
+        refreshCustomerCatalog(force !== false);
+        refreshInvoiceMasterOptions(force !== false);
     }
 
     function customerRecAsOption(rec) {
@@ -5058,6 +5132,7 @@
         setCustomerHint('Creating customer…');
         return createCustomerRecord(typed)
             .then(function (rec) {
+                notifyMastersChanged();
                 applyCustomerRecord(rec);
                 hideCustomerSuggestions();
                 setCustomerHint('Created "' + (rec.name || typed) + '"');
@@ -5079,11 +5154,40 @@
 
         customerSearchField.addEventListener('focus', function () {
             // List customer names on focus (no typing required) for CI / B2B / CN / Quotation.
-            renderCustomerSuggestions('');
+            // Refetch so Master → Customers creates appear without a full page reload.
+            refreshCustomerCatalog(false).finally(function () {
+                renderCustomerSuggestions(String(customerSearchField.value || '').trim()
+                    ? customerSearchField.value
+                    : '');
+            });
             try {
                 customerSearchField.select();
             } catch (err) {}
         });
+
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'visible') {
+                refreshLiveMasterLists(true);
+            }
+        });
+        window.addEventListener('focus', function () {
+            refreshLiveMasterLists(true);
+        });
+        window.addEventListener('storage', function (ev) {
+            if (ev && ev.key === 'pharmacy-masters-rev') {
+                refreshLiveMasterLists(true);
+            }
+        });
+        try {
+            if (typeof BroadcastChannel !== 'undefined') {
+                var mastersChannel = new BroadcastChannel('pharmacy-masters');
+                mastersChannel.onmessage = function (ev) {
+                    if (ev && ev.data && (ev.data.type === 'masters-changed' || ev.data.type === 'customers-changed')) {
+                        refreshLiveMasterLists(true);
+                    }
+                };
+            }
+        } catch (e) {}
 
         customerSearchField.addEventListener('keydown', function (e) {
             if (e.key === 'ArrowDown') {
@@ -7531,6 +7635,15 @@
     var emptyNavButtons = document.querySelectorAll('.js-cci-nav-empty');
     var emptyNotice = document.getElementById('cci-nav-empty-notice');
     var emptyNoticeTimer = null;
+    // Save/discard warning only on the newest record in this invoice series.
+    var isLatestInvoiceRecord = @json((bool) ($isLatestNavInvoice ?? false));
+    var isFormReadonlyNav = @json((bool) ($isFormReadonly ?? false));
+    var discardUrl = @json(
+        $invoice->exists
+            ? route('customer-invoices.discard', $invoice)
+            : null
+    );
+    var discardBusy = false;
 
     function showNoRecordsNotice() {
         if (!emptyNotice) {
@@ -7561,6 +7674,15 @@
     var invoiceJustSaved = @json(session()->has('status') && str_contains(strtolower((string) session('status')), 'saved'));
     var navAfterSaveKey = 'cci_nav_after_save';
 
+    function csrfToken() {
+        var tokenInput = form.querySelector('input[name="_token"]');
+        if (tokenInput && tokenInput.value) {
+            return tokenInput.value;
+        }
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? meta.getAttribute('content') : '';
+    }
+
     function allowUnloadAndGo(href) {
         if (!href) {
             return;
@@ -7569,6 +7691,10 @@
             window.pharmacyAllowUnload();
         }
         window.location.href = href;
+    }
+
+    function shouldPromptBeforeLeave() {
+        return isLatestInvoiceRecord && !isFormReadonlyNav;
     }
 
     try {
@@ -7590,6 +7716,10 @@
         if (!pendingHref) {
             return;
         }
+        if (!shouldPromptBeforeLeave()) {
+            allowUnloadAndGo(pendingHref);
+            return;
+        }
         if (typeof window.pharmacyRevokeUnload === 'function') {
             window.pharmacyRevokeUnload();
         }
@@ -7601,7 +7731,8 @@
         }
     }
 
-    // Packing slip / customer invoice lookups reuse the same save/discard prompt.
+    // Packing slip / customer invoice lookups reuse the same save/discard prompt
+    // (prompt only when this page is the latest editable record).
     window.pharmacyConfirmNavigate = openNavModal;
 
     function closeNavModal() {
@@ -7611,15 +7742,83 @@
         document.body.classList.remove('pay-modal-open');
     }
 
+    function formLooksEmptyForDiscard() {
+        var customerId = form.querySelector('#invoice-customer, [name="pharmacy_customer_id"]');
+        if (customerId && String(customerId.value || '').trim() !== '') {
+            return false;
+        }
+        var doctorId = form.querySelector('#invoice-doctor, [name="pharmacy_doctor_id"]');
+        if (doctorId && String(doctorId.value || '').trim() !== '') {
+            return false;
+        }
+        var responsibleId = form.querySelector('#invoice-responsible, [name="responsible_person_id"]');
+        if (responsibleId && String(responsibleId.value || '').trim() !== '') {
+            return false;
+        }
+        var hasLine = false;
+        form.querySelectorAll('.js-line-medicine, [name*="[medicine_id]"]').forEach(function (el) {
+            if (String(el.value || '').trim() !== '') {
+                hasLine = true;
+            }
+        });
+        if (hasLine) {
+            return false;
+        }
+        var expenseAmt = form.querySelector('#expense-amt, [name="expense_amt"]');
+        if (expenseAmt && Number(expenseAmt.value || 0) > 0) {
+            return false;
+        }
+        return true;
+    }
+
+    function discardThenGo(href) {
+        if (!href) {
+            return;
+        }
+        // Existing filled invoices: leave only (never delete). Empty untouched draft: delete via discard.
+        if (!discardUrl || discardBusy || !formLooksEmptyForDiscard()) {
+            allowUnloadAndGo(href);
+            return;
+        }
+        discardBusy = true;
+        if (discardBtn) {
+            discardBtn.disabled = true;
+        }
+        fetch(discardUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfToken()
+            },
+            body: JSON.stringify({ redirect_to: href })
+        })
+            .catch(function () {
+                return null;
+            })
+            .finally(function () {
+                discardBusy = false;
+                if (discardBtn) {
+                    discardBtn.disabled = false;
+                }
+                allowUnloadAndGo(href);
+            });
+    }
+
     navLinks.forEach(function (link) {
         link.addEventListener('click', function (e) {
             var href = link.getAttribute('href');
             if (!href || link.getAttribute('aria-disabled') === 'true') {
                 return;
             }
-            // Always confirm before leaving via Prev/Next — custom dialog only.
             e.preventDefault();
             e.stopImmediatePropagation();
+            if (!shouldPromptBeforeLeave()) {
+                allowUnloadAndGo(href);
+                return;
+            }
             openNavModal(href);
         }, true);
     });
@@ -7634,7 +7833,7 @@
         discardBtn.addEventListener('click', function () {
             var href = pendingHref;
             closeNavModal();
-            allowUnloadAndGo(href);
+            discardThenGo(href);
         });
     }
 
