@@ -12,6 +12,7 @@ use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
 use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoiceLine;
+use App\Support\DbCompat;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -194,7 +195,9 @@ class PurchaseSalesDetailsController extends Controller
             ->when(! empty($filters['group_id']), fn (Builder $q) => $q->where('group_id', $filters['group_id']))
             ->when(
                 ! empty($filters['batch']),
-                fn (Builder $q) => $q->where('batch', 'ilike', '%'.$filters['batch'].'%')
+                function (Builder $q) use ($filters): void {
+                    DbCompat::whereLike($q, 'batch', '%'.$filters['batch'].'%');
+                }
             )
             ->whereNotNull('medicine_id')
             ->orderByDesc('id')
@@ -284,7 +287,9 @@ class PurchaseSalesDetailsController extends Controller
                         ->when(! empty($filters['group_id']), fn (Builder $inner) => $inner->where('group_id', $filters['group_id']))
                         ->when(
                             ! empty($filters['batch']),
-                            fn (Builder $inner) => $inner->where('batch', 'ilike', '%'.$filters['batch'].'%')
+                            function (Builder $inner) use ($filters): void {
+                                DbCompat::whereLike($inner, 'batch', '%'.$filters['batch'].'%');
+                            }
                         );
                 }
             )

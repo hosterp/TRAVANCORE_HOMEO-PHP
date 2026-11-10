@@ -15,6 +15,7 @@ use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
 use App\Models\SupplierInvoiceLine;
 use App\Services\Pharmacy\WkhtmlToPdf;
+use App\Support\DbCompat;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -199,10 +200,13 @@ class PurchaseOrderController extends Controller
             ->when($q !== '', function ($query) use ($q) {
                 $like = '%'.$q.'%';
                 $query->where(function ($inner) use ($like) {
-                    $inner->where('name', 'ilike', $like)
-                        ->orWhere('state', 'ilike', $like)
-                        ->orWhereHas('supplier', fn ($supplier) => $supplier->where('name', 'ilike', $like))
-                        ->orWhereHas('company', fn ($company) => $company->where('name', 'ilike', $like));
+                    DbCompat::whereLike($inner, 'name', $like);
+                    DbCompat::orWhereLike($inner, 'state', $like);
+                    $inner->orWhereHas('supplier', function ($supplier) use ($like): void {
+                        DbCompat::whereLike($supplier, 'name', $like);
+                    })->orWhereHas('company', function ($company) use ($like): void {
+                        DbCompat::whereLike($company, 'name', $like);
+                    });
                 });
             })
             ->orderByDesc('id')

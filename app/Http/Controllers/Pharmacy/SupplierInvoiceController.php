@@ -15,6 +15,7 @@ use App\Models\SupplierInvoice;
 use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\SupplierInvoiceService;
 use App\Services\Pharmacy\WkhtmlToPdf;
+use App\Support\DbCompat;
 use App\Support\PharmacyMasterOptions;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -66,10 +67,16 @@ class SupplierInvoiceController extends Controller
         if ($q !== '') {
             $like = '%'.$q.'%';
             $query->where(function (Builder $inner) use ($like): void {
-                $inner->where('pharmacy_inv_no', 'ilike', $like)
-                    ->orWhere('supplier_invoice_no', 'ilike', $like)
-                    ->orWhereRaw('CAST(id AS TEXT) ILIKE ?', [$like])
-                    ->orWhereHas('supplier', fn (Builder $supplier) => $supplier->where('name', 'ilike', $like));
+                DbCompat::whereLike($inner, 'pharmacy_inv_no', $like);
+                DbCompat::orWhereLike($inner, 'supplier_invoice_no', $like);
+                if ($inner->getConnection()->getDriverName() === 'pgsql') {
+                    $inner->orWhereRaw('CAST(id AS TEXT) ILIKE ?', [$like]);
+                } else {
+                    $inner->orWhereRaw('CAST(id AS CHAR) LIKE ?', [$like]);
+                }
+                $inner->orWhereHas('supplier', function (Builder $supplier) use ($like): void {
+                    DbCompat::whereLike($supplier, 'name', $like);
+                });
             });
         }
 
@@ -221,11 +228,14 @@ class SupplierInvoiceController extends Controller
             ->when($q !== '', function ($query) use ($q) {
                 $like = '%'.$q.'%';
                 $query->where(function ($inner) use ($like) {
-                    $inner->where('supplier_invoice_no', 'ilike', $like)
-                        ->orWhere('pharmacy_inv_no', 'ilike', $like)
-                        ->orWhere('po_number', 'ilike', $like)
-                        ->orWhereHas('supplier', fn ($supplier) => $supplier->where('name', 'ilike', $like))
-                        ->orWhereHas('lines.company', fn ($company) => $company->where('name', 'ilike', $like));
+                    DbCompat::whereLike($inner, 'supplier_invoice_no', $like);
+                    DbCompat::orWhereLike($inner, 'pharmacy_inv_no', $like);
+                    DbCompat::orWhereLike($inner, 'po_number', $like);
+                    $inner->orWhereHas('supplier', function ($supplier) use ($like): void {
+                        DbCompat::whereLike($supplier, 'name', $like);
+                    })->orWhereHas('lines.company', function ($company) use ($like): void {
+                        DbCompat::whereLike($company, 'name', $like);
+                    });
                 });
             })
             ->orderByDesc('invoice_date')

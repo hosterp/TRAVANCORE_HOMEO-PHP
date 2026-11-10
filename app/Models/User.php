@@ -37,11 +37,11 @@ class User extends Authenticatable
 
     public function verifyStaffPassword(string $plain): bool
     {
-        if ($this->staff_password && Hash::check($plain, $this->staff_password)) {
+        if ($this->matchesPassword($plain, $this->getRawOriginal('staff_password'))) {
             return true;
         }
 
-        return Hash::check($plain, $this->password);
+        return $this->matchesPassword($plain, $this->getRawOriginal('password'));
     }
 
     /**
@@ -59,15 +59,31 @@ class User extends Authenticatable
         $loginPasswordMatch = null;
 
         foreach (static::query()->orderBy('id')->cursor() as $user) {
-            if ($user->staff_password && Hash::check($plain, $user->staff_password)) {
+            if ($user->matchesPassword($plain, $user->getRawOriginal('staff_password'))) {
                 $staffPasswordMatch = $user;
                 break;
             }
-            if ($loginPasswordMatch === null && Hash::check($plain, $user->password)) {
+            if ($loginPasswordMatch === null && $user->matchesPassword($plain, $user->getRawOriginal('password'))) {
                 $loginPasswordMatch = $user;
             }
         }
 
         return $staffPasswordMatch ?? $loginPasswordMatch;
+    }
+
+    /**
+     * Safe password check that ignores blank / non-bcrypt values (common after MySQL imports).
+     */
+    protected function matchesPassword(string $plain, mixed $hashed): bool
+    {
+        if (! is_string($hashed) || $hashed === '') {
+            return false;
+        }
+
+        if (! Hash::isHashed($hashed)) {
+            return hash_equals($hashed, $plain);
+        }
+
+        return Hash::check($plain, $hashed);
     }
 }

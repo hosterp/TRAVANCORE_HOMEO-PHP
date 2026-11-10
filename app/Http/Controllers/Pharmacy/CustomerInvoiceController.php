@@ -13,6 +13,7 @@ use App\Services\Pharmacy\CustomerGroupDiscountResolver;
 use App\Services\Pharmacy\CustomerInvoiceService;
 use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\WkhtmlToPdf;
+use App\Support\DbCompat;
 use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -61,7 +62,7 @@ class CustomerInvoiceController extends Controller
                             ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', $like));
                     });
                 })
-                ->orderByRaw("COALESCE(NULLIF(regexp_replace(invoice_number, '[^0-9]', '', 'g'), '')::bigint, id) DESC")
+                ->tap(fn ($query) => DbCompat::orderByInvoiceNumberDesc($query))
                 ->orderByDesc('id')
                 ->paginate(20)
                 ->withQueryString(),
@@ -1189,7 +1190,7 @@ class CustomerInvoiceController extends Controller
                 $stock = EntryStock::query()
                     ->where('medicine_id', $medicineId)
                     ->whereRaw('(stock - hold_qty) > 0')
-                    ->orderByRaw('exp_date nulls last')
+                    ->tap(fn ($query) => DbCompat::orderByNullsLast($query, 'exp_date'))
                     ->orderBy('id')
                     ->first();
             }

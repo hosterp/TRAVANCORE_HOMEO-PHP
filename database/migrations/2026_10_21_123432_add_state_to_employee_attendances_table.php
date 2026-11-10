@@ -9,23 +9,44 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('employee_attendances', function (Blueprint $table) {
-            $table->string('designation')->nullable()->after('employee_id');
-            $table->string('state', 20)->default('pending')->after('notes');
-        });
+        $hasDesignation = Schema::hasColumn('employee_attendances', 'designation');
+        $hasState = Schema::hasColumn('employee_attendances', 'state');
 
-        DB::statement('ALTER TABLE employee_attendances ALTER COLUMN status DROP NOT NULL');
-        DB::statement('ALTER TABLE employee_attendances ALTER COLUMN status DROP DEFAULT');
+        if (! $hasDesignation || ! $hasState) {
+            Schema::table('employee_attendances', function (Blueprint $table) use ($hasDesignation, $hasState) {
+                if (! $hasDesignation) {
+                    $table->string('designation')->nullable()->after('employee_id');
+                }
+
+                if (! $hasState) {
+                    $table->string('state', 20)->default('pending')->after('notes');
+                }
+            });
+        }
+
+        // Make status nullable and drop its default (Postgres-only ALTER COLUMN syntax fails on MySQL).
+        Schema::table('employee_attendances', function (Blueprint $table) {
+            $table->string('status', 32)->nullable()->default(null)->change();
+        });
     }
 
     public function down(): void
     {
         DB::table('employee_attendances')->whereNull('status')->update(['status' => 'present']);
-        DB::statement("ALTER TABLE employee_attendances ALTER COLUMN status SET DEFAULT 'present'");
-        DB::statement('ALTER TABLE employee_attendances ALTER COLUMN status SET NOT NULL');
 
         Schema::table('employee_attendances', function (Blueprint $table) {
-            $table->dropColumn(['state', 'designation']);
+            $table->string('status', 32)->default('present')->nullable(false)->change();
         });
+
+        $columns = array_values(array_filter([
+            Schema::hasColumn('employee_attendances', 'state') ? 'state' : null,
+            Schema::hasColumn('employee_attendances', 'designation') ? 'designation' : null,
+        ]));
+
+        if ($columns !== []) {
+            Schema::table('employee_attendances', function (Blueprint $table) use ($columns) {
+                $table->dropColumn($columns);
+            });
+        }
     }
 };
