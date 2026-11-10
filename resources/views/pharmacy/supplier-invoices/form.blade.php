@@ -205,11 +205,16 @@
         border-color: #22c55e !important;
         box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.45) !important;
     }
+    .invoice-form-page .invoice-lines-table {
+        border-collapse: collapse !important;
+        border: 1px solid #94a3b8 !important;
+    }
     .invoice-form-page .invoice-lines-table th,
     .invoice-form-page .invoice-lines-table td {
         padding: 0.28rem 0.22rem !important;
         vertical-align: middle !important;
         overflow: hidden;
+        border: 1px solid #94a3b8 !important;
     }
     .invoice-form-page .invoice-lines-table th {
         white-space: nowrap !important;
@@ -218,7 +223,7 @@
         text-transform: uppercase;
         color: #fff !important;
         background: #2563eb !important;
-        border-bottom: 1px solid #1d4ed8;
+        border-color: #1d4ed8 !important;
     }
     .invoice-form-page .invoice-lines-table input,
     .invoice-form-page .invoice-lines-table select {
@@ -595,24 +600,24 @@
                 <table class="pro-table invoice-lines-table" id="invoice-lines-table">
                     <thead>
                     <tr>
-                        <th style="width:11%">Product *</th>
-                        <th style="width:7%">Potency *</th>
-                        <th style="width:7%">Company *</th>
+                        <th style="width:15%">Product *</th>
+                        <th style="width:9%">Potency *</th>
+                        <th style="width:11%">Company *</th>
                         <th style="width:5.5%">Batch</th>
-                        <th style="width:6.5%">Pack *</th>
-                        <th style="width:6.5%">Group</th>
-                        <th style="width:5.5%">HSN</th>
-                        <th style="width:5.5%">Mfd</th>
-                        <th style="width:7%">Exp</th>
-                        <th class="num" style="width:5%">Mrp *</th>
-                        <th class="num" style="width:4.5%">Ord</th>
-                        <th class="num" style="width:4.5%">Rec *</th>
-                        <th class="num" style="width:4.5%">Free</th>
-                        <th class="num" style="width:4.5%">Dis%</th>
-                        <th class="num" style="width:5.5%">U Price</th>
-                        <th class="num" style="width:4.5%">Tax</th>
-                        <th class="num" style="width:5.5%">Total</th>
-                        <th style="width:6%">Rack</th>
+                        <th style="width:8%">Pack *</th>
+                        <th style="width:8%">Group</th>
+                        <th style="width:5%">HSN</th>
+                        <th style="width:5%">Mfd</th>
+                        <th style="width:6%">Exp</th>
+                        <th class="num" style="width:4.5%">Mrp *</th>
+                        <th class="num" style="width:4%">Ord</th>
+                        <th class="num" style="width:4%">Rec *</th>
+                        <th class="num" style="width:4%">Free</th>
+                        <th class="num" style="width:4%">Dis%</th>
+                        <th class="num" style="width:5%">U Price</th>
+                        <th class="num" style="width:4%">Tax</th>
+                        <th class="num" style="width:5%">Total</th>
+                        <th style="width:7%">Rack</th>
                         <th class="qr-col">QR</th>
                         <th class="actions-col"></th>
                     </tr>

@@ -78,8 +78,9 @@ body.pharmacy-app {
 }
 
 .invoice-form-page .table-scroll {
-    /* Keep combobox lists visible above the invoice line tree. */
-    overflow: visible !important;
+    /* Horizontal scroll for wider Product/Company columns; keep lists usable. */
+    overflow-x: auto !important;
+    overflow-y: visible !important;
     width: 100%;
     position: relative;
     z-index: 1;
@@ -87,16 +88,86 @@ body.pharmacy-app {
 
 .invoice-form-page .invoice-lines-table {
     width: 100% !important;
-    min-width: 0 !important;
+    min-width: 1680px !important;
     table-layout: fixed !important;
     position: relative;
     z-index: 1;
+    border-collapse: collapse !important;
+    border-spacing: 0 !important;
+    border: 1px solid #94a3b8 !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+}
+
+/* Wider master/name columns (Product, Potency, Company, Pack, Group, Rack). */
+.invoice-form-page .invoice-lines-table th:nth-child(1),
+.invoice-form-page .invoice-lines-table td:nth-child(1) {
+    width: 15% !important;
+    min-width: 160px !important;
+}
+
+.invoice-form-page .invoice-lines-table th:nth-child(2),
+.invoice-form-page .invoice-lines-table td:nth-child(2) {
+    width: 9% !important;
+    min-width: 100px !important;
+}
+
+.invoice-form-page .invoice-lines-table th:nth-child(3),
+.invoice-form-page .invoice-lines-table td:nth-child(3) {
+    width: 11% !important;
+    min-width: 120px !important;
+}
+
+.invoice-form-page .invoice-lines-table th:nth-child(5),
+.invoice-form-page .invoice-lines-table td:nth-child(5),
+.invoice-form-page .invoice-lines-table th:nth-child(6),
+.invoice-form-page .invoice-lines-table td:nth-child(6) {
+    min-width: 88px !important;
+}
+
+.invoice-form-page .invoice-lines-table th:nth-child(7),
+.invoice-form-page .invoice-lines-table td:nth-child(7),
+.invoice-form-page .invoice-lines-table th:nth-child(8),
+.invoice-form-page .invoice-lines-table td:nth-child(8) {
+    width: 8% !important;
+    min-width: 96px !important;
+}
+
+.invoice-form-page .invoice-lines-table .invoice-master-combobox .js-master-combobox-search {
+    min-width: 0 !important;
+    width: 100% !important;
 }
 
 .invoice-form-page .invoice-lines-table th,
 .invoice-form-page .invoice-lines-table td {
     padding: 0.2rem 0.18rem;
     overflow: hidden;
+    border: 1px solid #94a3b8 !important;
+    vertical-align: middle !important;
+}
+
+.invoice-form-page .invoice-lines-table thead th {
+    background: #2563eb !important;
+    color: #fff !important;
+    font-size: 0.72rem !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap !important;
+    border-color: #1d4ed8 !important;
+    text-overflow: ellipsis;
+}
+
+.invoice-form-page .invoice-lines-table tbody tr:last-child td {
+    border-bottom: 1px solid #94a3b8 !important;
+}
+
+.invoice-form-page .invoice-lines-table tbody tr:nth-child(even) td {
+    background: #f8fafc;
+}
+
+.invoice-form-page .invoice-lines-table tbody tr:hover td {
+    background: #eff6ff;
 }
 
 .invoice-form-page .invoice-lines-table td:has(.line-select-wrap),
