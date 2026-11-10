@@ -3334,12 +3334,7 @@
             var missing = firstIncompleteRequiredInRow(row);
             if (missing) {
                 focusField(missing);
-                if (typeof missing.reportValidity === 'function') {
-                    missing.reportValidity();
-                } else {
-                    var label = missing.getAttribute('data-required-label') || 'This field';
-                    alert(label + ' is required.');
-                }
+                reportFieldValidity(missing);
                 return false;
             }
         }
@@ -3360,22 +3355,80 @@
         return el;
     }
 
+    function visibleMasterSearch(el) {
+        if (!el || el.tagName !== 'SELECT' || !el.classList.contains('invoice-master-select-sr')) {
+            return null;
+        }
+        var wrap = el.closest('.invoice-master-combobox');
+        return wrap ? wrap.querySelector('.js-master-combobox-search') : null;
+    }
+
+    // Place a blinking caret. Never select-all — that hides the caret on multi-Enter.
+    function showFieldCaret(el) {
+        if (!el || el.tagName === 'SELECT' || el.tagName === 'BUTTON') {
+            return;
+        }
+        if (el.type === 'checkbox' || el.type === 'date' || el.type === 'radio' || el.type === 'file') {
+            return;
+        }
+        try {
+            if (typeof el.setSelectionRange === 'function') {
+                var len = String(el.value || '').length;
+                el.setSelectionRange(len, len);
+            }
+        } catch (err) {
+            // Some browsers reject selection on type=number; focus alone is enough.
+        }
+    }
+
+    // Native reportValidity on a hidden master <select> steals focus and hides the caret.
+    function reportFieldValidity(el) {
+        if (!el) {
+            return;
+        }
+        var search = visibleMasterSearch(el);
+        var target = search || el;
+        if (typeof target.reportValidity !== 'function') {
+            return;
+        }
+        if (search) {
+            search.setCustomValidity('Please fill out this field.');
+            search.reportValidity();
+            search.setCustomValidity('');
+            showFieldCaret(search);
+            return;
+        }
+        target.reportValidity();
+        showFieldCaret(target);
+    }
+
     function focusField(el) {
         if (!el) {
             return;
         }
         // Prefer the visible combobox search when focusing a hidden master select.
-        if (el.tagName === 'SELECT' && el.classList.contains('invoice-master-select-sr')) {
-            var wrap = el.closest('.invoice-master-combobox');
-            var search = wrap && wrap.querySelector('.js-master-combobox-search');
-            if (search) {
-                el = search;
+        var masterSearch = visibleMasterSearch(el);
+        if (masterSearch) {
+            el = masterSearch;
+        }
+        // Leaving a master combobox: block its blur resolver so it cannot blink focus back.
+        var active = document.activeElement;
+        if (active && active !== el && active.classList && active.classList.contains('js-master-combobox-search')) {
+            var leaving = active.closest('.invoice-master-combobox');
+            if (leaving) {
+                leaving._masterIgnoreBlur = true;
+                leaving._masterAdvanceGen = (leaving._masterAdvanceGen || 0) + 1;
+                var leaveGen = leaving._masterAdvanceGen;
+                window.setTimeout(function () {
+                    if (leaving._masterAdvanceGen === leaveGen) {
+                        leaving._masterIgnoreBlur = false;
+                    }
+                }, 250);
             }
         }
-        el.focus();
-        if (typeof el.select === 'function' && el.type !== 'checkbox' && el.type !== 'date') {
-            el.select();
-        }
+        // Focus immediately (no rAF) so the purple ring does not flash on the previous cell.
+        el.focus({ preventScroll: true });
+        showFieldCaret(el);
         rememberFormField(el);
     }
 
@@ -3481,7 +3534,28 @@
     }
 
     form.addEventListener('keydown', function (e) {
-        if (e.key !== 'Enter') {
+        var isForwardTab = e.key === 'Tab' && !e.shiftKey;
+        var isEnterNav = e.key === 'Enter';
+        var isBackTab = e.key === 'Tab' && e.shiftKey;
+
+        if (isBackTab) {
+            var wizardBack = document.getElementById('product-search-wizard');
+            if (wizardBack && !wizardBack.hidden) {
+                return;
+            }
+            var backTarget = e.target;
+            if (!backTarget || backTarget.tagName === 'BUTTON' || (backTarget.tagName === 'INPUT' && backTarget.type === 'submit')) {
+                return;
+            }
+            if (backTarget.tagName === 'TEXTAREA' && backTarget.id !== 'invoice-address') {
+                return;
+            }
+            e.preventDefault();
+            moveFocusBackward(backTarget);
+            return;
+        }
+
+        if (!isEnterNav && !isForwardTab) {
             return;
         }
 
@@ -3493,7 +3567,7 @@
             return;
         }
 
-        // Select Hold / Packing / Customer Invoice: Enter opens the chosen bill (with save/discard).
+        // Select Hold / Packing / Customer Invoice: Enter/Tab opens the chosen bill (with save/discard).
         if (target.id === 'select-hold-bill' || target.id === 'select-hold-bill-search') {
             e.preventDefault();
             openHoldBillFromSelect();
@@ -3516,17 +3590,15 @@
 
         var lineSelectTarget = masterFieldTarget(target) || target;
 
-        // Product Search on: Enter on Product opens the Odoo-style product search page.
+        // Product Search on: Enter/Tab on Product opens the Odoo-style product search page.
         if (lineSelectTarget.classList.contains('js-line-medicine') && isProductSearchEnabled()) {
             if (lineSelectTarget.value) {
                 openProductSearch(currentRow, lineSelectTarget.value);
                 return;
             }
+            lineSelectTarget.setAttribute('required', 'required');
             focusField(lineSelectTarget);
-            if (typeof lineSelectTarget.reportValidity === 'function') {
-                lineSelectTarget.setAttribute('required', 'required');
-                lineSelectTarget.reportValidity();
-            }
+            reportFieldValidity(lineSelectTarget);
             return;
         }
 
@@ -3536,13 +3608,11 @@
 
         if (isRequiredEmpty(target)) {
             focusField(lineSelectTarget);
-            if (typeof lineSelectTarget.reportValidity === 'function') {
-                lineSelectTarget.reportValidity();
-            }
+            reportFieldValidity(lineSelectTarget);
             return;
         }
 
-        // From Doctor (visible search or hidden select), Enter jumps to first Product.
+        // From Doctor (visible search or hidden select), Enter/Tab jumps to first Product.
         if (
             target.id === 'invoice-doctor-search'
             || lineSelectTarget.id === 'invoice-doctor'
@@ -3553,15 +3623,13 @@
             return;
         }
 
-        // Invoice line fields: Enter always moves to the next field in the row.
+        // Invoice line fields: Enter/Tab always moves to the next field in the row.
         if (currentRow) {
             if (lineSelectTarget.classList.contains('js-line-rack') || (lineSelectTarget.name && lineSelectTarget.name.indexOf('[rack_id]') !== -1)) {
                 var rowMissing = lineRowHasAnyValue(currentRow) ? firstIncompleteRequiredInRow(currentRow) : null;
                 if (rowMissing) {
                     focusField(rowMissing);
-                    if (typeof rowMissing.reportValidity === 'function') {
-                        rowMissing.reportValidity();
-                    }
+                    reportFieldValidity(rowMissing);
                     return;
                 }
                 focusNextRowProduct(lineSelectTarget);
@@ -4422,7 +4490,7 @@
                 }
             });
             el.addEventListener('keydown', function (e) {
-                if (e.key === 'Enter') {
+                if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                     applyMonthYearFormat(el);
                 }
             });
@@ -4454,11 +4522,9 @@
                     if (medicineSelect.value) {
                         openProductSearch(row, medicineSelect.value);
                     } else {
+                        medicineSelect.setAttribute('required', 'required');
                         focusField(medicineSelect);
-                        if (typeof medicineSelect.reportValidity === 'function') {
-                            medicineSelect.setAttribute('required', 'required');
-                            medicineSelect.reportValidity();
-                        }
+                        reportFieldValidity(medicineSelect);
                     }
                     return true;
                 };
@@ -5245,7 +5311,7 @@
                 hideCustomerSuggestions();
                 return;
             }
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                 e.preventDefault();
                 var idx = customerActiveIndex;
                 var item = idx >= 0 ? customerFiltered[idx] : null;
@@ -5534,7 +5600,7 @@
     var holdSelect = document.getElementById('select-hold-bill');
     if (holdSelect) {
         holdSelect.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                 e.preventDefault();
                 e.stopPropagation();
                 openHoldBillFromSelect();
@@ -5544,7 +5610,7 @@
     var holdSearch = document.getElementById('select-hold-bill-search');
     if (holdSearch) {
         holdSearch.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                 e.preventDefault();
                 e.stopPropagation();
                 openHoldBillFromSelect();
@@ -5555,7 +5621,7 @@
     var packingSearch = document.getElementById('select-packing-slip-search');
     if (packingSearch) {
         packingSearch.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                 e.preventDefault();
                 e.stopPropagation();
                 openPackingSlipFromSelect();
@@ -5566,7 +5632,7 @@
     var customerInvoiceSearch = document.getElementById('select-customer-invoice-search');
     if (customerInvoiceSearch) {
         customerInvoiceSearch.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                 e.preventDefault();
                 e.stopPropagation();
                 openCustomerInvoiceFromSelect();
@@ -6196,7 +6262,7 @@
             moveProductSearchColumn(key === 'ArrowRight' ? 1 : -1);
             return true;
         }
-        if (key === 'Enter' && !e.shiftKey) {
+        if ((key === 'Enter' && !e.shiftKey) || (key === 'Tab' && !e.shiftKey)) {
             e.preventDefault();
             e.stopPropagation();
             advanceProductSearchEnter();

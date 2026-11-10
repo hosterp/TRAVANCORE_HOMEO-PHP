@@ -386,10 +386,22 @@
         if (!inLine && !isDoctor) {
             return;
         }
-        // Defer so medicine/group default handlers can finish, then move focus once.
+        var wrap = select.closest('.invoice-master-combobox');
+        // Suppress blur resolver while we move — otherwise it refocuses the previous
+        // field and the caret visibly blinks backward.
+        if (wrap) {
+            wrap._masterIgnoreBlur = true;
+            wrap._masterAdvanceGen = (wrap._masterAdvanceGen || 0) + 1;
+        }
+        var gen = wrap ? wrap._masterAdvanceGen : 0;
+        // Move focus in the same turn (no 30ms gap) so the purple focus ring does not
+        // linger on the previous cell.
+        select.dispatchEvent(new CustomEvent('invoice-master-advance', { bubbles: true }));
         window.setTimeout(function () {
-            select.dispatchEvent(new CustomEvent('invoice-master-advance', { bubbles: true }));
-        }, 30);
+            if (wrap && wrap._masterAdvanceGen === gen) {
+                wrap._masterIgnoreBlur = false;
+            }
+        }, 250);
     }
 
     function applySelection(wrap, opt, options) {
@@ -400,6 +412,9 @@
         if (!select) {
             return;
         }
+        var previousValue = String(select.value || '');
+        var nextValue = opt && opt.value ? String(opt.value) : '';
+        var valueChanged = previousValue !== nextValue;
         if (!opt || !opt.value) {
             select.value = '';
             if (search) {
@@ -409,7 +424,7 @@
                 snapshot.value = '';
             }
         } else {
-            select.value = String(opt.value);
+            select.value = nextValue;
             if (search) {
                 search.value = optionLabel(opt);
             }
@@ -418,13 +433,17 @@
             }
         }
         hideSuggestions(wrap);
-        if (typeof select.dispatchEvent === 'function') {
+        if (valueChanged && typeof select.dispatchEvent === 'function') {
             select.dispatchEvent(new Event('change', { bubbles: true }));
         }
         // After picking a line master (click or Enter), move to the next field once.
-        if (options.advance === true && opt && opt.value) {
+        // Skip advance when the value did not change (e.g. re-clicking the same suggestion),
+        // so the caret/focus stays for editing instead of jumping away.
+        if (options.advance === true && opt && opt.value && valueChanged) {
             scheduleLineAdvance(select);
         }
+        // Do not call search.focus() here — that pulls the caret back to the previous
+        // field when a blur/resolve races with next-field navigation.
     }
 
     function parseJsonResponse(res) {
@@ -853,7 +872,7 @@
                 hideSuggestions(wrap);
                 return;
             }
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                 var typedEnter = String(search.value || '').trim();
                 var currentOpt = selectedOption(select);
                 var alreadyMatched = !!(
@@ -867,8 +886,12 @@
                 var item = idx >= 0 && wrap._masterFiltered ? wrap._masterFiltered[idx] : null;
                 var inLine = !!select.closest('.invoice-line-row');
 
-                // Empty field: let the invoice form handle Enter navigation / required checks.
+                // Empty field: let the invoice form handle Enter/Tab navigation / required checks.
                 if (!typedEnter && !hasSuggestions) {
+                    wrap._masterIgnoreBlur = true;
+                    window.setTimeout(function () {
+                        wrap._masterIgnoreBlur = false;
+                    }, 220);
                     return;
                 }
 
@@ -900,15 +923,17 @@
         });
 
         search.addEventListener('blur', function () {
-            // Capture A-wise state immediately — the 150ms delay can clear the list
+            // Capture A-wise state immediately — the delay can clear the list
             // or wipe the query via syncSearchFromSelect before resolve runs.
             var pendingTyped = String(search.value || '').trim();
             var pendingActive = wrap._masterActiveIndex;
             var pendingFiltered = (wrap._masterFiltered || []).slice();
             var listWasOpen = !!(list && !list.hidden);
+            var blurGen = wrap._masterAdvanceGen || 0;
             window.setTimeout(function () {
-                if (wrap._masterIgnoreBlur) {
-                    wrap._masterIgnoreBlur = false;
+                // Navigation away (Enter/Tab/pick): do not clear the ignore flag here —
+                // scheduleLineAdvance owns that, and clearing early causes caret blink-back.
+                if (wrap._masterIgnoreBlur || (wrap._masterAdvanceGen || 0) !== blurGen) {
                     return;
                 }
                 // Focus briefly left the field (e.g. suggestion mousedown / OS chrome).
@@ -916,6 +941,8 @@
                 if (document.activeElement === search) {
                     return;
                 }
+                // If focus already moved to another invoice field, only sync quietly —
+                // never focus() this search again.
                 if (pendingTyped && !String(search.value || '').trim()) {
                     search.value = pendingTyped;
                 }
@@ -937,7 +964,7 @@
                 if (listWasOpen && pendingTyped && pendingTyped !== selectedLabel) {
                     return;
                 }
-                resolveInput(wrap, { preferMatch: true, allowCreate: false });
+                resolveInput(wrap, { preferMatch: true, allowCreate: false, advance: false });
             }, 150);
         });
 
@@ -959,8 +986,28 @@
             }
             var index = Number(li.dataset.index);
             if (!isNaN(index) && wrap._masterFiltered && wrap._masterFiltered[index]) {
-                applySelection(wrap, wrap._masterFiltered[index], { advance: true });
+                var picked = wrap._masterFiltered[index];
+                var current = selectedOption(select);
+                var same = !!(current && current.value && picked && String(picked.value) === String(current.value));
+                applySelection(wrap, picked, { advance: !same });
+                if (same) {
+                    window.setTimeout(function () {
+                        search.focus();
+                        if (typeof search.setSelectionRange === 'function') {
+                            var len = String(search.value || '').length;
+                            search.setSelectionRange(len, len);
+                        }
+                    }, 0);
+                }
             }
+        });
+
+        // Keep caret when the user re-clicks the same search box (don't let blur/advance steal focus).
+        search.addEventListener('mousedown', function () {
+            wrap._masterIgnoreBlur = true;
+            window.setTimeout(function () {
+                wrap._masterIgnoreBlur = false;
+            }, 200);
         });
     }
 
