@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pharmacy;
 
 use App\Models\CustomerInvoice;
+use App\Support\DbCompat;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -15,7 +16,7 @@ class B2bInvoiceController extends CustomerInvoiceController
             'title' => 'B2B Invoices',
             'invoices' => CustomerInvoice::with(['customer', 'billedByUser'])
                 ->b2bBills()
-                ->orderByRaw("COALESCE(NULLIF(regexp_replace(invoice_number, '[^0-9]', '', 'g'), '')::bigint, id) DESC")
+                ->tap(fn ($query) => DbCompat::orderByInvoiceNumberDesc($query))
                 ->orderByDesc('id')
                 ->paginate(20),
             'createRoute' => 'b2b-invoices.create',

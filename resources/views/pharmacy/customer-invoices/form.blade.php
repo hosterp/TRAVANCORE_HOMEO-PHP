@@ -50,22 +50,47 @@
         box-sizing: border-box !important;
     }
     .invoice-form-page .table-scroll {
-        overflow: visible !important;
+        overflow-x: auto !important;
+        overflow-y: visible !important;
         width: 100%;
         position: relative;
         z-index: 1;
     }
     .invoice-form-page .invoice-lines-table {
         width: 100% !important;
-        min-width: 0 !important;
+        min-width: 1680px !important;
         table-layout: fixed !important;
         border-collapse: collapse !important;
+        border: 1px solid #94a3b8 !important;
+    }
+    .invoice-form-page .invoice-lines-table th:nth-child(1),
+    .invoice-form-page .invoice-lines-table td:nth-child(1) {
+        width: 15% !important;
+        min-width: 160px !important;
+    }
+    .invoice-form-page .invoice-lines-table th:nth-child(2),
+    .invoice-form-page .invoice-lines-table td:nth-child(2) {
+        width: 9% !important;
+        min-width: 100px !important;
+    }
+    .invoice-form-page .invoice-lines-table th:nth-child(3),
+    .invoice-form-page .invoice-lines-table td:nth-child(3) {
+        width: 11% !important;
+        min-width: 120px !important;
+    }
+    .invoice-form-page .invoice-lines-table th:nth-child(7),
+    .invoice-form-page .invoice-lines-table td:nth-child(7),
+    .invoice-form-page .invoice-lines-table th:nth-child(8),
+    .invoice-form-page .invoice-lines-table td:nth-child(8) {
+        width: 8% !important;
+        min-width: 96px !important;
     }
     .invoice-form-page .invoice-lines-table th,
     .invoice-form-page .invoice-lines-table td {
         padding: 0.28rem 0.22rem !important;
         vertical-align: middle !important;
         overflow: hidden;
+        border: 1px solid #94a3b8 !important;
     }
     .invoice-form-page .invoice-lines-table td:has(.invoice-master-combobox) {
         overflow: visible !important;
@@ -74,10 +99,13 @@
     }
     .invoice-form-page .invoice-lines-table th {
         white-space: nowrap !important;
-        font-size: 0.78rem !important;
+        font-size: 0.72rem !important;
         font-weight: 800 !important;
-        letter-spacing: 0.01em;
-        color: #334155 !important;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: #fff !important;
+        background: #2563eb !important;
+        border-color: #1d4ed8 !important;
         overflow: hidden;
         text-overflow: ellipsis;
     }
@@ -1119,14 +1147,14 @@
                     <thead>
                     <tr>
                         @if ($isDebitNoteForm)
-                            <th>Product</th>
-                            <th>Potency</th>
-                            <th>Company</th>
-                            <th>Batch</th>
-                            <th>Pack</th>
-                            <th>Group</th>
-                            <th>Manf</th>
-                            <th>Exp</th>
+                            <th style="width:14%">Product</th>
+                            <th style="width:9%">Potency</th>
+                            <th style="width:11%">Company</th>
+                            <th style="width:6%">Batch</th>
+                            <th style="width:8%">Pack</th>
+                            <th style="width:8%">Group</th>
+                            <th style="width:5.5%">Manf</th>
+                            <th style="width:5.5%">Exp</th>
                             <th class="num">MRP</th>
                             <th class="num">Ordered Qty</th>
                             <th class="num">Received Qty</th>
@@ -1138,24 +1166,24 @@
                             <th>Rack</th>
                             <th class="actions-col">Del</th>
                         @else
-                            <th>Product</th>
-                            <th>Potency</th>
-                            <th>Company</th>
-                            <th>BATCH</th>
-                            <th>MFG</th>
-                            <th>EXP</th>
-                            <th>Pack</th>
-                            <th>Group</th>
-                            <th class="num">Qty</th>
-                            <th class="num">Mrp</th>
-                            <th class="num">Dis</th>
-                            <th class="num">Unit TP</th>
-                            <th class="num">Unit P</th>
-                            <th class="num">Tax</th>
-                            <th class="num">Tax Amt</th>
-                            <th class="num">Total</th>
-                            <th>Hsn</th>
-                            <th>Rack</th>
+                            <th style="width:15%">Product</th>
+                            <th style="width:9%">Potency</th>
+                            <th style="width:11%">Company</th>
+                            <th style="width:6%">BATCH</th>
+                            <th style="width:5.5%">MFG</th>
+                            <th style="width:5.5%">EXP</th>
+                            <th style="width:8%">Pack</th>
+                            <th style="width:8%">Group</th>
+                            <th class="num" style="width:4.5%">Qty</th>
+                            <th class="num" style="width:4.5%">Mrp</th>
+                            <th class="num" style="width:4%">Dis</th>
+                            <th class="num" style="width:5%">Unit TP</th>
+                            <th class="num" style="width:5%">Unit P</th>
+                            <th class="num" style="width:4%">Tax</th>
+                            <th class="num" style="width:5%">Tax Amt</th>
+                            <th class="num" style="width:5%">Total</th>
+                            <th style="width:5%">Hsn</th>
+                            <th style="width:7%">Rack</th>
                             @unless ($isQuotationForm)
                                 <th class="check-col" title="Select lines">
                                     <input type="checkbox" id="select-all-lines" title="Select all lines">

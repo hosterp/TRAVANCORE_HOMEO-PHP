@@ -6,7 +6,6 @@ use App\Models\PharmacyCustomer;
 use App\Models\PharmacyHomeCard;
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 class PharmacyHomeSeeder extends Seeder
 {
@@ -16,8 +15,9 @@ class PharmacyHomeSeeder extends Seeder
             ['email' => 'admin@homeo.local'],
             [
                 'name' => 'Pharmacy Admin',
-                'password' => Hash::make('password'),
-                'staff_password' => Hash::make('staff123'),
+                // Plain values — User `$casts` hashed handles bcrypt (avoid double-hash).
+                'password' => 'password',
+                'staff_password' => 'staff123',
             ]
         );
 
