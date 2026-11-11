@@ -429,8 +429,11 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $response->assertSee('Invoice No');
         $response->assertSee('PRODUCT NAME');
         $response->assertDontSee('>RATE</th>', false);
-        $response->assertDontSee('>EXPIRY</th>', false);
-        $response->assertSee('border: none', false);
+        $response->assertSee('>EXPIRY</th>', false);
+        $response->assertSee('border: 1px solid #000', false);
+        $response->assertSee('party-meta', false);
+        $response->assertSee('table.party td', false);
+        $response->assertSee('border-bottom: 2px solid #000', false);
         $response->assertSee('font-family: Arial', false);
         $response->assertSee('line-email', false);
         $response->assertSee('GST%', false);
@@ -439,7 +442,7 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $response->assertSee('Federal Bank 19520200000244');
         $response->assertSee('Tax Details');
         $response->assertSee('GST 5');
-        $response->assertSee('GST 28');
+        $response->assertDontSee('GST 28');
         $response->assertSee('CGST');
         $response->assertSee('SGST');
         $response->assertSee('Authorised Signatory');
@@ -447,7 +450,7 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $response->assertSee('Computer Generated Invoice');
         $response->assertSee('height: 287mm', false);
         $response->assertSee('sheet-foot', false);
-        $response->assertSee('class="cell"', false);
+        $response->assertSee('tr class="fill"', false);
         $response->assertSee('Open PDF');
         $response->assertSee($invoice->displayNumber());
 

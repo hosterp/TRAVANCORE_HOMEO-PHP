@@ -36,7 +36,8 @@
 
     $qrPayload = $invoice->displayNumber().'|'.optional($invoice->invoice_date)->format('Y-m-d').'|'.number_format($invoiceAmount, 2, '.', '');
     $lines = $invoice->lines->values();
-    $totalBodyRows = 12;
+    $rowMm = 5.5;
+    $fillRows = max(4, (int) round((192.0 - ($lines->count() * $rowMm)) / $rowMm));
     $supplierName = strtoupper((string) ($invoice->supplier?->name ?: ''));
     $supplierAddress = strtoupper((string) ($invoice->address ?: ($invoice->supplier?->address ?: '')));
     $supplierGst = (string) ($invoice->supplier?->gst_no ?: '');
@@ -89,7 +90,7 @@
         .page {
             width: 100%;
             margin: 0 auto;
-            border: 1px solid #000;
+            border: 2px solid #000;
             padding: 2mm 2.5mm 2mm;
         }
 
@@ -125,6 +126,7 @@
         }
         .header .line {
             font-size: 10px;
+            font-weight: 700;
             line-height: 1.3;
             padding: 0 64px;
             text-transform: uppercase;
@@ -138,70 +140,118 @@
 
         .title {
             text-align: center;
-            margin: 4px 0 6px;
+            margin: 6px 0 0;
+            border-top: 1px solid #000;
+            border-bottom: 1px solid #000;
+            padding: 6px 0 4px;
         }
         .title strong {
-            display: block;
-            font-size: 13px;
+            display: inline-block;
+            font-size: 15px;
             font-weight: 700;
             text-transform: uppercase;
+            text-decoration: underline;
+            text-underline-offset: 2px;
         }
         .title span {
             display: block;
             font-size: 10px;
-            margin-top: 1px;
+            margin-top: 2px;
         }
 
-        /* Party row — open layout like Odoo (no heavy nested box) */
         table.party {
             width: 100%;
             border-collapse: collapse;
             table-layout: fixed;
-            margin-bottom: 2px;
+            margin: 0;
+            border-top: none;
+            border-bottom: none;
         }
         table.party td {
-            vertical-align: top;
+            vertical-align: middle;
             font-size: 11px;
-            padding: 1px 2px;
+            padding: 3px 2px 4px;
+            border-bottom: 2px solid #000;
         }
-        table.party td.l { width: 58%; }
-        table.party td.r { width: 42%; }
-        table.party .row { margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        table.party td.l { width: 62%; }
+        table.party td.r { width: 38%; }
+        table.party .row { margin: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         table.party .lab { font-weight: 700; }
-
-        /* Items — fixed row height (no flex stretch in Firefox) */
-        table.items {
+        table.party-meta {
             width: 100%;
+            max-width: 210px;
+            margin-left: auto;
             border-collapse: collapse;
             table-layout: fixed;
-            border-top: 1px solid #000;
+            font-size: 11px;
+            border: 2px solid #000;
+        }
+        table.party-meta th,
+        table.party-meta td {
+            border: 1px solid #000;
+            padding: 3px 6px;
+            text-align: left;
+            vertical-align: middle;
+            font-weight: 700;
+            color: #000;
+        }
+        table.party-meta th {
+            width: 48%;
+            white-space: nowrap;
+        }
+
+        /* Sample: 11-col black grid — vertical rules only in body (no per-row horizontals). */
+        table.items {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            table-layout: fixed;
+            border: none;
+            empty-cells: show;
+            margin: 0;
         }
         table.items th {
-            border: 1px solid #000;
-            font-size: 9px;
+            border-top: 1px solid #000;
+            border-bottom: 1px solid #000;
+            border-left: 1px solid #000;
+            border-right: none;
+            font-size: 8px;
             font-weight: 700;
             text-align: center;
-            padding: 3px 1px;
-            height: 22px;
+            padding: 2px 1px;
+            height: 20px;
             vertical-align: middle;
-            line-height: 1.1;
-            background-color: #e8e8e8 !important;
+            line-height: 1.05;
+            background-color: #fff !important;
+            color: #000;
+            text-transform: uppercase;
         }
+        table.items th:last-child { border-right: 1px solid #000; }
         table.items td {
+            border-top: none;
+            border-bottom: none;
             border-left: 1px solid #000;
-            border-right: 1px solid #000;
-            border-bottom: 1px solid #000;
-            font-size: 10px;
+            border-right: none;
+            font-size: 9px;
+            font-weight: 700;
             padding: 0 2px;
-            height: 15px;
-            max-height: 15px;
+            height: 5.5mm;
             vertical-align: middle;
             overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            color: #000;
         }
-        table.items tbody tr { height: 15px; }
-        table.items .c { text-align: center; white-space: nowrap; }
-        table.items .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-        table.items .l { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        table.items td:last-child { border-right: 1px solid #000; }
+        table.items tbody tr.item td { border-bottom: none; }
+        table.items tbody tr.fill td {
+            border-bottom: none;
+            height: 5.5mm;
+            vertical-align: middle;
+        }
+        table.items .c { text-align: center; }
+        table.items .n { text-align: right; font-variant-numeric: tabular-nums; }
+        table.items .l { text-align: left; }
 
         /* Footer — 3 columns like Odoo */
         table.foot {
@@ -294,24 +344,18 @@
         }
         table.totals tr.grand td.val { border-bottom: 2px solid #000; }
 
-        .sign {
-            margin-top: 36px;
-            text-align: right;
-            font-size: 11px;
-            font-weight: 700;
-        }
-
         table.bottom {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 4px;
+            margin-top: 6px;
             border-top: 1px solid #000;
             font-size: 9px;
         }
         table.bottom td {
-            padding-top: 3px;
-            vertical-align: bottom;
+            padding-top: 4px;
+            vertical-align: top;
         }
+        table.bottom td.left { width: 44%; }
         table.bottom td.mid { text-align: center; width: 34%; }
         table.bottom td.right { text-align: right; font-weight: 700; width: 22%; }
 
@@ -321,7 +365,7 @@
             .page {
                 width: 100%;
                 margin: 0;
-                border-width: 1px;
+                border-width: 2px;
             }
             table.items th { background-color: #e8e8e8 !important; }
         }
@@ -358,13 +402,25 @@
     <table class="party">
         <tr>
             <td class="l">
-                <div class="row"><span class="lab">Supplier Name :</span> {{ $supplierName }}</div>
-                <div class="row"><span class="lab">Address :</span> {{ $supplierAddress }}</div>
-                <div class="row"><span class="lab">GST No :</span> {{ $supplierGst }}</div>
+                <div class="row"><span class="lab">Party :</span> {{ $supplierName }}</div>
+                @if ($supplierAddress !== '')
+                    <div class="row"><span class="lab">Address :</span> {{ $supplierAddress }}</div>
+                @endif
+                @if ($supplierGst !== '')
+                    <div class="row"><span class="lab">GST No :</span> {{ $supplierGst }}</div>
+                @endif
             </td>
             <td class="r">
-                <div class="row"><span class="lab">Supplier Inv No :</span> {{ $invNo }}</div>
-                <div class="row" style="margin-top:14px;"><span class="lab">Date :</span> {{ $invDate }}</div>
+                <table class="party-meta">
+                    <tr>
+                        <th>Invoice No :</th>
+                        <td>{{ $invNo }}</td>
+                    </tr>
+                    <tr>
+                        <th>Date :</th>
+                        <td>{{ $invDate }}</td>
+                    </tr>
+                </table>
             </td>
         </tr>
     </table>
@@ -372,16 +428,16 @@
     <table class="items">
         <colgroup>
             <col style="width:4%">
-            <col style="width:27%">
+            <col style="width:26%">
+            <col style="width:9%">
             <col style="width:8%">
             <col style="width:7%">
             <col style="width:7%">
-            <col style="width:6%">
-            <col style="width:7%">
+            <col style="width:8%">
             <col style="width:6%">
             <col style="width:5%">
             <col style="width:8%">
-            <col style="width:10%">
+            <col style="width:12%">
         </colgroup>
         <thead>
         <tr>
@@ -399,31 +455,36 @@
         </tr>
         </thead>
         <tbody>
-        @for ($i = 0; $i < $totalBodyRows; $i++)
+        @foreach ($lines as $i => $line)
             @php
-                $line = $lines->get($i);
-                $qty = $line ? (float) ($line->received_qty ?: $line->qty) : null;
-                $gross = $line ? round(((float) $line->u_price) * (float) $qty, 2) : null;
-                $taxAmt = $line ? (float) ($line->tax_amt ?? 0) : null;
-                $product = $line ? trim(implode(' ', array_filter([
+                $qty = (float) ($line->received_qty ?: $line->qty);
+                $gross = round(((float) $line->u_price) * $qty, 2);
+                $taxAmt = (float) ($line->tax_amt ?? 0);
+                $product = trim(implode(' ', array_filter([
                     $line->displayMedicineName(),
                     $line->displayPotencyName(),
                     $line->displayPackingName(),
-                ]))) : '';
-                $expiry = ($line && $line->exp) ? $line->exp->format('m/y') : '';
+                ])));
+                $expiry = $line->exp ? $line->exp->format('m/y') : '';
             @endphp
-            <tr>
-                <td class="c">{{ $line ? ($i + 1) : '' }}</td>
+            <tr class="item">
+                <td class="c">{{ $i + 1 }}</td>
                 <td class="l">{{ $product !== '' ? strtoupper($product) : '' }}</td>
-                <td class="c">{{ $line?->hsn }}</td>
-                <td class="c">{{ $line?->batch }}</td>
+                <td class="c">{{ $line->hsn }}</td>
+                <td class="c">{{ $line->batch }}</td>
                 <td class="c">{{ $expiry }}</td>
-                <td class="n">{{ $line ? number_format((float) $qty, 2) : '' }}</td>
-                <td class="n">{{ $line ? number_format((float) $line->mrp, 2) : '' }}</td>
-                <td class="n">{{ $line ? number_format((float) $line->discount_percent, 2) : '' }}</td>
-                <td class="c">{{ $line ? number_format((float) $line->tax_percent, 0) : '' }}</td>
-                <td class="n">{{ $line ? number_format((float) $taxAmt, 2) : '' }}</td>
-                <td class="n">{{ $line ? number_format((float) $gross, 2) : '' }}</td>
+                <td class="n">{{ number_format($qty, 2) }}</td>
+                <td class="n">{{ number_format((float) $line->mrp, 2) }}</td>
+                <td class="n">{{ number_format((float) $line->discount_percent, 2) }}</td>
+                <td class="c">{{ number_format((float) $line->tax_percent, 0) }}</td>
+                <td class="n">{{ number_format($taxAmt, 2) }}</td>
+                <td class="n">{{ number_format(round($gross - $taxAmt, 2), 2) }}</td>
+            </tr>
+        @endforeach
+        @for ($fillIndex = 0; $fillIndex < $fillRows; $fillIndex++)
+            <tr class="fill">
+                <td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td>
+                <td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td>
             </tr>
         @endfor
         </tbody>
@@ -500,16 +561,15 @@
                         <td class="val">{{ number_format($invoiceAmount, 2) }}</td>
                     </tr>
                 </table>
-                <div class="sign">Authorised Signatory</div>
             </td>
         </tr>
     </table>
 
     <table class="bottom">
         <tr>
-            <td>Declaration:Certified that the particulars given above are true and correct</td>
+            <td class="left">Declaration:Certified that the particulars given above are true and correct</td>
             <td class="mid">This is a Computer Generated Invoice</td>
-            <td class="right"></td>
+            <td class="right">Authorised Signatory</td>
         </tr>
     </table>
 </div>
