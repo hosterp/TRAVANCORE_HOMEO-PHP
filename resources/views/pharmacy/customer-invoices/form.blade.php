@@ -605,7 +605,7 @@
     .invoice-form.is-paid-readonly .cash-credit-invoice input:not([type="hidden"]),
     .invoice-form.is-paid-readonly .cash-credit-invoice select,
     .invoice-form.is-paid-readonly .cash-credit-invoice textarea,
-    .invoice-form.is-paid-readonly .cash-credit-invoice button:not(.js-open-cancel-wizard):not(#btn-print-invoice):not(.cci-back-btn),
+    .invoice-form.is-paid-readonly .cash-credit-invoice button:not(.js-open-cancel-wizard):not(#btn-print-invoice):not(#btn-holding-import-to-invoice):not(.js-open-holding-import-wizard):not(.cci-back-btn),
     .invoice-form.is-paid-readonly .cash-credit-invoice .cci-add-line,
     .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-stock-wizard,
     .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-qr-scan,
@@ -617,9 +617,17 @@
     .invoice-form.is-paid-readonly .cash-credit-invoice .cci-back-btn,
     .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-cancel-wizard,
     .invoice-form.is-paid-readonly .cash-credit-invoice #btn-print-invoice,
+    .invoice-form.is-paid-readonly .cash-credit-invoice #btn-holding-import-to-invoice,
+    .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-holding-import-wizard,
     .invoice-form.is-paid-readonly .cash-credit-invoice a.btn-primary[href] {
         pointer-events: auto !important;
         opacity: 1;
+    }
+    /* Holding bills: keep line values fully readable while header actions stay locked. */
+    .invoice-form.is-paid-readonly[data-is-holding="1"] .invoice-lines-table input:not([type="hidden"]),
+    .invoice-form.is-paid-readonly[data-is-holding="1"] .invoice-lines-table select,
+    .invoice-form.is-paid-readonly[data-is-holding="1"] .invoice-lines-table textarea {
+        opacity: 1 !important;
     }
 </style>
 @endpush
@@ -658,10 +666,25 @@
     // After move-to-holding / open holding: lock form like paid (client NF-CI-14 / H-11 / H-17).
     $isMovedToHolding = $invoiceState === 'moved_to_holding'
         || ($isPackingForm && $invoiceState === 'moved');
+    $isHoldingRoute = $prefix === 'holding-invoices';
     $isOpenHoldingReadonly = $isHoldingForm
         && ! $isPaidInvoice
         && in_array($invoiceState, ['open', 'holding', 'posted'], true);
-    $isFormReadonly = $isPaidInvoice || $isMovedToHolding || $isOpenHoldingReadonly;
+    // Customer-invoice record stays locked after move; holding page stays usable for lines + Import.
+    $isCustomerMovedReadonly = $isMovedToHolding && ! $isHoldingRoute;
+    $isFormReadonly = $isPaidInvoice || $isCustomerMovedReadonly || $isOpenHoldingReadonly;
+    $hideMutatingHeaderActions = $isFormReadonly || ($isHoldingRoute && $isMovedToHolding);
+    // Import/Print stay on the holding route only; hide them on customer-invoice edit of the same record.
+    $canImportHoldingToInvoice = $isHoldingRoute
+        && $invoice->exists
+        && $invoiceState !== 'cancelled'
+        && $invoiceState !== 'moved'
+        && (bool) ($invoice->holding_is_open ?? true);
+    $canPrintInvoice = $invoice->exists
+        && ! $isQuotationForm
+        && $invoiceState !== 'cancelled'
+        && ! $isPaidInvoice
+        && ($isHoldingRoute || ! $isFormReadonly);
     // Use denormalized credit columns for the full catalog (avoids 2 SUM queries × every customer).
     // Live effectiveCreditUsed() only for the selected customer so the banner can exclude this invoice.
     $customersCatalog = ($customers ?? collect())
@@ -824,7 +847,7 @@
                 @php
                     // Holding: no Pay — F12 saves + staff password (NF-H-7). Packing F12 = save then print (NF-P-6).
                     $canPayInvoice = $invoice->exists
-                        && ! $isFormReadonly
+                        && ! $hideMutatingHeaderActions
                         && ! $isCreditNoteForm
                         && ! $isQuotationForm
                         && ! $isPackingForm
@@ -832,7 +855,7 @@
                         && in_array($invoiceState, ['draft', 'holding', 'posted'], true)
                         && ($invoice->payment_state ?? '') !== 'paid';
                     $canVerifyInvoice = $invoice->exists
-                        && ! $isFormReadonly
+                        && ! $hideMutatingHeaderActions
                         && in_array($invoiceState, ['draft', 'holding'], true)
                         && ! $isPackingForm
                         && ! $isReturnNoteForm
@@ -843,20 +866,13 @@
                     @if ($canPayInvoice)
                         <button type="button" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Open payment password (F12), then print after pay">Pay (F12)</button>
                     @endif
-                    @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $isFormReadonly)
+                    @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
                     @endif
-                    @if ($invoiceState !== 'cancelled' && ! $isFormReadonly)
+                    @if ($invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
                         <button class="btn-primary" type="submit" id="btn-save-invoice" @if ($isHoldingForm) title="Save holding bill (F12 opens staff password)" @endif>Save</button>
                     @endif
-                    @if (
-                        $isHoldingForm
-                        && $invoice->exists
-                        && ! $isMovedToHolding
-                        && $invoiceState !== 'cancelled'
-                        && $invoiceState !== 'moved'
-                        && (bool) ($invoice->holding_is_open ?? true)
-                    )
+                    @if ($canImportHoldingToInvoice)
                         <button
                             type="button"
                             class="btn-primary js-open-holding-import-wizard"
@@ -917,7 +933,7 @@
                             title="Confirm staff password to post this debit note (F12)"
                         >Post (F12)</button>
                     @endif
-                    @if ($invoice->exists && ! $isQuotationForm && ! $isFormReadonly)
+                    @if ($canPrintInvoice)
                         <a
                             class="btn-secondary"
                             id="btn-print-invoice"
@@ -1580,7 +1596,7 @@
             'submitLabel' => 'Post',
         ])
     @endif
-    @if ($isHoldingForm && $invoice->exists && ! $isMovedToHolding && $invoiceState !== 'cancelled' && $invoiceState !== 'moved')
+    @if ($canImportHoldingToInvoice)
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'holding-import-password-wizard',
             'title' => 'Import to Invoice',
@@ -1588,6 +1604,8 @@
             'action' => route('holding-invoices.import-to-invoice', $invoice),
             'submitLabel' => 'Import',
         ])
+    @endif
+    @if ($isHoldingForm && $invoice->exists && ! $isFormReadonly && $invoiceState !== 'cancelled' && $invoiceState !== 'moved')
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'holding-f12-password-wizard',
             'title' => 'Confirm Holding Save',
@@ -1606,7 +1624,7 @@
             'submitLabel' => 'Import',
         ])
     @endif
-    @if ($invoice->exists && $invoiceState !== 'cancelled')
+    @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $isMovedToHolding)
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'cancel-password-wizard',
             'title' => 'Cancel Invoice',
@@ -1621,7 +1639,8 @@
         && ! $isCreditNoteForm
         && ! $isQuotationForm
         && ! $isPackingForm
-        && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding', 'posted'], true)
+        && ! $isMovedToHolding
+        && in_array($invoiceState, ['draft', 'holding', 'posted'], true)
         && ($invoice->payment_state ?? '') !== 'paid'
     )
         @include('pharmacy.customer-invoices.partials.pay-modal', ['invoice' => $invoice])

@@ -76,6 +76,10 @@ class HoldingInvoiceController extends CustomerInvoiceController
 
     public function update(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
     {
+        if (strtolower((string) $customerInvoice->state) === 'moved_to_holding') {
+            return back()->withErrors(['state' => 'Invoices moved to holding are read-only.']);
+        }
+
         $lines = $this->validatedLines($request);
         $customerInvoice->loadMissing('lines');
         $previousAllocations = $this->service->stockAllocationSnapshot($customerInvoice);

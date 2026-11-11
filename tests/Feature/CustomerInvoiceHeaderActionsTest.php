@@ -425,6 +425,67 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         ])->assertSessionHasErrors('state');
     }
 
+    public function test_moved_to_holding_invoice_is_readonly_and_hides_action_buttons(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'moved_to_holding',
+            'status' => 'moved_to_holding',
+            'is_holding_invoice' => true,
+            'holding_is_open' => true,
+            'total' => 50,
+        ]);
+
+        $customerResponse = $this->get(route('customer-invoices.edit', $invoice));
+        $customerResponse->assertOk();
+        $customerResponse->assertSee('is-paid-readonly', false);
+        $customerResponse->assertSee('data-paid-readonly="1"', false);
+        $customerResponse->assertDontSee('id="btn-save-invoice"', false);
+        $customerResponse->assertDontSee('id="btn-pay-invoice"', false);
+        $customerResponse->assertDontSee('id="btn-cancel-invoice"', false);
+        $customerResponse->assertDontSee('id="btn-print-invoice"', false);
+        $customerResponse->assertDontSee('id="btn-verify-invoice"', false);
+        $customerResponse->assertDontSee('>Import to Invoice<', false);
+        $customerResponse->assertDontSee('id="cancel-password-wizard"', false);
+        $customerResponse->assertDontSee('id="pay-password-wizard"', false);
+        $customerResponse->assertDontSee('id="pay-modal-form"', false);
+
+        $holdingResponse = $this->get(route('holding-invoices.edit', $invoice));
+        $holdingResponse->assertOk();
+        // Holding page stays editable for lines + Import (not paid-readonly).
+        $holdingResponse->assertSee('data-paid-readonly="0"', false);
+        $holdingResponse->assertDontSee('id="btn-save-invoice"', false);
+        $holdingResponse->assertDontSee('id="btn-pay-invoice"', false);
+        $holdingResponse->assertDontSee('id="btn-cancel-invoice"', false);
+        $holdingResponse->assertDontSee('id="btn-verify-invoice"', false);
+        $holdingResponse->assertSee('id="btn-print-invoice"', false);
+        $holdingResponse->assertSee('>Import to Invoice<', false);
+        $holdingResponse->assertSee('id="btn-holding-import-to-invoice"', false);
+        $holdingResponse->assertSee('id="invoice-lines-body"', false);
+        $holdingResponse->assertDontSee('id="cancel-password-wizard"', false);
+        $holdingResponse->assertDontSee('id="pay-password-wizard"', false);
+        $holdingResponse->assertDontSee('id="pay-modal-form"', false);
+
+        $this->put(route('customer-invoices.update', $invoice), [
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'lines' => [],
+        ])->assertSessionHasErrors('state');
+
+        $this->put(route('holding-invoices.update', $invoice), [
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'lines' => [],
+        ])->assertSessionHasErrors('state');
+    }
+
     public function test_cancel_posted_invoice_restores_stock_with_staff_password(): void
     {
         $user = $this->staffUser();

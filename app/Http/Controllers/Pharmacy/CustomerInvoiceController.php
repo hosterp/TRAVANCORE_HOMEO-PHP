@@ -176,6 +176,9 @@ class CustomerInvoiceController extends Controller
         ) {
             return back()->withErrors(['state' => 'Paid invoices are read-only.']);
         }
+        if (strtolower((string) $customerInvoice->state) === 'moved_to_holding') {
+            return back()->withErrors(['state' => 'Invoices moved to holding are read-only.']);
+        }
         $lines = $this->validatedLines($request);
         $customerInvoice->loadMissing('lines');
         $previousAllocations = $this->service->stockAllocationSnapshot($customerInvoice);
