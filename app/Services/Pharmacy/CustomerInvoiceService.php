@@ -158,6 +158,12 @@ class CustomerInvoiceService
             return;
         }
 
+        if (! $invoice->responsible_person_id) {
+            throw ValidationException::withMessages([
+                'responsible_person_id' => 'Responsible person is required for Credit payment mode.',
+            ]);
+        }
+
         $customer = PharmacyCustomer::query()->find($invoice->pharmacy_customer_id);
         if (! $customer) {
             throw ValidationException::withMessages([
@@ -478,8 +484,14 @@ class CustomerInvoiceService
             ]);
         }
 
+        $mode = (string) ($payment['payment_mode'] ?? $invoice->payment_mode ?: 'cash');
+        if ($mode === 'credit' && ! $invoice->responsible_person_id) {
+            throw ValidationException::withMessages([
+                'responsible_person_id' => 'Responsible person is required for Credit payment mode.',
+            ]);
+        }
+
         if (in_array($invoice->state, ['draft', 'holding', 'moved_to_holding'], true)) {
-            $mode = (string) ($payment['payment_mode'] ?? $invoice->payment_mode ?: 'cash');
             $invoice->payment_mode = $mode;
             $invoice->save();
             $invoice = $this->post($invoice, $user, $timing);

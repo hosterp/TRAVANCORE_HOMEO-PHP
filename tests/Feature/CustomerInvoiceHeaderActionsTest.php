@@ -177,6 +177,11 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
             'status' => 'draft',
         ]);
 
+        $edit = $this->get(route('customer-invoices.edit', $invoice));
+        $edit->assertOk();
+        $edit->assertSee('pharmacyValidateResponsibleForCredit', false);
+        $edit->assertSee('Responsible person is required for Credit payment mode.', false);
+
         $missing = $this->from(route('customer-invoices.edit', $invoice))
             ->put(route('customer-invoices.update', $invoice), [
                 'payment_mode' => 'credit',
@@ -209,6 +214,52 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $ok->assertRedirect(route('customer-invoices.edit', $invoice));
         $ok->assertSessionHas('status');
         $this->assertSame($responsible->id, (int) $invoice->fresh()->responsible_person_id);
+    }
+
+    public function test_credit_pay_after_save_requires_responsible_person(): void
+    {
+        $user = $this->staffUser();
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Credit Pay Resp Cust '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit' => 5000,
+            'credit_limit_amount' => 5000,
+            'credit_remaining_amount' => 5000,
+            'credit_used_amount' => 0,
+        ]);
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'total' => 100,
+            'balance' => 100,
+        ]);
+
+        $response = $this->from(route('customer-invoices.edit', $invoice))
+            ->put(route('customer-invoices.update', $invoice), [
+                'pharmacy_customer_id' => $customer->id,
+                'payment_mode' => 'credit',
+                'gst_type' => 'minus',
+                'invoice_date' => now()->toDateString(),
+                'discount_type' => 'percentage',
+                'discount_rate' => 0,
+                'discount_total' => 0,
+                'pay_after_save' => '1',
+                'staff_password' => 'staff123',
+                'payment_amount' => 100,
+                'cash_given' => 100,
+                'payment_date' => now()->toDateString(),
+                'lines' => [],
+            ]);
+
+        $response->assertSessionHasErrors(['responsible_person_id']);
+        $this->assertNotSame('paid', $invoice->fresh()->payment_state);
     }
 
     public function test_save_as_hold_bill_requires_password_and_parks_holding_invoice(): void

@@ -4687,19 +4687,20 @@
         if (responsibleSelect && String(responsibleSelect.value || '').trim() !== '') {
             return true;
         }
+        var responsibleSearch = document.getElementById('invoice-responsible-search');
+        var focusEl = responsibleSearch || responsibleSelect;
         if (responsibleSelect) {
             responsibleSelect.setAttribute('required', 'required');
-            focusField(responsibleSelect);
-            if (typeof responsibleSelect.reportValidity === 'function') {
-                responsibleSelect.setCustomValidity('Responsible person is required for Credit payment mode.');
-                responsibleSelect.reportValidity();
-                responsibleSelect.setCustomValidity('');
-            } else {
-                alert('Responsible person is required for Credit payment mode.');
-            }
         }
+        if (focusEl) {
+            focusField(focusEl);
+        }
+        window.alert('Responsible person is required for Credit payment mode.');
         return false;
     }
+
+    // Pay / F12 (separate script) must reuse the same credit responsible gate.
+    window.pharmacyValidateResponsibleForCredit = validateResponsibleForCredit;
 
     if (paymentSelect) {
         paymentSelect.addEventListener('change', function () {

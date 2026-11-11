@@ -116,6 +116,11 @@
     }
 
     function openPasswordWizard() {
+        // Credit bills cannot open F12 / Pay without a responsible person.
+        if (typeof window.pharmacyValidateResponsibleForCredit === 'function'
+            && ! window.pharmacyValidateResponsibleForCredit()) {
+            return false;
+        }
         var amount = syncPayAmountFromInvoice();
         if (amount < 0.01) {
             window.alert('Add products and save before paying this bill.');
@@ -158,6 +163,11 @@
     }
 
     function submitWithPassword() {
+        if (typeof window.pharmacyValidateResponsibleForCredit === 'function'
+            && ! window.pharmacyValidateResponsibleForCredit()) {
+            closePasswordWizard();
+            return;
+        }
         var password = staffPasswordEl ? String(staffPasswordEl.value || '').trim() : '';
         if (!password) {
             if (staffPasswordEl) {

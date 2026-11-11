@@ -55,6 +55,73 @@ class B2bInvoicePayModalTest extends TestCase
         $response->assertSee(route('customer-invoices.pay', $invoice), false);
     }
 
+    public function test_b2b_credit_save_and_pay_require_responsible_person(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'B2B Credit Resp Cust '.uniqid(),
+            'is_b2b' => true,
+            'is_credit_customer' => true,
+            'credit_limit' => 5000,
+            'credit_limit_amount' => 5000,
+            'credit_remaining_amount' => 5000,
+            'credit_used_amount' => 0,
+            'gst_no' => '32AAAAA0000A1Z5',
+        ]);
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'total' => 100,
+            'balance' => 100,
+            'is_b2b_invoice' => true,
+        ]);
+
+        $edit = $this->get(route('b2b-invoices.edit', $invoice));
+        $edit->assertOk();
+        $edit->assertSee('pharmacyValidateResponsibleForCredit', false);
+
+        $missing = $this->from(route('b2b-invoices.edit', $invoice))
+            ->put(route('b2b-invoices.update', $invoice), [
+                'pharmacy_customer_id' => $customer->id,
+                'payment_mode' => 'credit',
+                'gst_type' => 'minus',
+                'invoice_date' => now()->toDateString(),
+                'discount_type' => 'percentage',
+                'discount_rate' => 0,
+                'discount_total' => 0,
+                'lines' => [],
+            ]);
+        $missing->assertSessionHasErrors(['responsible_person_id']);
+
+        $payMissing = $this->from(route('b2b-invoices.edit', $invoice))
+            ->put(route('b2b-invoices.update', $invoice), [
+                'pharmacy_customer_id' => $customer->id,
+                'payment_mode' => 'credit',
+                'gst_type' => 'minus',
+                'invoice_date' => now()->toDateString(),
+                'discount_type' => 'percentage',
+                'discount_rate' => 0,
+                'discount_total' => 0,
+                'pay_after_save' => '1',
+                'staff_password' => 'staff123',
+                'payment_amount' => 100,
+                'cash_given' => 100,
+                'payment_date' => now()->toDateString(),
+                'lines' => [],
+            ]);
+        $payMissing->assertSessionHasErrors(['responsible_person_id']);
+        $this->assertNotSame('paid', $invoice->fresh()->payment_state);
+    }
+
     public function test_b2b_open_pay_save_redirect_opens_password_wizard(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
