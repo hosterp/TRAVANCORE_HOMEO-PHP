@@ -361,11 +361,10 @@
 
 .invoice-form-page .invoice-lines-table {
     width: 100% !important;
-    min-width: 0 !important;
     table-layout: fixed !important;
 }
 .invoice-form-page .table-scroll {
-    overflow-x: hidden !important;
+    overflow-x: auto !important;
 }
 .invoice-form-page .invoice-lines-table input,
 .invoice-form-page .invoice-lines-table select {

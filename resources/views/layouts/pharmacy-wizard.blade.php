@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{{ asset('css/pharmacy/dashboard.css') }}">
     <link rel="stylesheet" href="{{ asset('css/pharmacy/app.css') }}">
     <link rel="stylesheet" href="{{ asset('css/pharmacy/billing-ui.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/pharmacy/responsive.css') }}">
     <style>
         body.pharmacy-wizard {
             margin: 0;

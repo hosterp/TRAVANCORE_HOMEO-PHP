@@ -88,12 +88,19 @@ class CustomerQuickCreateTest extends TestCase
 
         $this->actingAs($user);
 
-        $customerName = 'LISTOUT CUSTOMER '.strtoupper(uniqid());
+        $b2bCustomerName = 'LISTOUT B2B '.strtoupper(uniqid());
+        $b2cCustomerName = 'LISTOUT B2C '.strtoupper(uniqid());
         PharmacyCustomer::query()->create([
-            'name' => $customerName,
+            'name' => $b2bCustomerName,
             'phone' => '9000000099',
             'is_b2b' => true,
             'is_b2c' => false,
+        ]);
+        PharmacyCustomer::query()->create([
+            'name' => $b2cCustomerName,
+            'phone' => '9000000098',
+            'is_b2b' => false,
+            'is_b2c' => true,
         ]);
 
         $ci = CustomerInvoice::query()->create([
@@ -129,15 +136,30 @@ class CustomerQuickCreateTest extends TestCase
             'quotation_is_open' => true,
         ]);
 
+        $this->get(route('customer-invoices.edit', $ci))
+            ->assertOk()
+            ->assertSee($b2cCustomerName, false)
+            ->assertDontSee($b2bCustomerName, false)
+            ->assertSee('excludeB2bFromCustomerList', false)
+            ->assertSee('customerAllowedInList', false)
+            ->assertDontSee('invoice-customer-type-filter', false);
+
+        $this->get(route('b2b-invoices.edit', $b2b))
+            ->assertOk()
+            ->assertSee('B2B TAX INVOICE', false)
+            ->assertSee($b2bCustomerName, false)
+            ->assertDontSee($b2cCustomerName, false)
+            ->assertSee('restrictCustomerListToB2b', false)
+            ->assertDontSee('invoice-customer-type-filter', false);
+
         foreach ([
-            route('customer-invoices.edit', $ci),
-            route('b2b-invoices.edit', $b2b),
             route('credit-notes.edit', $cn),
             route('quotations.edit', $quotation),
         ] as $url) {
             $this->get($url)
                 ->assertOk()
-                ->assertSee($customerName, false)
+                ->assertSee($b2bCustomerName, false)
+                ->assertSee($b2cCustomerName, false)
                 ->assertSee('customerCatalog', false)
                 ->assertSee('listCustomerOptions().slice(0, 50)', false)
                 ->assertDontSee('invoice-customer-type-filter', false);

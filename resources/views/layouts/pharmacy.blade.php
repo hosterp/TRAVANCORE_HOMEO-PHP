@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="{{ asset('css/pharmacy/dashboard.css') }}">
     <link rel="stylesheet" href="{{ asset('css/pharmacy/app.css') }}">
     <link rel="stylesheet" href="{{ asset('css/pharmacy/billing-ui.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/pharmacy/responsive.css') }}">
     @stack('styles')
 </head>
 <body class="pharmacy-app">
@@ -24,6 +25,8 @@
         <img src="{{ asset('images/login/athurasramam-logo.jpg') }}" alt="" class="nav-logo">
         <span>Athurasramam Homeo</span>
     </a>
+    <input type="checkbox" id="pharmacy-nav-toggle" class="pharmacy-nav-toggle" autocomplete="off">
+    <label for="pharmacy-nav-toggle" class="pharmacy-nav-burger" aria-label="Open menu" title="Menu">☰</label>
     <nav>
         <div class="nav-dropdown nav-dropdown-home">
             <button type="button" class="nav-dropdown-toggle">Home ▾</button>
@@ -64,7 +67,7 @@
             <div class="nav-dropdown-menu">
                 <a href="{{ route('invoices.customer.index') }}">Customer Invoices</a>
                 <a href="{{ route('invoices.holding.index') }}">Holding Invoices</a>
-                <a href="{{ route('invoices.b2b.index') }}">B2B Invoices</a>
+                <a href="{{ route('invoices.b2b.index') }}">B2B Tax Invoices</a>
                 <a href="{{ route('invoices.packing.index') }}">Packing Slip</a>
                 <a href="{{ route('invoices.credit-notes.index') }}">Credit Note</a>
                 <a href="{{ route('invoices.debit-notes.index') }}">Debit Note</a>

@@ -1371,7 +1371,7 @@
                 hidePoSuggestions();
                 return;
             }
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                 e.preventDefault();
                 if (poActiveIndex >= 0 && filtered[poActiveIndex]) {
                     selectPoOrder(filtered[poActiveIndex]);
@@ -1537,7 +1537,7 @@
                 }
             });
             el.addEventListener('keydown', function (e) {
-                if (e.key === 'Enter') {
+                if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                     applyMonthYearFormat(el);
                 }
             });
@@ -1807,9 +1807,7 @@
         // Always alert — master selects are visually hidden (combobox), so native
         // reportValidity often shows nothing and Save looks like it "did nothing".
         alert(label + ' is required.');
-        if (typeof missing.reportValidity === 'function') {
-            missing.reportValidity();
-        }
+        reportFieldValidity(missing);
     }
 
     function validateRequiredLineFields() {
@@ -1865,24 +1863,80 @@
         return el;
     }
 
+    function visibleMasterSearch(el) {
+        if (!el || el.tagName !== 'SELECT' || !el.classList.contains('invoice-master-select-sr')) {
+            return null;
+        }
+        var wrap = el.closest('.invoice-master-combobox');
+        return wrap ? wrap.querySelector('.js-master-combobox-search') : null;
+    }
+
+    // Place a blinking caret. Never select-all — that hides the caret on multi-Enter.
+    function showFieldCaret(el) {
+        if (!el || el.tagName === 'SELECT' || el.tagName === 'BUTTON') {
+            return;
+        }
+        if (el.type === 'checkbox' || el.type === 'date' || el.type === 'radio' || el.type === 'file') {
+            return;
+        }
+        try {
+            if (typeof el.setSelectionRange === 'function') {
+                var len = String(el.value || '').length;
+                el.setSelectionRange(len, len);
+            }
+        } catch (err) {
+            // Some browsers reject selection on type=number; focus alone is enough.
+        }
+    }
+
+    // Native reportValidity on a hidden master <select> steals focus and hides the caret.
+    function reportFieldValidity(el) {
+        if (!el) {
+            return;
+        }
+        var search = visibleMasterSearch(el);
+        var target = search || el;
+        if (typeof target.reportValidity !== 'function') {
+            return;
+        }
+        if (search) {
+            search.setCustomValidity('Please fill out this field.');
+            search.reportValidity();
+            search.setCustomValidity('');
+            showFieldCaret(search);
+            return;
+        }
+        target.reportValidity();
+        showFieldCaret(target);
+    }
+
     function focusField(el) {
         if (!el) {
             return;
         }
         // Prefer the visible combobox search when focusing a hidden master select.
-        if (el.tagName === 'SELECT' && el.classList.contains('invoice-master-select-sr')) {
-            var wrap = el.closest('.invoice-master-combobox');
-            var search = wrap && wrap.querySelector('.js-master-combobox-search');
-            if (search) {
-                el = search;
+        var masterSearch = visibleMasterSearch(el);
+        if (masterSearch) {
+            el = masterSearch;
+        }
+        // Leaving a master combobox: block its blur resolver so it cannot blink focus back.
+        var active = document.activeElement;
+        if (active && active !== el && active.classList && active.classList.contains('js-master-combobox-search')) {
+            var leaving = active.closest('.invoice-master-combobox');
+            if (leaving) {
+                leaving._masterIgnoreBlur = true;
+                leaving._masterAdvanceGen = (leaving._masterAdvanceGen || 0) + 1;
+                var leaveGen = leaving._masterAdvanceGen;
+                window.setTimeout(function () {
+                    if (leaving._masterAdvanceGen === leaveGen) {
+                        leaving._masterIgnoreBlur = false;
+                    }
+                }, 250);
             }
-        } else if (el.classList && el.classList.contains('js-master-combobox-search')) {
-            // already the visible field
         }
-        el.focus();
-        if (typeof el.select === 'function' && el.type !== 'checkbox' && el.type !== 'date') {
-            el.select();
-        }
+        // Focus immediately (no rAF) so the purple ring does not flash on the previous cell.
+        el.focus({ preventScroll: true });
+        showFieldCaret(el);
     }
 
     var lineFieldClasses = [
@@ -1914,9 +1968,7 @@
         var missing = firstIncompleteRequiredInRow(row);
         if (missing) {
             focusField(missing);
-            if (typeof missing.reportValidity === 'function') {
-                missing.reportValidity();
-            }
+            reportFieldValidity(missing);
             return;
         }
         var next = row ? row.nextElementSibling : null;
@@ -2084,14 +2136,38 @@
             return;
         }
 
-        if (e.key !== 'Enter') {
+        var isForwardTab = e.key === 'Tab' && !e.shiftKey;
+        var isBackTab = e.key === 'Tab' && e.shiftKey;
+        var isEnterNav = e.key === 'Enter';
+
+        if (isBackTab) {
+            if (target.tagName === 'BUTTON' || (target.tagName === 'INPUT' && target.type === 'submit')) {
+                return;
+            }
+            if (target.tagName === 'TEXTAREA' && target.id !== 'invoice-address') {
+                return;
+            }
+            e.preventDefault();
+            if (target.closest('.invoice-line-row')) {
+                moveBackFromLineField(target);
+                return;
+            }
+            var fieldsBack = focusables();
+            var backIndex = fieldsBack.indexOf(target);
+            if (backIndex > 0) {
+                focusField(fieldsBack[backIndex - 1]);
+            }
             return;
         }
-        // Address stays multiline only with Shift+Enter; plain Enter goes to next field.
+
+        if (!isEnterNav && !isForwardTab) {
+            return;
+        }
+        // Address stays multiline only with Shift+Enter; plain Enter/Tab goes to next field.
         if (target.tagName === 'TEXTAREA' && target.id !== 'invoice-address') {
             return;
         }
-        if (target.tagName === 'TEXTAREA' && target.id === 'invoice-address' && e.shiftKey) {
+        if (target.tagName === 'TEXTAREA' && target.id === 'invoice-address' && e.key === 'Enter' && e.shiftKey) {
             return;
         }
         if (target.tagName === 'BUTTON' || (target.tagName === 'INPUT' && target.type === 'submit')) {
@@ -2105,9 +2181,7 @@
                 lineSelectTarget.setAttribute('required', 'required');
             }
             focusField(lineSelectTarget);
-            if (typeof lineSelectTarget.reportValidity === 'function') {
-                lineSelectTarget.reportValidity();
-            }
+            reportFieldValidity(lineSelectTarget);
             return;
         }
         if (target.id === 'delivery-date') {
@@ -2117,7 +2191,7 @@
                 return;
             }
         }
-        // Same as customer invoice: Enter on a filled line field advances to the next field.
+        // Same as customer invoice: Enter/Tab on a filled line field advances to the next field.
         if (target.closest('.invoice-line-row') && moveFromLineField(target)) {
             return;
         }
@@ -2168,9 +2242,7 @@
         }
         supplierField.setCustomValidity('Supplier is required.');
         focusField(supplierSearchField || supplierField);
-        if (typeof supplierField.reportValidity === 'function') {
-            supplierField.reportValidity();
-        }
+        reportFieldValidity(supplierField);
         supplierField.setCustomValidity('');
         return false;
     }

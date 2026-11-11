@@ -692,6 +692,13 @@ body.pharmacy-app {
     box-sizing: border-box;
     color: #111827;
     -webkit-text-fill-color: #111827;
+    caret-color: #0f172a;
+}
+
+.invoice-form-page .invoice-lines-table input,
+.invoice-form-page .invoice-lines-table textarea,
+.invoice-form-page .invoice-lines-table .js-master-combobox-search {
+    caret-color: #0f172a !important;
 }
 
 .invoice-master-suggestions {

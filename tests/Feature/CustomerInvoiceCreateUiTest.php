@@ -50,7 +50,7 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('id="invoice-doctor-search"', false);
         $response->assertSee('Doctor');
         $response->assertSee('invoice-doctor', false);
-        $response->assertSee('From Doctor (visible search or hidden select), Enter jumps to first Product', false);
+        $response->assertSee('From Doctor (visible search or hidden select), Enter/Tab jumps to first Product', false);
         $response->assertSee("target.id === 'invoice-doctor-search'", false);
         $response->assertSee(route('masters.doctors.quick-store'), false);
         $response->assertSee('Type to filter…', false);

@@ -93,6 +93,9 @@
     } elseif ((bool) ($invoice->is_debit_note ?? false)) {
         $printDocTitle = 'DEBIT NOTE';
         $afterPrintCreateRoute = 'debit-notes.create';
+    } elseif ((bool) ($invoice->is_b2b_invoice ?? false)) {
+        $printDocTitle = 'B2B TAX INVOICE';
+        $afterPrintCreateRoute = 'b2b-invoices.create';
     }
 
     $logoPath = public_path('images/login/athurasramam-logo.jpg');

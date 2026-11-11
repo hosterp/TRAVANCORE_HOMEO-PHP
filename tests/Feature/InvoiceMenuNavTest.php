@@ -21,7 +21,7 @@ class InvoiceMenuNavTest extends TestCase
         $home->assertSee('Invoices ▾', false);
         $home->assertSee('Customer Invoices');
         $home->assertSee('Holding Invoices');
-        $home->assertSee('B2B Invoices');
+        $home->assertSee('B2B Tax Invoices');
         $home->assertSee('Packing Slip');
         $home->assertSee('Credit Note');
         $home->assertSee('Debit Note');
@@ -45,7 +45,7 @@ class InvoiceMenuNavTest extends TestCase
         $this->followingRedirects()
             ->get(route('invoices.b2b.index'))
             ->assertOk()
-            ->assertSee('B2B Invoices');
+            ->assertSee('B2B Tax Invoices');
 
         $this->followingRedirects()
             ->get(route('invoices.credit-notes.index'))
@@ -108,7 +108,7 @@ class InvoiceMenuNavTest extends TestCase
 
         $b2bList = $this->followingRedirects()->get(route('invoices.b2b.index'));
         $b2bList->assertOk();
-        $b2bList->assertSee('B2B Invoices');
+        $b2bList->assertSee('B2B Tax Invoices');
         $b2bList->assertSee($b2bCustomer->name);
         $b2bList->assertDontSee($regularCustomer->name);
 

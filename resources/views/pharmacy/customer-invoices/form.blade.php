@@ -10,7 +10,7 @@
     $isB2bForm = $formRoutePrefix === 'b2b-invoices' || (bool) ($invoice->is_b2b_invoice ?? false);
     $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
 @endphp
-@section('title', $isQuotationForm ? 'Quotation' : ($isDebitNoteForm ? 'Debit Note' : ($isCreditNoteForm ? 'Credit Note' : ($isPackingForm ? 'Packing Slip' : ($isHoldingForm ? 'Holding Invoice' : ($isB2bForm ? 'B2B Invoice' : 'Invoice Form'))))))
+@section('title', $isQuotationForm ? 'Quotation' : ($isDebitNoteForm ? 'Debit Note' : ($isCreditNoteForm ? 'Credit Note' : ($isPackingForm ? 'Packing Slip' : ($isHoldingForm ? 'Holding Invoice' : ($isB2bForm ? 'B2B Tax Invoice' : 'Invoice Form'))))))
 
 @push('styles')
 {{-- Earliest F12 capture (head): block DevTools when the browser allows; do not stop page handlers. --}}
@@ -635,6 +635,14 @@
     $isDebitNoteForm = $prefix === 'debit-notes' || (bool) ($invoice->is_debit_note ?? false);
     $isQuotationForm = $prefix === 'quotations' || (bool) ($invoice->is_quotation_invoice ?? false);
     $isB2bForm = $prefix === 'b2b-invoices' || (bool) ($invoice->is_b2b_invoice ?? false);
+    // Regular cash/credit CI: hide B2B customers. B2B tax invoice: only B2B customers.
+    $restrictCustomerListToB2b = $isB2bForm;
+    $excludeB2bFromCustomerList = ! $isB2bForm
+        && ! $isCreditNoteForm
+        && ! $isDebitNoteForm
+        && ! $isQuotationForm
+        && ! $isHoldingForm
+        && ! $isPackingForm;
     $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
     $selectedCustomerId = old('pharmacy_customer_id', $invoice->pharmacy_customer_id);
     $selectedSupplierId = old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id);
@@ -656,32 +664,50 @@
     $isFormReadonly = $isPaidInvoice || $isMovedToHolding || $isOpenHoldingReadonly;
     // Use denormalized credit columns for the full catalog (avoids 2 SUM queries × every customer).
     // Live effectiveCreditUsed() only for the selected customer so the banner can exclude this invoice.
-    $customersCatalog = ($customers ?? collect())->map(function ($c) use ($invoice) {
-        $isSelected = $invoice->exists
-            && (int) $c->id === (int) $invoice->pharmacy_customer_id;
-        if ($isSelected) {
-            $optionUsed = $c->effectiveCreditUsed((int) $invoice->id);
-            $optionRemaining = max(0, round($c->creditLimitValue() - $optionUsed, 2));
-        } else {
-            $optionUsed = round((float) ($c->credit_used_amount ?? 0), 2);
-            $optionRemaining = round((float) ($c->credit_remaining_amount ?? max(0, $c->creditLimitValue() - $optionUsed)), 2);
-        }
+    $customersCatalog = ($customers ?? collect())
+        ->filter(function ($c) use ($restrictCustomerListToB2b, $excludeB2bFromCustomerList, $invoice) {
+            $isB2b = (bool) $c->is_b2b;
+            $isSelected = $invoice->exists
+                && (int) $c->id === (int) $invoice->pharmacy_customer_id;
+            // Keep an already-selected customer visible even if the list filter would hide them.
+            if ($isSelected) {
+                return true;
+            }
+            if ($restrictCustomerListToB2b) {
+                return $isB2b;
+            }
+            if ($excludeB2bFromCustomerList) {
+                return ! $isB2b;
+            }
 
-        return [
-            'id' => $c->id,
-            'name' => $c->name,
-            'phone' => $c->phone,
-            'address' => $c->address ?? '',
-            'old_balance' => round((float) ($c->old_balance ?? 0), 2),
-            'credit_limit' => round($c->creditLimitValue(), 2),
-            'credit_used' => round($optionUsed, 2),
-            'credit_remaining' => round($optionRemaining, 2),
-            'is_credit_customer' => (bool) $c->is_credit_customer,
-            'is_b2b' => (bool) $c->is_b2b,
-            'is_b2c' => (bool) $c->is_b2c,
-            'discount_category_id' => $c->discount_category_id ? (int) $c->discount_category_id : null,
-        ];
-    })->values();
+            return true;
+        })
+        ->map(function ($c) use ($invoice) {
+            $isSelected = $invoice->exists
+                && (int) $c->id === (int) $invoice->pharmacy_customer_id;
+            if ($isSelected) {
+                $optionUsed = $c->effectiveCreditUsed((int) $invoice->id);
+                $optionRemaining = max(0, round($c->creditLimitValue() - $optionUsed, 2));
+            } else {
+                $optionUsed = round((float) ($c->credit_used_amount ?? 0), 2);
+                $optionRemaining = round((float) ($c->credit_remaining_amount ?? max(0, $c->creditLimitValue() - $optionUsed)), 2);
+            }
+
+            return [
+                'id' => $c->id,
+                'name' => $c->name,
+                'phone' => $c->phone,
+                'address' => $c->address ?? '',
+                'old_balance' => round((float) ($c->old_balance ?? 0), 2),
+                'credit_limit' => round($c->creditLimitValue(), 2),
+                'credit_used' => round($optionUsed, 2),
+                'credit_remaining' => round($optionRemaining, 2),
+                'is_credit_customer' => (bool) $c->is_credit_customer,
+                'is_b2b' => (bool) $c->is_b2b,
+                'is_b2c' => (bool) $c->is_b2c,
+                'discount_category_id' => $c->discount_category_id ? (int) $c->discount_category_id : null,
+            ];
+        })->values();
     $selectedCustomerName = '';
     $selectedCustomerOldBalance = 0.0;
     if ($selectedCustomerId) {
@@ -780,6 +806,8 @@
                             PACKING SLIP
                         @elseif ($isHoldingForm)
                             HOLDING INVOICE
+                        @elseif ($isB2bForm)
+                            B2B TAX INVOICE
                         @else
                             CASH/CREDIT TAX INVOICE
                         @endif
@@ -2213,6 +2241,9 @@
     var isDebitNoteForm = form.getAttribute('data-is-debit-note') === '1';
     // Credit notes list existing customers only (no quick-create).
     var allowCustomerCreate = !isCreditNoteForm;
+    var isB2bForm = @json($isB2bForm);
+    var restrictCustomerListToB2b = @json($restrictCustomerListToB2b);
+    var excludeB2bFromCustomerList = @json($excludeB2bFromCustomerList);
     var customerCatalog = @json($isDebitNoteForm ? [] : $customersCatalog);
     var customerCatalogFetchedAt = 0;
     var customerCatalogFetchPromise = null;
@@ -3334,12 +3365,7 @@
             var missing = firstIncompleteRequiredInRow(row);
             if (missing) {
                 focusField(missing);
-                if (typeof missing.reportValidity === 'function') {
-                    missing.reportValidity();
-                } else {
-                    var label = missing.getAttribute('data-required-label') || 'This field';
-                    alert(label + ' is required.');
-                }
+                reportFieldValidity(missing);
                 return false;
             }
         }
@@ -3360,22 +3386,80 @@
         return el;
     }
 
+    function visibleMasterSearch(el) {
+        if (!el || el.tagName !== 'SELECT' || !el.classList.contains('invoice-master-select-sr')) {
+            return null;
+        }
+        var wrap = el.closest('.invoice-master-combobox');
+        return wrap ? wrap.querySelector('.js-master-combobox-search') : null;
+    }
+
+    // Place a blinking caret. Never select-all — that hides the caret on multi-Enter.
+    function showFieldCaret(el) {
+        if (!el || el.tagName === 'SELECT' || el.tagName === 'BUTTON') {
+            return;
+        }
+        if (el.type === 'checkbox' || el.type === 'date' || el.type === 'radio' || el.type === 'file') {
+            return;
+        }
+        try {
+            if (typeof el.setSelectionRange === 'function') {
+                var len = String(el.value || '').length;
+                el.setSelectionRange(len, len);
+            }
+        } catch (err) {
+            // Some browsers reject selection on type=number; focus alone is enough.
+        }
+    }
+
+    // Native reportValidity on a hidden master <select> steals focus and hides the caret.
+    function reportFieldValidity(el) {
+        if (!el) {
+            return;
+        }
+        var search = visibleMasterSearch(el);
+        var target = search || el;
+        if (typeof target.reportValidity !== 'function') {
+            return;
+        }
+        if (search) {
+            search.setCustomValidity('Please fill out this field.');
+            search.reportValidity();
+            search.setCustomValidity('');
+            showFieldCaret(search);
+            return;
+        }
+        target.reportValidity();
+        showFieldCaret(target);
+    }
+
     function focusField(el) {
         if (!el) {
             return;
         }
         // Prefer the visible combobox search when focusing a hidden master select.
-        if (el.tagName === 'SELECT' && el.classList.contains('invoice-master-select-sr')) {
-            var wrap = el.closest('.invoice-master-combobox');
-            var search = wrap && wrap.querySelector('.js-master-combobox-search');
-            if (search) {
-                el = search;
+        var masterSearch = visibleMasterSearch(el);
+        if (masterSearch) {
+            el = masterSearch;
+        }
+        // Leaving a master combobox: block its blur resolver so it cannot blink focus back.
+        var active = document.activeElement;
+        if (active && active !== el && active.classList && active.classList.contains('js-master-combobox-search')) {
+            var leaving = active.closest('.invoice-master-combobox');
+            if (leaving) {
+                leaving._masterIgnoreBlur = true;
+                leaving._masterAdvanceGen = (leaving._masterAdvanceGen || 0) + 1;
+                var leaveGen = leaving._masterAdvanceGen;
+                window.setTimeout(function () {
+                    if (leaving._masterAdvanceGen === leaveGen) {
+                        leaving._masterIgnoreBlur = false;
+                    }
+                }, 250);
             }
         }
-        el.focus();
-        if (typeof el.select === 'function' && el.type !== 'checkbox' && el.type !== 'date') {
-            el.select();
-        }
+        // Focus immediately (no rAF) so the purple ring does not flash on the previous cell.
+        el.focus({ preventScroll: true });
+        showFieldCaret(el);
         rememberFormField(el);
     }
 
@@ -3481,7 +3565,28 @@
     }
 
     form.addEventListener('keydown', function (e) {
-        if (e.key !== 'Enter') {
+        var isForwardTab = e.key === 'Tab' && !e.shiftKey;
+        var isEnterNav = e.key === 'Enter';
+        var isBackTab = e.key === 'Tab' && e.shiftKey;
+
+        if (isBackTab) {
+            var wizardBack = document.getElementById('product-search-wizard');
+            if (wizardBack && !wizardBack.hidden) {
+                return;
+            }
+            var backTarget = e.target;
+            if (!backTarget || backTarget.tagName === 'BUTTON' || (backTarget.tagName === 'INPUT' && backTarget.type === 'submit')) {
+                return;
+            }
+            if (backTarget.tagName === 'TEXTAREA' && backTarget.id !== 'invoice-address') {
+                return;
+            }
+            e.preventDefault();
+            moveFocusBackward(backTarget);
+            return;
+        }
+
+        if (!isEnterNav && !isForwardTab) {
             return;
         }
 
@@ -3493,7 +3598,7 @@
             return;
         }
 
-        // Select Hold / Packing / Customer Invoice: Enter opens the chosen bill (with save/discard).
+        // Select Hold / Packing / Customer Invoice: Enter/Tab opens the chosen bill (with save/discard).
         if (target.id === 'select-hold-bill' || target.id === 'select-hold-bill-search') {
             e.preventDefault();
             openHoldBillFromSelect();
@@ -3516,17 +3621,15 @@
 
         var lineSelectTarget = masterFieldTarget(target) || target;
 
-        // Product Search on: Enter on Product opens the Odoo-style product search page.
+        // Product Search on: Enter/Tab on Product opens the Odoo-style product search page.
         if (lineSelectTarget.classList.contains('js-line-medicine') && isProductSearchEnabled()) {
             if (lineSelectTarget.value) {
                 openProductSearch(currentRow, lineSelectTarget.value);
                 return;
             }
+            lineSelectTarget.setAttribute('required', 'required');
             focusField(lineSelectTarget);
-            if (typeof lineSelectTarget.reportValidity === 'function') {
-                lineSelectTarget.setAttribute('required', 'required');
-                lineSelectTarget.reportValidity();
-            }
+            reportFieldValidity(lineSelectTarget);
             return;
         }
 
@@ -3536,13 +3639,11 @@
 
         if (isRequiredEmpty(target)) {
             focusField(lineSelectTarget);
-            if (typeof lineSelectTarget.reportValidity === 'function') {
-                lineSelectTarget.reportValidity();
-            }
+            reportFieldValidity(lineSelectTarget);
             return;
         }
 
-        // From Doctor (visible search or hidden select), Enter jumps to first Product.
+        // From Doctor (visible search or hidden select), Enter/Tab jumps to first Product.
         if (
             target.id === 'invoice-doctor-search'
             || lineSelectTarget.id === 'invoice-doctor'
@@ -3553,15 +3654,13 @@
             return;
         }
 
-        // Invoice line fields: Enter always moves to the next field in the row.
+        // Invoice line fields: Enter/Tab always moves to the next field in the row.
         if (currentRow) {
             if (lineSelectTarget.classList.contains('js-line-rack') || (lineSelectTarget.name && lineSelectTarget.name.indexOf('[rack_id]') !== -1)) {
                 var rowMissing = lineRowHasAnyValue(currentRow) ? firstIncompleteRequiredInRow(currentRow) : null;
                 if (rowMissing) {
                     focusField(rowMissing);
-                    if (typeof rowMissing.reportValidity === 'function') {
-                        rowMissing.reportValidity();
-                    }
+                    reportFieldValidity(rowMissing);
                     return;
                 }
                 focusNextRowProduct(lineSelectTarget);
@@ -4422,7 +4521,7 @@
                 }
             });
             el.addEventListener('keydown', function (e) {
-                if (e.key === 'Enter') {
+                if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                     applyMonthYearFormat(el);
                 }
             });
@@ -4454,11 +4553,9 @@
                     if (medicineSelect.value) {
                         openProductSearch(row, medicineSelect.value);
                     } else {
+                        medicineSelect.setAttribute('required', 'required');
                         focusField(medicineSelect);
-                        if (typeof medicineSelect.reportValidity === 'function') {
-                            medicineSelect.setAttribute('required', 'required');
-                            medicineSelect.reportValidity();
-                        }
+                        reportFieldValidity(medicineSelect);
                     }
                     return true;
                 };
@@ -4857,9 +4954,12 @@
             return Promise.reject(new Error('Name is required.'));
         }
         var payload = { name: name, phone: '' };
-        if (@json($isB2bForm)) {
+        if (isB2bForm) {
             payload.is_b2b = true;
             payload.is_b2c = false;
+        } else if (excludeB2bFromCustomerList) {
+            payload.is_b2b = false;
+            payload.is_b2c = true;
         }
         return fetch(createCustomerUrl, {
             method: 'POST',
@@ -4874,8 +4974,26 @@
         }).then(parseCustomerJsonResponse);
     }
 
+    function customerAllowedInList(rec) {
+        if (!rec) {
+            return false;
+        }
+        // Keep the currently selected customer even if filters would hide them.
+        if (customerField && String(customerField.value || '') === String(rec.id || '')) {
+            return true;
+        }
+        if (restrictCustomerListToB2b) {
+            return !!rec.is_b2b;
+        }
+        if (excludeB2bFromCustomerList) {
+            return !rec.is_b2b;
+        }
+        return true;
+    }
+
     function listCustomerOptions() {
         return customerCatalog
+            .filter(customerAllowedInList)
             .map(customerRecAsOption)
             .filter(Boolean);
     }
@@ -5245,7 +5363,7 @@
                 hideCustomerSuggestions();
                 return;
             }
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                 e.preventDefault();
                 var idx = customerActiveIndex;
                 var item = idx >= 0 ? customerFiltered[idx] : null;
@@ -5534,7 +5652,7 @@
     var holdSelect = document.getElementById('select-hold-bill');
     if (holdSelect) {
         holdSelect.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                 e.preventDefault();
                 e.stopPropagation();
                 openHoldBillFromSelect();
@@ -5544,7 +5662,7 @@
     var holdSearch = document.getElementById('select-hold-bill-search');
     if (holdSearch) {
         holdSearch.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                 e.preventDefault();
                 e.stopPropagation();
                 openHoldBillFromSelect();
@@ -5555,7 +5673,7 @@
     var packingSearch = document.getElementById('select-packing-slip-search');
     if (packingSearch) {
         packingSearch.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                 e.preventDefault();
                 e.stopPropagation();
                 openPackingSlipFromSelect();
@@ -5566,7 +5684,7 @@
     var customerInvoiceSearch = document.getElementById('select-customer-invoice-search');
     if (customerInvoiceSearch) {
         customerInvoiceSearch.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                 e.preventDefault();
                 e.stopPropagation();
                 openCustomerInvoiceFromSelect();
@@ -6196,7 +6314,7 @@
             moveProductSearchColumn(key === 'ArrowRight' ? 1 : -1);
             return true;
         }
-        if (key === 'Enter' && !e.shiftKey) {
+        if ((key === 'Enter' && !e.shiftKey) || (key === 'Tab' && !e.shiftKey)) {
             e.preventDefault();
             e.stopPropagation();
             advanceProductSearchEnter();
