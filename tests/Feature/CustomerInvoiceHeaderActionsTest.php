@@ -352,7 +352,7 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $holdingIndex = $this->get(route('holding-invoices.index'));
         $holdingIndex->assertOk();
         $holdingIndex->assertSee($invoice->displayNumber(), false);
-        $holdingIndex->assertSee('Move to Holding Invoice');
+        $holdingIndex->assertSee('Imported from Customer Invoice');
         $holdingIndex->assertSee('ci-row-moved-to-holding', false);
     }
 

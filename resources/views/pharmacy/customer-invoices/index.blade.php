@@ -150,7 +150,11 @@
                             'moved' => 'Moved to Customer Invoice',
                             'moved_to_holding' => $isPackingList
                                 ? 'Import from packing slip'
-                                : ($isCreditNoteList ? 'Move from credit note' : 'Move to Holding Invoice'),
+                                : ($isCreditNoteList
+                                    ? 'Move from credit note'
+                                    : ($isHoldingList
+                                        ? 'Imported from Customer Invoice'
+                                        : 'Move to Holding Invoice')),
                             'open' => 'Open',
                             'draft' => 'draft',
                             default => $listState,
