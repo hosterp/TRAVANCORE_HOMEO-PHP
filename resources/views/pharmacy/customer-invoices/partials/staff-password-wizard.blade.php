@@ -26,6 +26,9 @@
                     autocomplete="current-password"
                     required
                 >
+                @error('password')
+                    <p class="pay-modal-error" style="color:#b91c1c;margin:0.4rem 0 0;font-size:0.85rem;">{{ $message }}</p>
+                @enderror
             </div>
             <div class="pay-modal-footer pay-modal-footer-start">
                 <button type="submit" class="btn-primary">{{ $submitLabel }}</button>

@@ -173,6 +173,10 @@ class B2bInvoiceController extends CustomerInvoiceController
             return $this->pay($request, $fresh);
         }
 
+        if ($holdRedirect = $this->holdAfterSaveIfRequested($request, $b2b_invoice)) {
+            return $holdRedirect;
+        }
+
         $redirect = redirect()->route('b2b-invoices.edit', $b2b_invoice)->with('status', 'Invoice saved.');
 
         if ($request->boolean('open_hold')) {

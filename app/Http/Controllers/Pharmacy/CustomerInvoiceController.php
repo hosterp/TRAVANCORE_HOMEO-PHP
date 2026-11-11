@@ -245,11 +245,16 @@ class CustomerInvoiceController extends Controller
             return $this->pay($request, $fresh);
         }
 
+        // Save As Holding Invoice: save lines first, then park on holding with staff password.
+        if ($holdRedirect = $this->holdAfterSaveIfRequested($request, $customerInvoice)) {
+            return $holdRedirect;
+        }
+
         $redirect = redirect()
             ->route($this->editRouteFor($customerInvoice->fresh() ?? $customerInvoice), $customerInvoice)
             ->with('status', 'Invoice saved.');
 
-        // Save full bill first, then open Hold / Pay / Print so expense and lines are persisted.
+        // Legacy: save then open Hold wizard (new UI opens wizard first via hold_after_save).
         if ($request->boolean('open_hold')) {
             return $redirect->with('open_hold', true);
         }
@@ -293,17 +298,55 @@ class CustomerInvoiceController extends Controller
         $data = $request->validate(['password' => ['required', 'string']]);
 
         try {
-            $this->service->saveAsHolding(
+            $held = $this->service->saveAsHolding(
                 $customerInvoice->fresh('lines'),
                 $request->user(),
                 $data['password']
             );
         } catch (ValidationException $e) {
-            return back()->withInput()->withErrors($e->errors());
+            // Re-open the hold password wizard so the failure is obvious.
+            return back()
+                ->withInput()
+                ->withErrors($e->errors())
+                ->with('open_hold', true);
         }
 
         return redirect()->route('holding-invoices.index')
-            ->with('status', 'Bill moved to holding invoice.');
+            ->with('status', 'Bill moved to holding invoice as '.$held->displayNumber().'.');
+    }
+
+    /**
+     * After a normal invoice save, park the bill on Holding when the hold wizard submitted.
+     */
+    protected function holdAfterSaveIfRequested(Request $request, CustomerInvoice $invoice): ?RedirectResponse
+    {
+        if (! $request->boolean('hold_after_save')) {
+            return null;
+        }
+
+        $password = trim((string) $request->input('password', $request->input('staff_password', '')));
+        if ($password === '') {
+            return back()
+                ->withInput()
+                ->withErrors(['password' => 'Staff password is required.'])
+                ->with('open_hold', true);
+        }
+
+        try {
+            $held = $this->service->saveAsHolding(
+                $invoice->fresh('lines') ?? $invoice,
+                $request->user(),
+                $password
+            );
+        } catch (ValidationException $e) {
+            return back()
+                ->withInput()
+                ->withErrors($e->errors())
+                ->with('open_hold', true);
+        }
+
+        return redirect()->route('holding-invoices.index')
+            ->with('status', 'Bill moved to holding invoice as '.$held->displayNumber().'.');
     }
 
     public function cancel(Request $request, CustomerInvoice $customerInvoice): RedirectResponse

@@ -156,6 +156,10 @@ class CreditNoteController extends CustomerInvoiceController
             return $this->pay($request, $credit_note->fresh('lines') ?? $credit_note);
         }
 
+        if ($holdRedirect = $this->holdAfterSaveIfRequested($request, $credit_note)) {
+            return $holdRedirect;
+        }
+
         $redirect = redirect()->route('credit-notes.edit', $credit_note)->with('status', 'Credit note saved.');
 
         if ($request->boolean('open_pay')) {

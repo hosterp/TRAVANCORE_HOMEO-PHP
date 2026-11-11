@@ -42,7 +42,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('Search Stock / invoice-line focus must not wipe', false);
         $response->assertSee('cci_focus_after_stock_pick', false);
         $response->assertSee('addLineAndFocusProduct', false);
-        $response->assertSee('add a blank line and focus Product', false);
+        $response->assertSee('firstEmptyLineRow', false);
+        $response->assertSee('land on the next empty Product cell', false);
         $response->assertSee('keep focus on the invoice line', false);
         $response->assertSee('autofocus', false);
         $response->assertSee('name="pharmacy_doctor_id"', false);
@@ -146,7 +147,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee(route('customer-invoices.create'), false);
         $response->assertSee('Save');
         $response->assertSee('Save As Holding Invoice');
-        $response->assertSee('name="open_hold"', false);
+        $response->assertSee('id="btn-hold-invoice"', false);
+        $response->assertSee('hold_after_save', false);
         $response->assertSee('Print Invoice(F10)');
         $response->assertSee('data-print-overlay="1"', false);
         $response->assertSee('openPharmacyPrintOverlay', false);

@@ -904,14 +904,12 @@
                         <button type="button" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice-cn" title="Open payment password (F12), then print after pay">Pay (F12)</button>
                     @endif
                     @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice && ! $isQuotationForm && ! $isDebitNoteForm && ! $isFormReadonly)
-                        {{-- Save first (open_hold) so unsaved lines are kept, then password wizard opens. --}}
+                        {{-- Same as Pay: open staff password first, then save + park via hold_after_save. --}}
                         <button
-                            type="submit"
-                            name="open_hold"
-                            value="1"
-                            class="btn-secondary"
+                            type="button"
+                            class="btn-secondary js-open-hold-wizard"
                             id="btn-hold-invoice"
-                            title="Save this bill, then confirm staff password to move it to holding"
+                            title="Confirm staff password, then move this bill to holding"
                         >
                             {{ $isPackingForm || $isCreditNoteForm ? 'Save As Hold Bill' : 'Save As Holding Invoice' }}
                         </button>
@@ -5587,8 +5585,19 @@
         focusField(nextRow.querySelector('.js-line-medicine'));
     }
 
+    function firstEmptyLineRow() {
+        var rows = form.querySelectorAll('#invoice-lines-body .invoice-line-row');
+        for (var i = 0; i < rows.length; i++) {
+            if (!lineRowHasAnyValue(rows[i])) {
+                return rows[i];
+            }
+        }
+        return null;
+    }
+
+    // Prefer an existing blank row; only append when every line already has values.
     function addLineAndFocusProduct() {
-        var row = addLine();
+        var row = firstEmptyLineRow() || addLine();
         if (!row) {
             return false;
         }
@@ -5603,7 +5612,7 @@
         });
     }
 
-    // After Search Stock save/reload: add a blank line and focus Product.
+    // After Search Stock save/reload: land on the next empty Product cell (not Customer).
     if (focusLineAfterStockPick) {
         window.setTimeout(function () {
             addLineAndFocusProduct();
@@ -7280,9 +7289,66 @@
     bindPasswordWizard('.js-open-credit-import-wizard', 'credit-import-password-wizard');
     bindPasswordWizard('.js-open-holding-f12-wizard', 'holding-f12-password-wizard');
 
-    // After Save As Holding Invoice saves the full bill, open the staff-password wizard.
+    // Hold wizard → save invoice with hold_after_save (same pattern as Pay / pay_after_save).
+    (function setupHoldAfterSaveSubmit() {
+        var holdForm = document.getElementById('hold-password-form');
+        var invoiceForm = document.getElementById('invoice-form');
+        if (!holdForm || !invoiceForm) {
+            return;
+        }
+
+        function ensureHiddenOnInvoiceForm(name, value) {
+            var el = invoiceForm.querySelector('input[name="' + name + '"]');
+            if (!el) {
+                el = document.createElement('input');
+                el.type = 'hidden';
+                el.name = name;
+                invoiceForm.appendChild(el);
+            }
+            el.value = value == null ? '' : String(value);
+            return el;
+        }
+
+        holdForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+
+            var passwordInput = document.getElementById('hold-password-wizard-password');
+            var password = passwordInput ? String(passwordInput.value || '').trim() : '';
+            if (!password) {
+                if (passwordInput) {
+                    passwordInput.focus();
+                    if (typeof passwordInput.reportValidity === 'function') {
+                        passwordInput.setCustomValidity('Staff password is required.');
+                        passwordInput.reportValidity();
+                        passwordInput.setCustomValidity('');
+                    }
+                }
+                return;
+            }
+
+            if (typeof window.pharmacyValidateResponsibleForCredit === 'function'
+                && ! window.pharmacyValidateResponsibleForCredit()) {
+                return;
+            }
+
+            ensureHiddenOnInvoiceForm('hold_after_save', '1');
+            ensureHiddenOnInvoiceForm('password', password);
+            if (typeof window.pharmacyAllowUnload === 'function') {
+                window.pharmacyAllowUnload();
+            }
+            if (typeof invoiceForm.requestSubmit === 'function') {
+                invoiceForm.requestSubmit();
+            } else {
+                invoiceForm.submit();
+            }
+        });
+    })();
+
+    // Re-open hold wizard after a failed hold_after_save / legacy open_hold redirect.
     if (@json((bool) session('open_hold', false))) {
-        var holdWizardTrigger = document.getElementById('btn-hold-invoice-wizard')
+        var holdWizardTrigger = document.getElementById('btn-hold-invoice')
+            || document.getElementById('btn-hold-invoice-wizard')
             || document.querySelector('.js-open-hold-wizard');
         if (holdWizardTrigger) {
             window.setTimeout(function () {
