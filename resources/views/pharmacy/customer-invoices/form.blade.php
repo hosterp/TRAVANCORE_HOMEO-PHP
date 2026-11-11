@@ -1660,7 +1660,7 @@
                 route('customer-invoices.print', $invoice),
                 PHP_URL_PATH
             ), '/').'?html=1';
-            $newInvoicePath = parse_url(route('customer-invoices.create'), PHP_URL_PATH) ?: '/customer-invoices/create';
+            $newInvoicePath = parse_url(route($prefix.'.create'), PHP_URL_PATH) ?: '/'.$prefix.'/create';
         @endphp
         <div
             id="pay-print-overlay"

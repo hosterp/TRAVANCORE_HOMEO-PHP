@@ -235,7 +235,9 @@ class CustomerInvoiceController extends Controller
             return $this->pay($request, $fresh);
         }
 
-        $redirect = redirect()->route('customer-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
+        $redirect = redirect()
+            ->route($this->editRouteFor($customerInvoice->fresh() ?? $customerInvoice), $customerInvoice)
+            ->with('status', 'Invoice saved.');
 
         // Save full bill first, then open Hold / Pay / Print so expense and lines are persisted.
         if ($request->boolean('open_hold')) {
@@ -480,7 +482,9 @@ class CustomerInvoiceController extends Controller
             return back()->withInput($request->except('staff_password'))->withErrors($e->errors());
         }
 
-        if ($customerInvoice->fresh()?->is_debit_note) {
+        $paid = $customerInvoice->fresh() ?? $customerInvoice;
+
+        if ($paid->is_debit_note) {
             return redirect()
                 ->route('debit-notes.index')
                 ->with('status', 'Debit note payment registered. Status is Paid.');
@@ -489,9 +493,9 @@ class CustomerInvoiceController extends Controller
         // New invoice first, then print overlay on that page. Cancel/close removes the
         // overlay (browsers cannot window.close() a same-tab redirect to print).
         return redirect()
-            ->route('customer-invoices.create', ['print_paid' => $customerInvoice->id])
+            ->route($this->createRouteFor($paid), ['print_paid' => $paid->id])
             ->with('status', 'Payment registered.')
-            ->with('print_after_pay_id', $customerInvoice->id);
+            ->with('print_after_pay_id', $paid->id);
     }
 
     public function print(CustomerInvoice $customerInvoice): View|Response
@@ -1258,6 +1262,19 @@ class CustomerInvoiceController extends Controller
             (bool) $invoice->is_quotation_invoice => 'quotations.edit',
             (bool) $invoice->is_b2b_invoice => 'b2b-invoices.edit',
             default => 'customer-invoices.edit',
+        };
+    }
+
+    protected function createRouteFor(CustomerInvoice $invoice): string
+    {
+        return match (true) {
+            (bool) $invoice->is_b2b_invoice => 'b2b-invoices.create',
+            (bool) $invoice->is_credit_note => 'credit-notes.create',
+            (bool) $invoice->is_debit_note => 'debit-notes.create',
+            (bool) $invoice->is_quotation_invoice => 'quotations.create',
+            (bool) $invoice->is_packing_invoice => 'packing-slips.create',
+            (bool) $invoice->is_holding_invoice => 'holding-invoices.create',
+            default => 'customer-invoices.create',
         };
     }
 }

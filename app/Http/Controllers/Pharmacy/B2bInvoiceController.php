@@ -6,6 +6,7 @@ use App\Models\CustomerInvoice;
 use App\Support\DbCompat;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class B2bInvoiceController extends CustomerInvoiceController
@@ -38,7 +39,20 @@ class B2bInvoiceController extends CustomerInvoiceController
             'is_quotation_invoice' => false,
         ]);
 
-        return redirect()->route('b2b-invoices.edit', $invoice);
+        $redirect = redirect()->route('b2b-invoices.edit', $invoice);
+
+        // create() always redirects to edit — reflash so pay→create→edit keeps print overlay data.
+        foreach (['status', 'success', 'print_after_pay_id'] as $flashKey) {
+            if (session()->has($flashKey)) {
+                $redirect->with($flashKey, session($flashKey));
+            }
+        }
+
+        if ($request->filled('print_paid')) {
+            $redirect->with('print_after_pay_id', (int) $request->query('print_paid'));
+        }
+
+        return $redirect;
     }
 
     public function store(Request $request): RedirectResponse
@@ -84,6 +98,19 @@ class B2bInvoiceController extends CustomerInvoiceController
 
     public function update(Request $request, CustomerInvoice $b2b_invoice): RedirectResponse
     {
+        if (strtolower((string) $b2b_invoice->state) === 'cancelled') {
+            return back()->withErrors(['state' => 'Cancelled invoices cannot be edited.']);
+        }
+        if (
+            strtolower((string) ($b2b_invoice->payment_state ?? '')) === 'paid'
+            || strtolower((string) $b2b_invoice->state) === 'paid'
+        ) {
+            return back()->withErrors(['state' => 'Paid invoices are read-only.']);
+        }
+        if (strtolower((string) $b2b_invoice->state) === 'moved_to_holding') {
+            return back()->withErrors(['state' => 'Invoices moved to holding are read-only.']);
+        }
+
         $lines = $this->validatedLines($request);
         $b2b_invoice->loadMissing('lines');
         $previousAllocations = $this->service->stockAllocationSnapshot($b2b_invoice);
@@ -100,13 +127,64 @@ class B2bInvoiceController extends CustomerInvoiceController
         $b2b_invoice->lines()->delete();
         $b2b_invoice->unsetRelation('lines');
         $this->syncLines($b2b_invoice, $lines);
-        $this->service->recalculate($b2b_invoice->fresh('lines'));
-        $this->service->syncCustomerCreditFromInvoice(
-            $b2b_invoice->fresh() ?? $b2b_invoice,
-            $previousCustomerId
-        );
-        $this->service->resyncStockAllocations($b2b_invoice->fresh('lines'), $previousAllocations);
 
-        return redirect()->route('b2b-invoices.edit', $b2b_invoice)->with('status', 'Invoice saved.');
+        try {
+            $this->service->recalculate($b2b_invoice->fresh('lines'));
+            $this->service->syncCustomerCreditFromInvoice(
+                $b2b_invoice->fresh() ?? $b2b_invoice,
+                $previousCustomerId
+            );
+            $this->service->assertCreditLimit($b2b_invoice->fresh());
+            $this->service->resyncStockAllocations($b2b_invoice->fresh('lines'), $previousAllocations);
+        } catch (ValidationException $e) {
+            $this->service->syncCustomerCreditFromInvoice(
+                $b2b_invoice->fresh() ?? $b2b_invoice,
+                $previousCustomerId
+            );
+
+            return back()->withInput()->withErrors($e->errors());
+        } catch (\InvalidArgumentException $e) {
+            $this->service->syncCustomerCreditFromInvoice(
+                $b2b_invoice->fresh() ?? $b2b_invoice,
+                $previousCustomerId
+            );
+
+            return back()->withInput()->withErrors(['credit' => $e->getMessage()]);
+        }
+
+        $this->rememberWorkTimerState($request, (int) $b2b_invoice->id);
+
+        // Same F12 / Pay flow as cash/credit: save lines, then pay + print.
+        if ($request->boolean('pay_after_save')) {
+            $fresh = $b2b_invoice->fresh('lines') ?? $b2b_invoice;
+            $balance = round((float) ($fresh->balance ?? $fresh->total ?? 0), 2);
+            if ($balance > 0) {
+                $request->merge([
+                    'payment_amount' => $balance,
+                    'cash_given' => $request->input('cash_given', $balance),
+                    'payment_mode' => $request->input('payment_mode', $fresh->payment_mode ?: 'cash'),
+                    'payment_date' => $request->input('payment_date', now()->toDateString()),
+                    'payment_ref' => $request->input('payment_ref', $fresh->displayNumber()),
+                ]);
+            }
+
+            return $this->pay($request, $fresh);
+        }
+
+        $redirect = redirect()->route('b2b-invoices.edit', $b2b_invoice)->with('status', 'Invoice saved.');
+
+        if ($request->boolean('open_hold')) {
+            return $redirect->with('open_hold', true);
+        }
+
+        if ($request->boolean('open_pay')) {
+            return $redirect->with('open_pay', true);
+        }
+
+        if ($request->boolean('open_print')) {
+            return $redirect->with('open_print', true);
+        }
+
+        return $redirect;
     }
 }
