@@ -13,6 +13,7 @@ use App\Models\PharmacyPotency;
 use App\Models\PharmacyResponsible;
 use App\Models\User;
 use App\Services\Pharmacy\PaymentAllocationService;
+use App\Support\PharmacyMasterOptions;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
@@ -271,6 +272,92 @@ class CustomerCreditLimitTest extends TestCase
         $response->assertSee('projectedRemaining', false);
         $response->assertSee('data-credit-remaining', false);
         $response->assertSee('Credit Limit Exceeded', false);
+        // Line edits must project locally — refetching on every product race-breaks Used/Remaining.
+        $response->assertSee('Do not re-fetch here', false);
+        $response->assertSee('setCreditBannerTexts();', false);
+    }
+
+    public function test_saving_credit_invoice_invalidates_customer_options_cache(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Cache Credit Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit' => 1000,
+            'credit_limit_amount' => 1000,
+            'credit_remaining_amount' => 1000,
+            'credit_used_amount' => 0,
+        ]);
+
+        PharmacyMasterOptions::forgetAll();
+        $cachedBefore = PharmacyMasterOptions::customers()->firstWhere('id', $customer->id);
+        $this->assertNotNull($cachedBefore);
+        $this->assertSame(0.0, (float) $cachedBefore->credit_used_amount);
+
+        $responsible = PharmacyResponsible::query()->create([
+            'name' => 'Cache Credit Resp '.uniqid(),
+        ]);
+        $group = PharmacyGroup::query()->create([
+            'name' => 'Cache Credit Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Cache Pot '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Cache Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'Cache Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Cache Med '.uniqid(),
+            'can_be_sold' => true,
+            'pharmacy_group_id' => $group->id,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $this->put(route('customer-invoices.update', $invoice), [
+            'pharmacy_customer_id' => $customer->id,
+            'responsible_person_id' => $responsible->id,
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'discount_total' => 0,
+            'lines' => [[
+                'medicine_id' => $medicine->id,
+                'potency_id' => $potency->id,
+                'company_id' => $company->id,
+                'packing_id' => $packing->id,
+                'group_id' => $group->id,
+                'qty' => 1,
+                'mrp' => 250,
+                'discount_percent' => 0,
+                'tax_percent' => 0,
+                'unit_p' => 250,
+                'unit_tp' => 250,
+                'tax_amt' => 0,
+                'total' => 250,
+            ]],
+        ])->assertRedirect();
+
+        $customer->refresh();
+        $this->assertSame(250.0, (float) $customer->credit_used_amount);
+        $this->assertSame(750.0, (float) $customer->credit_remaining_amount);
+
+        $cachedAfter = PharmacyMasterOptions::customers()->firstWhere('id', $customer->id);
+        $this->assertNotNull($cachedAfter);
+        $this->assertSame(250.0, (float) $cachedAfter->credit_used_amount);
+        $this->assertSame(750.0, (float) $cachedAfter->credit_remaining_amount);
     }
 
     public function test_credit_snapshot_returns_limit_minus_used(): void

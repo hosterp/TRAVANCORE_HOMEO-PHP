@@ -3055,7 +3055,10 @@
     }
 
     function syncCreditBanner() {
-        refreshLiveCredit();
+        // Line/qty edits only re-project against the last fetched facility.
+        // Do not re-fetch here — that raced when products were added one by one.
+        setCreditBannerTexts();
+        updateCreditWarning();
     }
 
     function updateCreditWarning() {
