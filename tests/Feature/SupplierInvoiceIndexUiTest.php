@@ -43,6 +43,7 @@ class SupplierInvoiceIndexUiTest extends TestCase
         $response->assertSee('Date To');
         $response->assertSee('Search supplier or invoice number', false);
         $response->assertSee('si-tree-page', false);
+        $response->assertSee('list-page invoice-page si-tree-page', false);
         $response->assertSee('si-clickable-row', false);
         $response->assertSee('data-href', false);
         $response->assertSee('si-window-views', false);
