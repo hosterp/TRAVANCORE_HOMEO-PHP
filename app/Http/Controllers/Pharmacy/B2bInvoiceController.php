@@ -13,7 +13,7 @@ class B2bInvoiceController extends CustomerInvoiceController
     public function index(): View
     {
         return view('pharmacy.customer-invoices.index', [
-            'title' => 'B2B Invoices',
+            'title' => 'B2B Tax Invoices',
             'invoices' => CustomerInvoice::with(['customer', 'billedByUser'])
                 ->b2bBills()
                 ->tap(fn ($query) => DbCompat::orderByInvoiceNumberDesc($query))

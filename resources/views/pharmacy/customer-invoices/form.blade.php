@@ -10,7 +10,7 @@
     $isB2bForm = $formRoutePrefix === 'b2b-invoices' || (bool) ($invoice->is_b2b_invoice ?? false);
     $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
 @endphp
-@section('title', $isQuotationForm ? 'Quotation' : ($isDebitNoteForm ? 'Debit Note' : ($isCreditNoteForm ? 'Credit Note' : ($isPackingForm ? 'Packing Slip' : ($isHoldingForm ? 'Holding Invoice' : ($isB2bForm ? 'B2B Invoice' : 'Invoice Form'))))))
+@section('title', $isQuotationForm ? 'Quotation' : ($isDebitNoteForm ? 'Debit Note' : ($isCreditNoteForm ? 'Credit Note' : ($isPackingForm ? 'Packing Slip' : ($isHoldingForm ? 'Holding Invoice' : ($isB2bForm ? 'B2B Tax Invoice' : 'Invoice Form'))))))
 
 @push('styles')
 {{-- Earliest F12 capture (head): block DevTools when the browser allows; do not stop page handlers. --}}
@@ -635,6 +635,14 @@
     $isDebitNoteForm = $prefix === 'debit-notes' || (bool) ($invoice->is_debit_note ?? false);
     $isQuotationForm = $prefix === 'quotations' || (bool) ($invoice->is_quotation_invoice ?? false);
     $isB2bForm = $prefix === 'b2b-invoices' || (bool) ($invoice->is_b2b_invoice ?? false);
+    // Regular cash/credit CI: hide B2B customers. B2B tax invoice: only B2B customers.
+    $restrictCustomerListToB2b = $isB2bForm;
+    $excludeB2bFromCustomerList = ! $isB2bForm
+        && ! $isCreditNoteForm
+        && ! $isDebitNoteForm
+        && ! $isQuotationForm
+        && ! $isHoldingForm
+        && ! $isPackingForm;
     $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
     $selectedCustomerId = old('pharmacy_customer_id', $invoice->pharmacy_customer_id);
     $selectedSupplierId = old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id);
@@ -656,32 +664,50 @@
     $isFormReadonly = $isPaidInvoice || $isMovedToHolding || $isOpenHoldingReadonly;
     // Use denormalized credit columns for the full catalog (avoids 2 SUM queries × every customer).
     // Live effectiveCreditUsed() only for the selected customer so the banner can exclude this invoice.
-    $customersCatalog = ($customers ?? collect())->map(function ($c) use ($invoice) {
-        $isSelected = $invoice->exists
-            && (int) $c->id === (int) $invoice->pharmacy_customer_id;
-        if ($isSelected) {
-            $optionUsed = $c->effectiveCreditUsed((int) $invoice->id);
-            $optionRemaining = max(0, round($c->creditLimitValue() - $optionUsed, 2));
-        } else {
-            $optionUsed = round((float) ($c->credit_used_amount ?? 0), 2);
-            $optionRemaining = round((float) ($c->credit_remaining_amount ?? max(0, $c->creditLimitValue() - $optionUsed)), 2);
-        }
+    $customersCatalog = ($customers ?? collect())
+        ->filter(function ($c) use ($restrictCustomerListToB2b, $excludeB2bFromCustomerList, $invoice) {
+            $isB2b = (bool) $c->is_b2b;
+            $isSelected = $invoice->exists
+                && (int) $c->id === (int) $invoice->pharmacy_customer_id;
+            // Keep an already-selected customer visible even if the list filter would hide them.
+            if ($isSelected) {
+                return true;
+            }
+            if ($restrictCustomerListToB2b) {
+                return $isB2b;
+            }
+            if ($excludeB2bFromCustomerList) {
+                return ! $isB2b;
+            }
 
-        return [
-            'id' => $c->id,
-            'name' => $c->name,
-            'phone' => $c->phone,
-            'address' => $c->address ?? '',
-            'old_balance' => round((float) ($c->old_balance ?? 0), 2),
-            'credit_limit' => round($c->creditLimitValue(), 2),
-            'credit_used' => round($optionUsed, 2),
-            'credit_remaining' => round($optionRemaining, 2),
-            'is_credit_customer' => (bool) $c->is_credit_customer,
-            'is_b2b' => (bool) $c->is_b2b,
-            'is_b2c' => (bool) $c->is_b2c,
-            'discount_category_id' => $c->discount_category_id ? (int) $c->discount_category_id : null,
-        ];
-    })->values();
+            return true;
+        })
+        ->map(function ($c) use ($invoice) {
+            $isSelected = $invoice->exists
+                && (int) $c->id === (int) $invoice->pharmacy_customer_id;
+            if ($isSelected) {
+                $optionUsed = $c->effectiveCreditUsed((int) $invoice->id);
+                $optionRemaining = max(0, round($c->creditLimitValue() - $optionUsed, 2));
+            } else {
+                $optionUsed = round((float) ($c->credit_used_amount ?? 0), 2);
+                $optionRemaining = round((float) ($c->credit_remaining_amount ?? max(0, $c->creditLimitValue() - $optionUsed)), 2);
+            }
+
+            return [
+                'id' => $c->id,
+                'name' => $c->name,
+                'phone' => $c->phone,
+                'address' => $c->address ?? '',
+                'old_balance' => round((float) ($c->old_balance ?? 0), 2),
+                'credit_limit' => round($c->creditLimitValue(), 2),
+                'credit_used' => round($optionUsed, 2),
+                'credit_remaining' => round($optionRemaining, 2),
+                'is_credit_customer' => (bool) $c->is_credit_customer,
+                'is_b2b' => (bool) $c->is_b2b,
+                'is_b2c' => (bool) $c->is_b2c,
+                'discount_category_id' => $c->discount_category_id ? (int) $c->discount_category_id : null,
+            ];
+        })->values();
     $selectedCustomerName = '';
     $selectedCustomerOldBalance = 0.0;
     if ($selectedCustomerId) {
@@ -780,6 +806,8 @@
                             PACKING SLIP
                         @elseif ($isHoldingForm)
                             HOLDING INVOICE
+                        @elseif ($isB2bForm)
+                            B2B TAX INVOICE
                         @else
                             CASH/CREDIT TAX INVOICE
                         @endif
@@ -2213,6 +2241,9 @@
     var isDebitNoteForm = form.getAttribute('data-is-debit-note') === '1';
     // Credit notes list existing customers only (no quick-create).
     var allowCustomerCreate = !isCreditNoteForm;
+    var isB2bForm = @json($isB2bForm);
+    var restrictCustomerListToB2b = @json($restrictCustomerListToB2b);
+    var excludeB2bFromCustomerList = @json($excludeB2bFromCustomerList);
     var customerCatalog = @json($isDebitNoteForm ? [] : $customersCatalog);
     var customerCatalogFetchedAt = 0;
     var customerCatalogFetchPromise = null;
@@ -4923,9 +4954,12 @@
             return Promise.reject(new Error('Name is required.'));
         }
         var payload = { name: name, phone: '' };
-        if (@json($isB2bForm)) {
+        if (isB2bForm) {
             payload.is_b2b = true;
             payload.is_b2c = false;
+        } else if (excludeB2bFromCustomerList) {
+            payload.is_b2b = false;
+            payload.is_b2c = true;
         }
         return fetch(createCustomerUrl, {
             method: 'POST',
@@ -4940,8 +4974,26 @@
         }).then(parseCustomerJsonResponse);
     }
 
+    function customerAllowedInList(rec) {
+        if (!rec) {
+            return false;
+        }
+        // Keep the currently selected customer even if filters would hide them.
+        if (customerField && String(customerField.value || '') === String(rec.id || '')) {
+            return true;
+        }
+        if (restrictCustomerListToB2b) {
+            return !!rec.is_b2b;
+        }
+        if (excludeB2bFromCustomerList) {
+            return !rec.is_b2b;
+        }
+        return true;
+    }
+
     function listCustomerOptions() {
         return customerCatalog
+            .filter(customerAllowedInList)
             .map(customerRecAsOption)
             .filter(Boolean);
     }
