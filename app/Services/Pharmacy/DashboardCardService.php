@@ -300,7 +300,11 @@ class DashboardCardService
         if (str_contains($upper, 'PAYMENT BOOK')) {
             return route('payment-book.index');
         }
-        if (str_contains($upper, 'PAYMENT HISTORY') || str_contains($upper, 'NET AMOUNT')) {
+        if (str_contains($upper, 'PAYMENT HISTORY') && ! str_contains($upper, 'CREDIT')) {
+            // Include B2B tax invoices alongside cash/credit bills.
+            return route('customer-invoices.index', ['include_b2b' => 1]);
+        }
+        if (str_contains($upper, 'NET AMOUNT')) {
             return route('customer-invoices.index');
         }
         if (str_contains($upper, 'UNPAID DUES')) {

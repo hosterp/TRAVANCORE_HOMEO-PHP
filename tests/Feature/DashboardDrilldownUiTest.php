@@ -191,6 +191,59 @@ class DashboardDrilldownUiTest extends TestCase
         $byCustomer->assertDontSee($miss->invoice_number);
     }
 
+    public function test_payment_history_card_includes_b2b_invoices(): void
+    {
+        $this->signIn();
+
+        PharmacyHomeCard::query()->delete();
+        PharmacyHomeCard::query()->create(['name' => 'Payment History', 'sequence' => 60]);
+
+        $regularCustomer = PharmacyCustomer::query()->create([
+            'name' => 'PH Regular '.uniqid(),
+            'is_b2b' => false,
+        ]);
+        $b2bCustomer = PharmacyCustomer::query()->create([
+            'name' => 'PH B2B '.uniqid(),
+            'is_b2b' => true,
+        ]);
+        $regular = $this->makeInvoice([
+            'pharmacy_customer_id' => $regularCustomer->id,
+            'invoice_number' => 'PHREG-'.uniqid(),
+            'is_b2b_invoice' => false,
+        ]);
+        $b2b = $this->makeInvoice([
+            'pharmacy_customer_id' => $b2bCustomer->id,
+            'invoice_number' => 'PHB2B-'.uniqid(),
+            'is_b2b_invoice' => true,
+        ]);
+
+        $home = $this->get(route('pharmacy.home'));
+        $home->assertOk();
+        $home->assertSee(route('customer-invoices.index', ['include_b2b' => 1]), false);
+
+        $cashOnly = $this->get(route('customer-invoices.index', ['q' => $b2bCustomer->name]));
+        $cashOnly->assertOk();
+        $cashOnly->assertDontSee('data-href="'.route('b2b-invoices.edit', $b2b).'"', false);
+        $cashOnly->assertDontSee('data-href="'.route('customer-invoices.edit', $b2b).'"', false);
+
+        $history = $this->get(route('customer-invoices.index', [
+            'include_b2b' => 1,
+            'q' => $b2bCustomer->name,
+        ]));
+        $history->assertOk();
+        $history->assertSee('Payment History');
+        $history->assertSee($b2b->invoice_number, false);
+        $history->assertSee('data-href="'.route('b2b-invoices.edit', $b2b).'"', false);
+
+        $historyRegular = $this->get(route('customer-invoices.index', [
+            'include_b2b' => 1,
+            'q' => $regularCustomer->name,
+        ]));
+        $historyRegular->assertOk();
+        $historyRegular->assertSee($regular->invoice_number, false);
+        $historyRegular->assertSee('data-href="'.route('customer-invoices.edit', $regular).'"', false);
+    }
+
     public function test_customer_partner_payment_history_has_search_and_status_reference(): void
     {
         $this->signIn();

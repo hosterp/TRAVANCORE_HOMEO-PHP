@@ -37,40 +37,50 @@ class CustomerInvoiceController extends Controller
     public function index(): View
     {
         $search = trim((string) request()->string('q'));
+        // Dashboard Payment History includes B2B tax invoices with cash/credit bills.
+        $includeB2b = request()->boolean('include_b2b');
+
+        $query = CustomerInvoice::with(['customer', 'billedByUser'])
+            // Include bills moved to holding so the tree can show "Move to Holding Invoice".
+            ->where('is_packing_invoice', false)
+            ->where('is_quotation_invoice', false)
+            ->where('is_credit_note', false)
+            ->where('is_debit_note', false)
+            ->where(function ($query) {
+                $query->where('is_holding_invoice', false)
+                    ->orWhere('state', 'moved_to_holding');
+            });
+
+        if (! $includeB2b) {
+            $query->where('is_b2b_invoice', false)
+                ->where(function ($inner) {
+                    $inner->whereNull('pharmacy_customer_id')
+                        ->orWhereHas('customer', fn ($customer) => $customer->where('is_b2b', false));
+                });
+        }
+
+        $invoices = $query
+            ->when($search !== '', function ($query) use ($search) {
+                $like = '%'.$search.'%';
+                $query->where(function ($q) use ($like) {
+                    $q->where('invoice_number', 'like', $like)
+                        ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', $like));
+                });
+            })
+            ->tap(fn ($query) => DbCompat::orderByInvoiceNumberDesc($query))
+            ->orderByDesc('id')
+            ->paginate(20)
+            ->withQueryString();
 
         return view('pharmacy.customer-invoices.index', [
-            'title' => 'Customer Invoices',
-            'invoices' => CustomerInvoice::with(['customer', 'billedByUser'])
-                // Include bills moved to holding so the tree can show "Move to Holding Invoice".
-                ->where('is_packing_invoice', false)
-                ->where('is_quotation_invoice', false)
-                ->where('is_credit_note', false)
-                ->where('is_debit_note', false)
-                ->where('is_b2b_invoice', false)
-                ->where(function ($query) {
-                    $query->where('is_holding_invoice', false)
-                        ->orWhere('state', 'moved_to_holding');
-                })
-                ->where(function ($query) {
-                    $query->whereNull('pharmacy_customer_id')
-                        ->orWhereHas('customer', fn ($customer) => $customer->where('is_b2b', false));
-                })
-                ->when($search !== '', function ($query) use ($search) {
-                    $like = '%'.$search.'%';
-                    $query->where(function ($q) use ($like) {
-                        $q->where('invoice_number', 'like', $like)
-                            ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', $like));
-                    });
-                })
-                ->tap(fn ($query) => DbCompat::orderByInvoiceNumberDesc($query))
-                ->orderByDesc('id')
-                ->paginate(20)
-                ->withQueryString(),
+            'title' => $includeB2b ? 'Payment History' : 'Customer Invoices',
+            'invoices' => $invoices,
             'createRoute' => 'customer-invoices.create',
             'showRoute' => 'customer-invoices.show',
             'showSearch' => true,
             'showBackToHome' => true,
             'searchTerm' => $search,
+            'includeB2b' => $includeB2b,
         ]);
     }
 

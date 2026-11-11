@@ -59,14 +59,15 @@ class B2bInvoiceController extends CustomerInvoiceController
     {
         $header = $this->validatedHeader($request);
         $lines = $this->validatedLines($request);
-        $invoice = CustomerInvoice::query()->create($header + [
+        // array_merge so forced B2B flags win over validatedHeader()'s is_b2b_invoice.
+        $invoice = CustomerInvoice::query()->create(array_merge($header, [
             'state' => 'draft',
             'status' => 'draft',
             'is_b2b_invoice' => true,
             'is_holding_invoice' => false,
             'is_packing_invoice' => false,
             'is_quotation_invoice' => false,
-        ]);
+        ]));
         $this->syncLines($invoice, $lines);
         $this->service->recalculate($invoice);
         $this->service->syncCustomerCreditFromInvoice($invoice->fresh() ?? $invoice);
@@ -118,12 +119,13 @@ class B2bInvoiceController extends CustomerInvoiceController
             ? (int) $b2b_invoice->pharmacy_customer_id
             : null;
 
-        $b2b_invoice->update($this->validatedHeader($request) + [
+        // array_merge (not +): PHP + keeps left-side keys, which cleared is_b2b_invoice on pay/save.
+        $b2b_invoice->update(array_merge($this->validatedHeader($request), [
             'is_b2b_invoice' => true,
             'is_holding_invoice' => false,
             'is_packing_invoice' => false,
             'is_quotation_invoice' => false,
-        ]);
+        ]));
         $b2b_invoice->lines()->delete();
         $b2b_invoice->unsetRelation('lines');
         $this->syncLines($b2b_invoice, $lines);

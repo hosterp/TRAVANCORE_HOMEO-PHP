@@ -47,8 +47,11 @@
         <form method="get" class="odoo-search invoice-history-search" role="search">
             <i class="fa fa-search" aria-hidden="true"></i>
             <input type="search" name="q" value="{{ $searchTerm ?? '' }}" placeholder="Search invoice number or customer..." autocomplete="off">
+            @if (! empty($includeB2b))
+                <input type="hidden" name="include_b2b" value="1">
+            @endif
             @if (($searchTerm ?? '') !== '')
-                <a class="btn-ghost" href="{{ route('customer-invoices.index') }}">Clear</a>
+                <a class="btn-ghost" href="{{ route('customer-invoices.index', ! empty($includeB2b) ? ['include_b2b' => 1] : []) }}">Clear</a>
             @endif
         </form>
     @endif
@@ -92,11 +95,14 @@
                 <tbody>
                 @forelse ($invoices as $inv)
                     @php
-                        $editRoute = str_replace('.show', '.edit', $showRoute);
+                        $rowShowRoute = (! empty($includeB2b) && $inv->isB2bBill())
+                            ? 'b2b-invoices.show'
+                            : $showRoute;
+                        $editRoute = str_replace('.show', '.edit', $rowShowRoute);
                         $invoiceState = strtolower((string) ($inv->state ?? 'draft'));
                         $openRoute = $invoiceState !== 'cancelled' && \Illuminate\Support\Facades\Route::has($editRoute)
                             ? route($editRoute, $inv)
-                            : route($showRoute, $inv);
+                            : route($rowShowRoute, $inv);
                         $verifyStatus = $inv->staff_verified_at ? 'Verified' : 'Not Verified';
 
                         if ($isCreditNoteList) {

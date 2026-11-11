@@ -197,6 +197,82 @@ class B2bInvoicePayModalTest extends TestCase
         $afterPay->assertSee('aria-hidden="false"', false);
     }
 
+    public function test_b2b_pay_keeps_b2b_flag_and_a_number_without_customer(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'B2B Keep Num Med '.uniqid(),
+            'can_be_sold' => true,
+        ]);
+        $group = PharmacyGroup::query()->create([
+            'name' => 'B2B Keep Num Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'B2B Keep Num Pot '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'B2B Keep Num Co '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'B2B Keep Num Pack '.uniqid()]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => null,
+            'invoice_date' => now()->toDateString(),
+            'total' => 100,
+            'balance' => 100,
+            'subtotal' => 100,
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'payment_state' => 'not_paid',
+            'is_b2b_invoice' => true,
+        ]);
+        $invoice->refresh();
+        $this->assertMatchesRegularExpression('/^A\d{3,}$/', (string) $invoice->invoice_number);
+        $originalNumber = $invoice->invoice_number;
+
+        $response = $this->put(route('b2b-invoices.update', $invoice), [
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'discount_total' => 0,
+            'pay_after_save' => '1',
+            'staff_password' => 'staff123',
+            'payment_amount' => 100,
+            'cash_given' => 100,
+            'payment_date' => now()->toDateString(),
+            'payment_ref' => $originalNumber,
+            'lines' => [[
+                'medicine_id' => $medicine->id,
+                'potency_id' => $potency->id,
+                'company_id' => $company->id,
+                'packing_id' => $packing->id,
+                'group_id' => $group->id,
+                'batch_no' => 'B2BK1',
+                'mfg_date' => now()->format('Y-m'),
+                'expiry_date' => now()->addYear()->format('Y-m'),
+                'mrp' => 100,
+                'qty' => 1,
+                'discount_percent' => 0,
+                'tax_percent' => 5,
+            ]],
+        ]);
+
+        $response->assertRedirect(route('b2b-invoices.create', ['print_paid' => $invoice->id]));
+
+        $invoice->refresh();
+        $this->assertSame('paid', $invoice->payment_state);
+        $this->assertTrue((bool) $invoice->is_b2b_invoice);
+        $this->assertSame($originalNumber, $invoice->invoice_number);
+        $this->assertTrue($invoice->isB2bBill());
+    }
+
     public function test_b2b_create_with_print_paid_keeps_print_overlay_flash(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
