@@ -101,6 +101,9 @@ class InvoiceMasterQuickCreateTest extends TestCase
         $this->assertStringContainsString('invoice-master-advance', $comboboxJs);
         $this->assertStringContainsString('scheduleLineAdvance', $comboboxJs);
         $this->assertStringContainsString('alreadyMatched', $comboboxJs);
+        // Product Search checkbox on: Enter on a selected Product opens the wizard.
+        $this->assertStringContainsString('_onMedicineArrowDown', $comboboxJs);
+        $this->assertStringContainsString('openProductSearchAfterPick', $comboboxJs);
     }
 
     public function test_combobox_blur_and_enter_commit_a_wise_filtered_match(): void

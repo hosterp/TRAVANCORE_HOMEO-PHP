@@ -682,6 +682,16 @@
         if (current && current.value && optionLabel(current).toLowerCase() === typed.toLowerCase()) {
             hideSuggestions(wrap);
             if (advanceOpts.advance) {
+                if (
+                    select.classList.contains('js-line-medicine')
+                    && typeof wrap._onMedicineArrowDown === 'function'
+                    && wrap._onMedicineArrowDown({
+                        preventDefault: function () {},
+                        stopPropagation: function () {},
+                    })
+                ) {
+                    return finish();
+                }
                 scheduleLineAdvance(select);
             }
             return finish();
@@ -895,9 +905,16 @@
                     return;
                 }
 
-                // Already selected: close list and advance (line / Doctor → Product).
+                // Already selected: Product Search mode opens the wizard; otherwise advance.
                 if (alreadyMatched && (!item || (!item.__create && !item.__edit))) {
                     hideSuggestions(wrap);
+                    if (
+                        select.classList.contains('js-line-medicine')
+                        && typeof wrap._onMedicineArrowDown === 'function'
+                        && wrap._onMedicineArrowDown(e)
+                    ) {
+                        return;
+                    }
                     var isDoctor = select.id === 'invoice-doctor' || select.name === 'pharmacy_doctor_id';
                     if (inLine || isDoctor) {
                         e.preventDefault();
@@ -915,7 +932,13 @@
                 } else if (item && item.__create) {
                     resolveInput(wrap, { forceCreate: true, fromSuggestionIndex: idx, advance: true });
                 } else if (item && item.value) {
-                    applySelection(wrap, item, { advance: true });
+                    // Product Search on: pick medicine then open the product search wizard.
+                    var openProductSearchAfterPick = select.classList.contains('js-line-medicine')
+                        && typeof wrap._onMedicineArrowDown === 'function';
+                    applySelection(wrap, item, { advance: !openProductSearchAfterPick });
+                    if (openProductSearchAfterPick) {
+                        wrap._onMedicineArrowDown(e);
+                    }
                 } else {
                     resolveInput(wrap, { preferMatch: true, advance: true });
                 }
