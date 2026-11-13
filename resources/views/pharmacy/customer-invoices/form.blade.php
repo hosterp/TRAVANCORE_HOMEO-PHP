@@ -4291,12 +4291,16 @@
             preferredGroupId
         );
 
-        var potencyMatch = lineHasCombination
-            ? findBestPotencyLinkMatch(
-                potencyId,
-                preferredGroupId || groupSelect.value || ''
-            )
-            : null;
+        // Potency alone is enough to show its Group (Potency Link), before Pack/Company.
+        // Prefer the medicine's own group when it also links this potency.
+        var medicineOption = medicineSelect.options[medicineSelect.selectedIndex];
+        var medicineGroupId = medicineOption
+            ? String(medicineOption.getAttribute('data-group-id') || '')
+            : '';
+        var potencyMatch = findBestPotencyLinkMatch(
+            potencyId,
+            preferredGroupId || medicineGroupId || groupSelect.value || ''
+        );
 
         // FTC-522 potency-wise: prefer Potency Link when present and product link tax/HSN are blank
         // (same group), or when there is no product link match — only after combination is complete.
