@@ -46,10 +46,52 @@ class EmployeePerformanceController extends Controller
             ->sortByDesc('total_amount')
             ->values();
 
+        $today = now()->toDateString();
+
+        $workMinutesByUser = CashCreditTimerLog::query()
+            ->where('status', 'done')
+            ->whereNotNull('worked_by_user_id')
+            ->selectRaw('worked_by_user_id, COALESCE(SUM(work_duration_seconds), 0) as total_seconds')
+            ->groupBy('worked_by_user_id')
+            ->pluck('total_seconds', 'worked_by_user_id');
+
+        $todayByBilledUser = CustomerInvoice::query()
+            ->where('is_holding_invoice', false)
+            ->where('is_packing_invoice', false)
+            ->where('is_quotation_invoice', false)
+            ->where('state', 'posted')
+            ->whereDate('invoice_date', $today)
+            ->whereNotNull('billed_by')
+            ->selectRaw('billed_by, COUNT(*) as invoice_count, COALESCE(SUM(total), 0) as total_amount')
+            ->groupBy('billed_by')
+            ->get()
+            ->keyBy('billed_by');
+
+        $workers = User::query()
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get(['id', 'name', 'email']);
+
+        $chartRows = $workers->map(function (User $user) use ($workMinutesByUser, $todayByBilledUser) {
+            $todayRow = $todayByBilledUser->get($user->id);
+
+            return [
+                'id' => $user->id,
+                'label' => $user->name ?: $user->email,
+                'work_minutes' => round(((int) ($workMinutesByUser[$user->id] ?? 0)) / 60, 2),
+                'total_amount' => round((float) ($todayRow->total_amount ?? 0), 2),
+                'invoice_count' => (int) ($todayRow->invoice_count ?? 0),
+            ];
+        })->values();
+
         $chart = [
-            'labels' => $employees->pluck('name')->values()->all(),
-            'amounts' => $employees->pluck('total_amount')->map(fn ($v) => round((float) $v, 2))->values()->all(),
-            'invoiceCounts' => $employees->pluck('invoice_count')->map(fn ($v) => (int) $v)->values()->all(),
+            'rows' => $chartRows->all(),
+            'labels' => $chartRows->pluck('label')->all(),
+            'workMinutes' => $chartRows->pluck('work_minutes')->all(),
+            'amounts' => $chartRows->pluck('total_amount')->all(),
+            'invoiceCounts' => $chartRows->pluck('invoice_count')->all(),
+            'defaultMeasure' => 'work_minutes',
+            'defaultType' => 'bar',
         ];
 
         return view('pharmacy.employee-performance.kpi', [

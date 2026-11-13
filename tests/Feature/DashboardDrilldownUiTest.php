@@ -320,8 +320,11 @@ class DashboardDrilldownUiTest extends TestCase
         $response->assertSee('Invoice Count');
         $response->assertSee('Total Amount');
         $response->assertSee('Worker Count');
+        $response->assertSee('Employee Performance Graph');
         $response->assertSee('Performance graph');
+        $response->assertSee('Work Minutes');
         $response->assertSee('id="employee-performance-chart"', false);
+        $response->assertSee('data-type="pie"', false);
         $response->assertSee('Per-employee breakdown');
         $response->assertSee($workerA->name);
         $response->assertSee($workerB->name);
