@@ -20,6 +20,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -324,9 +325,10 @@ class CustomerInvoiceController extends Controller
     }
 
     /**
-     * Leave-page discard for the newest invoice.
-     * Deletes only a pristine empty draft (no customer / lines / header data).
-     * Any invoice that already has saved content is kept; unsaved form edits are dropped by navigating away.
+     * Leave-page discard for the current invoice.
+     * "Discard this record" throws the draft away, including any products added
+     * to it, so the next New invoice reuses the same number.
+     * Posted / paid / moved / cancelled bills are never deleted here.
      */
     public function discard(Request $request, CustomerInvoice $customerInvoice): JsonResponse|RedirectResponse
     {
@@ -334,10 +336,16 @@ class CustomerInvoiceController extends Controller
         $fallback = $this->indexRouteForInvoice($customerInvoice);
 
         $deleted = false;
-        if ($this->isPristineEmptyDraft($customerInvoice)) {
-            $customerInvoice->lines()->delete();
-            $customerInvoice->delete();
-            $deleted = true;
+        if ($this->isDiscardableDraft($customerInvoice)) {
+            $deleted = DB::transaction(function () use ($customerInvoice): bool {
+                // Give reserved qty back before the draft row disappears.
+                $this->service->releaseStockAllocations(
+                    $this->service->stockAllocationSnapshot($customerInvoice->loadMissing('lines'))
+                );
+                $customerInvoice->lines()->delete();
+
+                return (bool) $customerInvoice->delete();
+            });
         }
 
         if ($request->expectsJson()) {
@@ -348,52 +356,18 @@ class CustomerInvoiceController extends Controller
         }
 
         return redirect($redirectTo ?: route($fallback))
-            ->with('status', $deleted ? 'Empty draft discarded.' : 'Changes discarded.');
+            ->with('status', $deleted ? 'Draft discarded.' : 'Changes discarded.');
     }
 
     /**
-     * True only for New → never-filled draft shells. Existing invoices with any
-     * saved customer, lines, or header values must never be deleted on discard.
+     * Drafts can be thrown away from the save/discard prompt even after a customer
+     * or products were added; anything already posted, paid or moved is kept.
      */
-    protected function isPristineEmptyDraft(CustomerInvoice $invoice): bool
+    protected function isDiscardableDraft(CustomerInvoice $invoice): bool
     {
-        $isDraft = strtolower((string) $invoice->state) === 'draft'
+        return strtolower((string) $invoice->state) === 'draft'
             && strtolower((string) ($invoice->status ?? 'draft')) === 'draft'
             && strtolower((string) ($invoice->payment_state ?? '')) !== 'paid';
-
-        if (! $isDraft) {
-            return false;
-        }
-
-        $invoice->loadCount('lines');
-        if ((int) $invoice->lines_count > 0) {
-            return false;
-        }
-
-        if (filled($invoice->pharmacy_customer_id)
-            || filled($invoice->pharmacy_doctor_id)
-            || filled($invoice->responsible_person_id)
-            || filled($invoice->address)
-            || filled($invoice->phone)
-            || filled($invoice->expense_note)
-            || (float) ($invoice->expense_amt ?? 0) > 0
-            || (float) ($invoice->expense ?? 0) > 0
-            || (float) ($invoice->subtotal ?? 0) > 0
-            || (float) ($invoice->total ?? 0) > 0
-            || (float) ($invoice->discount_total ?? 0) > 0
-            || (float) ($invoice->tax_amount ?? 0) > 0
-        ) {
-            return false;
-        }
-
-        // Saved at least once after create → already an existing record; never delete.
-        if ($invoice->created_at && $invoice->updated_at
-            && $invoice->updated_at->gt($invoice->created_at->copy()->addSecond())
-        ) {
-            return false;
-        }
-
-        return true;
     }
 
     /**

@@ -282,6 +282,59 @@ class CustomerInvoiceStockAllocationTest extends TestCase
         $this->assertSame(18.0, (float) $stock->fresh()->stock);
     }
 
+    public function test_discard_draft_invoice_returns_stock_qty(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Discard Draft Med '.uniqid(),
+            'can_be_sold' => true,
+        ]);
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'stock' => 5,
+            'item_qty' => 5,
+            'hold_qty' => 0,
+            'mrp' => 20,
+            'batch' => 'DD1',
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+        $invoice->lines()->create([
+            'medicine_id' => $medicine->id,
+            'entry_stock_id' => $stock->id,
+            'batch' => 'DD1',
+            'qty' => 2,
+            'mrp' => 20,
+            'unit_p' => 20,
+            'unit_tp' => 20,
+            'tax_percent' => 0,
+            'tax_amt' => 0,
+            'total' => 40,
+            'discount_percent' => 0,
+        ]);
+
+        app(CustomerInvoiceService::class)
+            ->allocateStockForInvoice($invoice->fresh('lines'));
+        $this->assertSame(3.0, (float) $stock->fresh()->stock);
+
+        $this->postJson(route('customer-invoices.discard', $invoice), [
+            'redirect_to' => '/customer-invoices',
+        ])
+            ->assertOk()
+            ->assertJsonPath('deleted', true);
+
+        $this->assertDatabaseMissing('customer_invoices', ['id' => $invoice->id]);
+        $this->assertSame(5.0, (float) $stock->fresh()->stock);
+    }
+
     public function test_cancel_draft_invoice_returns_stock_qty(): void
     {
         $user = $this->staffUser();

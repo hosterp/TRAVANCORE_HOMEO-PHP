@@ -2,12 +2,15 @@
 
 @php
     $formRoutePrefix = $routePrefix ?? 'customer-invoices';
-    $isHoldingForm = $formRoutePrefix === 'holding-invoices' || (bool) ($invoice->is_holding_invoice ?? false);
-    $isPackingForm = $formRoutePrefix === 'packing-slips' || (bool) ($invoice->is_packing_invoice ?? false);
-    $isCreditNoteForm = $formRoutePrefix === 'credit-notes' || (bool) ($invoice->is_credit_note ?? false);
-    $isDebitNoteForm = $formRoutePrefix === 'debit-notes' || (bool) ($invoice->is_debit_note ?? false);
-    $isQuotationForm = $formRoutePrefix === 'quotations' || (bool) ($invoice->is_quotation_invoice ?? false);
-    $isB2bForm = $formRoutePrefix === 'b2b-invoices' || (bool) ($invoice->is_b2b_invoice ?? false);
+    // A bill can carry two type flags (a packing slip moved to holding keeps
+    // both). The module route the user opened always wins over the extra flag.
+    $isModuleRoutedForm = in_array($formRoutePrefix, ['holding-invoices', 'packing-slips', 'quotations', 'credit-notes', 'debit-notes', 'b2b-invoices'], true);
+    $isHoldingForm = $formRoutePrefix === 'holding-invoices' || (! $isModuleRoutedForm && (bool) ($invoice->is_holding_invoice ?? false));
+    $isPackingForm = $formRoutePrefix === 'packing-slips' || (! $isModuleRoutedForm && (bool) ($invoice->is_packing_invoice ?? false));
+    $isCreditNoteForm = $formRoutePrefix === 'credit-notes' || (! $isModuleRoutedForm && (bool) ($invoice->is_credit_note ?? false));
+    $isDebitNoteForm = $formRoutePrefix === 'debit-notes' || (! $isModuleRoutedForm && (bool) ($invoice->is_debit_note ?? false));
+    $isQuotationForm = $formRoutePrefix === 'quotations' || (! $isModuleRoutedForm && (bool) ($invoice->is_quotation_invoice ?? false));
+    $isB2bForm = $formRoutePrefix === 'b2b-invoices' || (! $isModuleRoutedForm && (bool) ($invoice->is_b2b_invoice ?? false));
     $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
 @endphp
 @section('title', $isQuotationForm ? 'Quotation' : ($isDebitNoteForm ? 'Debit Note' : ($isCreditNoteForm ? 'Credit Note' : ($isPackingForm ? 'Packing Slip' : ($isHoldingForm ? 'Holding Invoice' : ($isB2bForm ? 'B2B Tax Invoice' : 'Invoice Form'))))))
@@ -629,12 +632,15 @@
     $prefix = $routePrefix ?? 'customer-invoices';
     $invoiceState = strtolower((string) ($invoice->state ?? 'draft'));
     $invoiceDateValue = old('invoice_date', optional($invoice->invoice_date)->toDateString() ?? now()->toDateString());
-    $isHoldingForm = $prefix === 'holding-invoices' || (bool) ($invoice->is_holding_invoice ?? false);
-    $isPackingForm = $prefix === 'packing-slips' || (bool) ($invoice->is_packing_invoice ?? false);
-    $isCreditNoteForm = $prefix === 'credit-notes' || (bool) ($invoice->is_credit_note ?? false);
-    $isDebitNoteForm = $prefix === 'debit-notes' || (bool) ($invoice->is_debit_note ?? false);
-    $isQuotationForm = $prefix === 'quotations' || (bool) ($invoice->is_quotation_invoice ?? false);
-    $isB2bForm = $prefix === 'b2b-invoices' || (bool) ($invoice->is_b2b_invoice ?? false);
+    // A bill can carry two type flags (a packing slip moved to holding keeps
+    // both). The module route the user opened always wins over the extra flag.
+    $isModuleRoutedForm = in_array($prefix, ['holding-invoices', 'packing-slips', 'quotations', 'credit-notes', 'debit-notes', 'b2b-invoices'], true);
+    $isHoldingForm = $prefix === 'holding-invoices' || (! $isModuleRoutedForm && (bool) ($invoice->is_holding_invoice ?? false));
+    $isPackingForm = $prefix === 'packing-slips' || (! $isModuleRoutedForm && (bool) ($invoice->is_packing_invoice ?? false));
+    $isCreditNoteForm = $prefix === 'credit-notes' || (! $isModuleRoutedForm && (bool) ($invoice->is_credit_note ?? false));
+    $isDebitNoteForm = $prefix === 'debit-notes' || (! $isModuleRoutedForm && (bool) ($invoice->is_debit_note ?? false));
+    $isQuotationForm = $prefix === 'quotations' || (! $isModuleRoutedForm && (bool) ($invoice->is_quotation_invoice ?? false));
+    $isB2bForm = $prefix === 'b2b-invoices' || (! $isModuleRoutedForm && (bool) ($invoice->is_b2b_invoice ?? false));
     // Regular cash/credit CI: hide B2B customers. B2B tax invoice: only B2B customers.
     $restrictCustomerListToB2b = $isB2bForm;
     $excludeB2bFromCustomerList = ! $isB2bForm
@@ -1357,13 +1363,12 @@
                                 $navQuery->where('is_packing_invoice', true);
                             } elseif ($isHoldingForm) {
                                 $navQuery->where('is_holding_invoice', true);
+                            } elseif ($isB2bForm) {
+                                // B2B Prev/Next walks the A### series only.
+                                $navQuery->b2bBills();
                             } else {
-                                $navQuery
-                                    ->where('is_holding_invoice', false)
-                                    ->where('is_packing_invoice', false)
-                                    ->where('is_quotation_invoice', false)
-                                    ->where('is_credit_note', false)
-                                    ->where('is_debit_note', false);
+                                // Customer invoice Prev/Next must never step into B2B (A###) bills.
+                                $navQuery->regularCustomerBills();
                             }
                             $prevInvoice = (clone $navQuery)
                                 ->where('id', '<', $invoice->id)
@@ -7783,6 +7788,7 @@
     var emptyNoticeTimer = null;
     // Save/discard warning only on the newest record in this invoice series.
     var isLatestInvoiceRecord = @json((bool) ($isLatestNavInvoice ?? false));
+    var navPromptInvoiceId = @json($invoice->id ?? null);
     var isFormReadonlyNav = @json((bool) ($isFormReadonly ?? false));
     var discardUrl = @json(
         $invoice->exists
@@ -7836,11 +7842,17 @@
         if (typeof window.pharmacyAllowUnload === 'function') {
             window.pharmacyAllowUnload();
         }
+        markNavHop();
         window.location.href = href;
     }
 
     function shouldPromptBeforeLeave() {
-        return isLatestInvoiceRecord && !isFormReadonlyNav;
+        // Ask once: never re-ask on an invoice reached by browsing Prev/Next,
+        // and never again for a record the user already answered for.
+        return isLatestInvoiceRecord
+            && !isFormReadonlyNav
+            && !arrivedViaPrevNext
+            && !navPromptAlreadyAnswered();
     }
 
     try {
@@ -7856,6 +7868,47 @@
     } catch (err) {}
 
     var pendingHref = '';
+
+    var navHopKey = 'cci_nav_hop';
+
+    // True when this page was opened by clicking Prev/Next on another invoice.
+    // Browsing back through older bills must not re-ask on every record.
+    var arrivedViaPrevNext = false;
+
+    try {
+        arrivedViaPrevNext = sessionStorage.getItem(navHopKey) === '1';
+        if (arrivedViaPrevNext) {
+            sessionStorage.removeItem(navHopKey);
+        }
+    } catch (err) {}
+
+    function markNavHop() {
+        try {
+            sessionStorage.setItem(navHopKey, '1');
+        } catch (err) {}
+    }
+
+    var navPromptDoneKey = navPromptInvoiceId ? 'cci_nav_prompt_done_' + navPromptInvoiceId : '';
+
+    function navPromptAlreadyAnswered() {
+        if (!navPromptDoneKey) {
+            return false;
+        }
+        try {
+            return sessionStorage.getItem(navPromptDoneKey) === '1';
+        } catch (err) {
+            return false;
+        }
+    }
+
+    function markNavPromptAnswered() {
+        if (!navPromptDoneKey) {
+            return;
+        }
+        try {
+            sessionStorage.setItem(navPromptDoneKey, '1');
+        } catch (err) {}
+    }
 
     function openNavModal(href) {
         pendingHref = href || '';
@@ -7886,43 +7939,17 @@
         navModal.hidden = true;
         navModal.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('pay-modal-open');
-    }
-
-    function formLooksEmptyForDiscard() {
-        var customerId = form.querySelector('#invoice-customer, [name="pharmacy_customer_id"]');
-        if (customerId && String(customerId.value || '').trim() !== '') {
-            return false;
-        }
-        var doctorId = form.querySelector('#invoice-doctor, [name="pharmacy_doctor_id"]');
-        if (doctorId && String(doctorId.value || '').trim() !== '') {
-            return false;
-        }
-        var responsibleId = form.querySelector('#invoice-responsible, [name="responsible_person_id"]');
-        if (responsibleId && String(responsibleId.value || '').trim() !== '') {
-            return false;
-        }
-        var hasLine = false;
-        form.querySelectorAll('.js-line-medicine, [name*="[medicine_id]"]').forEach(function (el) {
-            if (String(el.value || '').trim() !== '') {
-                hasLine = true;
-            }
-        });
-        if (hasLine) {
-            return false;
-        }
-        var expenseAmt = form.querySelector('#expense-amt, [name="expense_amt"]');
-        if (expenseAmt && Number(expenseAmt.value || 0) > 0) {
-            return false;
-        }
-        return true;
+        // Save, Discard, Cancel, Escape or backdrop all count as answered.
+        markNavPromptAnswered();
     }
 
     function discardThenGo(href) {
         if (!href) {
             return;
         }
-        // Existing filled invoices: leave only (never delete). Empty untouched draft: delete via discard.
-        if (!discardUrl || discardBusy || !formLooksEmptyForDiscard()) {
+        // "Discard this record" always asks the server to throw the draft away,
+        // including any products already added to it.
+        if (!discardUrl || discardBusy) {
             allowUnloadAndGo(href);
             return;
         }
@@ -7997,6 +8024,7 @@
             if (typeof window.pharmacyAllowUnload === 'function') {
                 window.pharmacyAllowUnload();
             }
+            markNavHop();
             if (invoiceSaveBtn && !invoiceSaveBtn.disabled) {
                 if (typeof form.requestSubmit === 'function') {
                     form.requestSubmit(invoiceSaveBtn);

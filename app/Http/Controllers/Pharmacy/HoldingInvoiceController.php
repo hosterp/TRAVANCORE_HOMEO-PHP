@@ -23,18 +23,26 @@ class HoldingInvoiceController extends CustomerInvoiceController
         ]);
     }
 
-    public function create(Request $request): View|RedirectResponse
+    /**
+     * New holding bill is persisted straight away (like a customer invoice) so it
+     * gets its NNNN/YYYY-YY number and the Prev/Next save-or-discard prompt works.
+     */
+    public function create(Request $request): RedirectResponse
     {
-        $invoice = new CustomerInvoice([
+        $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
             'state' => 'draft',
+            'status' => 'draft',
             'is_holding_invoice' => true,
             'holding_is_open' => true,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+            'billed_by' => $request->user()?->id,
         ]);
 
-        return $this->form($invoice)->with('routePrefix', 'holding-invoices');
+        return redirect()->route('holding-invoices.edit', $invoice);
     }
 
     public function store(Request $request): RedirectResponse

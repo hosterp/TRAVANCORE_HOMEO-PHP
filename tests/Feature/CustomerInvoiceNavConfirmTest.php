@@ -35,7 +35,6 @@ class CustomerInvoiceNavConfirmTest extends TestCase
         $response->assertSee('isLatestInvoiceRecord = true', false);
         $response->assertSee('shouldPromptBeforeLeave', false);
         $response->assertSee('discardThenGo', false);
-        $response->assertSee('formLooksEmptyForDiscard', false);
         $response->assertSee('customer-invoices\/'.$latest->id.'\/discard', false);
         $response->assertSee('allowUnloadAndGo', false);
         $response->assertSee('pharmacyAllowUnload', false);
@@ -83,7 +82,7 @@ class CustomerInvoiceNavConfirmTest extends TestCase
         $this->assertDatabaseHas('customer_invoices', ['id' => $previous->id]);
     }
 
-    public function test_discard_keeps_existing_records_and_only_deletes_empty(): void
+    public function test_discard_deletes_draft_with_customer_and_lines(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -96,19 +95,11 @@ class CustomerInvoiceNavConfirmTest extends TestCase
             'is_b2c' => true,
         ]);
 
-        $withCustomer = $this->makeDraftInvoice($user, [
+        // A draft that already has a customer and a product line is still discarded,
+        // so the next New invoice reuses the same number.
+        $withLines = $this->makeDraftInvoice($user, [
             'pharmacy_customer_id' => $customer->id,
         ]);
-
-        $this->postJson(route('customer-invoices.discard', $withCustomer), [
-            'redirect_to' => '/customer-invoices',
-        ])
-            ->assertOk()
-            ->assertJsonPath('deleted', false);
-
-        $this->assertDatabaseHas('customer_invoices', ['id' => $withCustomer->id]);
-
-        $withLines = $this->makeDraftInvoice($user);
         CustomerInvoiceLine::query()->create([
             'customer_invoice_id' => $withLines->id,
             'qty' => 1,
@@ -117,27 +108,37 @@ class CustomerInvoiceNavConfirmTest extends TestCase
             'total' => 10,
         ]);
 
+        $discardedNumber = $withLines->invoice_number;
+
         $this->postJson(route('customer-invoices.discard', $withLines), [
             'redirect_to' => '/customer-invoices',
         ])
             ->assertOk()
-            ->assertJsonPath('deleted', false);
+            ->assertJsonPath('deleted', true);
 
-        $this->assertDatabaseHas('customer_invoices', ['id' => $withLines->id]);
+        $this->assertDatabaseMissing('customer_invoices', ['id' => $withLines->id]);
+        $this->assertDatabaseMissing('customer_invoice_lines', ['customer_invoice_id' => $withLines->id]);
+        // The number is free again, so the next New invoice reuses it.
+        $this->assertSame($discardedNumber, CustomerInvoice::nextRegularInvoiceNumber());
+    }
 
-        // Saved once after create (existing record) even if still without lines — do not delete.
-        $savedEmpty = $this->makeDraftInvoice($user);
-        CustomerInvoice::query()->whereKey($savedEmpty->id)->update([
-            'updated_at' => $savedEmpty->created_at->copy()->addMinutes(2),
-        ]);
+    public function test_discard_never_deletes_posted_bill(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
 
-        $this->postJson(route('customer-invoices.discard', $savedEmpty->fresh()), [
+        $this->actingAs($user);
+
+        $posted = $this->makeDraftInvoice($user);
+        $posted->update(['state' => 'posted', 'status' => 'posted']);
+
+        $this->postJson(route('customer-invoices.discard', $posted), [
             'redirect_to' => '/customer-invoices',
         ])
             ->assertOk()
             ->assertJsonPath('deleted', false);
 
-        $this->assertDatabaseHas('customer_invoices', ['id' => $savedEmpty->id]);
+        $this->assertDatabaseHas('customer_invoices', ['id' => $posted->id]);
     }
 
     public function test_oldest_invoice_prev_button_shows_no_records_notice(): void
