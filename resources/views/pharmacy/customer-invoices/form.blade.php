@@ -883,11 +883,11 @@
         && $invoiceState !== 'cancelled'
         && $invoiceState !== 'moved'
         && (bool) ($invoice->holding_is_open ?? true);
+    // Paid invoices still allow print preview (F10 / after-pay Cancel → same existing invoice).
     $canPrintInvoice = $invoice->exists
         && ! $isQuotationForm
         && $invoiceState !== 'cancelled'
-        && ! $isPaidInvoice
-        && ($isHoldingRoute || ! $isFormReadonly);
+        && ($isHoldingRoute || ! $isFormReadonly || $isPaidInvoice);
     // Use denormalized credit columns for the full catalog (avoids 2 SUM queries × every customer).
     // Live effectiveCreditUsed() only for the selected customer so the banner can exclude this invoice.
     $customersCatalog = ($customers ?? collect())
@@ -1872,13 +1872,13 @@
 
     @if ($invoice->exists && ! $isQuotationForm)
         @php
-            // html=1 so Cancel / afterprint can close overlay and open a new invoice
-            // (PDF iframe print dialog cannot run our Cancel handlers).
+            // html=1 + from_pay=1: after-pay overlay. Parent autoPrint once (no iframe autoprint —
+            // that opened the preview a second time and needed Cancel twice).
             $printAfterPayPath = session('print_after_pay_id')
                 ? rtrim((string) parse_url(
                     route('customer-invoices.print', (int) session('print_after_pay_id')),
                     PHP_URL_PATH
-                ), '/').'?html=1'
+                ), '/').'?html=1&from_pay=1'
                 : null;
             $currentPrintPath = rtrim((string) parse_url(
                 route('customer-invoices.print', $invoice),
@@ -1895,12 +1895,12 @@
             style="position:fixed;inset:0;z-index:100000;background:#fff;flex-direction:column;{{ $printAfterPayPath ? 'display:flex;' : 'display:none;' }}"
             aria-label="Print invoice"
         >
-            <div style="flex:0 0 auto;display:flex;justify-content:flex-end;gap:0.5rem;padding:0.5rem 0.75rem;background:#0f172a;">
-                <button type="button" id="pay-print-overlay-print" class="btn-primary" style="margin:0;">
+            <div style="flex:0 0 auto;display:flex;justify-content:flex-end;gap:0.5rem;padding:0.5rem 0.75rem;background:#0f172a;position:relative;z-index:2;">
+                <button type="button" id="pay-print-overlay-print" class="btn-primary" style="margin:0;pointer-events:auto;">
                     Print
                 </button>
-                <button type="button" id="pay-print-overlay-close" class="btn-primary" style="margin:0;">
-                    Close / New Invoice
+                <button type="button" id="pay-print-overlay-close" class="btn-primary" style="margin:0;pointer-events:auto;">
+                    Close
                 </button>
             </div>
             <iframe
@@ -1929,6 +1929,19 @@
                 return String(path) + (String(path).indexOf('?') === -1 ? '?' : '&') + 'html=1';
             }
 
+            function bindFrameAfterPrint() {
+                if (!frame || !frame.contentWindow || frameAfterPrintBound) {
+                    return;
+                }
+                try {
+                    frame.contentWindow.addEventListener('afterprint', function () {
+                        // Preview closed → close overlay HTML (stay on current invoice form).
+                        closePayPrintOverlay();
+                    });
+                    frameAfterPrintBound = true;
+                } catch (err) {}
+            }
+
             function printPathFromHref(href) {
                 if (!href) {
                     return '';
@@ -1938,20 +1951,6 @@
                     return withHtmlPrintParam(url.pathname + (url.search || ''));
                 } catch (err) {
                     return withHtmlPrintParam(String(href).split('#')[0]);
-                }
-            }
-
-            function bindFrameAfterPrint() {
-                if (!frame || !frame.contentWindow || frameAfterPrintBound) {
-                    return;
-                }
-                try {
-                    frame.contentWindow.addEventListener('afterprint', function () {
-                        closePrintOverlayAndOpenNewInvoice();
-                    });
-                    frameAfterPrintBound = true;
-                } catch (err) {
-                    // Ignore cross-origin / PDF viewer restrictions.
                 }
             }
 
@@ -2084,19 +2083,42 @@
                 });
             }
 
+            function normalizePrintPath(path) {
+                path = String(path || '');
+                try {
+                    var url = new URL(path, window.location.origin);
+                    return withHtmlPrintParam(url.pathname + (url.search || ''));
+                } catch (err) {
+                    return withHtmlPrintParam(path);
+                }
+            }
+
+            function frameShowsPath(path) {
+                if (!frame) {
+                    return false;
+                }
+                var raw = frame.getAttribute('src') || '';
+                if (!raw || raw === 'about:blank') {
+                    return false;
+                }
+                return normalizePrintPath(raw) === normalizePrintPath(path);
+            }
+
             function openPharmacyPrintOverlay(path, options) {
                 options = options || {};
                 if (!overlay || !frame || !path) {
                     return false;
                 }
                 path = options.skipExpenseAppend ? withHtmlPrintParam(path) : appendLiveExpenseToPrintPath(path);
-                var autoPrint = options.autoPrint !== false;
+                path = normalizePrintPath(path);
+                var autoPrint = options.autoPrint === true;
                 closingToNew = false;
+                frameAfterPrintBound = false;
                 overlay.hidden = false;
+                overlay.removeAttribute('hidden');
                 overlay.setAttribute('aria-hidden', 'false');
                 overlay.style.display = 'flex';
                 printPending = autoPrint;
-                frameAfterPrintBound = false;
 
                 frame.onload = function () {
                     bindFrameAfterPrint();
@@ -2105,20 +2127,23 @@
                     }
                 };
 
-                if (frame.getAttribute('src') === path) {
-                    // Force reload when expense query changed on same base path.
-                    frame.src = 'about:blank';
-                    window.setTimeout(function () {
-                        frame.src = path;
-                    }, 0);
+                // After-pay / F10: if preview is already loaded, do not blank the iframe
+                // (that previously left the print screen empty).
+                if (frameShowsPath(path)) {
+                    bindFrameAfterPrint();
+                    if (autoPrint) {
+                        scheduleFramePrint();
+                    }
                     return true;
                 }
+
                 frame.src = path;
                 return true;
             }
 
-            // Same-origin iframe Cancel / afterprint call this (or postMessage).
-            window.closePharmacyPrintOverlay = closePrintOverlayAndOpenNewInvoice;
+            // Cancel/Close return to the existing invoice; Print/F10 do not navigate away.
+            window.closePharmacyPrintOverlay = closePayPrintOverlay;
+            window.closePharmacyPrintOverlayAndOpenNew = closePrintOverlayAndOpenNewInvoice;
             window.openPharmacyPrintOverlay = openPharmacyPrintOverlay;
             window.pharmacyAppendLiveExpenseToPrintPath = appendLiveExpenseToPrintPath;
             window.pharmacyPersistInvoiceFormForPrint = persistInvoiceFormForPrint;
@@ -2128,7 +2153,7 @@
                 closeBtn.addEventListener('click', function (e) {
                     e.preventDefault();
                     e.stopPropagation();
-                    closePrintOverlayAndOpenNewInvoice();
+                    closePayPrintOverlay();
                 });
             }
 
@@ -2149,9 +2174,9 @@
                     e.preventDefault();
                     var path = printPathFromHref(invoicePrintBtn.getAttribute('href'))
                         || (overlay ? overlay.getAttribute('data-current-print-path') : '');
-                    // Persist form (incl. Expense Amt), then print with live expense query so it always shows.
+                    // Persist form (incl. Expense Amt), then open print preview of this invoice.
                     persistInvoiceFormForPrint().finally(function () {
-                        openPharmacyPrintOverlay(path, { autoPrint: true });
+                        openPharmacyPrintOverlay(path, { autoPrint: false });
                     });
                 });
             }
@@ -2161,11 +2186,14 @@
                 if (data.type === 'pharmacy-print-done') {
                     closePrintOverlayAndOpenNewInvoice();
                 }
+                if (data.type === 'pharmacy-print-close') {
+                    closePayPrintOverlay();
+                }
             });
 
             document.addEventListener('keydown', function (e) {
                 if (e.key === 'Escape' && overlay && !overlay.hidden) {
-                    closePrintOverlayAndOpenNewInvoice();
+                    closePayPrintOverlay();
                 }
             });
 
@@ -2176,7 +2204,11 @@
                 sessionStorage.removeItem('cci_print_after_pay_id');
             } catch (err) {}
             if (autoPath) {
-                openPharmacyPrintOverlay(autoPath, { autoPrint: true });
+                // After pay: show paid-invoice print + system preview; closing preview closes overlay.
+                openPharmacyPrintOverlay(autoPath, {
+                    autoPrint: true,
+                    skipExpenseAppend: true
+                });
             }
         })();
         </script>
@@ -7601,8 +7633,8 @@
                     path = printBtnAfterSave.getAttribute('href') || '';
                 }
                 if (path) {
-                    // Form already has saved Expense Amt; overlay appends it to the print URL.
-                    window.openPharmacyPrintOverlay(path, { autoPrint: true });
+                    // Form already has saved Expense Amt; show print preview of this invoice.
+                    window.openPharmacyPrintOverlay(path, { autoPrint: false });
                 }
             }, 60);
         }
@@ -8070,7 +8102,8 @@
                     ? window.pharmacyPersistInvoiceFormForPrint()
                     : Promise.resolve(false);
                 persist.finally(function () {
-                    window.openPharmacyPrintOverlay(path, { autoPrint: true });
+                    // F10 opens print preview for the existing invoice; does not start a new invoice.
+                    window.openPharmacyPrintOverlay(path, { autoPrint: false });
                 });
                 return;
             }

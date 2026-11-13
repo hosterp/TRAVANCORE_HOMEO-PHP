@@ -246,22 +246,22 @@ class B2bInvoicePayModalTest extends TestCase
             ]],
         ]);
 
-        $response->assertRedirect(route('b2b-invoices.create', ['print_paid' => $invoice->id]));
-        $response->assertSessionHas('print_after_pay_id', $invoice->id);
+        $response->assertRedirect(route('b2b-invoices.create'));
         $response->assertSessionHas('status', 'Payment registered.');
+        $response->assertSessionHas('print_after_pay_id', $invoice->id);
 
         $invoice->refresh();
         $this->assertSame('paid', $invoice->payment_state);
         $this->assertTrue((bool) $invoice->is_b2b_invoice);
         $this->assertEquals(0.0, (float) $invoice->balance);
 
-        // Follow pay → create → edit and confirm print overlay opens for the paid bill.
+        // Follow pay → new B2B draft with paid-invoice print overlay.
         $afterPay = $this->followRedirects($response);
         $afterPay->assertOk();
         $afterPay->assertSee('id="pay-print-overlay"', false);
-        $afterPay->assertSee('data-auto-print-path="', false);
         $afterPay->assertSee('/customer-invoices/'.$invoice->id.'/print', false);
-        $afterPay->assertSee('aria-hidden="false"', false);
+        $afterPay->assertSee('from_pay=1', false);
+        $afterPay->assertDontSee('from_pay=1&autoprint=1', false);
     }
 
     public function test_b2b_pay_keeps_b2b_flag_and_a_number_without_customer(): void
@@ -331,7 +331,8 @@ class B2bInvoicePayModalTest extends TestCase
             ]],
         ]);
 
-        $response->assertRedirect(route('b2b-invoices.create', ['print_paid' => $invoice->id]));
+        $response->assertRedirect(route('b2b-invoices.create'));
+        $response->assertSessionHas('print_after_pay_id', $invoice->id);
 
         $invoice->refresh();
         $this->assertSame('paid', $invoice->payment_state);

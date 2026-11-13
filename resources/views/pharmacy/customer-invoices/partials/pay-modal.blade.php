@@ -258,7 +258,11 @@
             return false;
         }
         if (typeof window.openPharmacyPrintOverlay === 'function') {
-            return !!window.openPharmacyPrintOverlay(path, { autoPrint: true });
+            // Same as F10 / Print Invoice: open preview of this invoice (no auto system print).
+            return !!window.openPharmacyPrintOverlay(path, {
+                autoPrint: false,
+                skipExpenseAppend: false
+            });
         }
         if (printBtn && printBtn.href) {
             window.location.assign(printBtn.href);

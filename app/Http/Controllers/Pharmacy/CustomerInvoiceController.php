@@ -172,6 +172,11 @@ class CustomerInvoiceController extends Controller
 
         $customerInvoice->load('lines');
 
+        // Backup for pay→edit?print_paid=… when flash was dropped by an intermediate hop.
+        if (request()->filled('print_paid') && ! session()->has('print_after_pay_id')) {
+            session()->flash('print_after_pay_id', (int) request()->query('print_paid'));
+        }
+
         return $this->form($customerInvoice);
     }
 
@@ -543,10 +548,10 @@ class CustomerInvoiceController extends Controller
                 ->with('status', 'Debit note payment registered. Status is Paid.');
         }
 
-        // New invoice first, then print overlay on that page. Cancel/close removes the
-        // overlay (browsers cannot window.close() a same-tab redirect to print).
+        // New invoice form + print overlay of the paid bill (same as supplier pay).
+        // Closing browser print preview closes the overlay HTML; Cancel does too.
         return redirect()
-            ->route($this->createRouteFor($paid), ['print_paid' => $paid->id])
+            ->route($this->createRouteFor($paid))
             ->with('status', 'Payment registered.')
             ->with('print_after_pay_id', $paid->id);
     }
@@ -574,10 +579,13 @@ class CustomerInvoiceController extends Controller
 
         // HTML for tests / debugging: ?html=1 — default is A4 PDF (browser print preview stays correct).
         if (request()->boolean('html') || request()->boolean('noprint')) {
-            return view('pharmacy.customer-invoices.print', [
-                'invoice' => $customerInvoice,
-                'pdfMode' => false,
-            ]);
+            return response()
+                ->view('pharmacy.customer-invoices.print', [
+                    'invoice' => $customerInvoice,
+                    'pdfMode' => false,
+                ])
+                ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+                ->header('Pragma', 'no-cache');
         }
 
         $html = view('pharmacy.customer-invoices.print', [

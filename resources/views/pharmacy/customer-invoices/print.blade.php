@@ -101,6 +101,8 @@
         $printDocTitle = 'B2B TAX INVOICE';
         $afterPrintCreateRoute = 'b2b-invoices.create';
     }
+    // Relative path only — absolute APP_URL (127.0.0.1) breaks Cancel when browsing via localhost.
+    $newInvoiceUrl = route($afterPrintCreateRoute, absolute: false) ?: '/customer-invoices/create';
 
     $logoPath = public_path('images/login/athurasramam-logo.jpg');
     $logoSrc = asset('images/login/athurasramam-logo.jpg');
@@ -116,14 +118,16 @@
     <meta charset="utf-8">
     <title>{{ $printDocTitle }} {{ $invoice->displayNumber() }}</title>
     <style>
-        /* Pharmacy tax-invoice print — Arial, black grid lines (match sample print). */
+        /* Pharmacy tax/credit-note print — Odoo-like sans-serif (Arial / DejaVu). */
         @page { size: A4 portrait; margin: 5mm; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         html, body {
             background: #fff;
             color: #000;
-            font-family: Arial, Helvetica, sans-serif;
+            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
             font-size: 11px;
+            font-weight: 400;
+            letter-spacing: 0;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
             color-adjust: exact !important;
@@ -194,26 +198,27 @@
             object-fit: cover;
         }
         .header h1 {
-            font-size: 17px;
+            font-size: 18px;
             font-weight: 700;
-            letter-spacing: 0.2px;
+            letter-spacing: 0.4px;
             padding: 0 62px;
             line-height: 1.15;
             color: #000;
+            text-transform: uppercase;
         }
         .header .line {
             font-size: 10px;
             font-weight: 400;
-            line-height: 1.25;
+            line-height: 1.3;
             padding: 0 62px;
             text-transform: uppercase;
         }
         .header .line-email {
-            text-transform: none;
+            text-transform: uppercase;
         }
         .header .gst {
             font-size: 10px;
-            font-weight: 700;
+            font-weight: 400;
             padding: 0 50px;
             text-transform: uppercase;
         }
@@ -228,14 +233,13 @@
         }
         .title strong {
             display: inline-block;
-            font-size: 14px;
+            font-size: 13px;
             font-weight: 700;
             text-transform: uppercase;
             margin-bottom: 1px;
             color: #000;
-            letter-spacing: 0.3px;
-            text-decoration: underline;
-            text-underline-offset: 2px;
+            letter-spacing: 0.35px;
+            text-decoration: none;
         }
         .title span {
             display: block;
@@ -243,6 +247,7 @@
             margin-top: 1px;
             line-height: 1.25;
             font-weight: 400;
+            text-transform: none;
         }
 
         table.party {
@@ -256,12 +261,19 @@
         table.party td {
             vertical-align: middle;
             font-size: 11px;
+            font-weight: 400;
             padding: 3px 2px 4px;
-            border-bottom: 2px solid #000;
+            border-bottom: 1px solid #000;
         }
         table.party td.l { width: 62%; }
         table.party td.r { width: 38%; }
-        table.party .row { margin: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        table.party .row {
+            margin: 1px 0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            font-weight: 700;
+        }
         table.party .lab { font-weight: 700; }
         /* Sample: Invoice No / Date in a crisp 2×2 bordered box. */
         table.party-meta {
@@ -271,7 +283,7 @@
             border-collapse: collapse;
             table-layout: fixed;
             font-size: 11px;
-            border: 2px solid #000;
+            border: 1px solid #000;
         }
         table.party-meta th,
         table.party-meta td {
@@ -279,12 +291,15 @@
             padding: 3px 6px;
             text-align: left;
             vertical-align: middle;
-            font-weight: 700;
             color: #000;
         }
         table.party-meta th {
             width: 48%;
             white-space: nowrap;
+            font-weight: 700;
+        }
+        table.party-meta td {
+            font-weight: 400;
         }
 
         /* Sample: 11-col black grid — vertical rules only in body (no per-row horizontals).
@@ -303,7 +318,7 @@
             border-bottom: 1px solid #000;
             border-left: 1px solid #000;
             border-right: none;
-            font-size: 8px;
+            font-size: 9px;
             font-weight: 700;
             text-align: center;
             padding: 2px 1px;
@@ -313,6 +328,7 @@
             background-color: #fff !important;
             color: #000;
             text-transform: uppercase;
+            letter-spacing: 0.15px;
         }
         table.items th:last-child { border-right: 1px solid #000; }
         table.items td {
@@ -320,8 +336,8 @@
             border-bottom: none;
             border-left: 1px solid #000;
             border-right: none;
-            font-size: 9px;
-            font-weight: 700;
+            font-size: 9.5px;
+            font-weight: 400;
             padding: 0 2px;
             height: 5.5mm;
             vertical-align: middle;
@@ -329,6 +345,9 @@
             white-space: nowrap;
             text-overflow: ellipsis;
             color: #000;
+        }
+        table.items td.l {
+            text-transform: uppercase;
         }
         table.items td:last-child { border-right: 1px solid #000; }
         table.items tbody tr.item td { border-bottom: none; }
@@ -502,8 +521,15 @@
 @unless ($pdfMode)
 <div class="toolbar no-print">
     <button type="button" id="print-again-btn">Print</button>
-    <button type="button" class="secondary" id="print-cancel-btn">Cancel</button>
-    <a class="secondary" href="{{ route('customer-invoices.print', $invoice) }}" style="display:inline-block;padding:6px 12px;background:#0f766e;color:#fff;border-radius:4px;text-decoration:none;font-size:12px;">Open PDF</a>
+    {{-- Grey Cancel is a plain link to create (no JS). Not the browser print-dialog Cancel. --}}
+    <a
+        class="secondary"
+        id="print-cancel-btn"
+        href="{{ $newInvoiceUrl }}"
+        data-cancel-action="new-invoice"
+        style="display:inline-block;padding:6px 12px;background:#64748b;color:#fff;border-radius:4px;text-decoration:none;font-size:12px;border:1px solid #1e3a5f;"
+    >Cancel</a>
+    <a class="secondary" href="{{ route('customer-invoices.print', $invoice, absolute: false) }}" style="display:inline-block;padding:6px 12px;background:#0f766e;color:#fff;border-radius:4px;text-decoration:none;font-size:12px;">Open PDF</a>
 </div>
 @endunless
 
@@ -719,83 +745,127 @@
 @unless ($pdfMode)
 <script>
 (function () {
-    var newInvoiceUrl = @json(parse_url(route($afterPrintCreateRoute), PHP_URL_PATH));
-    var leaving = false;
-    var sawBeforePrint = false;
+    var newInvoiceUrl = @json($newInvoiceUrl, JSON_UNESCAPED_SLASHES);
+    var autoPrintOnLoad = @json(request()->boolean('autoprint'));
+    var fromPay = @json(request()->boolean('from_pay'));
+    var leftPrintHtml = false;
 
-    function notifyParentOverlayClosed() {
+    function parentHas(fnName) {
         try {
-            if (window.parent && window.parent !== window) {
-                if (typeof window.parent.closePharmacyPrintOverlay === 'function') {
-                    window.parent.closePharmacyPrintOverlay();
-                    return true;
-                }
-                window.parent.postMessage({ type: 'pharmacy-print-done' }, '*');
+            return !!(
+                window.parent
+                && window.parent !== window
+                && typeof window.parent[fnName] === 'function'
+            );
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function closeParentOverlayOnly() {
+        if (parentHas('closePharmacyPrintOverlay')) {
+            try {
+                window.parent.closePharmacyPrintOverlay();
                 return true;
-            }
-        } catch (e) {}
+            } catch (e) {}
+            try {
+                window.parent.postMessage({ type: 'pharmacy-print-close' }, '*');
+                return true;
+            } catch (e2) {}
+        }
         return false;
     }
 
-    function openNewInvoiceAndCloseWindows() {
-        if (leaving) {
+    // When browser print preview closes, close this HTML (overlay or leave page).
+    function closeHtmlAfterPreview() {
+        if (leftPrintHtml) {
             return;
         }
-        leaving = true;
+        leftPrintHtml = true;
 
-        // Inside pay/print overlay: parent closes overlay and opens a new invoice.
-        if (notifyParentOverlayClosed()) {
+        // Overlay (F10 / after-pay): hide print HTML; form underneath stays.
+        if (closeParentOverlayOnly()) {
             return;
         }
 
+        // Standalone print tab: leave for a new invoice.
         try {
             if (window.opener && !window.opener.closed) {
                 window.opener.location.href = newInvoiceUrl;
                 window.opener.focus();
+                window.close();
+            }
+        } catch (e3) {}
+        window.location.replace(newInvoiceUrl);
+        window.setTimeout(function () { window.location.href = newInvoiceUrl; }, 200);
+    }
+
+    function armPreviewCloseWatchers() {
+        window.addEventListener('afterprint', closeHtmlAfterPreview);
+        try {
+            var mq = window.matchMedia && window.matchMedia('print');
+            if (mq) {
+                var onChange = function (evt) {
+                    var matches = (evt && typeof evt.matches === 'boolean') ? evt.matches : mq.matches;
+                    if (!matches) {
+                        closeHtmlAfterPreview();
+                    }
+                };
+                if (typeof mq.addEventListener === 'function') {
+                    mq.addEventListener('change', onChange);
+                } else if (typeof mq.addListener === 'function') {
+                    mq.addListener(onChange);
+                }
             }
         } catch (e) {}
-
-        try {
-            window.close();
-        } catch (e) {}
-
-        window.location.replace(newInvoiceUrl);
+        // Firefox often skips afterprint when Cancel is used in print preview.
+        window.setTimeout(function () {
+            window.addEventListener('focus', function () {
+                window.setTimeout(closeHtmlAfterPreview, 150);
+            }, { once: true });
+        }, 500);
     }
 
     function runPrint() {
-        sawBeforePrint = false;
+        armPreviewCloseWatchers();
         window.print();
     }
 
     var printBtn = document.getElementById('print-again-btn');
     if (printBtn) {
         printBtn.addEventListener('click', function () {
-            leaving = false;
             runPrint();
         });
     }
 
     var cancelBtn = document.getElementById('print-cancel-btn');
     if (cancelBtn) {
-        cancelBtn.addEventListener('click', function () {
-            openNewInvoiceAndCloseWindows();
+        cancelBtn.addEventListener('click', function (e) {
+            // After-pay overlay: already on a new invoice — only close print HTML.
+            if (fromPay && closeParentOverlayOnly()) {
+                e.preventDefault();
+                return;
+            }
+            // F10 overlay: Cancel opens a new invoice.
+            if (parentHas('closePharmacyPrintOverlayAndOpenNew')) {
+                e.preventDefault();
+                try {
+                    window.parent.closePharmacyPrintOverlayAndOpenNew();
+                    return;
+                } catch (err) {}
+            }
+            // Standalone: normal <a href="/…/create">.
         });
     }
 
-    window.addEventListener('beforeprint', function () {
-        sawBeforePrint = true;
-    });
-
-    window.addEventListener('afterprint', function () {
-        openNewInvoiceAndCloseWindows();
-    });
-
-    document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            openNewInvoiceAndCloseWindows();
-        }
-    });
+    if (autoPrintOnLoad) {
+        window.addEventListener('load', function () {
+            window.setTimeout(runPrint, 250);
+        });
+    } else {
+        // Still close overlay HTML if parent triggers print and preview is dismissed.
+        window.addEventListener('afterprint', closeHtmlAfterPreview);
+    }
 })();
 </script>
 @endunless
