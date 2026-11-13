@@ -643,11 +643,11 @@
                                     'mfd' => null,
                                     'exp' => null,
                                     'mrp' => null,
-                                    'ordered_qty' => 0,
+                                    'ordered_qty' => '',
                                     'received_qty' => null,
                                     'qty' => null,
-                                    'free_qty' => 0,
-                                    'discount_percent' => 0,
+                                    'free_qty' => '',
+                                    'discount_percent' => '',
                                     'u_price' => null,
                                     'tax_percent' => null,
                                     'grand_total' => null,
@@ -1559,10 +1559,10 @@
         setFieldValue(row.querySelector('.js-line-mfd'), line.mfd || '');
         setFieldValue(row.querySelector('.js-line-exp'), line.exp || '');
         setFieldValue(row.querySelector('.js-line-mrp'), line.mrp != null ? line.mrp : '');
-        setFieldValue(row.querySelector('.js-line-ordered'), line.ordered_qty != null ? line.ordered_qty : '0');
+        setFieldValue(row.querySelector('.js-line-ordered'), line.ordered_qty != null ? line.ordered_qty : '');
         setFieldValue(row.querySelector('.js-line-received'), line.received_qty != null ? line.received_qty : '');
-        setFieldValue(row.querySelector('.js-line-free'), line.free_qty != null ? line.free_qty : '0');
-        setFieldValue(row.querySelector('.js-line-disc'), line.discount_percent != null ? line.discount_percent : '0');
+        setFieldValue(row.querySelector('.js-line-free'), line.free_qty != null ? line.free_qty : '');
+        setFieldValue(row.querySelector('.js-line-disc'), line.discount_percent != null ? line.discount_percent : '');
         setFieldValue(row.querySelector('.js-line-uprice'), line.u_price != null ? line.u_price : '');
         setFieldValue(row.querySelector('.js-line-tax'), line.tax_percent != null ? line.tax_percent : '');
         setFieldValue(row.querySelector('.js-line-total'), line.grand_total != null ? line.grand_total : '');
