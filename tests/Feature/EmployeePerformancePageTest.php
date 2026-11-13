@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\CashCreditTimerLog;
 use App\Models\CustomerInvoice;
 use App\Models\PharmacyCustomer;
+use App\Models\PharmacyResponsible;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
@@ -136,7 +137,49 @@ class EmployeePerformancePageTest extends TestCase
         $response->assertSee('Invoice Count');
         $response->assertSee('Total Amount');
         $response->assertSee('Worker Count');
+        $response->assertSee('Performance graph');
+        $response->assertSee('id="employee-performance-graph"', false);
+        $response->assertSee('id="employee-performance-chart"', false);
+        $response->assertSee('id="employee-performance-chart-data"', false);
         $response->assertSee('Per-employee breakdown');
         $response->assertSee(route('employee-performance.index'), false);
+        $response->assertSee('Chart.js', false);
+    }
+
+    public function test_kpi_performance_graph_includes_employee_chart_data(): void
+    {
+        $admin = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create([
+                'email' => 'admin@homeo.local',
+                'password' => Hash::make('password'),
+            ]);
+
+        $worker = PharmacyResponsible::query()->create([
+            'name' => 'Graph Worker '.uniqid(),
+        ]);
+
+        CustomerInvoice::query()->create([
+            'invoice_number' => 'GRAPH-'.uniqid(),
+            'invoice_date' => now()->toDateString(),
+            'responsible_person_id' => $worker->id,
+            'total' => 750,
+            'balance' => 0,
+            'payment_mode' => 'cash',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'paid',
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+        ]);
+
+        $this->actingAs($admin);
+
+        $response = $this->get(route('employee-performance.kpi'));
+        $response->assertOk();
+        $chart = $response->viewData('chart');
+        $this->assertContains($worker->name, $chart['labels']);
+        $this->assertContains(750.0, array_map('floatval', $chart['amounts']));
+        $response->assertSee($worker->name, false);
     }
 }

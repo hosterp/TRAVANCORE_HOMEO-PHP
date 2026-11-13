@@ -42,10 +42,21 @@ class EmployeePerformanceController extends Controller
             'get_all' => true,
         ]);
 
+        $employees = collect($performance['employees'] ?? [])
+            ->sortByDesc('total_amount')
+            ->values();
+
+        $chart = [
+            'labels' => $employees->pluck('name')->values()->all(),
+            'amounts' => $employees->pluck('total_amount')->map(fn ($v) => round((float) $v, 2))->values()->all(),
+            'invoiceCounts' => $employees->pluck('invoice_count')->map(fn ($v) => (int) $v)->values()->all(),
+        ];
+
         return view('pharmacy.employee-performance.kpi', [
             'kpi' => $performance['kpi'],
-            'employees' => $performance['employees'],
+            'employees' => $employees->all(),
             'reportDate' => $performance['report_date'],
+            'chart' => $chart,
         ]);
     }
 
