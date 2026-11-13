@@ -50,7 +50,8 @@ class CustomerPaymentReportTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Customer Payment Report');
-        $response->assertSee('dd/mm/yyyy', false);
+        $response->assertSee('DD/MM/YYYY', false);
+        $response->assertSee('report-date-picker.js', false);
         $response->assertDontSee('<select id="cpr_customer"', false);
         $response->assertSee('Date From');
         $response->assertSee('Date To');

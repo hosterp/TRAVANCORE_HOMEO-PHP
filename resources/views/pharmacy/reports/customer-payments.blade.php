@@ -70,11 +70,11 @@
         <div class="cashbook-filters customer-payment-report-filters">
             <label class="cashbook-field" for="cpr_from">
                 <span>Date From</span>
-                <input id="cpr_from" class="odoo-input rpt-date-input" type="text" name="from" value="{{ $fromDisplay }}" placeholder="dd/mm/yyyy" autocomplete="off" required>
+                <input id="cpr_from" class="odoo-input rpt-date-input" type="text" name="from" value="{{ $fromDisplay }}" placeholder="DD/MM/YYYY" autocomplete="off" required>
             </label>
             <label class="cashbook-field" for="cpr_to">
                 <span>Date To</span>
-                <input id="cpr_to" class="odoo-input rpt-date-input" type="text" name="to" value="{{ $toDisplay }}" placeholder="dd/mm/yyyy" autocomplete="off" required>
+                <input id="cpr_to" class="odoo-input rpt-date-input" type="text" name="to" value="{{ $toDisplay }}" placeholder="DD/MM/YYYY" autocomplete="off" required>
             </label>
             <label class="cashbook-field cashbook-field-wide" for="cpr_customer">
                 <span>Customer Name</span>

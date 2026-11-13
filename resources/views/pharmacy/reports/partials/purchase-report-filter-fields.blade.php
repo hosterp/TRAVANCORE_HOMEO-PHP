@@ -5,11 +5,11 @@
     <div class="pr-col">
         <div class="pr-field">
             <label for="pr-date-from">Date From</label>
-            <input id="pr-date-from" class="rpt-date-input" type="text" name="date_from" value="{{ $fmtDate($f['date_from'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
+            <input id="pr-date-from" class="rpt-date-input" type="text" name="date_from" value="{{ $fmtDate($f['date_from'] ?? '') }}" placeholder="DD/MM/YYYY" autocomplete="off">
         </div>
         <div class="pr-field">
             <label for="pr-date-to">Date To</label>
-            <input id="pr-date-to" class="rpt-date-input" type="text" name="date_to" value="{{ $fmtDate($f['date_to'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
+            <input id="pr-date-to" class="rpt-date-input" type="text" name="date_to" value="{{ $fmtDate($f['date_to'] ?? '') }}" placeholder="DD/MM/YYYY" autocomplete="off">
         </div>
         <div class="pr-field">
             <label for="pr-product">Product</label>
