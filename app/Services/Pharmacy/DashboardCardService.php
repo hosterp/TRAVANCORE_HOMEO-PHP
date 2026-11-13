@@ -7,6 +7,7 @@ use App\Models\CustomerInvoice;
 use App\Models\EntryStock;
 use App\Models\PartnerPayment;
 use App\Models\PharmacyHomeCard;
+use App\Models\SupplierInvoice;
 use App\Support\PharmacyOffice;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -122,20 +123,50 @@ class DashboardCardService
     }
 
     /**
-     * Yesterday's "You Got" (paid invoice totals) and "You Gave" (outstanding balance of unpaid bills),
-     * matching FlutterApiService::getNetAmountYesterday().
+     * Customer paid invoice total for the report date (main Net Amount card value).
+     */
+    public function customerPaidTotalYesterday(?string $date = null): float
+    {
+        $date = $date ? Carbon::parse($date)->toDateString() : Carbon::yesterday()->toDateString();
+
+        $resolve = function () use ($date): float {
+            return round((float) $this->baseCustomerInvoices()
+                ->whereDate('invoice_date', $date)
+                ->where('payment_state', 'paid')
+                ->sum('total'), 2);
+        };
+
+        if (app()->runningUnitTests()) {
+            return $resolve();
+        }
+
+        return (float) Cache::remember(
+            'pharmacy.dashboard.net_amount.paid.'.$date,
+            self::KPI_CACHE_SECONDS,
+            $resolve,
+        );
+    }
+
+    /**
+     * Report-date Sale Report totals:
+     * - You Gave (Not Paid): unpaid supplier bill balances
+     * - You Got (Pending): pending customer payment balances
+     * Main Net Amount card uses customerPaidTotalYesterday() (customer paid total).
      *
-     * @return array{report_date: string, you_got: float, you_gave: float}
+     * @return array{report_date: string, you_got: float, you_gave: float, paid_total: float}
      */
     public function netAmountYesterdayBreakdown(?string $date = null): array
     {
         $date = $date ? Carbon::parse($date)->toDateString() : Carbon::yesterday()->toDateString();
 
         $resolve = function () use ($date): array {
-            $base = $this->baseCustomerInvoices()->whereDate('invoice_date', $date);
+            $youGave = SupplierInvoice::query()
+                ->whereDate('invoice_date', $date)
+                ->where('state', 'posted')
+                ->sum('balance');
 
-            $youGot = (clone $base)->where('payment_state', 'paid')->sum('total');
-            $youGave = (clone $base)
+            $youGot = $this->baseCustomerInvoices()
+                ->whereDate('invoice_date', $date)
                 ->where(function ($q) {
                     $q->whereNull('payment_state')
                         ->orWhereNotIn('payment_state', ['paid', 'in_payment', 'reversed']);
@@ -146,6 +177,7 @@ class DashboardCardService
                 'report_date' => $date,
                 'you_got' => round((float) $youGot, 2),
                 'you_gave' => round((float) $youGave, 2),
+                'paid_total' => $this->customerPaidTotalYesterday($date),
             ];
         };
 
@@ -153,7 +185,7 @@ class DashboardCardService
             return $resolve();
         }
 
-        /** @var array{report_date: string, you_got: float, you_gave: float} $cached */
+        /** @var array{report_date: string, you_got: float, you_gave: float, paid_total: float} $cached */
         $cached = Cache::remember(
             'pharmacy.dashboard.net_amount.'.$date,
             self::KPI_CACHE_SECONDS,
@@ -239,15 +271,7 @@ class DashboardCardService
         $upper = strtoupper($name);
 
         if (str_contains($upper, 'NET AMOUNT')) {
-            $yesterday = Carbon::yesterday()->toDateString();
-            $total = $this->baseCustomerInvoices()
-                ->whereDate('invoice_date', $yesterday)
-                ->where('state', 'posted')
-                ->whereIn('payment_state', ['paid', 'in_payment'])
-                ->where('payment_mode', '!=', 'credit')
-                ->sum('total');
-
-            return '₹ '.number_format((float) $total, 2);
+            return '₹ '.number_format($this->customerPaidTotalYesterday(), 2);
         }
         if (str_contains($upper, 'PAYMENT BOOK') || (str_contains($upper, 'PAYMENT HISTORY') && ! str_contains($upper, 'CREDIT'))) {
             return (string) $this->baseCustomerInvoices()->count();
@@ -305,7 +329,7 @@ class DashboardCardService
             return route('customer-invoices.index', ['include_b2b' => 1]);
         }
         if (str_contains($upper, 'NET AMOUNT')) {
-            return route('customer-invoices.index');
+            return route('reports.net-amount');
         }
         if (str_contains($upper, 'UNPAID DUES')) {
             return route('unpaid-dues.index');

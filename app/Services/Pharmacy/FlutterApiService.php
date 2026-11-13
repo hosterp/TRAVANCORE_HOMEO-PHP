@@ -365,23 +365,10 @@ class FlutterApiService
         $section = strtolower(trim((string) ($filters['section'] ?? $filters['type'] ?? 'all')));
         $includeDetails = filter_var($filters['include_details'] ?? true, FILTER_VALIDATE_BOOLEAN);
 
-        $base = CustomerInvoice::query()
-            ->with('customer:id,name')
-            ->where('is_holding_invoice', false)
-            ->where('is_packing_invoice', false)
-            ->where('is_quotation_invoice', false)
-            ->whereDate('invoice_date', $date);
-
-        $youGot = (clone $base)->where('payment_state', 'paid')->get();
-        $youGave = (clone $base)
-            ->where(function ($q) {
-                $q->whereNull('payment_state')
-                    ->orWhereNotIn('payment_state', ['paid', 'in_payment', 'reversed']);
-            })
-            ->get();
-
-        $netPaid = round((float) $youGot->sum('total'), 2);
-        $pendingGot = round((float) $youGave->sum('balance'), 2);
+        $breakdown = $this->dashboard->netAmountYesterdayBreakdown($date);
+        $youGaveAmount = $breakdown['you_gave'];
+        $youGotAmount = $breakdown['you_got'];
+        $paidTotal = $breakdown['paid_total'];
 
         $card = collect($this->dashboard->getCards())
             ->first(fn ($c) => str_contains(strtoupper((string) ($c['name'] ?? '')), 'NET AMOUNT'));
@@ -389,19 +376,37 @@ class FlutterApiService
         $summary = [
             'card_name' => 'Net Amount (Yesterday)',
             'report_date' => $date,
-            'net_amount' => $netPaid,
-            'amount_display' => $card['count_display'] ?? ('₹ '.number_format($netPaid, 2)),
-            'you_got_paid' => $pendingGot,
-            'you_gave_paid' => $pendingGot,
-            'you_got_paid_total' => $netPaid,
-            'you_gave_paid_total' => 0.0,
+            'net_amount' => $paidTotal,
+            'amount_display' => $card['count_display'] ?? ('₹ '.number_format($paidTotal, 2)),
+            'you_got_paid' => $youGotAmount,
+            'you_gave_paid' => $youGaveAmount,
+            'you_got_paid_total' => $paidTotal,
+            'you_gave_paid_total' => $youGaveAmount,
         ];
 
         if ($section === 'summary') {
             return $summary;
         }
 
-        $mapInvoice = fn (CustomerInvoice $inv) => [
+        $youGot = CustomerInvoice::query()
+            ->with('customer:id,name')
+            ->where('is_holding_invoice', false)
+            ->where('is_packing_invoice', false)
+            ->where('is_quotation_invoice', false)
+            ->whereDate('invoice_date', $date)
+            ->where(function ($q) {
+                $q->whereNull('payment_state')
+                    ->orWhereNotIn('payment_state', ['paid', 'in_payment', 'reversed']);
+            })
+            ->get();
+
+        $youGave = SupplierInvoice::query()
+            ->with('supplier:id,name')
+            ->whereDate('invoice_date', $date)
+            ->where('state', 'posted')
+            ->get();
+
+        $mapCustomerInvoice = fn (CustomerInvoice $inv) => [
             'id' => $inv->id,
             'invoice_number' => $inv->invoice_number,
             'customer_name' => $inv->customer?->name,
@@ -411,9 +416,19 @@ class FlutterApiService
             'payment_state' => $inv->payment_state,
         ];
 
+        $mapSupplierBill = fn (SupplierInvoice $inv) => [
+            'id' => $inv->id,
+            'invoice_number' => $inv->displayNumber(),
+            'supplier_name' => $inv->supplier?->name,
+            'invoice_date' => $inv->invoice_date?->toDateString(),
+            'total' => (float) $inv->total,
+            'balance' => (float) ($inv->balance ?? $inv->total ?? 0),
+            'state' => $inv->state,
+        ];
+
         $details = [
-            'you_got_invoices' => $includeDetails ? $youGot->map($mapInvoice)->values()->all() : [],
-            'you_gave_bills' => $includeDetails ? $youGave->map($mapInvoice)->values()->all() : [],
+            'you_got_invoices' => $includeDetails ? $youGot->map($mapCustomerInvoice)->values()->all() : [],
+            'you_gave_bills' => $includeDetails ? $youGave->map($mapSupplierBill)->values()->all() : [],
         ];
 
         if ($section === 'you_got') {

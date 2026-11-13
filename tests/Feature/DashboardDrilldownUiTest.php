@@ -6,6 +6,8 @@ use App\Models\CustomerInvoice;
 use App\Models\PharmacyCustomer;
 use App\Models\PharmacyHomeCard;
 use App\Models\PharmacyResponsible;
+use App\Models\PharmacySupplier;
+use App\Models\SupplierInvoice;
 use App\Models\User;
 use App\Services\Pharmacy\DashboardCardService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -49,23 +51,41 @@ class DashboardDrilldownUiTest extends TestCase
         $before = $service->netAmountYesterdayBreakdown();
         $yesterday = now()->subDay()->toDateString();
 
-        $this->makeInvoice([
+        $supplier = PharmacySupplier::query()->create([
+            'name' => 'Net Amt Supplier '.uniqid(),
+        ]);
+        SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'supplier_invoice_no' => 'SUP-'.uniqid(),
             'invoice_date' => $yesterday,
-            'total' => 500,
-            'balance' => 0,
-            'payment_state' => 'paid',
+            'state' => 'posted',
+            'total' => 400,
+            'balance' => 400,
+            'subtotal' => 400,
         ]);
         $this->makeInvoice([
             'invoice_date' => $yesterday,
-            'total' => 900,
-            'balance' => 300,
+            'total' => 1220,
+            'balance' => 1220,
             'payment_mode' => 'credit',
             'payment_state' => 'not_paid',
         ]);
+        $this->makeInvoice([
+            'invoice_date' => $yesterday,
+            'total' => 5020,
+            'balance' => 0,
+            'payment_state' => 'paid',
+        ]);
 
         $after = $service->netAmountYesterdayBreakdown();
-        $this->assertEqualsWithDelta(500.0, $after['you_got'] - $before['you_got'], 0.001);
-        $this->assertEqualsWithDelta(300.0, $after['you_gave'] - $before['you_gave'], 0.001);
+        $this->assertEqualsWithDelta(1220.0, $after['you_got'] - $before['you_got'], 0.001);
+        $this->assertEqualsWithDelta(400.0, $after['you_gave'] - $before['you_gave'], 0.001);
+        $this->assertEqualsWithDelta(5020.0, $after['paid_total'] - $before['paid_total'], 0.001);
+        $this->assertEqualsWithDelta(
+            5020.0,
+            $service->customerPaidTotalYesterday($yesterday) - $before['paid_total'],
+            0.001,
+        );
 
         PharmacyHomeCard::query()->delete();
         PharmacyHomeCard::query()->create(['name' => 'Net Amount (Yesterday)', 'sequence' => 1]);
@@ -74,6 +94,7 @@ class DashboardDrilldownUiTest extends TestCase
         $response->assertOk();
         $response->assertSee('You Gave');
         $response->assertSee('You Got');
+        $response->assertSee('₹ '.number_format($after['paid_total'], 2));
         $response->assertSee('₹ '.number_format($after['you_got'], 2));
         $response->assertSee('₹ '.number_format($after['you_gave'], 2));
     }
@@ -92,6 +113,7 @@ class DashboardDrilldownUiTest extends TestCase
             route('customer-invoices.index'),
             route('partner-payments.index'),
             route('cheque-entries.index', ['filter' => 'today_clearance']),
+            route('reports.net-amount'),
         ] as $url) {
             $response = $this->get($url);
             $response->assertOk();

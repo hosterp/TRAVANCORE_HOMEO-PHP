@@ -40,6 +40,7 @@ use App\Http\Controllers\Pharmacy\GstTaxReportController;
 use App\Http\Controllers\Pharmacy\HoldingInvoiceController;
 use App\Http\Controllers\Pharmacy\InvoiceHistoryController;
 use App\Http\Controllers\Pharmacy\MonthlyAttendanceReportController;
+use App\Http\Controllers\Pharmacy\NetAmountReportController;
 use App\Http\Controllers\Pharmacy\PackingSlipController;
 use App\Http\Controllers\Pharmacy\ProductSearchController;
 use App\Http\Controllers\Pharmacy\PurchaseOrderController;
@@ -259,6 +260,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/sales/excel', [SalesReportController::class, 'excel'])->name('reports.sales.excel');
     Route::get('/reports/sales/pdf', [SalesReportController::class, 'pdf'])->name('reports.sales.pdf');
     Route::get('/reports/sales/csv', [SalesReportController::class, 'csv'])->name('reports.sales.csv');
+    Route::get('/reports/net-amount', [NetAmountReportController::class, 'index'])->name('reports.net-amount');
+    Route::get('/reports/net-amount/{bucket}', [NetAmountReportController::class, 'details'])
+        ->whereIn('bucket', ['you_gave', 'you_got'])
+        ->name('reports.net-amount.details');
     Route::get('/reports/expense-book', [ReportController::class, 'expenseBook'])->name('reports.expense-book');
     Route::get('/reports/expense-types', [ReportController::class, 'expenseTypes'])->name('reports.expense-types');
     Route::get('/reports/customer-invoices', [ReportController::class, 'customerInvoices'])->name('reports.customer-invoices');
