@@ -850,10 +850,12 @@ class CustomerInvoiceController extends Controller
             $header['billed_by'] = $request->user()->id;
         }
 
+        // Picking a customer decides the bill type; with no customer yet the flag is
+        // left alone so a new B2B draft does not fall out of the B2B list on first save.
         $customerId = $header['pharmacy_customer_id'] ?? null;
-        $header['is_b2b_invoice'] = $customerId
-            ? (bool) PharmacyCustomer::query()->whereKey($customerId)->value('is_b2b')
-            : false;
+        if ($customerId) {
+            $header['is_b2b_invoice'] = (bool) PharmacyCustomer::query()->whereKey($customerId)->value('is_b2b');
+        }
 
         return $header;
     }

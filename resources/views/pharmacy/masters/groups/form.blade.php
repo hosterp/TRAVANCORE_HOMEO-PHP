@@ -309,6 +309,86 @@
         }
     }
 
+    /**
+     * Enter walks the product link row instead of submitting the form:
+     * Product → Potency → Packing → Company → Tax → HSN.
+     */
+    function nextFieldInRow(input) {
+        var row = input.closest ? input.closest('tr') : null;
+        if (!row) {
+            return null;
+        }
+        var fields = row.querySelectorAll('.js-master-combobox-search, input.odoo-input');
+        for (var i = 0; i < fields.length; i += 1) {
+            if (fields[i] === input) {
+                return fields[i + 1] || null;
+            }
+        }
+        return null;
+    }
+
+    function focusField(field) {
+        field.focus();
+        if (typeof field.select === 'function') {
+            field.select();
+        }
+    }
+
+    /**
+     * Walks the header fields in DOM order: Group → Type → HSN → Tax.
+     */
+    function bindFieldEnterWalk(container, selector) {
+        if (!container) {
+            return;
+        }
+        container.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) {
+                return;
+            }
+            var fields = container.querySelectorAll(selector);
+            var index = Array.prototype.indexOf.call(fields, e.target);
+            if (index < 0 || index >= fields.length - 1) {
+                return;
+            }
+            // Do not submit while there is still a field to fill.
+            e.preventDefault();
+            window.setTimeout(function () {
+                focusField(fields[index + 1]);
+            }, 0);
+        }, true);
+    }
+
+    function bindEnterWalk(tableId) {
+        var table = document.getElementById(tableId);
+        if (!table) {
+            return;
+        }
+        // Capture phase: the combobox stops propagation once it picks a suggestion,
+        // so a bubbling listener would never see that Enter.
+        table.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) {
+                return;
+            }
+            var target = e.target;
+            if (!target || !target.matches || !target.matches('.js-master-combobox-search, input.odoo-input')) {
+                return;
+            }
+            var next = nextFieldInRow(target);
+            if (!next) {
+                return;
+            }
+            // Stop the browser's implicit submit; the combobox pick still runs after this.
+            e.preventDefault();
+            window.setTimeout(function () {
+                focusField(next);
+            }, 0);
+        }, true);
+    }
+
+    bindFieldEnterWalk(document.querySelector('.odoo-form-group-grid'), 'input.odoo-input, select.odoo-input');
+    bindEnterWalk('product-links-table');
+    bindEnterWalk('potency-links-table');
+
     function bindRemove(root) {
         (root || document).querySelectorAll('.js-remove-row').forEach(function (btn) {
             btn.onclick = function () {
