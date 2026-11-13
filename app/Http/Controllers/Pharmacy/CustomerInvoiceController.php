@@ -544,7 +544,7 @@ class CustomerInvoiceController extends Controller
 
         if ($paid->is_debit_note) {
             return redirect()
-                ->route('debit-notes.index')
+                ->route('debit-notes.show', $paid)
                 ->with('status', 'Debit note payment registered. Status is Paid.');
         }
 

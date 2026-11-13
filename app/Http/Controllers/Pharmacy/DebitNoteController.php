@@ -121,6 +121,24 @@ class DebitNoteController extends CustomerInvoiceController
 
     public function update(Request $request, CustomerInvoice $debit_note): RedirectResponse
     {
+        // Pay (F12) posts pay_after_save on this form. Posted unpaid notes still need Pay
+        // without rewriting lines (update is otherwise blocked for posted).
+        if ($request->boolean('pay_after_save') && $debit_note->state === 'posted') {
+            $fresh = $debit_note->fresh('lines') ?? $debit_note;
+            $balance = round((float) ($fresh->balance ?? $fresh->total ?? 0), 2);
+            if ($balance > 0) {
+                $request->merge([
+                    'payment_amount' => $balance,
+                    'cash_given' => $request->input('cash_given', $balance),
+                    'payment_mode' => $request->input('payment_mode', $fresh->payment_mode ?: 'cash'),
+                    'payment_date' => $request->input('payment_date', now()->toDateString()),
+                    'payment_ref' => $request->input('payment_ref', $fresh->displayNumber()),
+                ]);
+            }
+
+            return $this->pay($request, $fresh);
+        }
+
         if ($debit_note->state === 'posted' || $debit_note->state === 'cancelled') {
             return back()->withErrors(['state' => 'This debit note cannot be edited.']);
         }
@@ -141,10 +159,31 @@ class DebitNoteController extends CustomerInvoiceController
             'invoice_amount' => (float) $recalculated->total,
         ]);
 
+        // F12 / Pay password: save debit note, then register payment → Status Paid.
+        if ($request->boolean('pay_after_save')) {
+            $fresh = $debit_note->fresh('lines') ?? $debit_note;
+            $balance = round((float) ($fresh->balance ?? $fresh->total ?? 0), 2);
+            if ($balance > 0) {
+                $request->merge([
+                    'payment_amount' => $balance,
+                    'cash_given' => $request->input('cash_given', $balance),
+                    'payment_mode' => $request->input('payment_mode', $fresh->payment_mode ?: 'cash'),
+                    'payment_date' => $request->input('payment_date', now()->toDateString()),
+                    'payment_ref' => $request->input('payment_ref', $fresh->displayNumber()),
+                ]);
+            }
+
+            return $this->pay($request, $fresh);
+        }
+
         $redirect = redirect()->route('debit-notes.edit', $debit_note)->with('status', 'Debit note saved.');
 
         if ($request->boolean('open_hold')) {
             return $redirect->with('open_hold', true);
+        }
+
+        if ($request->boolean('open_pay')) {
+            return $redirect->with('open_pay', true);
         }
 
         return $redirect;
@@ -174,13 +213,19 @@ class DebitNoteController extends CustomerInvoiceController
 
         $debit_note->update([
             'state' => 'posted',
-            'status' => 'posted',
+            'status' => $settledNow ? 'paid' : 'posted',
             'payment_state' => $settledNow ? 'paid' : 'not_paid',
             'balance' => $settledNow ? 0.0 : (float) $fresh->total,
         ]);
 
+        if ($settledNow) {
+            return redirect()
+                ->route('debit-notes.show', $debit_note)
+                ->with('status', 'Debit note posted. Status is Paid.');
+        }
+
         return redirect()->route('debit-notes.index')
-            ->with('status', $settledNow ? 'Debit note posted and paid.' : 'Debit note posted.');
+            ->with('status', 'Debit note posted.');
     }
 
     /**

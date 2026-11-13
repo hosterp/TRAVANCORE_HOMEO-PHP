@@ -46,6 +46,7 @@ class DebitNoteFormTest extends TestCase
             ->assertSee($invoice->invoice_number)
             ->assertSee('Draft')
             ->assertSee('Posted')
+            ->assertSee('Paid')
             ->assertSee('Cancelled')
             ->assertSee('Supplier')
             ->assertSee('id="invoice-supplier"', false)
@@ -57,7 +58,7 @@ class DebitNoteFormTest extends TestCase
             ->assertSee('id="source-supplier-invoice-search"', false)
             ->assertSee('autofocus', false)
             ->assertSee('name="pharmacy_supplier_id"', false)
-            ->assertDontSee('name="pharmacy_customer_id"', false)
+            ->assertDontSee('id="invoice-customer-combobox"', false)
             ->assertSee('Type supplier invoice number…')
             ->assertDontSee('<select name="source_customer_invoice_id"', false)
             ->assertDontSee('id="invoice-customer"', false)
@@ -83,10 +84,12 @@ class DebitNoteFormTest extends TestCase
             ->assertSee('customer-invoices/open-search', false)
             ->assertDontSee('Save As Hold Bill')
             ->assertDontSee('name="open_hold"', false)
-            ->assertSee('Post (F12)')
-            ->assertSee('js-open-debit-post-wizard', false)
-            ->assertSee('debit-post-password-wizard', false)
-            ->assertDontSee('formaction="'.route('debit-notes.post', $invoice).'"', false)
+            ->assertSee('Pay (F12)')
+            ->assertSee('id="btn-pay-invoice"', false)
+            ->assertDontSee('Post (F12)')
+            ->assertDontSee('js-open-debit-post-wizard', false)
+            ->assertDontSee('debit-post-password-wizard', false)
+            ->assertDontSee('btn-debit-post-invoice', false)
             ->assertSee('delete-selected-line', false)
             ->assertSee('findLineRowToDelete', false)
             ->assertSee('>Remark</td>', false)
@@ -309,7 +312,7 @@ class DebitNoteFormTest extends TestCase
             ->assertSee('Supplier Name');
     }
 
-    public function test_debit_note_post_requires_staff_password_and_returns_to_tree(): void
+    public function test_debit_note_cash_pay_sets_paid_without_post_button(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -321,26 +324,39 @@ class DebitNoteFormTest extends TestCase
             'invoice_date' => now()->toDateString(),
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
-            'state' => 'draft',
-            'status' => 'draft',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
             'is_debit_note' => true,
             'total' => 100,
+            'balance' => 100,
+            'invoice_number' => 'DR/CASH'.uniqid(),
         ]);
 
-        $this->post(route('debit-notes.post', $invoice), [
-            'password' => 'wrong',
-        ])->assertSessionHasErrors('password');
+        $this->get(route('debit-notes.edit', $invoice))
+            ->assertOk()
+            ->assertSee('Pay (F12)')
+            ->assertDontSee('Post (F12)')
+            ->assertDontSee('js-open-debit-post-wizard', false);
 
-        $this->assertSame('draft', $invoice->fresh()->state);
+        $this->post(route('customer-invoices.pay', $invoice), [
+            'payment_amount' => 100,
+            'payment_mode' => 'cash',
+            'cash_given' => 100,
+            'payment_date' => now()->toDateString(),
+            'staff_password' => 'staff123',
+        ])->assertRedirect(route('debit-notes.show', $invoice));
 
-        $this->post(route('debit-notes.post', $invoice), [
-            'password' => 'staff123',
-        ])->assertRedirect(route('debit-notes.index'));
+        $paid = $invoice->fresh();
+        $this->assertSame('posted', $paid->state);
+        $this->assertSame('paid', $paid->payment_state);
+        $this->assertSame('paid', $paid->status);
+        $this->assertSame(0.0, (float) $paid->balance);
 
-        $posted = $invoice->fresh();
-        $this->assertSame('posted', $posted->state);
-        $this->assertSame('paid', $posted->payment_state);
-        $this->assertSame(0.0, (float) $posted->balance);
+        $this->get(route('debit-notes.show', $invoice))
+            ->assertOk()
+            ->assertSee('data-status-badge="paid"', false)
+            ->assertSee('Status is Paid', false);
 
         $this->get(route('debit-notes.index'))
             ->assertOk()
@@ -376,6 +392,7 @@ class DebitNoteFormTest extends TestCase
         $this->get(route('debit-notes.edit', $invoice))
             ->assertOk()
             ->assertSee('Pay (F12)')
+            ->assertSee('Paid')
             ->assertSee('pay-modal-form', false);
 
         $this->post(route('customer-invoices.pay', $invoice), [
@@ -383,16 +400,136 @@ class DebitNoteFormTest extends TestCase
             'payment_mode' => 'cash',
             'payment_date' => now()->toDateString(),
             'staff_password' => 'staff123',
-        ])->assertRedirect(route('debit-notes.index'));
+        ])->assertRedirect(route('debit-notes.show', $invoice));
 
         $paid = $invoice->fresh();
         $this->assertSame('paid', $paid->payment_state);
+        $this->assertSame('paid', $paid->status);
         $this->assertSame(0.0, (float) $paid->balance);
+
+        $this->get(route('debit-notes.show', $invoice))
+            ->assertOk()
+            ->assertSee('data-status-badge="paid"', false)
+            ->assertSee('Status is Paid', false);
 
         $this->get(route('debit-notes.index'))
             ->assertOk()
             ->assertSee('ci-row-paid', false)
             ->assertSee($paid->displayNumber(), false);
+    }
+
+    public function test_debit_note_pay_after_save_from_form_sets_paid_status(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create([
+            'name' => 'DN PayAfter Supplier '.uniqid(),
+        ]);
+        $group = PharmacyGroup::query()->create([
+            'name' => 'DN PayAfter Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'DN PayAfter Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'DN PayAfter Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'DN PayAfter Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'DN PayAfter Med '.uniqid(),
+            'can_be_sold' => true,
+            'pharmacy_group_id' => $group->id,
+        ]);
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_debit_note' => true,
+            'total' => 0,
+            'balance' => 0,
+            'invoice_number' => 'DR/PAS'.uniqid(),
+        ]);
+
+        $this->put(route('debit-notes.update', $invoice), [
+            'pharmacy_supplier_id' => $supplier->id,
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'expense' => 0,
+            'pay_after_save' => '1',
+            'staff_password' => 'staff123',
+            'payment_amount' => 110,
+            'cash_given' => 110,
+            'payment_date' => now()->toDateString(),
+            'lines' => [[
+                'medicine_id' => $medicine->id,
+                'potency_id' => $potency->id,
+                'company_id' => $company->id,
+                'packing_id' => $packing->id,
+                'group_id' => $group->id,
+                'qty' => 1,
+                'mrp' => 110,
+                'discount_percent' => 0,
+                'tax_percent' => 5,
+            ]],
+        ])->assertRedirect(route('debit-notes.show', $invoice));
+
+        $paid = $invoice->fresh();
+        $this->assertSame('posted', $paid->state);
+        $this->assertSame('paid', $paid->payment_state);
+        $this->assertSame('paid', $paid->status);
+        $this->assertEqualsWithDelta(0.0, (float) $paid->balance, 0.01);
+
+        $this->get(route('debit-notes.show', $invoice))
+            ->assertOk()
+            ->assertSee('data-status-badge="paid"', false);
+    }
+
+    public function test_debit_note_posted_pay_after_save_sets_paid_status(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create([
+            'name' => 'DN PostedPay Supplier '.uniqid(),
+        ]);
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+            'is_debit_note' => true,
+            'total' => 150,
+            'balance' => 150,
+            'invoice_number' => 'DR/PP'.uniqid(),
+        ]);
+
+        $this->put(route('debit-notes.update', $invoice), [
+            'pay_after_save' => '1',
+            'staff_password' => 'staff123',
+            'payment_amount' => 150,
+            'payment_mode' => 'cash',
+            'cash_given' => 150,
+            'payment_date' => now()->toDateString(),
+        ])->assertRedirect(route('debit-notes.show', $invoice));
+
+        $paid = $invoice->fresh();
+        $this->assertSame('paid', $paid->payment_state);
+        $this->assertSame('paid', $paid->status);
+        $this->assertSame(0.0, (float) $paid->balance);
     }
 
     public function test_debit_note_product_search_and_expense_note_persist_on_save(): void

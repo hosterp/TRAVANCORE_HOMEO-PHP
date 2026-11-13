@@ -530,6 +530,9 @@ class CustomerInvoiceService
                 // Full settlement — tree/list Balance must read 0 after Pay.
                 $invoice->balance = 0;
                 $invoice->payment_state = 'paid';
+                if ($invoice->is_debit_note) {
+                    $invoice->status = 'paid';
+                }
             } else {
                 $invoice->balance = $newBalance;
                 $invoice->payment_state = 'partially_paid';

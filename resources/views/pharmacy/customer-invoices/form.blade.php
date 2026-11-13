@@ -1025,8 +1025,11 @@
                 <div class="cci-topbar-right">
                     <div class="cci-status">
                         @if ($isReturnNoteForm)
-                            <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                            <span class="cci-status-pill {{ $invoiceState === 'posted' ? 'is-active' : '' }}">Posted</span>
+                            <span class="cci-status-pill {{ $invoiceState === 'draft' && ! $isPaidInvoice ? 'is-active' : '' }}">Draft</span>
+                            <span class="cci-status-pill {{ in_array($invoiceState, ['posted', 'open'], true) && ! $isPaidInvoice ? 'is-active' : '' }}">Posted</span>
+                            @if ($isDebitNoteForm)
+                                <span class="cci-status-pill {{ $isPaidInvoice ? 'is-active' : '' }}">Paid</span>
+                            @endif
                             <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
                         @elseif ($isPackingForm)
                             <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
@@ -1132,14 +1135,6 @@
                             class="btn-primary js-open-credit-post-wizard"
                             id="btn-credit-post-invoice"
                             title="Confirm staff password to post this credit note (F12)"
-                        >Post (F12)</button>
-                    @endif
-                    @if ($isDebitNoteForm && $invoice->exists && $invoiceState === 'draft' && ! $isFormReadonly)
-                        <button
-                            type="button"
-                            class="btn-primary js-open-debit-post-wizard"
-                            id="btn-debit-post-invoice"
-                            title="Confirm staff password to post this debit note (F12)"
                         >Post (F12)</button>
                     @endif
                     @if ($canPrintInvoice)
@@ -1811,15 +1806,6 @@
             'submitLabel' => 'Post',
         ])
     @endif
-    @if ($isDebitNoteForm && $invoice->exists && $invoiceState === 'draft')
-        @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
-            'wizardId' => 'debit-post-password-wizard',
-            'title' => 'Post Debit Note',
-            'formId' => 'debit-post-password-form',
-            'action' => route('debit-notes.post', $invoice),
-            'submitLabel' => 'Post',
-        ])
-    @endif
     @if ($canImportHoldingToInvoice)
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'holding-import-password-wizard',
@@ -2436,11 +2422,6 @@
         var creditPostBtn = document.querySelector('.js-open-credit-post-wizard');
         if (creditPostBtn && !creditPostBtn.disabled) {
             creditPostBtn.click();
-            return;
-        }
-        var debitPostBtn = document.querySelector('.js-open-debit-post-wizard');
-        if (debitPostBtn && !debitPostBtn.disabled) {
-            debitPostBtn.click();
         }
     }
 
@@ -7542,7 +7523,6 @@
     bindPasswordWizard('.js-open-cancel-wizard', 'cancel-password-wizard');
     bindPasswordWizard('.js-open-verify-wizard', 'verify-password-wizard');
     bindPasswordWizard('.js-open-credit-post-wizard', 'credit-post-password-wizard');
-    bindPasswordWizard('.js-open-debit-post-wizard', 'debit-post-password-wizard');
     bindPasswordWizard('.js-open-holding-import-wizard', 'holding-import-password-wizard');
     bindPasswordWizard('.js-open-credit-import-wizard', 'credit-import-password-wizard');
     bindPasswordWizard('.js-open-holding-f12-wizard', 'holding-f12-password-wizard');
