@@ -34,6 +34,7 @@
     table.party-meta th,
     table.party-meta td,
     table.items th,
+    table.items td,
     table.items td.l,
     table.items td.product,
     table.tax th,
@@ -43,17 +44,19 @@
         font-weight: bold !important;
     }
 
+    /* Table headers + line cells — bold 14px */
+    table.items th,
+    table.items td {
+        font-size: 14px !important;
+        font-weight: bold !important;
+    }
+
     /* Bold — address / GST / DL header lines (same weight as company block) */
     .header .line,
     .header .gst,
     .top-dl,
     .top-dl span {
         font-weight: bold !important;
-    }
-
-    /* Regular — numeric / non-product table cells */
-    table.items td:not(.l):not(.product) {
-        font-weight: 400 !important;
     }
 
     .header h1,

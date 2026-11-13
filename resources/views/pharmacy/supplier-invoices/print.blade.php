@@ -220,11 +220,11 @@
             border-bottom: 1px solid #000;
             border-left: 1px solid #000;
             border-right: none;
-            font-size: 8px;
+            font-size: 14px;
             font-weight: bold;
             text-align: center;
             padding: 2px 1px;
-            height: 20px;
+            height: 22px;
             vertical-align: middle;
             line-height: 1.05;
             background-color: #fff !important;
@@ -238,10 +238,10 @@
             border-bottom: none;
             border-left: 1px solid #000;
             border-right: none;
-            font-size: 9px;
-            font-weight: 400;
+            font-size: 14px !important;
+            font-weight: bold !important;
             padding: 0 2px;
-            height: 5.5mm;
+            height: 7mm;
             vertical-align: middle;
             overflow: hidden;
             white-space: nowrap;
@@ -256,7 +256,7 @@
         table.items tbody tr.item td { border-bottom: none; }
         table.items tbody tr.fill td {
             border-bottom: none;
-            height: 5.5mm;
+            height: 7mm;
             vertical-align: middle;
         }
         table.items .c { text-align: center; }

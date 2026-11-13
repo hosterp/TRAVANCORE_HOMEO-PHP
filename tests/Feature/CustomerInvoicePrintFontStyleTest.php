@@ -83,6 +83,8 @@ class CustomerInvoicePrintFontStyleTest extends TestCase
         $response->assertSee('SACHIVOTHAMAPURAM PO');
         $response->assertSee('font-size: 18px', false);
         $response->assertSee('table.items td.l', false);
+        $response->assertSee('table.items td', false);
+        $response->assertSee('font-size: 14px', false);
         $response->assertSee('table.party-meta td', false);
         $response->assertSee('.title span', false);
         $response->assertDontSee('text-decoration: underline', false);

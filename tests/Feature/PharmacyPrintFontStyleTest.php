@@ -50,6 +50,8 @@ class PharmacyPrintFontStyleTest extends TestCase
         $this->assertStringContainsString('text-transform: uppercase', $partial);
         $this->assertStringContainsString('.title span', $partial);
         $this->assertStringContainsString('table.items td.l', $partial);
+        $this->assertStringContainsString('table.items td', $partial);
+        $this->assertStringContainsString('font-size: 14px', $partial);
         $this->assertStringContainsString('.header .line', $partial);
         $this->assertStringContainsString('.header .gst', $partial);
     }
@@ -113,6 +115,7 @@ class PharmacyPrintFontStyleTest extends TestCase
         $response->assertSee('pharmacy-print-odoo-font', false);
         $response->assertSee('table.party-meta td', false);
         $response->assertSee('table.items td.l', false);
+        $response->assertSee('font-size: 14px', false);
         $response->assertSee('font-weight: bold', false);
         $response->assertSee('font-family: Arial, "Liberation Sans"', false);
     }
