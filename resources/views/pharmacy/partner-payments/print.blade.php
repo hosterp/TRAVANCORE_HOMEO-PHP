@@ -12,22 +12,19 @@
     $paymentMode = ucfirst((string) ($payment->payment_mode ?? 'cash'));
     $receivedAmount = round((float) $payment->received_amount, 2);
 
-    // Narration rows: paid/selected lines when present; otherwise all customer bills.
-    $paidLines = $payment->lines
-        ->filter(fn ($line) => (bool) $line->selected && (float) $line->amount_to_pay > 0.004)
-        ->values();
-    $lines = $paidLines->isNotEmpty() ? $paidLines : $payment->lines->values();
+    // Show every bill on the payment so the table matches Grand Total / Balance.
+    $lines = $payment->lines->values();
 
     // Grand Total = full customer bill total on this payment (all line totals).
-    $grandTotal = round((float) $payment->lines->sum('total'), 2);
+    $grandTotal = round((float) $lines->sum('total'), 2);
     if ($grandTotal <= 0) {
         $grandTotal = $receivedAmount;
     }
 
-    $balanceTotal = round((float) $payment->lines->sum(
+    $balanceTotal = round((float) $lines->sum(
         fn ($line) => (float) ($line->selected ? $line->balance_after : $line->balance_due)
     ), 2);
-    if ($payment->lines->isEmpty()) {
+    if ($lines->isEmpty()) {
         $balanceTotal = max(0, round($grandTotal - $receivedAmount, 2));
     }
 
@@ -38,7 +35,8 @@
     }
 
     $pdfMode = $pdfMode ?? false;
-    $minRows = max(6, $lines->count());
+    // One trailing blank row like Odoo; do not pad with many empty lines.
+    $minRows = max($lines->count() + 1, 2);
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -77,15 +75,6 @@
             max-width: 210mm;
             margin: 0 auto;
             padding: 2mm;
-        }
-
-        .top-dl {
-            display: flex;
-            justify-content: space-between;
-            font-size: 10px;
-            font-weight: 700;
-            margin-bottom: 2px;
-            padding: 0 2px;
         }
 
         .header-box {
@@ -226,11 +215,6 @@
 @endunless
 
 <div class="page">
-    <div class="top-dl">
-        <div>DLNO:4-01/20 C/2007/ADC-SZ</div>
-        <div>4-02/20 D/2007/ADC-SZ</div>
-    </div>
-
     <div class="header-box">
         <img src="{{ $logoSrc }}" alt="Logo">
         <h1>ATHURASRAMAM HOMOEO MEDICALS</h1>
@@ -277,13 +261,18 @@
         </thead>
         <tbody>
         @for ($i = 0; $i < $minRows; $i++)
-            @php $line = $lines->get($i); @endphp
+            @php
+                $line = $lines->get($i);
+                $lineBalance = $line
+                    ? (float) ($line->selected ? $line->balance_after : $line->balance_due)
+                    : 0;
+            @endphp
             <tr>
                 @if ($line)
                     <td class="l">{{ $line->invoice_number ?: ($line->invoice?->displayNumber() ?? '—') }}</td>
                     <td class="n">{{ number_format((float) $line->total, 2) }}</td>
                     <td class="n">{{ number_format((float) $line->amount_to_pay, 2) }}</td>
-                    <td class="n">{{ number_format((float) $line->balance_after, 2) }}</td>
+                    <td class="n">{{ number_format($lineBalance, 2) }}</td>
                 @else
                     <td class="l">&nbsp;</td>
                     <td class="n">&nbsp;</td>

@@ -60,6 +60,30 @@ class PartnerPaymentPrintTest extends TestCase
             'selected' => true,
         ]);
 
+        $invoiceTwo = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'A051',
+            'invoice_date' => '2026-09-09',
+            'total' => 330,
+            'balance' => 330,
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'payment_state' => 'not_paid',
+            'status' => 'posted',
+            'is_credit_customer' => true,
+        ]);
+
+        PartnerPaymentLine::query()->create([
+            'partner_payment_id' => $payment->id,
+            'customer_invoice_id' => $invoiceTwo->id,
+            'invoice_number' => 'A051',
+            'total' => 330,
+            'balance_due' => 330,
+            'amount_to_pay' => 0,
+            'balance_after' => 330,
+            'selected' => false,
+        ]);
+
         $html = $this->get(route('partner-payments.print', ['partner_payment' => $payment, 'html' => 1]));
         $html->assertOk();
         $html->assertSee('PAYMENT RECEIPT', false);
@@ -75,10 +99,16 @@ class PartnerPaymentPrintTest extends TestCase
         $html->assertSee('Amount Paid');
         $html->assertSee('Balance');
         $html->assertSee('A050');
+        $html->assertSee('A051');
+        $html->assertSee('330.00');
+        $html->assertSee('0.00');
         $html->assertSee('Grand Total');
-        $html->assertSee('2,118.00');
-        $html->assertSee('1,618.00');
+        $html->assertSee('2,448.00');
+        $html->assertSee('1,948.00');
         $html->assertSee('athurasramammedicals@gmail.com');
+        $html->assertSee('GSTNO : 32AGKPJ1493Q1ZX , DLNO: 4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ');
+        $html->assertDontSee('top-dl', false);
+        $html->assertDontSee('>DLNO:4-01/20 C/2007/ADC-SZ</div>', false);
         $html->assertSee(route('partner-payments.print', $payment), false);
 
         $show = $this->get(route('partner-payments.show', $payment));
