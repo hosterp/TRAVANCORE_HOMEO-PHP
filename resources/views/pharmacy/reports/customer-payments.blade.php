@@ -129,69 +129,104 @@
                 </datalist>
             </label>
             <div class="cashbook-actions">
-                <button class="btn-primary" type="submit" name="view" value="1">View</button>
-                <button class="btn-secondary" type="submit" name="print" value="1" formtarget="_blank">
+                <button
+                    class="btn-primary"
+                    type="submit"
+                    formaction="{{ route('reports.customer-payments.print') }}"
+                    name="html"
+                    value="1"
+                >View</button>
+                <button
+                    class="btn-secondary"
+                    type="submit"
+                    formaction="{{ route('reports.customer-payments.print') }}"
+                    formtarget="_blank"
+                >
                     <i class="fa fa-print"></i> Print
                 </button>
                 <a class="btn-cancel-pay" href="{{ route('partner-payments.index') }}">Cancel</a>
             </div>
         </div>
 
-        <div class="odoo-list-sheet cashbook-table-sheet">
+        @php
+            $reportRows = $printRows ?? [];
+            $reportTotals = $printTotals ?? [
+                'credit' => 0,
+                'cash' => 0,
+                'upi' => 0,
+                'cheque' => 0,
+                'card' => 0,
+                'total_bill_amount' => 0,
+                'paid_amount' => $paymentTotal,
+            ];
+            $fmtAmt = fn ($value) => number_format((float) $value, 1, '.', '');
+        @endphp
+
+        <div class="odoo-list-sheet cashbook-table-sheet customer-payment-report-sheet">
             <div class="table-scroll">
-                <table class="odoo-list-table cashbook-table">
+                <table class="odoo-list-table cashbook-table cpr-complete-table">
                     <thead>
                     <tr>
-                        <th>Receipt No</th>
+                        <th class="center">SL No</th>
                         <th>Date</th>
-                        <th>Customer</th>
-                        <th>Payment Mode</th>
+                        <th>Receipt No</th>
                         <th>User</th>
-                        <th>Status</th>
-                        <th class="num">Amount</th>
+                        <th>Customer Name</th>
+                        <th>Responsible Person</th>
+                        <th>Bill Number</th>
+                        <th class="num">Credit</th>
+                        <th class="num">Cash</th>
+                        <th class="num">UPI</th>
+                        <th class="num">Cheque</th>
+                        <th class="num">Card</th>
+                        <th class="num">Total Bill Amount</th>
+                        <th class="num">Paid Amount</th>
                     </tr>
                     </thead>
                     <tbody>
-                    @forelse ($rows as $row)
-                        @php
-                            $partner = trim(($row->customer?->name ?? '—').($row->customer?->place ? ', '.$row->customer->place : ''));
-                            $openRoute = $row->isDraft()
-                                ? route('partner-payments.edit', $row)
-                                : route('partner-payments.show', $row);
-                        @endphp
+                    @forelse ($reportRows as $index => $row)
                         <tr>
-                            <td class="cell-strong">
-                                <a class="odoo-row-link" href="{{ $openRoute }}">{{ $row->name }}</a>
-                            </td>
-                            <td>{{ $row->date?->format('d/m/Y') }}</td>
-                            <td>{{ $partner }}</td>
-                            <td>{{ ucfirst((string) $row->payment_mode) }}</td>
-                            <td>{{ $row->validated_by ?: '—' }}</td>
-                            <td>{{ ucfirst((string) $row->state) }}</td>
-                            <td class="num">₹ {{ number_format((float) $row->received_amount, 2) }}</td>
+                            <td class="center">{{ $index + 1 }}</td>
+                            <td>{{ $row['date'] }}</td>
+                            <td class="cell-strong">{{ $row['receipt_no'] }}</td>
+                            <td>{{ $row['user'] }}</td>
+                            <td>{{ $row['customer_name'] }}</td>
+                            <td>{{ $row['responsible'] }}</td>
+                            <td>{{ $row['bill_number'] }}</td>
+                            <td class="num">{{ $fmtAmt($row['credit']) }}</td>
+                            <td class="num">{{ $fmtAmt($row['cash']) }}</td>
+                            <td class="num">{{ $fmtAmt($row['upi']) }}</td>
+                            <td class="num">{{ $fmtAmt($row['cheque']) }}</td>
+                            <td class="num">{{ $fmtAmt($row['card']) }}</td>
+                            <td class="num">{{ $fmtAmt($row['total_bill_amount']) }}</td>
+                            <td class="num">{{ $fmtAmt($row['paid_amount']) }}</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="empty-row">No customer payments for the selected filters.</td>
+                            <td colspan="14" class="empty-row">No customer payments for the selected filters.</td>
                         </tr>
                     @endforelse
                     </tbody>
-                    @if ($rows->isNotEmpty())
-                        <tfoot>
-                        <tr>
-                            <td colspan="6"></td>
-                            <td class="num cashbook-subtotal">₹ {{ number_format($paymentTotal, 2) }}</td>
-                        </tr>
-                        </tfoot>
-                    @endif
+                    <tfoot>
+                    <tr>
+                        <td colspan="7" class="cpr-total-label">Total</td>
+                        <td class="num">{{ $fmtAmt($reportTotals['credit']) }}</td>
+                        <td class="num">{{ $fmtAmt($reportTotals['cash']) }}</td>
+                        <td class="num">{{ $fmtAmt($reportTotals['upi']) }}</td>
+                        <td class="num">{{ $fmtAmt($reportTotals['cheque']) }}</td>
+                        <td class="num">{{ $fmtAmt($reportTotals['card']) }}</td>
+                        <td class="num">{{ $fmtAmt($reportTotals['total_bill_amount']) }}</td>
+                        <td class="num">{{ $fmtAmt($reportTotals['paid_amount']) }}</td>
+                    </tr>
+                    </tfoot>
                 </table>
             </div>
         </div>
 
         <div class="cashbook-total-row">
             <div class="cashbook-total-box">
-                <span>Total :</span>
-                <strong>₹ {{ number_format($paymentTotal, 2) }}</strong>
+                <span>Total Paid :</span>
+                <strong>₹ {{ number_format((float) $reportTotals['paid_amount'], 2) }}</strong>
             </div>
         </div>
     </form>
@@ -207,6 +242,26 @@
 
 .customer-payment-report-filters .cashbook-field-wide {
     grid-column: span 2;
+}
+
+.customer-payment-report-sheet .cpr-complete-table {
+    min-width: 1100px;
+}
+
+.customer-payment-report-sheet .cpr-complete-table th,
+.customer-payment-report-sheet .cpr-complete-table td {
+    white-space: nowrap;
+    font-size: 0.78rem;
+}
+
+.customer-payment-report-sheet .cpr-complete-table th {
+    white-space: normal;
+    line-height: 1.2;
+}
+
+.customer-payment-report-sheet .cpr-total-label {
+    text-align: right;
+    font-weight: 700;
 }
 
 @media (max-width: 1100px) {
@@ -234,9 +289,3 @@
 }
 </style>
 @endpush
-
-@if (! empty($print))
-    @push('scripts')
-    <script>window.addEventListener('load', function () { window.print(); });</script>
-    @endpush
-@endif

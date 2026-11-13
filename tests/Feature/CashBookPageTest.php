@@ -57,6 +57,7 @@ class CashBookPageTest extends TestCase
         $response->assertSee('Payment Mode');
         $response->assertSee('View Collection');
         $response->assertSee('Print');
+        $response->assertSee(route('reports.cashbook.print'), false);
         $response->assertSee('Invoice');
         $response->assertSee('Partner');
         $response->assertSee('Credited');
@@ -67,5 +68,62 @@ class CashBookPageTest extends TestCase
         $response->assertSee('payment-tree-page', false);
         $response->assertSee('cashbook-field', false);
         $response->assertSee('Total :');
+    }
+
+    public function test_cashbook_collection_print_matches_odoo_layout(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local', 'name' => 'Cash Admin']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Cash Print Partner '.uniqid(),
+            'place' => 'Kottayam',
+            'is_credit_customer' => false,
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => '0006/2026-27',
+            'invoice_date' => now()->toDateString(),
+            'total' => 500,
+            'balance' => 0,
+            'payment_mode' => 'cash',
+            'state' => 'posted',
+            'payment_state' => 'paid',
+            'status' => 'paid',
+            'billed_by' => $user->id,
+            'is_holding_invoice' => false,
+            'is_packing_invoice' => false,
+            'is_quotation_invoice' => false,
+        ]);
+
+        $response = $this->get(route('reports.cashbook.print', [
+            'from' => now()->format('d/m/Y'),
+            'to' => now()->format('d/m/Y'),
+            'payment_mode' => 'cash',
+            'html' => 1,
+        ]));
+
+        $response->assertOk();
+        $response->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
+        $response->assertSee('SACHIVOTHAMAPURAM PO');
+        $response->assertSee('GSTIN');
+        $response->assertSee('Cashbook Collection');
+        $response->assertSee('Date From:');
+        $response->assertSee('Date To:');
+        $response->assertSee('Payment Mode: Cash');
+        $response->assertSee('Invoice');
+        $response->assertSee('Partner');
+        $response->assertSee('Payment Mode');
+        $response->assertSee('User');
+        $response->assertSee('Credited');
+        $response->assertSee('cashbook-detail', false);
+        $response->assertSee('#1a4d6e', false);
+        $response->assertSee($invoice->invoice_number);
+        $response->assertSee($customer->name);
+        $response->assertSee('₹ 500.00');
+        $response->assertSee('>Total<', false);
     }
 }
