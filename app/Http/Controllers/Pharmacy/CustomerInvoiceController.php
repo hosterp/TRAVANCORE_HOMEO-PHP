@@ -828,10 +828,11 @@ class CustomerInvoiceController extends Controller
                 ->limit(100)
                 ->get(['id', 'medicine_id', 'rack_id', 'batch', 'stock', 'hold_qty', 'mrp', 'exp_date']),
             'holdBills' => CustomerInvoice::query()
+                ->with(['customer:id,name'])
                 ->where('is_holding_invoice', true)
                 ->orderByDesc('id')
                 ->limit(50)
-                ->get(['id', 'invoice_number', 'sequence_name']),
+                ->get(['id', 'invoice_number', 'sequence_name', 'invoice_date', 'pharmacy_customer_id']),
             'packingSlips' => CustomerInvoice::query()
                 ->where('is_packing_invoice', true)
                 ->orderByDesc('id')

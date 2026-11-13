@@ -40,6 +40,9 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee("isCreditCustomer ? 'credit' : 'cash'", false);
         $response->assertSee('Keep an already-selected customer when focus left', false);
         $response->assertSee('Search Stock / invoice-line focus must not wipe', false);
+        $response->assertSee('armCustomerSuggestionClickGuard', false);
+        $response->assertSee('customerPointerFocus', false);
+        $response->assertSee('Keyboard/Tab focus: select all. Mouse click: keep caret', false);
         $response->assertSee('cci_focus_after_stock_pick', false);
         $response->assertSee('addLineAndFocusProduct', false);
         $response->assertSee('firstEmptyLineRow', false);
@@ -124,6 +127,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertDontSee('Select Holding Invoice');
         $response->assertSee('Select Hold Bill');
         $response->assertSee('id="select-hold-bill-search"', false);
+        $response->assertSee('id="hold-bill-options"', false);
+        $response->assertSee('data-format="number-name-date"', false);
         $response->assertSee('Select Customer Invoice');
         $response->assertSee('id="select-customer-invoice-search"', false);
         $response->assertSee('Discount Type');

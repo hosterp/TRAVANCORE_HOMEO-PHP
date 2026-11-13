@@ -374,6 +374,23 @@
         list.hidden = false;
         search.setAttribute('aria-expanded', 'true');
         placeSuggestions(wrap);
+        // Ignore clicks for a beat after open — re-clicking the field often lands on the
+        // first suggestion and would advance focus to the next cell.
+        armSuggestionClickGuard(list);
+    }
+
+    function armSuggestionClickGuard(list) {
+        if (!list) {
+            return;
+        }
+        var token = (list._suggestionGuardToken || 0) + 1;
+        list._suggestionGuardToken = token;
+        list.style.pointerEvents = 'none';
+        window.setTimeout(function () {
+            if (list._suggestionGuardToken === token) {
+                list.style.pointerEvents = '';
+            }
+        }, 320);
     }
 
     function scheduleLineAdvance(select) {

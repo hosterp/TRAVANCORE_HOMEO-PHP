@@ -124,6 +124,9 @@ class InvoiceMasterQuickCreateTest extends TestCase
         // Dropdown must sit below the input (rect.bottom + gap), not Math.min-shift up into the field.
         $this->assertStringContainsString('rect.bottom + gap', $comboboxJs);
         $this->assertStringContainsString('Never pull the panel up into the input', $comboboxJs);
+        // Re-clicking a field must not hit the freshly opened list and jump focus away.
+        $this->assertStringContainsString('armSuggestionClickGuard', $comboboxJs);
+        $this->assertStringContainsString('pointerEvents', $comboboxJs);
         $this->assertStringNotContainsString(
             'Math.min(window.innerHeight - preferred - viewportPad, rect.bottom + 2)',
             $comboboxJs

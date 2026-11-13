@@ -1539,13 +1539,22 @@
                                     class="cci-lookup-search"
                                     list="hold-bill-options"
                                     value=""
-                                    placeholder="Type hold bill number…"
+                                    placeholder="Type number / name / date…"
                                     autocomplete="off"
                                 >
-                                <datalist id="hold-bill-options">
+                                <datalist id="hold-bill-options" data-format="number-name-date">
                                     @foreach (($holdBills ?? []) as $hold)
-                                        @php $holdLabel = $hold->sequence_name ?: ($hold->invoice_number ?: '#'.$hold->id); @endphp
-                                        <option value="{{ $holdLabel }}" data-id="{{ $hold->id }}"></option>
+                                        @php
+                                            $holdNumber = $hold->displayNumber();
+                                            $holdName = $hold->customer?->name ?: 'Walk-in';
+                                            $holdDate = optional($hold->invoice_date)->format('d/m/Y') ?: '—';
+                                            $holdLabel = $holdNumber.' - '.$holdName.' - '.$holdDate;
+                                        @endphp
+                                        <option
+                                            value="{{ $holdLabel }}"
+                                            data-id="{{ $hold->id }}"
+                                            data-number="{{ $holdNumber }}"
+                                        ></option>
                                     @endforeach
                                 </datalist>
                             </div>
@@ -3773,15 +3782,28 @@
         var list = listId ? document.getElementById(listId) : null;
         if (list) {
             var options = list.querySelectorAll('option');
+            var matchedId = '';
             for (var i = 0; i < options.length; i += 1) {
                 var label = String(options[i].value || '').trim();
-                if (label.toLowerCase() === typed) {
-                    var id = options[i].getAttribute('data-id') || '';
-                    if (hiddenEl) {
-                        hiddenEl.value = id;
-                    }
-                    return id;
+                var number = String(options[i].getAttribute('data-number') || '').trim();
+                var labelLower = label.toLowerCase();
+                var numberLower = number.toLowerCase();
+                // Full label, invoice number only, or "NUMBER - …" prefix from the formatted list.
+                if (
+                    labelLower === typed
+                    || (numberLower && numberLower === typed)
+                    || (numberLower && labelLower.indexOf(numberLower + ' - ') === 0 && typed === numberLower)
+                    || (labelLower.indexOf(typed + ' - ') === 0)
+                ) {
+                    matchedId = options[i].getAttribute('data-id') || '';
+                    break;
                 }
+            }
+            if (matchedId) {
+                if (hiddenEl) {
+                    hiddenEl.value = matchedId;
+                }
+                return matchedId;
             }
         }
         return hiddenEl ? String(hiddenEl.value || '').trim() : '';
@@ -4952,6 +4974,7 @@
     var customerHint = document.getElementById('invoice-customer-hint');
     var customerResolveBusy = false;
     var customerIgnoreBlur = false;
+    var customerPointerFocus = false;
     var customerActiveIndex = -1;
     var customerFiltered = [];
 
@@ -5402,6 +5425,23 @@
         customerSuggestions.hidden = false;
         customerSearchField.setAttribute('aria-expanded', 'true');
         placeCustomerSuggestions();
+        // Re-clicking Customer often hits the newly opened list and jumps focus away —
+        // block pointer events briefly after open (same as master combobox).
+        armCustomerSuggestionClickGuard();
+    }
+
+    function armCustomerSuggestionClickGuard() {
+        if (!customerSuggestions) {
+            return;
+        }
+        var token = (customerSuggestions._suggestionGuardToken || 0) + 1;
+        customerSuggestions._suggestionGuardToken = token;
+        customerSuggestions.style.pointerEvents = 'none';
+        window.setTimeout(function () {
+            if (customerSuggestions._suggestionGuardToken === token) {
+                customerSuggestions.style.pointerEvents = '';
+            }
+        }, 320);
     }
 
     function updateCustomerActiveSuggestion() {
@@ -5558,17 +5598,33 @@
             renderCustomerSuggestions(customerSearchField.value);
         });
 
+        // Mouse re-clicks: keep caret in Customer; don't let blur-resolve fight the click.
+        customerSearchField.addEventListener('mousedown', function () {
+            customerIgnoreBlur = true;
+            customerPointerFocus = true;
+            window.setTimeout(function () {
+                customerIgnoreBlur = false;
+                customerPointerFocus = false;
+            }, 220);
+        });
+
         customerSearchField.addEventListener('focus', function () {
             // List customer names on focus (no typing required) for CI / B2B / CN / Quotation.
             // Refetch so Master → Customers creates appear without a full page reload.
             refreshCustomerCatalog(false).finally(function () {
+                if (document.activeElement !== customerSearchField) {
+                    return;
+                }
                 renderCustomerSuggestions(String(customerSearchField.value || '').trim()
                     ? customerSearchField.value
                     : '');
             });
-            try {
-                customerSearchField.select();
-            } catch (err) {}
+            // Keyboard/Tab focus: select all. Mouse click: keep caret where the user clicked.
+            if (!customerPointerFocus) {
+                try {
+                    customerSearchField.select();
+                } catch (err) {}
+            }
         });
 
         document.addEventListener('visibilitychange', function () {
