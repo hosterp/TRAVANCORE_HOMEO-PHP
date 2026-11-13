@@ -98,13 +98,13 @@
     <td><input name="lines[{{ $i }}][mfg]" class="js-line-mfg js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $mfgValue }}" aria-label="MFG"></td>
     <td><input name="lines[{{ $i }}][exp]" class="js-line-exp js-month-year" placeholder="MM/YYYY" inputmode="numeric" maxlength="7" autocomplete="off" value="{{ $expValue }}" aria-label="EXP"></td>
     <td><input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][mrp]" class="js-line-mrp js-line-required" data-required-label="MRP" value="{{ $line->mrp ?? '' }}" aria-label="MRP"></td>
-    <td><input type="number" step="0.01" name="lines[{{ $i }}][ordered_qty]" class="js-line-ordered" value="{{ $line->ordered_qty ?? '0' }}" aria-label="Ordered qty"></td>
+    <td><input type="number" step="0.01" name="lines[{{ $i }}][ordered_qty]" class="js-line-ordered" value="{{ (float) ($line->ordered_qty ?? 0) > 0 ? $line->ordered_qty : '' }}" aria-label="Ordered qty"></td>
     <td>
         <input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][received_qty]" class="js-line-received js-line-qty js-line-required" data-required-label="Received qty" value="{{ $receivedQty }}" aria-label="Received qty">
         <input type="hidden" name="lines[{{ $i }}][qty]" class="js-line-qty-sync" value="{{ $receivedQty }}">
     </td>
-    <td><input type="number" step="0.01" name="lines[{{ $i }}][free_qty]" class="js-line-free" value="{{ $line->free_qty ?? '0' }}" aria-label="Free qty"></td>
-    <td><input type="number" step="0.01" name="lines[{{ $i }}][discount_percent]" class="js-line-disc" value="{{ $line->discount_percent ?? '0' }}" aria-label="Discount %"></td>
+    <td><input type="number" step="0.01" name="lines[{{ $i }}][free_qty]" class="js-line-free" value="{{ (float) ($line->free_qty ?? 0) > 0 ? $line->free_qty : '' }}" aria-label="Free qty"></td>
+    <td><input type="number" step="0.01" name="lines[{{ $i }}][discount_percent]" class="js-line-disc" value="{{ (float) ($line->discount_percent ?? 0) > 0 ? $line->discount_percent : '' }}" aria-label="Discount %"></td>
     <td><input type="number" step="0.01" name="lines[{{ $i }}][unit_p]" class="js-line-unit-p" value="{{ $line->unit_p ?? ($line->mrp ?? '') }}" aria-label="Unit price"></td>
     <td><input type="number" step="0.01" name="lines[{{ $i }}][tax_percent]" class="js-line-tax" value="{{ $line->tax_percent ?? '' }}" aria-label="Tax %"></td>
     <td><input type="number" step="0.01" name="lines[{{ $i }}][total]" class="js-line-total" value="{{ $line->total ?? '' }}" readonly aria-label="Line total"></td>

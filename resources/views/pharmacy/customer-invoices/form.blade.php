@@ -2317,7 +2317,9 @@
         }
         var disc = row.querySelector('.js-line-disc');
         if (disc) {
-            disc.value = line.discount_percent != null ? line.discount_percent : '0';
+            disc.value = line.discount_percent != null && Number(line.discount_percent) > 0
+                ? line.discount_percent
+                : '';
         }
         var tax = row.querySelector('.js-line-tax');
         if (tax) {
@@ -3954,7 +3956,7 @@
                 if (el.tagName === 'SELECT') {
                     el.selectedIndex = 0;
                 } else if (el.type === 'number') {
-                    el.value = el.classList.contains('js-line-disc') ? '0' : '';
+                    el.value = '';
                 } else {
                     el.value = '';
                 }
@@ -6775,7 +6777,7 @@
                     if (el.tagName === 'SELECT') {
                         el.selectedIndex = 0;
                     } else if (el.type === 'number') {
-                        el.value = el.classList.contains('js-line-disc') ? '0' : '';
+                        el.value = '';
                     } else {
                         el.value = '';
                     }
