@@ -44,6 +44,9 @@ class SupplierInvoiceIndexUiTest extends TestCase
         $response->assertSee('Search supplier or invoice number', false);
         $response->assertSee('si-tree-page', false);
         $response->assertSee('list-page invoice-page si-tree-page', false);
+        $response->assertSee('#1a8a34', false);
+        $response->assertSee('#e8f5e9', false);
+        $response->assertSee('si-toolbar-card', false);
         $response->assertSee('si-clickable-row', false);
         $response->assertSee('data-href', false);
         $response->assertSee('si-window-views', false);

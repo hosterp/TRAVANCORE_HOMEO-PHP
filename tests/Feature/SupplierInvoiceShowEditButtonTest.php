@@ -25,7 +25,7 @@ class SupplierInvoiceShowEditButtonTest extends TestCase
 
         $response = $this->get(route('supplier-invoices.show', $invoice));
         $response->assertOk();
-        $response->assertSee('SUPPLIER INVOICE');
+        $response->assertSee('Supplier Invoice');
         $response->assertSee('invoice-form', false);
         $response->assertSee('>Paid</span>', false);
         $response->assertDontSee('summary-card', false);
@@ -49,7 +49,7 @@ class SupplierInvoiceShowEditButtonTest extends TestCase
 
         $response = $this->get(route('supplier-invoices.edit', $invoice));
         $response->assertOk();
-        $response->assertSee('SUPPLIER INVOICE');
+        $response->assertSee('Supplier Invoice');
         $response->assertSee('>Paid</span>', false);
         $this->assertSame('paid', $invoice->fresh()->state);
         $this->assertSame(0.0, (float) $invoice->fresh()->balance);

@@ -52,7 +52,9 @@ class CustomerInvoiceIndexUiTest extends TestCase
 
         $response = $this->get(route('customer-invoices.index'));
         $response->assertOk();
-        $response->assertSee('Expiry Medicine Bill');
+        $response->assertSee('>Invoice Date</th>', false);
+        $response->assertDontSee('>Date</th>', false);
+        $response->assertDontSee('Expiry Medicine Bill');
         $response->assertSee('Verify Status');
         $response->assertSee('Billed By');
         $response->assertSee('Subtotal');
@@ -65,7 +67,7 @@ class CustomerInvoiceIndexUiTest extends TestCase
         $response->assertSee('data-href="'.route('customer-invoices.edit', $invoice).'"', false);
         $response->assertSee($invoice->displayNumber(), false);
         $response->assertSee($customer->name);
-        $response->assertSee('Yes');
+        $response->assertDontSee('>Yes</td>', false);
         $response->assertSee('Verified');
         $response->assertSee($user->name);
         $response->assertSee('₹ 952.38', false);

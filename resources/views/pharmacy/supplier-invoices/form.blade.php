@@ -7,66 +7,326 @@
     .pharmacy-main:has(.invoice-form-page) {
         max-width: none !important;
         width: 100% !important;
-        padding: 0.85rem 1.25rem 1.5rem !important;
+        padding: 0.75rem 1.1rem 1.5rem !important;
         box-sizing: border-box !important;
+        background:
+            url("{{ asset('images/supplier-invoice/leaves.svg') }}") right -20px top -10px / 340px no-repeat,
+            url("{{ asset('images/supplier-invoice/leaves.svg') }}") left -50px bottom -30px / 300px no-repeat,
+            linear-gradient(180deg, #f7fbf8 0%, #f3f6f4 100%) !important;
     }
     .invoice-form-page {
         max-width: none !important;
         width: 100% !important;
         margin: 0 !important;
+        --si-green: #1a8a34;
+        --si-green-2: #2d8a39;
+        --si-mint: #e8f5e9;
+        --si-mint-2: #dcfce7;
+        --si-ink: #1e293b;
+        --si-muted: #64748b;
+        --si-border: #e2e8f0;
+        --si-card-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+        font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+        color: var(--si-ink);
     }
     .invoice-form-page .form-panel {
         overflow: visible !important;
-        padding: 1.1rem 1.35rem 1.25rem !important;
-        box-sizing: border-box !important;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
     }
-
-    .invoice-form-page .cci-actions {
+    .si-page-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.85rem 1.25rem;
+        margin-bottom: 1rem;
+    }
+    .si-page-title-wrap {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.75rem;
+        min-width: 0;
+    }
+    .si-page-title {
+        margin: 0;
+        font-size: 1.55rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--si-ink);
+        line-height: 1.15;
+    }
+    .si-page-subtitle {
+        margin: 0.2rem 0 0;
+        font-size: 0.88rem;
+        color: var(--si-muted);
+    }
+    .si-page-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-top: 0.55rem;
+        align-items: center;
+    }
+    .si-chip {
+        display: inline-flex;
+        align-items: center;
+        min-height: 1.55rem;
+        padding: 0.15rem 0.55rem;
+        border-radius: 999px;
+        background: #fff;
+        border: 1px solid var(--si-border);
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #334155;
+    }
+    .cci-status { display: inline-flex; gap: 0.3rem; flex-wrap: wrap; }
+    .cci-status-pill {
+        display: inline-flex;
+        align-items: center;
+        min-height: 1.55rem;
+        padding: 0.12rem 0.55rem;
+        border-radius: 999px;
+        border: 1px solid var(--si-border);
+        background: #fff;
+        color: #94a3b8;
+        font-size: 0.7rem;
+        font-weight: 700;
+    }
+    .cci-status-pill.is-active {
+        background: var(--si-mint);
+        border-color: #a7f3d0;
+        color: var(--si-green-2);
+    }
+    .si-head-actions {
+        display: flex;
+        flex-wrap: wrap;
         gap: 0.5rem;
         align-items: center;
+        justify-content: flex-end;
     }
-    .invoice-form-page .cci-actions .btn-primary,
-    .invoice-form-page .cci-actions .btn-secondary,
-    .invoice-form-page .cci-actions .btn-ghost,
-    .invoice-form-page .cci-actions .btn-danger {
-        min-height: 34px;
-        padding: 0.35rem 0.85rem;
-        font-size: 0.82rem;
-        font-weight: 600;
-        border-radius: 8px;
-        white-space: nowrap;
-    }
-    .invoice-form-page .cci-action-sep {
-        width: 1px;
-        height: 1.5rem;
-        background: #e2e8f0;
-        margin: 0 0.15rem;
-    }
-
-    .si-odoo-header {
-        display: grid;
-        grid-template-columns: minmax(14rem, 1.1fr) minmax(12rem, 1.2fr) minmax(11rem, 0.9fr) minmax(11rem, 0.9fr) auto;
-        gap: 0.65rem 0.85rem;
-        align-items: stretch;
-        margin-bottom: 0.9rem;
-        padding: 0.75rem 0.85rem;
-        border: 1px solid #e2e8f0;
+    .invoice-form-page .si-btn {
+        min-height: 38px;
+        padding: 0.4rem 0.95rem;
         border-radius: 10px;
-        background: #fff;
-        overflow: visible;
+        font-size: 0.84rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        border: 1px solid transparent;
+        cursor: pointer;
+        text-decoration: none;
+        white-space: nowrap;
+        line-height: 1;
     }
-    .si-odoo-col {
-        display: flex;
-        flex-direction: column;
-        gap: 0.45rem;
+    .invoice-form-page .si-btn-outline {
+        background: #fff;
+        border-color: #cbd5e1;
+        color: #1e3a5f;
+    }
+    .invoice-form-page .si-btn-outline:hover { border-color: #94a3b8; background: #f8fafc; }
+    .invoice-form-page .si-btn-primary {
+        background: linear-gradient(180deg, #2ea043 0%, var(--si-green) 100%);
+        color: #fff !important;
+        border-color: #178a2f;
+        box-shadow: 0 6px 14px rgba(26, 138, 52, 0.28);
+    }
+    .invoice-form-page .si-btn-primary:hover { filter: brightness(1.05); }
+    .invoice-form-page .si-btn-danger {
+        background: #fff;
+        border-color: #fecaca;
+        color: #b91c1c;
+    }
+    .invoice-form-page .si-btn-ghost {
+        background: transparent;
+        border-color: transparent;
+        color: #475569;
+    }
+    .si-odoo-header.si-cards-row,
+    .si-cards-row {
+        display: grid !important;
+        grid-template-columns: minmax(14rem, 0.95fr) minmax(28rem, 2.35fr) !important;
+        gap: 0.9rem;
+        margin-bottom: 0.9rem;
+        align-items: stretch;
+        width: 100%;
+    }
+    .si-card {
+        background: #fff;
+        border: 1px solid #e8eee9;
+        border-radius: 14px;
+        box-shadow: var(--si-card-shadow);
+        padding: 0;
         min-width: 0;
         overflow: visible;
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+    }
+    .si-card-body {
+        padding: 0.95rem 1rem 1.1rem;
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .si-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        margin: 0;
+        padding: 0.72rem 1rem;
+        background:
+            url("{{ asset('images/supplier-invoice/leaves.svg') }}") right -18px center / 120px no-repeat,
+            linear-gradient(180deg, #eef9f0 0%, #e5f5e8 100%);
+        border-bottom: 1px solid #d7eedb;
+        border-radius: 14px 14px 0 0;
+    }
+    .si-card-title {
+        margin: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        font-size: 0.98rem;
+        font-weight: 800;
+        color: #14532d;
+    }
+    .si-card-title i { color: var(--si-green-2); }
+    .si-add-new {
+        min-height: 30px;
+        padding: 0.25rem 0.65rem;
+        border-radius: 8px;
+        border: 1px solid #86efac;
+        background: #fff;
+        color: var(--si-green-2);
+        font-size: 0.75rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .si-odoo-col {
+        display: flex !important;
+        flex-direction: column;
+        min-width: 0;
+        height: 100%;
+    }
+    .si-odoo-side-actions {
+        display: flex !important;
+        flex-direction: column;
+        gap: 0.45rem;
+        padding: 0 1rem 1rem;
+        align-items: stretch;
+    }
+    .si-odoo-side-actions .si-btn,
+    .si-odoo-side-actions .btn-primary {
+        min-height: 36px;
+        justify-content: center;
+        white-space: nowrap;
+    }
+    .si-details-card .si-card-body {
+        padding-bottom: 0.65rem;
+    }
+    @media (min-width: 1100px) {
+        .si-card.si-odoo-col.si-details-card {
+            display: grid !important;
+            grid-template-columns: 1fr auto;
+            grid-template-rows: auto 1fr;
+        }
+        .si-details-card > .si-card-head {
+            grid-column: 1 / -1;
+        }
+        .si-details-card > .si-card-body {
+            grid-column: 1;
+        }
+        .si-details-card > .si-odoo-side-actions {
+            grid-column: 2;
+            grid-row: 2;
+            justify-content: flex-start;
+            padding: 0.2rem 1rem 1rem 0.35rem;
+            min-width: 10.5rem;
+        }
+    }
+    .si-field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+        margin-bottom: 0.7rem;
+        min-width: 0;
+    }
+    .si-field:last-child { margin-bottom: 0; }
+    .si-field label,
+    .si-odoo-field label {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #0f2744;
+        margin: 0;
+        letter-spacing: 0;
+        text-transform: none;
+    }
+    .si-field label .req,
+    .si-odoo-field label .req { color: #dc2626; }
+    .si-details-card .si-field-grid,
+    .si-field-grid {
+        display: grid !important;
+        grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+        gap: 0.55rem 0.65rem;
+        align-items: start;
+        width: 100%;
+    }
+    .si-details-card .si-field-grid .si-field label,
+    .si-details-card .si-field-grid .si-odoo-field label {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .si-details-card .si-field-grid input,
+    .si-details-card .si-field-grid select,
+    .si-details-card .si-field-grid .invoice-customer-search {
+        min-height: 36px;
+        font-size: 0.82rem;
+    }
+    .si-field-grid > .si-field,
+    .si-field-grid > .si-odoo-field {
+        margin-bottom: 0;
+    }
+    .si-input-icon {
+        position: relative;
+    }
+    .si-input-icon > i {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #94a3b8;
+        font-size: 0.85rem;
+        pointer-events: none;
+        z-index: 2;
+    }
+    .si-input-icon > i.si-icon-left { left: 0.7rem; }
+    .si-input-icon > i.si-icon-right { right: 0.7rem; }
+    .si-input-icon.si-input-icon-area > i.si-icon-left {
+        top: 0.85rem;
+        transform: none;
+    }
+    .si-input-icon .js-master-combobox-search,
+    .si-input-icon .invoice-customer-search,
+    .si-input-icon input,
+    .si-input-icon textarea,
+    .si-input-icon select {
+        padding-left: 2rem !important;
+    }
+    .si-input-icon.has-right-icon .js-master-combobox-search,
+    .si-input-icon.has-right-icon input {
+        padding-right: 2rem !important;
+    }
+    .si-input-icon-area textarea {
+        padding-left: 2rem !important;
     }
     .si-odoo-field {
-        display: grid;
-        grid-template-columns: 6.5rem 1fr;
-        gap: 0.4rem;
-        align-items: center;
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+        min-width: 0;
         overflow: visible;
     }
     .si-odoo-field:has(#po-number-combobox) {
@@ -80,90 +340,93 @@
     }
     #po-number-combobox .invoice-customer-search {
         width: 100%;
-        min-height: 34px;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        padding: 0.3rem 0.5rem;
-        font-size: 0.85rem;
+        min-height: 38px;
+        border: 1px solid #d0d7e2;
+        border-radius: 10px;
+        padding: 0.35rem 0.7rem;
+        font-size: 0.88rem;
         background: #fff;
-        color: #0f172a;
+        color: var(--si-ink);
         box-sizing: border-box;
     }
-    .si-odoo-field label {
-        font-size: 0.72rem;
-        font-weight: 800;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        color: #334155;
-        margin: 0;
-    }
-    .si-odoo-field input,
-    .si-odoo-field select,
-    .si-odoo-field textarea {
+    .invoice-form-page .si-field input,
+    .invoice-form-page .si-field select,
+    .invoice-form-page .si-field textarea,
+    .invoice-form-page .si-odoo-field input,
+    .invoice-form-page .si-odoo-field select,
+    .invoice-form-page .si-odoo-field textarea,
+    .invoice-form-page .si-odoo-field .invoice-master-combobox .js-master-combobox-search {
         width: 100%;
-        min-height: 34px;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        padding: 0.3rem 0.5rem;
-        font-size: 0.85rem;
+        min-height: 38px;
+        border: 1px solid #d0d7e2;
+        border-radius: 10px;
+        padding: 0.35rem 0.7rem;
+        font-size: 0.88rem;
         background: #fff;
-        color: #0f172a;
+        color: var(--si-ink);
         box-sizing: border-box;
+    }
+    .invoice-form-page .si-id-field,
+    .invoice-form-page #supplier-invoice-no {
+        background: var(--si-mint) !important;
+        border-color: #a7f3d0 !important;
+        font-weight: 700;
+        color: #14532d;
+    }
+    .invoice-form-page textarea#invoice-address {
+        min-height: 6.5rem;
+        resize: vertical;
     }
     .invoice-form-page input:focus,
     .invoice-form-page select:focus,
-    .invoice-form-page textarea:focus {
+    .invoice-form-page textarea:focus,
+    .invoice-form-page .js-master-combobox-search:focus {
         outline: none !important;
-        border-color: #7c3aed !important;
-        background: #f3e8ff !important;
-        box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.35) !important;
+        border-color: var(--si-green) !important;
+        background: #f0fdf4 !important;
+        box-shadow: 0 0 0 3px rgba(26, 138, 52, 0.22) !important;
         position: relative;
         z-index: 2;
     }
     .invoice-form-page input:focus-visible,
     .invoice-form-page select:focus-visible,
-    .invoice-form-page textarea:focus-visible {
-        outline: none !important;
-    }
+    .invoice-form-page textarea:focus-visible { outline: none !important; }
     .invoice-form-page .invoice-lines-table td:has(input:focus),
     .invoice-form-page .invoice-lines-table td:has(select:focus) {
-        background: #ede9fe;
-        box-shadow: inset 0 0 0 2px #7c3aed;
+        background: #ecfdf5;
+        box-shadow: inset 0 0 0 2px var(--si-green);
     }
-    .si-odoo-address {
-        height: 100%;
-        align-items: stretch;
+    .invoice-form-page .si-odoo-field .invoice-master-combobox:has(select[required]) .js-master-combobox-search,
+    .invoice-form-page #invoice-supplier-search {
+        background-color: var(--si-mint-2) !important;
+        border-color: #86efac;
     }
-    .si-odoo-address textarea {
-        height: 100%;
-        min-height: 7.2rem;
-        resize: vertical;
-    }
-    .si-odoo-side-actions {
+    .si-items-card { margin-bottom: 0.9rem; }
+    .si-items-tools {
         display: flex;
-        flex-direction: column;
+        flex-wrap: wrap;
         gap: 0.45rem;
-        justify-content: flex-start;
-        padding-top: 0.1rem;
+        align-items: center;
+        justify-content: flex-end;
     }
-    .si-odoo-side-actions .btn-primary,
-    .si-odoo-side-actions .btn-secondary {
-        min-height: 34px;
-        white-space: nowrap;
-        font-size: 0.8rem;
-        font-weight: 600;
-        border-radius: 8px;
-        padding: 0.35rem 0.75rem;
+    .si-product-search {
+        min-width: 11rem;
+        min-height: 36px;
+        border: 1px solid #d0d7e2;
+        border-radius: 10px;
+        padding: 0.3rem 0.7rem 0.3rem 2rem;
+        font-size: 0.84rem;
+        background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3-3'/%3E%3C/svg%3E") 0.65rem center no-repeat;
     }
-
     .invoice-form-page .table-scroll {
         overflow-x: auto;
         overflow-y: visible;
         width: 100%;
-        border: 1px solid #bfdbfe;
-        border-radius: 10px;
+        border: 1px solid #dbe4f0;
+        border-radius: 12px;
         position: relative;
         z-index: 1;
+        background: #fff;
     }
     .invoice-form-page .invoice-lines-table {
         width: 100% !important;
@@ -171,26 +434,12 @@
         table-layout: fixed !important;
         border-collapse: collapse !important;
         margin: 0 !important;
+        border: none !important;
     }
     .invoice-form-page .invoice-lines-table td:has(.invoice-master-combobox) {
         overflow: visible !important;
         position: relative;
         z-index: 2;
-    }
-    .invoice-form-page .si-odoo-field .invoice-master-combobox .js-master-combobox-search {
-        width: 100%;
-        min-height: 34px;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        padding: 0.3rem 0.5rem;
-        font-size: 0.85rem;
-        background: #fff;
-        color: #0f172a;
-        box-sizing: border-box;
-    }
-    .invoice-form-page .si-odoo-field .invoice-master-combobox:has(select[required]) .js-master-combobox-search {
-        background-color: #dcfce7 !important;
-        border-color: #86efac;
     }
     .invoice-form-page .invoice-lines-table .js-line-required,
     .invoice-form-page .invoice-lines-table input.js-line-required,
@@ -205,16 +454,12 @@
         border-color: #22c55e !important;
         box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.45) !important;
     }
-    .invoice-form-page .invoice-lines-table {
-        border-collapse: collapse !important;
-        border: 1px solid #94a3b8 !important;
-    }
     .invoice-form-page .invoice-lines-table th,
     .invoice-form-page .invoice-lines-table td {
         padding: 0.28rem 0.22rem !important;
         vertical-align: middle !important;
         overflow: hidden;
-        border: 1px solid #94a3b8 !important;
+        border: 1px solid #e2e8f0 !important;
     }
     .invoice-form-page .invoice-lines-table th {
         white-space: nowrap !important;
@@ -224,7 +469,9 @@
         color: #fff !important;
         background: #2563eb !important;
         border-color: #1d4ed8 !important;
+        font-weight: 800;
     }
+    .invoice-form-page .invoice-lines-table tbody tr:nth-child(even) td { background: #f8fbff; }
     .invoice-form-page .invoice-lines-table input,
     .invoice-form-page .invoice-lines-table select {
         min-width: 0 !important;
@@ -240,9 +487,9 @@
     }
     .invoice-form-page .invoice-lines-table input:focus,
     .invoice-form-page .invoice-lines-table select:focus {
-        background: #f3e8ff !important;
-        border-color: #7c3aed !important;
-        box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.45) !important;
+        background: #f0fdf4 !important;
+        border-color: var(--si-green) !important;
+        box-shadow: 0 0 0 2px rgba(26, 138, 52, 0.28) !important;
     }
     .invoice-form-page .invoice-lines-table input[type="number"] {
         -moz-appearance: textfield;
@@ -253,9 +500,7 @@
         -webkit-appearance: none;
         margin: 0;
     }
-    .invoice-form-page .invoice-lines-table input[readonly] {
-        background: #f8fafc;
-    }
+    .invoice-form-page .invoice-lines-table input[readonly] { background: #f8fafc; }
     .invoice-form-page .invoice-lines-table .actions-col {
         width: 2.2rem !important;
         text-align: center;
@@ -286,7 +531,7 @@
         height: 1.75rem;
         padding: 0 0.35rem;
         border-radius: 6px;
-        background: #1d4ed8;
+        background: var(--si-green);
         color: #fff !important;
         font-size: 0.72rem;
         font-weight: 700;
@@ -295,56 +540,277 @@
         line-height: 1;
     }
     .invoice-form-page .invoice-lines-table .si-qr-link:hover {
-        background: #1e40af;
+        background: #157a2c;
         color: #fff !important;
     }
-    .invoice-form-page .invoice-lines-table td:has(.invoice-master-combobox) {
-        overflow: visible !important;
-        position: relative;
-        z-index: 2;
+    .cci-add-line {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        margin-top: 0.65rem;
+        border: none;
+        background: transparent;
+        color: var(--si-green-2);
+        font-weight: 800;
+        font-size: 0.88rem;
+        cursor: pointer;
+        padding: 0.2rem 0;
     }
-
+    .cci-add-line:hover { text-decoration: underline; }
     .si-footer-row {
         display: grid;
-        grid-template-columns: minmax(16rem, 22rem) minmax(14rem, 18rem);
-        justify-content: space-between;
-        gap: 1.25rem;
-        margin-top: 1rem;
-        align-items: start;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.9rem;
+        margin-top: 0.15rem;
+        align-items: stretch;
     }
-    .si-footer-left .cci-summary-table {
+    .si-footer-row > .si-card {
+        height: 100%;
+        display: flex !important;
+        flex-direction: column;
+        min-width: 0;
+    }
+    .si-footer-card-body {
+        padding: 0.9rem 1rem 1rem !important;
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        gap: 0.55rem;
+        box-sizing: border-box;
+        min-height: 0;
+    }
+    .si-footer-row .si-grand-card {
+        padding: 0;
+        box-sizing: border-box;
+        flex: 1 1 auto;
+    }
+    .si-remarks-card {
+        grid-column: 1 / -1;
+    }
+    .si-remarks-card .si-footer-card-body {
+        gap: 0.45rem;
+    }
+    .si-remarks-card .si-remarks-field {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: auto auto;
+        gap: 0.45rem 0.75rem;
+        align-items: end;
+        min-height: 0;
+    }
+    .si-remarks-card .si-remarks-field textarea {
+        grid-column: 1 / -1;
+        grid-row: 1;
         width: 100%;
+        min-height: 5.5rem;
+        max-height: 8.5rem;
+        resize: vertical;
     }
-    .si-footer-left .cci-summary-table input {
-        max-width: 10rem;
+    .si-remarks-card .si-remarks-count {
+        grid-column: 2;
+        grid-row: 2;
+        margin: 0;
+        justify-self: end;
+    }
+    .si-footer-left .cci-summary-table,
+    .si-bill-options .cci-summary-table { width: 100%; }
+    .si-footer-left .cci-summary-table td,
+    .si-bill-options .cci-summary-table td,
+    .si-grand-rows td {
+        padding: 0.45rem 0;
+    }
+    .si-footer-left .cci-summary-table tr + tr td,
+    .si-bill-options .cci-summary-table tr + tr td {
+        border-top: 1px solid #eef2f7;
+    }
+    .si-footer-left .cci-summary-table input,
+    .si-bill-options .cci-summary-table input,
+    .si-bill-options .cci-summary-table select {
+        max-width: none;
+        width: 100%;
+        min-height: 36px;
+        border: 1px solid #d0d7e2;
+        border-radius: 10px;
+        padding: 0.3rem 0.6rem;
     }
     .si-footer-actions {
         display: flex;
         gap: 0.45rem;
-        margin-top: 0.65rem;
+        margin-top: auto;
+        padding-top: 0.55rem;
+        flex-wrap: wrap;
     }
+    .si-toggle-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.45rem 0;
+        border-top: 1px solid #eef2f7;
+        margin-top: 0;
+    }
+    .si-toggle-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-size: 0.84rem;
+        font-weight: 600;
+        color: #334155;
+    }
+    .si-switch { position: relative; width: 42px; height: 24px; flex: 0 0 auto; }
+    .si-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .si-switch span {
+        position: absolute;
+        inset: 0;
+        background: #cbd5e1;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: 0.15s ease;
+    }
+    .si-switch span::after {
+        content: "";
+        position: absolute;
+        width: 18px;
+        height: 18px;
+        left: 3px;
+        top: 3px;
+        background: #fff;
+        border-radius: 50%;
+        transition: 0.15s ease;
+        box-shadow: 0 1px 3px rgba(0,0,0,.2);
+    }
+    .si-switch input:checked + span { background: var(--si-green); }
+    .si-switch input:checked + span::after { transform: translateX(18px); }
     .si-remarks-field {
-        margin-top: 1rem;
+        margin-top: 0;
         display: flex;
         flex-direction: column;
-        gap: 0.35rem;
+        gap: 0.45rem;
+        height: 100%;
     }
     .si-remarks-field label {
-        font-size: 0.72rem;
-        font-weight: 700;
-        color: #475569;
-        text-transform: uppercase;
-        letter-spacing: 0.03em;
+        font-size: 0.98rem;
+        font-weight: 800;
+        color: var(--si-ink);
+        text-transform: none;
+        letter-spacing: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
     }
+    .si-remarks-field label i { color: var(--si-green-2); }
     .si-remarks-field textarea {
         width: 100%;
-        min-height: 4.5rem;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        padding: 0.5rem 0.65rem;
+        min-height: 7.5rem;
+        border: 1px solid #d0d7e2;
+        border-radius: 12px;
+        padding: 0.65rem 0.75rem;
         font-size: 0.9rem;
         background: #fff;
         resize: vertical;
+        flex: 1;
+    }
+    .si-remarks-count {
+        align-self: flex-end;
+        font-size: 0.75rem;
+        color: var(--si-muted);
+    }
+    .si-grand-card {
+        position: relative;
+        overflow: hidden;
+        background: #fff;
+        border: 1px solid #eef2f7;
+        min-height: 0;
+    }
+    .si-grand-card .si-footer-card-body {
+        background: linear-gradient(180deg, #ffffff 0%, #f7fff9 70%, #e8f8ec 100%);
+    }
+    .si-grand-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        margin-top: 0.15rem;
+        padding-top: 0.65rem;
+        border-top: 1px solid #d7eedb;
+    }
+    .si-grand-copy { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 0.25rem; }
+    .si-grand-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: #334155;
+    }
+    .si-grand-label i { color: var(--si-green-2); }
+    .si-grand-value {
+        font-size: 1.65rem;
+        font-weight: 800;
+        color: var(--si-ink);
+        letter-spacing: -0.03em;
+        line-height: 1.1;
+        display: inline-flex;
+        align-items: baseline;
+        gap: 0.15rem;
+    }
+    .si-grand-value input {
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        font: inherit;
+        color: inherit;
+        width: 8.5rem;
+        padding: 0 !important;
+        min-height: 0 !important;
+    }
+    .si-grand-art {
+        width: 5.5rem;
+        height: 4.75rem;
+        object-fit: contain;
+        flex: 0 0 auto;
+        position: relative;
+        z-index: 1;
+    }
+    .si-grand-rows {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        border-collapse: collapse;
+    }
+    .si-grand-rows tr + tr td {
+        border-top: 1px solid #e2e8f0;
+    }
+    .si-grand-rows td {
+        padding: 0.4rem 0;
+        vertical-align: middle;
+    }
+    .si-grand-rows .cci-summary-label {
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: #334155;
+        padding-right: 0.75rem;
+        white-space: nowrap;
+    }
+    .si-grand-rows input {
+        width: 100%;
+        min-width: 6.5rem;
+        min-height: 34px;
+        border: 1px solid #d0d7e2;
+        border-radius: 8px;
+        background: #f8fafc;
+        text-align: right;
+        padding: 0.25rem 0.55rem;
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: #0f2744;
+    }
+    .si-summary-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
     }
     .group-discount-bar {
         display: flex;
@@ -353,9 +819,10 @@
         align-items: end;
         margin-bottom: 0.75rem;
         padding: 0.65rem 0.85rem;
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
+        background: #fff;
+        border: 1px solid var(--si-border);
+        border-radius: 12px;
+        box-shadow: var(--si-card-shadow);
     }
     .group-discount-bar label {
         display: flex;
@@ -364,8 +831,6 @@
         font-size: 0.72rem;
         font-weight: 700;
         color: #475569;
-        text-transform: uppercase;
-        letter-spacing: 0.03em;
     }
     .group-discount-bar select,
     .group-discount-bar input {
@@ -378,22 +843,54 @@
         background: #fff;
     }
     .text-muted { color: #94a3b8; font-size: 0.75rem; }
-
-    @media (max-width: 1100px) {
-        .si-odoo-header {
-            grid-template-columns: 1fr 1fr;
+    .si-items-card > .si-card-head + .cci-lines-tools,
+    .si-items-card > .table-scroll,
+    .si-items-card > .cci-add-line,
+    .si-items-card > .si-items-tools {
+        margin-left: 1rem;
+        margin-right: 1rem;
+    }
+    .si-items-card > .si-card-head {
+        margin-bottom: 0.75rem;
+    }
+    .si-items-card > .table-scroll {
+        width: calc(100% - 2rem);
+    }
+    .si-items-card > .cci-add-line {
+        margin-bottom: 0.85rem;
+    }
+    .si-items-card > .si-card-head .si-items-tools {
+        margin: 0;
+    }
+    @media (max-width: 1280px) {
+        .si-odoo-header.si-cards-row,
+        .si-cards-row {
+            grid-template-columns: minmax(13rem, 0.9fr) minmax(24rem, 2.1fr) !important;
         }
-        .si-odoo-side-actions {
-            grid-column: 1 / -1;
-            flex-direction: row;
-            flex-wrap: wrap;
+        .si-details-card .si-field-grid,
+        .si-field-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        }
+    }
+    @media (max-width: 980px) {
+        .si-odoo-header.si-cards-row,
+        .si-cards-row {
+            grid-template-columns: 1fr !important;
+            display: grid !important;
+        }
+        .si-footer-row { grid-template-columns: 1fr; }
+        .si-remarks-card { grid-column: auto; }
+        .si-details-card .si-field-grid,
+        .si-field-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
         }
     }
     @media (max-width: 900px) {
-        .invoice-form-page .cci-action-sep { display: none; }
-        .si-odoo-header { grid-template-columns: 1fr; }
-        .si-odoo-field { grid-template-columns: 1fr; }
         .si-footer-row { grid-template-columns: 1fr; }
+        .si-details-card .si-field-grid,
+        .si-field-grid { grid-template-columns: 1fr !important; }
+        .si-page-head { flex-direction: column; }
+        .si-head-actions { justify-content: flex-start; }
     }
 </style>
 @endpush
@@ -422,156 +919,175 @@
         @if ($invoice->exists) @method('PUT') @endif
 
         <div class="list-panel form-panel cash-credit-invoice">
-            <div class="cci-topbar">
-                <div class="cci-status">
-                    <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                    <span class="cci-status-pill {{ in_array($invoiceState, ['posted', 'paid'], true) ? 'is-active' : '' }}">Paid</span>
-                    <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
-                </div>
-                <div class="cci-title-block">
-                    <div class="cci-title">SUPPLIER INVOICE</div>
-                    <div class="cci-meta-chips">
-                        <span class="cci-chip">{{ $invoice->exists ? $invoice->displayNumber() : 'NEW' }}</span>
+            <div class="si-page-head">
+                <div class="si-page-title-wrap">
+                    <div>
+                        <h1 class="si-page-title">Supplier Invoice</h1>
+                        <p class="si-page-subtitle">Create and manage supplier invoices easily</p>
+                        <div class="si-page-meta">
+                            <div class="cci-status">
+                                <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                                <span class="cci-status-pill {{ in_array($invoiceState, ['posted', 'paid'], true) ? 'is-active' : '' }}">Paid</span>
+                                <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
+                            </div>
+                            <span class="si-chip cci-chip">{{ $invoice->exists ? $invoice->displayNumber() : 'NEW' }}</span>
+                        </div>
                     </div>
                 </div>
-                <div class="cci-actions">
+                <div class="si-head-actions cci-actions">
                     @if ($invoice->exists && in_array($invoiceState, ['draft', 'posted'], true))
-                        <button type="button" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Open payment password, then print after pay">Pay</button>
-                        <button form="cancel-form" class="btn-danger" type="submit">Cancel Invoice</button>
+                        <button type="button" name="open_pay" value="1" class="si-btn si-btn-primary" id="btn-pay-invoice" title="Open payment password, then print after pay">Pay</button>
+                        <button form="cancel-form" class="si-btn si-btn-danger" type="submit">Cancel Invoice</button>
                     @endif
                     @if ($invoice->exists)
-                        <a class="btn-secondary" id="btn-print-invoice" href="{{ route('supplier-invoices.print', $invoice) }}" data-print-overlay="1">Print Invoice (F10)</a>
+                        <a class="si-btn si-btn-outline" id="btn-print-invoice" href="{{ route('supplier-invoices.print', $invoice) }}" data-print-overlay="1">Print Invoice (F10)</a>
                     @endif
-                    <span class="cci-action-sep" aria-hidden="true"></span>
-                    <a class="btn-ghost" href="{{ route('supplier-invoices.index') }}">Back</a>
+                    <a class="si-btn si-btn-ghost" href="{{ route('supplier-invoices.index') }}">Back</a>
                     @if ($invoice->exists && $invoiceState === 'draft')
-                        <button form="discard-form" class="btn-ghost" type="submit">Discard</button>
+                        <button form="discard-form" class="si-btn si-btn-ghost" type="submit">Discard</button>
                     @endif
-                    <button class="btn-primary" type="submit">Save</button>
+                    <button class="si-btn si-btn-primary" type="submit">
+                        <i class="fa fa-check" aria-hidden="true"></i> Save &amp; Continue
+                        <i class="fa fa-arrow-right" aria-hidden="true"></i>
+                    </button>
                 </div>
             </div>
 
-            <div class="si-odoo-header">
-                <div class="si-odoo-col">
-                    <div class="si-odoo-field">
-                        <label for="invoice-supplier-search">Supplier *</label>
-                        <div class="invoice-master-combobox" data-create-url="{{ route('masters.suppliers.quick-store') }}">
-                            <select name="pharmacy_supplier_id" id="invoice-supplier" class="js-invoice-supplier invoice-master-select-sr" required tabindex="-1" aria-hidden="true">
-                                <option value="">—</option>
-                                @foreach ($suppliers as $s)
-                                    <option
-                                        value="{{ $s->id }}"
-                                        data-address="{{ $s->address }}"
-                                        @selected($selectedSupplierId == $s->id)
-                                    >{{ $s->name }}</option>
-                                @endforeach
-                            </select>
-                            <input
-                                type="text"
-                                id="invoice-supplier-search"
-                                class="js-master-combobox-search"
-                                value="{{ $selectedSupplier?->name ?? '' }}"
-                                placeholder=""
-                                autocomplete="off"
-                                @if (! session('open_pay') && ! $errors->has('staff_password')) autofocus @endif
-                                aria-autocomplete="list"
-                                aria-expanded="false"
-                            >
-                            <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+            <div class="si-odoo-header si-cards-row">
+                <section class="si-card si-odoo-col si-supplier-card">
+                    <div class="si-card-head">
+                        <h2 class="si-card-title"><i class="fa fa-user" aria-hidden="true"></i> Supplier Information</h2>
+                    </div>
+                    <div class="si-card-body">
+                        <div class="si-odoo-field si-field">
+                            <label for="invoice-supplier-search">Supplier *</label>
+                            <div class="si-input-icon has-right-icon">
+                                <i class="fa fa-search si-icon-left" aria-hidden="true"></i>
+                                <div class="invoice-master-combobox" data-create-url="{{ route('masters.suppliers.quick-store') }}">
+                                    <select name="pharmacy_supplier_id" id="invoice-supplier" class="js-invoice-supplier invoice-master-select-sr" required tabindex="-1" aria-hidden="true">
+                                        <option value="">—</option>
+                                        @foreach ($suppliers as $s)
+                                            <option
+                                                value="{{ $s->id }}"
+                                                data-address="{{ $s->address }}"
+                                                @selected($selectedSupplierId == $s->id)
+                                            >{{ $s->name }}</option>
+                                        @endforeach
+                                    </select>
+                                    <input
+                                        type="text"
+                                        id="invoice-supplier-search"
+                                        class="js-master-combobox-search"
+                                        value="{{ $selectedSupplier?->name ?? '' }}"
+                                        placeholder="Search Supplier..."
+                                        autocomplete="off"
+                                        @if (! session('open_pay') && ! $errors->has('staff_password')) autofocus @endif
+                                        aria-autocomplete="list"
+                                        aria-expanded="false"
+                                    >
+                                    <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+                                </div>
+                                <i class="fa fa-search si-icon-right" aria-hidden="true"></i>
+                            </div>
+                        </div>
+                        <div class="si-odoo-field si-field si-odoo-address">
+                            <label for="invoice-address">Address</label>
+                            <div class="si-input-icon si-input-icon-area">
+                                <i class="fa fa-map-marker si-icon-left" aria-hidden="true"></i>
+                                <textarea id="invoice-address" name="address" rows="4" placeholder="Supplier address will appear here...">{{ $addressValue }}</textarea>
+                            </div>
                         </div>
                     </div>
-                    <div class="si-odoo-field">
-                        <label for="supplier-invoice-no">Invoice No *</label>
-                        <input id="supplier-invoice-no" name="supplier_invoice_no" value="{{ old('supplier_invoice_no', $invoice->supplier_invoice_no) }}" placeholder="Supplier bill no" required>
+                </section>
+
+                <section class="si-card si-odoo-col si-details-card">
+                    <div class="si-card-head">
+                        <h2 class="si-card-title"><i class="fa fa-file-text-o" aria-hidden="true"></i> Invoice Details</h2>
                     </div>
-                    <div class="si-odoo-field">
-                        <label for="po-number">PO Number</label>
-                        @php
-                            $selectedPo = old('po_number', $invoice->po_number);
-                            $purchaseOrders = $purchaseOrders ?? collect();
-                        @endphp
-                        <div class="invoice-customer-combobox" id="po-number-combobox">
-                            <input
-                                type="text"
-                                id="po-number"
-                                name="po_number"
-                                class="invoice-customer-search"
-                                value="{{ $selectedPo }}"
-                                placeholder="Click to list or type PO number…"
-                                autocomplete="off"
-                                aria-autocomplete="list"
-                                aria-controls="po-number-suggestions"
-                                aria-expanded="false"
-                                title="Pick a purchase order from the list or type a reference"
-                            >
-                            <ul
-                                id="po-number-suggestions"
-                                class="invoice-customer-suggestions"
-                                role="listbox"
-                                hidden
-                            ></ul>
+                    <div class="si-card-body">
+                        <div class="si-field-grid">
+                            <div class="si-odoo-field si-field">
+                                <label for="supplier-invoice-no">Invoice No *</label>
+                                <input id="supplier-invoice-no" class="si-id-field" name="supplier_invoice_no" value="{{ old('supplier_invoice_no', $invoice->supplier_invoice_no) }}" placeholder="Supplier bill no" required>
+                            </div>
+                            <div class="si-odoo-field si-field">
+                                <label for="invoice-date">Invoice Date</label>
+                                <span class="si-summary-hidden">Inv Date</span>
+                                <input id="invoice-date" type="date" name="invoice_date" value="{{ $invoiceDateValue }}">
+                            </div>
+                            <div class="si-odoo-field si-field">
+                                <label for="delivery-date">Due / Delivery Date</label>
+                                <input id="delivery-date" type="date" name="delivery_date" value="{{ $deliveryDateValue }}">
+                            </div>
+                            <div class="si-odoo-field si-field">
+                                <label for="po-number">Reference / PO</label>
+                                <span class="si-summary-hidden">PO Number</span>
+                                @php
+                                    $selectedPo = old('po_number', $invoice->po_number);
+                                    $purchaseOrders = $purchaseOrders ?? collect();
+                                @endphp
+                                <div class="invoice-customer-combobox" id="po-number-combobox">
+                                    <input
+                                        type="text"
+                                        id="po-number"
+                                        name="po_number"
+                                        class="invoice-customer-search"
+                                        value="{{ $selectedPo }}"
+                                        placeholder="Click to list or type PO number…"
+                                        autocomplete="off"
+                                        aria-autocomplete="list"
+                                        aria-controls="po-number-suggestions"
+                                        aria-expanded="false"
+                                        title="Pick a purchase order from the list or type a reference"
+                                    >
+                                    <ul
+                                        id="po-number-suggestions"
+                                        class="invoice-customer-suggestions"
+                                        role="listbox"
+                                        hidden
+                                    ></ul>
+                                </div>
+                            </div>
+                            <div class="si-odoo-field si-field">
+                                <label for="invoice-amount">Inv Amount</label>
+                                <input id="invoice-amount" type="number" step="0.01" name="invoice_amount" value="{{ number_format((float) old('invoice_amount', $invoice->invoice_amount ?? $invoice->total ?? 0), 2, '.', '') }}" readonly>
+                            </div>
+                            <div class="si-odoo-field si-field">
+                                <label for="previous-invoice">Previous Inv</label>
+                                @php
+                                    $selectedPrevious = old('previous_invoice', $invoice->previous_invoice);
+                                    $previousInvoices = $previousInvoices ?? collect();
+                                @endphp
+                                <select id="previous-invoice" name="previous_invoice" title="Earlier bills for this supplier (with lines). Use Open Search to find other suppliers’ bills.">
+                                    @php
+                                        $hasSupplierForPrevious = (int) old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id ?: 0) > 0;
+                                        $previousInvoiceOptions = $previousInvoices ?? collect();
+                                    @endphp
+                                    @if (! $hasSupplierForPrevious)
+                                        <option value="">— Select a supplier first —</option>
+                                    @elseif ($previousInvoiceOptions->isEmpty())
+                                        <option value="">— No earlier bills for this supplier —</option>
+                                    @else
+                                        <option value="">— Select previous bill —</option>
+                                        @foreach ($previousInvoiceOptions as $prev)
+                                            <option
+                                                value="{{ $prev->displayNumber() }}"
+                                                data-id="{{ $prev->id }}"
+                                                @selected($selectedPrevious == $prev->displayNumber() || (string) $selectedPrevious === (string) $prev->id)
+                                            >{{ $prev->displayNumber() }} · {{ optional($prev->invoice_date)->format('d/m/Y') ?: '—' }} · ₹{{ number_format((float) $prev->total, 2) }}</option>
+                                        @endforeach
+                                    @endif
+                                </select>
+                            </div>
                         </div>
                     </div>
-                </div>
-
-                <div class="si-odoo-col">
-                    <div class="si-odoo-field si-odoo-address">
-                        <label for="invoice-address">Address</label>
-                        <textarea id="invoice-address" name="address" rows="4">{{ $addressValue }}</textarea>
+                    <div class="si-odoo-side-actions">
+                        <button type="button" class="si-btn si-btn-primary" id="load-invoice-line">Load Invoice Line</button>
+                        @if ($invoice->exists && $invoiceState === 'draft')
+                            <button type="button" class="si-btn si-btn-primary" id="toggle-group-discount">Group Discount</button>
+                        @endif
                     </div>
-                </div>
-
-                <div class="si-odoo-col">
-                    <div class="si-odoo-field">
-                        <label for="invoice-date">Inv Date</label>
-                        <input id="invoice-date" type="date" name="invoice_date" value="{{ $invoiceDateValue }}">
-                    </div>
-                    <div class="si-odoo-field">
-                        <label for="invoice-amount">Inv Amount</label>
-                        <input id="invoice-amount" type="number" step="0.01" name="invoice_amount" value="{{ number_format((float) old('invoice_amount', $invoice->invoice_amount ?? $invoice->total ?? 0), 2, '.', '') }}" readonly>
-                    </div>
-                </div>
-
-                <div class="si-odoo-col">
-                    <div class="si-odoo-field">
-                        <label for="previous-invoice">Previous Inv</label>
-                        @php
-                            $selectedPrevious = old('previous_invoice', $invoice->previous_invoice);
-                            $previousInvoices = $previousInvoices ?? collect();
-                        @endphp
-                        <select id="previous-invoice" name="previous_invoice" title="Earlier bills for this supplier (with lines). Use Open Search to find other suppliers’ bills.">
-                            @php
-                                $hasSupplierForPrevious = (int) old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id ?: 0) > 0;
-                                $previousInvoiceOptions = $previousInvoices ?? collect();
-                            @endphp
-                            @if (! $hasSupplierForPrevious)
-                                <option value="">— Select a supplier first —</option>
-                            @elseif ($previousInvoiceOptions->isEmpty())
-                                <option value="">— No earlier bills for this supplier —</option>
-                            @else
-                                <option value="">— Select previous bill —</option>
-                                @foreach ($previousInvoiceOptions as $prev)
-                                    <option
-                                        value="{{ $prev->displayNumber() }}"
-                                        data-id="{{ $prev->id }}"
-                                        @selected($selectedPrevious == $prev->displayNumber() || (string) $selectedPrevious === (string) $prev->id)
-                                    >{{ $prev->displayNumber() }} · {{ optional($prev->invoice_date)->format('d/m/Y') ?: '—' }} · ₹{{ number_format((float) $prev->total, 2) }}</option>
-                                @endforeach
-                            @endif
-                        </select>
-                    </div>
-                    <div class="si-odoo-field">
-                        <label for="delivery-date">Delivery Date</label>
-                        <input id="delivery-date" type="date" name="delivery_date" value="{{ $deliveryDateValue }}">
-                    </div>
-                </div>
-
-                <div class="si-odoo-side-actions">
-                    <button type="button" class="btn-primary" id="load-invoice-line">Load Invoice Line</button>
-                    @if ($invoice->exists && $invoiceState === 'draft')
-                        <button type="button" class="btn-primary" id="toggle-group-discount">Group Discount</button>
-                    @endif
-                </div>
+                </section>
             </div>
 
             @if ($invoice->exists && $invoiceState === 'draft')
@@ -586,142 +1102,186 @@
                     <label>Discount %
                         <input type="number" step="0.01" name="discount_percent" form="group-discount-form" value="5" required>
                     </label>
-                    <button type="submit" form="group-discount-form" class="btn-secondary btn-sm">Apply Group Discount</button>
+                    <button type="submit" form="group-discount-form" class="si-btn si-btn-outline">Apply Group Discount</button>
                 </div>
             @endif
 
-            <div class="cci-lines-toolbar">
-                <div class="cci-lines-tools">
-                    <strong>Invoice Lines</strong>
+            <section class="si-card si-items-card">
+                <div class="si-card-head">
+                    <h2 class="si-card-title"><i class="fa fa-cube" aria-hidden="true"></i> Items</h2>
+                    <div class="si-items-tools cci-lines-toolbar"></div>
                 </div>
-            </div>
+                <div class="cci-lines-tools" hidden><strong>Invoice Lines</strong></div>
 
-            <div class="table-scroll">
-                <table class="pro-table invoice-lines-table" id="invoice-lines-table">
-                    <thead>
-                    <tr>
-                        <th style="width:15%">Product *</th>
-                        <th style="width:9%">Potency *</th>
-                        <th style="width:11%">Company *</th>
-                        <th style="width:5.5%">Batch</th>
-                        <th style="width:8%">Pack *</th>
-                        <th style="width:8%">Group</th>
-                        <th style="width:5%">HSN</th>
-                        <th style="width:5%">Mfd</th>
-                        <th style="width:6%">Exp</th>
-                        <th class="num" style="width:4.5%">Mrp *</th>
-                        <th class="num" style="width:4%">Ord</th>
-                        <th class="num" style="width:4%">Rec *</th>
-                        <th class="num" style="width:4%">Free</th>
-                        <th class="num" style="width:4%">Dis%</th>
-                        <th class="num" style="width:5%">U Price</th>
-                        <th class="num" style="width:4%">Tax</th>
-                        <th class="num" style="width:5%">Total</th>
-                        <th style="width:7%">Rack</th>
-                        <th class="qr-col">QR</th>
-                        <th class="actions-col"></th>
-                    </tr>
-                    </thead>
-                    <tbody id="invoice-lines-body">
-                    @php
-                        $existing = $invoice->lines ?? collect();
-                        $oldLines = old('lines');
-                        if (is_array($oldLines) && $oldLines !== []) {
-                            $existing = collect($oldLines)->values()->map(function ($row) {
-                                $row = is_array($row) ? $row : [];
+                <div class="table-scroll">
+                    <table class="pro-table invoice-lines-table" id="invoice-lines-table">
+                        <thead>
+                        <tr>
+                            <th style="width:15%">Product *</th>
+                            <th style="width:9%">Potency *</th>
+                            <th style="width:11%">Company *</th>
+                            <th style="width:5.5%">Batch</th>
+                            <th style="width:8%">Pack *</th>
+                            <th style="width:8%">Group</th>
+                            <th style="width:5%">HSN</th>
+                            <th style="width:5%">Mfd</th>
+                            <th style="width:6%">Exp</th>
+                            <th class="num" style="width:4.5%">Mrp *</th>
+                            <th class="num" style="width:4%">Ord</th>
+                            <th class="num" style="width:4%">Rec *</th>
+                            <th class="num" style="width:4%">Free</th>
+                            <th class="num" style="width:4%">Dis%</th>
+                            <th class="num" style="width:5%">U Price</th>
+                            <th class="num" style="width:4%">Tax</th>
+                            <th class="num" style="width:5%">Total</th>
+                            <th style="width:7%">Rack</th>
+                            <th class="qr-col">QR</th>
+                            <th class="actions-col"></th>
+                        </tr>
+                        </thead>
+                        <tbody id="invoice-lines-body">
+                        @php
+                            $existing = $invoice->lines ?? collect();
+                            $oldLines = old('lines');
+                            if (is_array($oldLines) && $oldLines !== []) {
+                                $existing = collect($oldLines)->values()->map(function ($row) {
+                                    $row = is_array($row) ? $row : [];
 
-                                return (object) array_merge([
-                                    'id' => null,
-                                    'line_uid' => null,
-                                    'medicine_id' => null,
-                                    'potency_id' => null,
-                                    'company_id' => null,
-                                    'packing_id' => null,
-                                    'group_id' => null,
-                                    'rack_id' => null,
-                                    'batch' => null,
-                                    'mfd' => null,
-                                    'exp' => null,
-                                    'mrp' => null,
-                                    'ordered_qty' => 0,
-                                    'received_qty' => null,
-                                    'qty' => null,
-                                    'free_qty' => 0,
-                                    'discount_percent' => 0,
-                                    'u_price' => null,
-                                    'tax_percent' => null,
-                                    'grand_total' => null,
-                                    'hsn' => null,
-                                ], $row);
-                            });
-                        }
-                    @endphp
-                    @for ($i = 0; $i < max(5, $existing->count()); $i++)
-                        @php $line = $existing[$i] ?? null; @endphp
-                        @include('pharmacy.supplier-invoices.partials.line-row', ['i' => $i, 'line' => $line, 'invoice' => $invoice])
-                    @endfor
-                    </tbody>
-                </table>
-            </div>
-            <button type="button" class="cci-add-line" id="add-invoice-line">Add a line</button>
+                                    return (object) array_merge([
+                                        'id' => null,
+                                        'line_uid' => null,
+                                        'medicine_id' => null,
+                                        'potency_id' => null,
+                                        'company_id' => null,
+                                        'packing_id' => null,
+                                        'group_id' => null,
+                                        'rack_id' => null,
+                                        'batch' => null,
+                                        'mfd' => null,
+                                        'exp' => null,
+                                        'mrp' => null,
+                                        'ordered_qty' => 0,
+                                        'received_qty' => null,
+                                        'qty' => null,
+                                        'free_qty' => 0,
+                                        'discount_percent' => 0,
+                                        'u_price' => null,
+                                        'tax_percent' => null,
+                                        'grand_total' => null,
+                                        'hsn' => null,
+                                    ], $row);
+                                });
+                            }
+                        @endphp
+                        @for ($i = 0; $i < max(5, $existing->count()); $i++)
+                            @php $line = $existing[$i] ?? null; @endphp
+                            @include('pharmacy.supplier-invoices.partials.line-row', ['i' => $i, 'line' => $line, 'invoice' => $invoice])
+                        @endfor
+                        </tbody>
+                    </table>
+                </div>
+                <button type="button" class="cci-add-line" id="add-invoice-line"><i class="fa fa-plus" aria-hidden="true"></i> Add a line</button>
+            </section>
 
             <div class="si-footer-row">
-                <div class="si-footer-left">
-                    <table class="cci-summary-table">
-                        <tr>
-                            <td class="cci-summary-label">Bill Discount</td>
-                            <td><input type="number" step="0.01" id="bill-discount" name="bill_discount" value="{{ number_format((float) old('bill_discount', $invoice->bill_discount ?? 0), 2, '.', '') }}"></td>
-                        </tr>
-                        <tr>
-                            <td class="cci-summary-label">Validated By</td>
-                            <td><input name="validated_by" value="{{ old('validated_by', $invoice->validated_by) }}"></td>
-                        </tr>
-                    </table>
-                    <div class="si-footer-actions">
-                        <a
-                            class="btn-primary btn-sm"
-                            href="{{ route('supplier-invoices.open-search', array_filter([
-                                'pharmacy_supplier_id' => $invoice->pharmacy_supplier_id,
-                                'date_from' => optional($invoice->invoice_date)->toDateString() ?? now()->toDateString(),
-                                'date_to' => optional($invoice->invoice_date)->toDateString() ?? now()->toDateString(),
-                                'from' => $invoice->id,
-                            ])) }}"
-                        >Open Search</a>
+                <section class="si-card si-bill-options si-footer-left">
+                    <div class="si-card-head">
+                        <h2 class="si-card-title"><i class="fa fa-cog" aria-hidden="true"></i> Bill Options</h2>
                     </div>
-                </div>
+                    <div class="si-card-body si-footer-card-body">
+                        <table class="cci-summary-table">
+                            <tr>
+                                <td class="cci-summary-label">Bill Discount</td>
+                                <td><input type="number" step="0.01" id="bill-discount" name="bill_discount" value="{{ number_format((float) old('bill_discount', $invoice->bill_discount ?? 0), 2, '.', '') }}"></td>
+                            </tr>
+                            <tr>
+                                <td class="cci-summary-label">Validated By</td>
+                                <td><input name="validated_by" value="{{ old('validated_by', $invoice->validated_by) }}"></td>
+                            </tr>
+                        </table>
+                        <div class="si-toggle-row">
+                            <span class="si-toggle-label">Apply Discount <i class="fa fa-info-circle text-muted" aria-hidden="true"></i></span>
+                            <label class="si-switch">
+                                <input type="checkbox" id="si-apply-discount" checked>
+                                <span></span>
+                            </label>
+                        </div>
+                        <div class="si-toggle-row">
+                            <span class="si-toggle-label">Round Off <i class="fa fa-info-circle text-muted" aria-hidden="true"></i></span>
+                            <label class="si-switch">
+                                <input type="checkbox" id="si-round-off">
+                                <span></span>
+                            </label>
+                        </div>
+                        <div class="si-footer-actions">
+                            <a
+                                class="si-btn si-btn-primary"
+                                href="{{ route('supplier-invoices.open-search', array_filter([
+                                    'pharmacy_supplier_id' => $invoice->pharmacy_supplier_id,
+                                    'date_from' => optional($invoice->invoice_date)->toDateString() ?? now()->toDateString(),
+                                    'date_to' => optional($invoice->invoice_date)->toDateString() ?? now()->toDateString(),
+                                    'from' => $invoice->id,
+                                ])) }}"
+                            >Open Search</a>
+                        </div>
+                    </div>
+                </section>
 
-                <table class="cci-summary-table">
-                    <tr>
-                        <td class="cci-summary-label">Subtotal</td>
-                        <td class="num"><input type="number" step="0.01" id="summary-subtotal" value="{{ number_format((float) ($invoice->subtotal ?? 0), 2, '.', '') }}" readonly></td>
-                    </tr>
-                    <tr>
-                        <td class="cci-summary-label">Discount Total</td>
-                        <td class="num"><input type="number" step="0.01" id="summary-discount-total" value="{{ number_format((float) ($invoice->discount_total ?? 0), 2, '.', '') }}" readonly></td>
-                    </tr>
-                    <tr>
-                        <td class="cci-summary-label">Tax</td>
-                        <td class="num"><input type="number" step="0.01" id="summary-tax" value="{{ number_format((float) ($invoice->tax ?? 0), 2, '.', '') }}" readonly></td>
-                    </tr>
-                    <tr>
-                        <td class="cci-summary-label">Total</td>
-                        <td class="num"><input type="number" step="0.01" id="summary-total" value="{{ number_format((float) ($invoice->total ?? 0), 2, '.', '') }}" readonly></td>
-                    </tr>
-                    <tr>
-                        <td class="cci-summary-label">Balance</td>
-                        <td class="num"><input type="number" step="0.01" id="summary-balance" value="{{ number_format((float) ($invoice->balance ?? $invoice->total ?? 0), 2, '.', '') }}" readonly></td>
-                    </tr>
-                </table>
-            </div>
+                <section class="si-card si-grand-card">
+                    <div class="si-card-head">
+                        <h2 class="si-card-title"><i class="fa fa-calculator" aria-hidden="true"></i> Totals</h2>
+                    </div>
+                    <div class="si-card-body si-footer-card-body">
+                        <table class="si-grand-rows cci-summary-table">
+                            <tr>
+                                <td class="cci-summary-label">Subtotal</td>
+                                <td class="num"><input type="number" step="0.01" id="summary-subtotal" value="{{ number_format((float) ($invoice->subtotal ?? 0), 2, '.', '') }}" readonly></td>
+                            </tr>
+                            <tr>
+                                <td class="cci-summary-label">Discount Total</td>
+                                <td class="num"><input type="number" step="0.01" id="summary-discount-total" value="{{ number_format((float) ($invoice->discount_total ?? 0), 2, '.', '') }}" readonly></td>
+                            </tr>
+                            <tr>
+                                <td class="cci-summary-label">Tax</td>
+                                <td class="num"><input type="number" step="0.01" id="summary-tax" value="{{ number_format((float) ($invoice->tax ?? 0), 2, '.', '') }}" readonly></td>
+                            </tr>
+                            <tr>
+                                <td class="cci-summary-label">Total</td>
+                                <td class="num"><input type="number" step="0.01" id="summary-total" value="{{ number_format((float) ($invoice->total ?? 0), 2, '.', '') }}" readonly></td>
+                            </tr>
+                            <tr>
+                                <td class="cci-summary-label">Balance</td>
+                                <td class="num"><input type="number" step="0.01" id="summary-balance" value="{{ number_format((float) ($invoice->balance ?? $invoice->total ?? 0), 2, '.', '') }}" readonly></td>
+                            </tr>
+                        </table>
+                        <div class="si-grand-top">
+                            <div class="si-grand-copy">
+                                <div class="si-grand-label"><i class="fa fa-calculator" aria-hidden="true"></i> Grand Total</div>
+                                <div class="si-grand-value">₹ <span id="si-grand-total-display">{{ number_format((float) ($invoice->total ?? 0), 2, '.', '') }}</span></div>
+                            </div>
+                            <img class="si-grand-art" src="{{ asset('images/supplier-invoice/mortar.svg') }}" alt="">
+                        </div>
+                    </div>
+                </section>
 
-            <div class="si-remarks-field">
-                <label for="invoice-remarks">Remarks</label>
-                <textarea
-                    id="invoice-remarks"
-                    name="remarks"
-                    rows="3"
-                    placeholder="Enter remarks…"
-                >{{ old('remarks', $invoice->remarks) }}</textarea>
+                <section class="si-card si-remarks-card">
+                    <div class="si-card-head">
+                        <h2 class="si-card-title"><i class="fa fa-commenting-o" aria-hidden="true"></i> Remarks</h2>
+                    </div>
+                    <div class="si-card-body si-footer-card-body">
+                        <div class="si-remarks-field">
+                            <label for="invoice-remarks" class="si-summary-hidden">Remarks</label>
+                            <textarea
+                                id="invoice-remarks"
+                                name="remarks"
+                                rows="3"
+                                maxlength="500"
+                                placeholder="Enter remarks (optional)..."
+                            >{{ old('remarks', $invoice->remarks) }}</textarea>
+                            <div class="si-remarks-count"><span id="si-remarks-count">0</span>/500</div>
+                        </div>
+                    </div>
+                </section>
             </div>
         </div>
     </form>
@@ -1692,6 +2252,10 @@
         setVal(document.getElementById('summary-total'), total);
         setVal(document.getElementById('summary-balance'), total);
         setVal(document.getElementById('invoice-amount'), total);
+        var grandDisplay = document.getElementById('si-grand-total-display');
+        if (grandDisplay) {
+            grandDisplay.textContent = Number(total).toFixed(2);
+        }
     }
 
     function focusables() {
@@ -2908,6 +3472,37 @@
         bindLineRow(row);
         recalcInvoice();
         return row;
+    }
+
+    var addLineTopBtn = document.getElementById('add-invoice-line-top');
+    if (addLineTopBtn) {
+        addLineTopBtn.addEventListener('click', function () {
+            var primary = document.getElementById('add-invoice-line');
+            if (primary) {
+                primary.click();
+            }
+        });
+    }
+    var addSupplierBtn = document.getElementById('si-add-supplier');
+    if (addSupplierBtn) {
+        addSupplierBtn.addEventListener('click', function () {
+            var search = document.getElementById('invoice-supplier-search');
+            if (search) {
+                search.focus();
+                search.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        });
+    }
+    var remarksField = document.getElementById('invoice-remarks');
+    var remarksCount = document.getElementById('si-remarks-count');
+    function syncRemarksCount() {
+        if (remarksField && remarksCount) {
+            remarksCount.textContent = String((remarksField.value || '').length);
+        }
+    }
+    if (remarksField) {
+        remarksField.addEventListener('input', syncRemarksCount);
+        syncRemarksCount();
     }
 
     var addLineBtn = document.getElementById('add-invoice-line');

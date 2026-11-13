@@ -80,8 +80,7 @@
                     @else
                         <th>Number</th>
                         <th>{{ $isCreditNoteList || $isDebitNoteList ? 'Supplier' : 'Customer' }}</th>
-                        <th>Date</th>
-                        <th>Expiry Medicine Bill</th>
+                        <th>Invoice Date</th>
                         <th>Verify Status</th>
                         <th>Billed By</th>
                         <th class="num">Subtotal</th>
@@ -226,7 +225,6 @@
                                 @endif
                             </td>
                             <td>{{ optional($inv->invoice_date)->format('d M Y') }}</td>
-                            <td>{{ ! empty($inv->expiry_medicine) ? 'Yes' : 'No' }}</td>
                             <td>
                                 <span class="badge badge-{{ $inv->staff_verified_at ? 'paid' : 'draft' }}">
                                     {{ $verifyStatus }}
@@ -244,7 +242,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $useStatusTree ? 7 : 11 }}" class="empty-row">No invoices yet. Create your first bill to get started.</td>
+                        <td colspan="{{ $useStatusTree ? 7 : 10 }}" class="empty-row">No invoices yet. Create your first bill to get started.</td>
                     </tr>
                 @endforelse
                 </tbody>

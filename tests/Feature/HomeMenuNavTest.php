@@ -16,8 +16,10 @@ class HomeMenuNavTest extends TestCase
 
         $home = $this->get(route('pharmacy.home'));
         $home->assertOk();
+        $home->assertSee('Dashboard');
         $home->assertSee('Home ▾', false);
         $home->assertSee('home-menu', false);
+        $home->assertSee('pharmacy-sidebar', false);
         $home->assertSee('Supplier and Invoice');
         $home->assertSee('Supplier Invoices');
         $home->assertSee('Purchase Order');
@@ -53,7 +55,7 @@ class HomeMenuNavTest extends TestCase
         $home->assertSee("e.key === 'F6'", false);
         $home->assertSee(route('holding-invoices.create'), false);
         // Menu clicks open in a new tab; closing the tab shows a leave warning.
-        $home->assertSee("querySelectorAll('.pharmacy-nav nav a[href]')", false);
+        $home->assertSee("querySelectorAll('.pharmacy-nav a[href]')", false);
         $home->assertSee("setAttribute('target', '_blank')", false);
         $home->assertSee("setAttribute('rel', 'noopener noreferrer')", false);
         $home->assertSee('window.location.assign(customerInvoiceCreateUrl)', false);

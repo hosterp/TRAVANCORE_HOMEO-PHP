@@ -4,6 +4,74 @@
 
 @push('styles')
 <style>
+    .pharmacy-main:has(.si-tree-page) {
+        max-width: none !important;
+        width: 100% !important;
+        padding: 0.75rem 1.1rem 1.5rem !important;
+        box-sizing: border-box !important;
+        background:
+            url("{{ asset('images/supplier-invoice/leaves.svg') }}") right -20px top -10px / 320px no-repeat,
+            linear-gradient(180deg, #f7fbf8 0%, #f3f6f4 100%) !important;
+    }
+    .si-tree-page {
+        --si-green: #1a8a34;
+        --si-green-2: #2d8a39;
+        --si-mint: #e8f5e9;
+        --si-ink: #1e293b;
+        --si-muted: #64748b;
+        --si-card-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+        max-width: none !important;
+        width: 100% !important;
+        margin: 0 !important;
+        color: var(--si-ink);
+    }
+    .si-tree-page .list-page-header {
+        margin-bottom: 0.95rem;
+        align-items: center;
+    }
+    .si-tree-page .list-page-title {
+        font-size: 1.55rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--si-ink);
+    }
+    .si-tree-page .list-page-subtitle {
+        color: var(--si-muted);
+        font-size: 0.88rem;
+    }
+    .si-tree-page .btn-new,
+    .si-tree-page .si-btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        min-height: 38px;
+        padding: 0.4rem 0.95rem;
+        border-radius: 10px;
+        border: 1px solid #178a2f;
+        background: linear-gradient(180deg, #2ea043 0%, var(--si-green) 100%);
+        color: #fff !important;
+        font-weight: 700;
+        font-size: 0.84rem;
+        text-decoration: none;
+        box-shadow: 0 6px 14px rgba(26, 138, 52, 0.28);
+    }
+    .si-tree-page .btn-new:hover,
+    .si-tree-page .si-btn-primary:hover {
+        filter: brightness(1.05);
+        color: #fff !important;
+    }
+    .si-tree-page .si-toolbar-card,
+    .si-tree-page .list-panel {
+        background: #fff;
+        border: 1px solid #eef2f7;
+        border-radius: 14px;
+        box-shadow: var(--si-card-shadow);
+        overflow: hidden;
+    }
+    .si-tree-page .si-toolbar-card {
+        padding: 0.85rem 1rem 1rem;
+        margin-bottom: 0.9rem;
+    }
     .si-tree-page .si-dot {
         width: 0.65rem;
         height: 0.65rem;
@@ -11,7 +79,7 @@
         display: inline-block;
     }
     .si-tree-page .si-dot-open { background: #16a34a; }
-    .si-tree-page .si-dot-paid { background: #7c3aed; }
+    .si-tree-page .si-dot-paid { background: #2d8a39; }
     .si-tree-page .si-dot-draft { background: #94a3b8; }
     .si-tree-page .si-dot-cancelled { background: #0d9488; }
 
@@ -48,23 +116,24 @@
     .si-tree-page .si-status-posted { color: #166534; }
     .si-tree-page .si-status-open::before,
     .si-tree-page .si-status-posted::before { background: #16a34a; }
-    .si-tree-page .si-status-paid { color: #6d28d9; }
-    .si-tree-page .si-status-paid::before { background: #7c3aed; }
+    .si-tree-page .si-status-paid { color: #14532d; }
+    .si-tree-page .si-status-paid::before { background: #2d8a39; }
     .si-tree-page .si-status-cancelled { color: #0f766e; }
     .si-tree-page .si-status-cancelled::before { background: #0d9488; }
     .si-tree-page .si-row-link {
         color: inherit;
         text-decoration: none;
+        font-weight: 700;
     }
     .si-tree-page .si-row-link:hover {
-        color: #1d4ed8;
+        color: var(--si-green);
         text-decoration: underline;
     }
     .si-tree-page tr.si-clickable-row {
         cursor: pointer;
     }
     .si-tree-page tr.si-clickable-row:hover td {
-        background: #eff6ff;
+        background: #ecfdf5;
     }
     .si-tree-page .si-window-views {
         display: flex;
@@ -96,14 +165,18 @@
         line-height: 1.2;
     }
     .si-tree-page .si-window-view:hover {
-        border-color: #94a3b8;
-        background: #f8fafc;
+        border-color: #86efac;
+        background: var(--si-mint);
+        color: #14532d;
     }
     .si-tree-page .si-window-view.is-active {
-        border-color: #1d4ed8;
-        background: #eff6ff;
-        color: #1d4ed8;
-        box-shadow: inset 0 0 0 1px #1d4ed8;
+        border-color: #178a2f;
+        background: var(--si-green);
+        color: #fff;
+        box-shadow: 0 4px 12px rgba(26, 138, 52, 0.25);
+    }
+    .si-tree-page .si-window-view.is-active .si-dot {
+        box-shadow: 0 0 0 2px rgba(255,255,255,0.55);
     }
     .si-tree-page .si-window-view .si-dot {
         width: 0.5rem;
@@ -114,12 +187,19 @@
         flex-wrap: wrap;
         align-items: flex-end;
         gap: 0.75rem 1rem;
-        margin: 0 0 0.85rem;
+        margin: 0;
     }
     .si-tree-page .si-search-toolbar .odoo-search {
         flex: 1 1 18rem;
         max-width: 28rem;
         margin: 0;
+        border: 1px solid #d0d7e2;
+        border-radius: 10px;
+        background: #fff;
+    }
+    .si-tree-page .si-search-toolbar .odoo-search:focus-within {
+        border-color: var(--si-green);
+        box-shadow: 0 0 0 3px rgba(26, 138, 52, 0.18);
     }
     .si-tree-page .si-date-field {
         display: flex;
@@ -137,17 +217,39 @@
     .si-tree-page .si-date-field input[type="date"] {
         min-height: 2.15rem;
         padding: 0.35rem 0.5rem;
-        border: 1px solid #cbd5e1;
-        border-radius: 6px;
+        border: 1px solid #d0d7e2;
+        border-radius: 10px;
         background: #fff;
         color: #0f172a;
         font-size: 0.85rem;
+    }
+    .si-tree-page .si-date-field input[type="date"]:focus {
+        outline: none;
+        border-color: var(--si-green);
+        box-shadow: 0 0 0 3px rgba(26, 138, 52, 0.18);
     }
     .si-tree-page .si-search-actions {
         display: flex;
         flex-wrap: wrap;
         gap: 0.45rem;
         align-items: center;
+    }
+    .si-tree-page .si-search-actions .btn-primary {
+        background: linear-gradient(180deg, #2ea043 0%, var(--si-green) 100%);
+        border-color: #178a2f;
+        border-radius: 10px;
+        font-weight: 700;
+    }
+    .si-tree-page .si-search-actions .btn-ghost {
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        background: #fff;
+        color: #1e3a5f;
+        font-weight: 700;
+    }
+    .si-tree-page .list-panel .table-scroll {
+        border: none;
+        border-radius: 0;
     }
 </style>
 @endpush
@@ -220,62 +322,64 @@
         <div class="flash flash-success">{{ session('status') ?? session('success') }}</div>
     @endif
 
-    <nav class="si-window-views" aria-label="Supplier invoice window views">
-        <span class="si-window-views-label">Views</span>
-        @foreach ($windowViews as $viewKey => $viewLabel)
-            <a
-                class="si-window-view {{ $activeView === $viewKey ? 'is-active' : '' }}"
-                href="{{ route('supplier-invoices.index', $viewQuery($viewKey)) }}"
-                @if ($activeView === $viewKey) aria-current="page" @endif
-            >
-                <span class="si-dot {{ $viewDotClass($viewKey) }}" aria-hidden="true"></span>
-                {{ $viewLabel }}
-            </a>
-        @endforeach
-    </nav>
+    <div class="si-toolbar-card">
+        <nav class="si-window-views" aria-label="Supplier invoice window views">
+            <span class="si-window-views-label">Views</span>
+            @foreach ($windowViews as $viewKey => $viewLabel)
+                <a
+                    class="si-window-view {{ $activeView === $viewKey ? 'is-active' : '' }}"
+                    href="{{ route('supplier-invoices.index', $viewQuery($viewKey)) }}"
+                    @if ($activeView === $viewKey) aria-current="page" @endif
+                >
+                    <span class="si-dot {{ $viewDotClass($viewKey) }}" aria-hidden="true"></span>
+                    {{ $viewLabel }}
+                </a>
+            @endforeach
+        </nav>
 
-    <form method="get" action="{{ route('supplier-invoices.index') }}" class="si-search-toolbar" id="si-search-toolbar" role="search">
-        @if ($activeView !== 'all')
-            <input type="hidden" name="view" value="{{ $activeView }}">
-        @endif
-        <div class="odoo-search">
-            <i class="fa fa-search" aria-hidden="true"></i>
-            <input
-                type="search"
-                name="q"
-                value="{{ $q }}"
-                placeholder="Search supplier or invoice number…"
-                autocomplete="off"
-                aria-label="Search supplier invoices"
-            >
-        </div>
-        <div class="si-date-field">
-            <label for="si-date-from">Date From</label>
-            <input
-                id="si-date-from"
-                type="date"
-                name="date_from"
-                value="{{ $dateFrom }}"
-                title="Date from"
-            >
-        </div>
-        <div class="si-date-field">
-            <label for="si-date-to">Date To</label>
-            <input
-                id="si-date-to"
-                type="date"
-                name="date_to"
-                value="{{ $dateTo }}"
-                title="Date to"
-            >
-        </div>
-        <div class="si-search-actions">
-            <button type="submit" class="btn-primary btn-sm">Search</button>
-            @if ($hasSearchFilters)
-                <a class="btn-ghost btn-sm" href="{{ route('supplier-invoices.index', $activeView === 'all' ? [] : ['view' => $activeView]) }}">Clear</a>
+        <form method="get" action="{{ route('supplier-invoices.index') }}" class="si-search-toolbar" id="si-search-toolbar" role="search">
+            @if ($activeView !== 'all')
+                <input type="hidden" name="view" value="{{ $activeView }}">
             @endif
-        </div>
-    </form>
+            <div class="odoo-search">
+                <i class="fa fa-search" aria-hidden="true"></i>
+                <input
+                    type="search"
+                    name="q"
+                    value="{{ $q }}"
+                    placeholder="Search supplier or invoice number…"
+                    autocomplete="off"
+                    aria-label="Search supplier invoices"
+                >
+            </div>
+            <div class="si-date-field">
+                <label for="si-date-from">Date From</label>
+                <input
+                    id="si-date-from"
+                    type="date"
+                    name="date_from"
+                    value="{{ $dateFrom }}"
+                    title="Date from"
+                >
+            </div>
+            <div class="si-date-field">
+                <label for="si-date-to">Date To</label>
+                <input
+                    id="si-date-to"
+                    type="date"
+                    name="date_to"
+                    value="{{ $dateTo }}"
+                    title="Date to"
+                >
+            </div>
+            <div class="si-search-actions">
+                <button type="submit" class="btn-primary btn-sm">Search</button>
+                @if ($hasSearchFilters)
+                    <a class="btn-ghost btn-sm" href="{{ route('supplier-invoices.index', $activeView === 'all' ? [] : ['view' => $activeView]) }}">Clear</a>
+                @endif
+            </div>
+        </form>
+    </div>
 
     <div class="list-panel">
         <div class="table-scroll">

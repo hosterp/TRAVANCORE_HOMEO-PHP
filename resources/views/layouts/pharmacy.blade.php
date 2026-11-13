@@ -17,20 +17,64 @@
     <link rel="stylesheet" href="{{ asset('css/pharmacy/app.css') }}">
     <link rel="stylesheet" href="{{ asset('css/pharmacy/billing-ui.css') }}">
     <link rel="stylesheet" href="{{ asset('css/pharmacy/responsive.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/pharmacy/sidebar.css') }}?v={{ @filemtime(public_path('css/pharmacy/sidebar.css')) ?: time() }}">
+    <link rel="stylesheet" href="{{ asset('css/pharmacy/theme.css') }}?v={{ @filemtime(public_path('css/pharmacy/theme.css')) ?: time() }}">
     @stack('styles')
 </head>
-<body class="pharmacy-app">
-<header class="pharmacy-nav">
-    <a href="{{ route('pharmacy.home') }}" class="brand">
-        <img src="{{ asset('images/login/athurasramam-logo.jpg') }}" alt="" class="nav-logo">
-        <span>Athurasramam Homeo</span>
-    </a>
-    <input type="checkbox" id="pharmacy-nav-toggle" class="pharmacy-nav-toggle" autocomplete="off">
-    <label for="pharmacy-nav-toggle" class="pharmacy-nav-burger" aria-label="Open menu" title="Menu">☰</label>
-    <nav>
-        <div class="nav-dropdown nav-dropdown-home">
-            <button type="button" class="nav-dropdown-toggle">Home ▾</button>
-            <div class="nav-dropdown-menu home-menu">
+@php
+    $routeName = request()->route()?->getName() ?? '';
+    $isDashboard = $routeName === 'pharmacy.home';
+    $isInvoices = str_starts_with($routeName, 'invoices.')
+        || str_starts_with($routeName, 'customer-invoices.')
+        || str_starts_with($routeName, 'holding-invoices.')
+        || str_starts_with($routeName, 'packing-slips.')
+        || str_starts_with($routeName, 'partner-payments.')
+        || $routeName === 'employee-performance.index'
+        || str_starts_with($routeName, 'invoice-history.');
+    $isSuppliers = str_starts_with($routeName, 'supplier-invoices.')
+        || str_starts_with($routeName, 'purchase-orders.');
+    $isProducts = str_starts_with($routeName, 'stock.');
+    $isReports = str_starts_with($routeName, 'reports.')
+        || str_starts_with($routeName, 'expense-books.');
+    $isSettings = str_starts_with($routeName, 'masters.')
+        || str_starts_with($routeName, 'employees.')
+        || str_starts_with($routeName, 'attendance')
+        || str_starts_with($routeName, 'monthly-attendance')
+        || str_starts_with($routeName, 'enquiries.');
+@endphp
+<body class="pharmacy-app pharmacy-shell">
+<input type="checkbox" id="pharmacy-sidebar-toggle" class="pharmacy-sidebar-toggle" autocomplete="off">
+<div class="pharmacy-shell-wrap">
+<aside class="pharmacy-sidebar" id="pharmacy-sidebar" aria-label="Main menu">
+    <button
+        type="button"
+        class="pharmacy-sidebar-slide-btn"
+        id="pharmacy-sidebar-slide-btn"
+        aria-controls="pharmacy-sidebar"
+        aria-expanded="true"
+        title="Hide menu"
+    >
+        <i class="fa fa-angle-left" aria-hidden="true"></i>
+        <span class="sr-only">Hide menu</span>
+    </button>
+    <div class="pharmacy-sidebar-logo">
+        <a href="{{ route('pharmacy.home') }}" title="Athurasramam Homoeo">
+            <img src="{{ asset('images/login/athurasramam-logo.jpg') }}" alt="Athurasramam Homoeo Medicals and Bookstall">
+        </a>
+    </div>
+
+    <nav class="pharmacy-nav" id="pharmacy-sidebar-nav">
+        <a href="{{ route('pharmacy.home') }}" class="sidebar-link {{ $isDashboard ? 'is-active' : '' }}">
+            <i class="fa fa-home" aria-hidden="true"></i> Dashboard
+        </a>
+
+        <details class="sidebar-group nav-dropdown nav-dropdown-home" @if($isDashboard) open @endif>
+            <summary class="sidebar-summary">
+                <i class="fa fa-th-large" aria-hidden="true"></i> Home
+                <span class="sidebar-dropdown-icon" aria-hidden="true">▾</span>
+                <span class="sr-only">Home ▾</span>
+            </summary>
+            <div class="sidebar-submenu nav-dropdown-menu home-menu">
                 <a href="{{ route('pharmacy.home') }}">Home</a>
 
                 <div class="master-menu-section">Supplier and Invoice</div>
@@ -53,18 +97,15 @@
                 <a href="{{ route('cheque-entries.index') }}">Cheque Details</a>
                 <a href="{{ route('stock.search') }}">Search</a>
             </div>
-        </div>
-        <div class="nav-dropdown">
-            <button type="button" class="nav-dropdown-toggle">Supplier Invoices ▾</button>
-            <div class="nav-dropdown-menu">
-                <a href="{{ route('supplier-invoices.index') }}">Supplier Invoices</a>
-                <a href="{{ route('supplier-invoices.bill-details') }}">Supplier Bill Details</a>
-                <a href="{{ route('purchase-orders.index') }}">Purchase Order</a>
-            </div>
-        </div>
-        <div class="nav-dropdown">
-            <button type="button" class="nav-dropdown-toggle">Invoices ▾</button>
-            <div class="nav-dropdown-menu">
+        </details>
+
+        <details class="sidebar-group nav-dropdown" @if($isInvoices) open @endif>
+            <summary class="sidebar-summary {{ $isInvoices ? 'is-active' : '' }}">
+                <i class="fa fa-file-text-o" aria-hidden="true"></i> Invoices
+                <span class="sidebar-dropdown-icon" aria-hidden="true">▾</span>
+                <span class="sr-only">Invoices ▾</span>
+            </summary>
+            <div class="sidebar-submenu nav-dropdown-menu">
                 <a href="{{ route('invoices.customer.index') }}">Customer Invoices</a>
                 <a href="{{ route('invoices.holding.index') }}">Holding Invoices</a>
                 <a href="{{ route('invoices.b2b.index') }}">B2B Tax Invoices</a>
@@ -75,10 +116,29 @@
                 <a href="{{ route('invoices.timer-logs.index') }}">Cash/Credit Timer Logs</a>
                 <a href="{{ route('employee-performance.index') }}">Employee Performance</a>
             </div>
-        </div>
-        <div class="nav-dropdown">
-            <button type="button" class="nav-dropdown-toggle">Stock Entry ▾</button>
-            <div class="nav-dropdown-menu">
+        </details>
+
+        <details class="sidebar-group nav-dropdown" @if($isSuppliers) open @endif>
+            <summary class="sidebar-summary {{ $isSuppliers ? 'is-active' : '' }}">
+                <i class="fa fa-users" aria-hidden="true"></i> Suppliers
+                <span class="sidebar-dropdown-icon" aria-hidden="true">▾</span>
+                <span class="sr-only">Supplier Invoices ▾</span>
+            </summary>
+            <div class="sidebar-submenu nav-dropdown-menu">
+                <a href="{{ route('supplier-invoices.index') }}">Supplier Invoices</a>
+                <a href="{{ route('supplier-invoices.bill-details') }}">Supplier Bill Details</a>
+                <a href="{{ route('purchase-orders.index') }}">Purchase Order</a>
+                <a href="{{ route('masters.suppliers.index') }}">Suppliers</a>
+            </div>
+        </details>
+
+        <details class="sidebar-group nav-dropdown" @if($isProducts) open @endif>
+            <summary class="sidebar-summary {{ $isProducts ? 'is-active' : '' }}">
+                <i class="fa fa-cube" aria-hidden="true"></i> Products
+                <span class="sidebar-dropdown-icon" aria-hidden="true">▾</span>
+                <span class="sr-only">Products ▾</span>
+            </summary>
+            <div class="sidebar-submenu nav-dropdown-menu">
                 <a href="{{ route('stock.entries.index') }}">Stock</a>
                 <a href="{{ route('stock.rack-details') }}">Rack Stock Details</a>
                 <a href="{{ route('stock.transfers.index') }}">Rack Stock Transfer</a>
@@ -89,20 +149,17 @@
                 <a href="{{ route('stock.purchase-sales') }}">Purchase &amp; Sales Details</a>
                 <a href="{{ route('stock.create-order') }}">Create Order</a>
                 <a href="{{ route('stock.search') }}">Stock Search</a>
+                <a href="{{ route('masters.medicines.index') }}">Product/Medicine</a>
             </div>
-        </div>
-        <div class="nav-dropdown">
-            <button type="button" class="nav-dropdown-toggle">Payments ▾</button>
-            <div class="nav-dropdown-menu">
-                <a href="{{ route('partner-payments.index') }}">Customer Payments</a>
-                <a href="{{ route('cheque-entries.index') }}">Cheque Details</a>
-                <a href="{{ route('reports.cashbook') }}">Cash Book</a>
-                <a href="{{ route('reports.customer-payments') }}">Customer Payment Report</a>
-            </div>
-        </div>
-        <div class="nav-dropdown nav-dropdown-reports">
-            <button type="button" class="nav-dropdown-toggle">Reports ▾</button>
-            <div class="nav-dropdown-menu reports-menu">
+        </details>
+
+        <details class="sidebar-group nav-dropdown nav-dropdown-reports" @if($isReports) open @endif>
+            <summary class="sidebar-summary {{ $isReports ? 'is-active' : '' }}">
+                <i class="fa fa-bar-chart" aria-hidden="true"></i> Reports
+                <span class="sidebar-dropdown-icon" aria-hidden="true">▾</span>
+                <span class="sr-only">Reports ▾</span>
+            </summary>
+            <div class="sidebar-submenu nav-dropdown-menu reports-menu">
                 <div class="master-menu-section">Sales Report</div>
                 <a href="{{ route('reports.sales') }}">Sales Report</a>
                 <a href="{{ route('employee-performance.index') }}">Employee Performance</a>
@@ -119,11 +176,23 @@
                 <a href="{{ route('reports.supplier-invoices') }}">Supplier Invoice Report</a>
                 <a href="{{ route('reports.customer-pending-invoices') }}">Customer Pending Invoice Report</a>
                 <a href="{{ route('reports.purchase') }}">Purchase Report</a>
+
+                <div class="master-menu-section">Payments</div>
+                <a href="{{ route('partner-payments.index') }}">Customer Payments</a>
+                <a href="{{ route('cheque-entries.index') }}">Cheque Details</a>
+                <a href="{{ route('reports.cashbook') }}">Cash Book</a>
+                <a href="{{ route('reports.customer-payments') }}">Customer Payment Report</a>
             </div>
-        </div>
-        <div class="nav-dropdown nav-dropdown-master">
-            <button type="button" class="nav-dropdown-toggle">Master ▾</button>
-            <div class="nav-dropdown-menu master-menu">
+        </details>
+
+        <details class="sidebar-group nav-dropdown nav-dropdown-master" @if($isSettings) open @endif>
+            <summary class="sidebar-summary {{ $isSettings ? 'is-active' : '' }}">
+                <i class="fa fa-cog" aria-hidden="true"></i> Settings
+                <span class="sidebar-dropdown-icon" aria-hidden="true">▾</span>
+                <span class="sr-only">Settings ▾</span>
+            </summary>
+            <div class="sidebar-submenu nav-dropdown-menu master-menu">
+                <span class="nav-dropdown-toggle" hidden>Master ▾</span>
                 <a href="{{ route('masters.medicines.index') }}">Product/Medicine</a>
                 <a href="{{ route('masters.potencies.index') }}">Potency</a>
                 <a href="{{ route('masters.packings.index') }}">Packing</a>
@@ -151,29 +220,58 @@
                 <div class="master-menu-section">Financial Year</div>
                 <a href="{{ route('masters.fiscal-years.index') }}">Fiscal Year</a>
                 <a href="{{ route('masters.account-periods.index') }}">Account Period</a>
-            </div>
-        </div>
-        <a href="{{ route('enquiries.index') }}" class="nav-link">Enquiry</a>
-        <a href="{{ route('invoice-history.index') }}" class="nav-link">Invoice History</a>
-        <div class="nav-dropdown">
-            <button type="button" class="nav-dropdown-toggle">Employee Attendance ▾</button>
-            <div class="nav-dropdown-menu">
+
+                <div class="master-menu-section">Other</div>
+                <a href="{{ route('enquiries.index') }}">Enquiry</a>
+                <a href="{{ route('invoice-history.index') }}">Invoice History</a>
                 <a href="{{ route('employees.index') }}">Employees</a>
                 <a href="{{ route('attendance-marking.index') }}">Attendance Marking</a>
                 <a href="{{ route('monthly-attendance-report.index') }}">Monthly Attendance Report</a>
             </div>
-        </div>
+        </details>
     </nav>
-    <form method="post" action="{{ route('logout') }}" class="logout-form">
+
+    <div class="pharmacy-sidebar-help">
+        <i class="fa fa-headphones" aria-hidden="true"></i>
+        <div>
+            <strong>Need Help?</strong>
+            <span>Contact Support</span>
+        </div>
+    </div>
+    <div class="pharmacy-sidebar-foot">© {{ date('Y') }} Athurasram Homeo<br>All rights reserved.</div>
+    <form method="post" action="{{ route('logout') }}" class="logout-form pharmacy-sidebar-logout">
         @csrf
         <button type="submit">Logout</button>
     </form>
-</header>
+</aside>
+
+<div class="pharmacy-shell-content">
+    <button
+        type="button"
+        class="pharmacy-sidebar-reopen"
+        id="pharmacy-sidebar-reopen"
+        aria-controls="pharmacy-sidebar"
+        aria-expanded="false"
+        title="Show menu"
+    >
+        <i class="fa fa-bars" aria-hidden="true"></i>
+        Menu
+    </button>
+    <header class="pharmacy-topbar">
+        <label for="pharmacy-sidebar-toggle" class="pharmacy-sidebar-burger" aria-label="Open menu" title="Menu">☰</label>
+        <a href="{{ route('pharmacy.home') }}" class="brand">
+            <img src="{{ asset('images/login/athurasramam-logo.jpg') }}" alt="" class="nav-logo">
+            <span>Athurasramam Homeo</span>
+        </a>
+    </header>
 <main class="pharmacy-main">
     @yield('content')
 </main>
+</div>
+</div>
 <script src="{{ asset('js/pharmacy/force-uppercase.js') }}?v={{ @filemtime(public_path('js/pharmacy/force-uppercase.js')) ?: time() }}" defer></script>
 <script src="{{ asset('js/pharmacy/searchable-select.js') }}?v={{ @filemtime(public_path('js/pharmacy/searchable-select.js')) ?: time() }}" defer></script>
+<script src="{{ asset('js/pharmacy/dropdown-carets.js') }}?v={{ @filemtime(public_path('js/pharmacy/dropdown-carets.js')) ?: time() }}" defer></script>
 <script>
 (function () {
     // Instant feedback on master/invoice saves — avoids "frozen for 3–4s" feel while redirecting.
@@ -210,8 +308,75 @@
     var packingSlipCreateUrl = @json(route('packing-slips.create'), JSON_UNESCAPED_SLASHES);
     var holdingInvoiceCreateUrl = @json(route('holding-invoices.create'), JSON_UNESCAPED_SLASHES);
 
-    // Every top-nav menu click opens in a new tab (brand/logout stay in this tab).
-    document.querySelectorAll('.pharmacy-nav nav a[href]').forEach(function (link) {
+    // Sidebar accordion: only one section open at a time.
+    var sidebarNav = document.getElementById('pharmacy-sidebar-nav');
+    if (sidebarNav) {
+        sidebarNav.querySelectorAll('details.sidebar-group').forEach(function (details) {
+            details.addEventListener('toggle', function () {
+                if (!details.open) {
+                    return;
+                }
+                sidebarNav.querySelectorAll('details.sidebar-group[open]').forEach(function (other) {
+                    if (other !== details) {
+                        other.open = false;
+                    }
+                });
+            });
+        });
+    }
+
+    // Desktop sliding sidebar collapse / expand (persisted).
+    (function setupSidebarSlide() {
+        var storageKey = 'pharmacy.sidebar.collapsed';
+        var collapseBtn = document.getElementById('pharmacy-sidebar-slide-btn');
+        var reopenBtn = document.getElementById('pharmacy-sidebar-reopen');
+        if (!collapseBtn || !reopenBtn) {
+            return;
+        }
+
+        function isDesktop() {
+            return window.matchMedia('(min-width: 981px)').matches;
+        }
+
+        function setCollapsed(collapsed) {
+            document.body.classList.toggle('pharmacy-shell--sidebar-collapsed', collapsed);
+            collapseBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+            reopenBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+            try {
+                localStorage.setItem(storageKey, collapsed ? '1' : '0');
+            } catch (e) {}
+        }
+
+        function readCollapsed() {
+            try {
+                return localStorage.getItem(storageKey) === '1';
+            } catch (e) {
+                return false;
+            }
+        }
+
+        setCollapsed(isDesktop() && readCollapsed());
+
+        collapseBtn.addEventListener('click', function () {
+            if (!isDesktop()) {
+                return;
+            }
+            setCollapsed(true);
+        });
+        reopenBtn.addEventListener('click', function () {
+            setCollapsed(false);
+        });
+        window.addEventListener('resize', function () {
+            if (!isDesktop()) {
+                document.body.classList.remove('pharmacy-shell--sidebar-collapsed');
+                return;
+            }
+            setCollapsed(readCollapsed());
+        });
+    })();
+
+    // Every sidebar menu click opens in a new tab (brand/logout stay in this tab).
+    document.querySelectorAll('.pharmacy-nav a[href]').forEach(function (link) {
         var href = link.getAttribute('href') || '';
         if (!href || href.charAt(0) === '#' || href.indexOf('javascript:') === 0) {
             return;

@@ -120,7 +120,7 @@ class DashboardDrilldownUiTest extends TestCase
         $tree->assertSee('Cancelled');
     }
 
-    public function test_payment_book_type_and_customer_fields_work_together(): void
+    public function test_payment_book_hides_type_and_keeps_customer_filter(): void
     {
         $this->signIn();
 
@@ -135,35 +135,27 @@ class DashboardDrilldownUiTest extends TestCase
 
         $response = $this->get(route('payment-book.index'));
         $response->assertOk();
+        $response->assertDontSee('>Type</label>', false);
+        $response->assertDontSee('<label>Type', false);
         $response->assertSee('id="payment-book-customer-type"', false);
+        $response->assertSee('type="hidden" name="customer_type"', false);
         $response->assertSee('id="payment-book-customer"', false);
         $response->assertSee($creditCustomer->name);
         $response->assertSee($normalCustomer->name);
         $response->assertSee('data-credit="1"', false);
 
-        $content = $response->getContent();
-        $this->assertLessThan(
-            strpos($content, 'id="payment-book-customer"'),
-            strpos($content, 'id="payment-book-customer-type"'),
-        );
-
-        $credit = $this->post(route('payment-book.search'), [
+        $search = $this->post(route('payment-book.search'), [
             'date_from' => now()->toDateString(),
             'date_to' => now()->toDateString(),
-            'customer_type' => 'credit',
+            'customer_type' => 'all',
             'pharmacy_customer_id' => $creditCustomer->id,
         ]);
-        $credit->assertOk();
-
-        $this->assertSame('credit', $credit->viewData('filters')['customer_type']);
-        $this->assertMatchesRegularExpression(
-            '/<option\s+value="'.$normalCustomer->id.'"[^>]*\shidden disabled/',
-            $credit->getContent(),
-        );
-        $this->assertDoesNotMatchRegularExpression(
-            '/<option\s+value="'.$creditCustomer->id.'"[^>]*\shidden disabled/',
-            $credit->getContent(),
-        );
+        $search->assertOk();
+        $this->assertSame('all', $search->viewData('filters')['customer_type']);
+        $this->assertSame((string) $creditCustomer->id, (string) $search->viewData('filters')['pharmacy_customer_id']);
+        $search->assertSee($creditCustomer->name);
+        $search->assertSee($normalCustomer->name);
+        $search->assertDontSee('hidden disabled', false);
     }
 
     public function test_customer_invoice_payment_history_has_search_and_status_reference(): void

@@ -19,17 +19,25 @@ class SupplierMenuNavTest extends TestCase
         $home = $this->get(route('pharmacy.home'));
         $home->assertOk();
         $home->assertSee('Supplier Invoices ▾', false);
+        $home->assertSee('Suppliers');
+        $home->assertSee('Invoices');
         $home->assertSee('Supplier Bill Details');
         $home->assertSee('Purchase Order');
         $home->assertSee('supplier-invoices/bill-details', false);
         $home->assertSee('purchase-orders', false);
 
         $html = $home->getContent();
-        $supplierPos = strpos($html, 'Supplier Invoices ▾');
-        $invoicesPos = strpos($html, 'Invoices ▾');
-        $this->assertNotFalse($supplierPos);
+        $sidebarStart = strpos($html, 'class="pharmacy-sidebar"');
+        $this->assertNotFalse($sidebarStart);
+        $sidebarHtml = substr($html, $sidebarStart, 12000);
+        $dashboardPos = strpos($sidebarHtml, '</i> Dashboard');
+        $invoicesPos = strpos($sidebarHtml, '</i> Invoices');
+        $suppliersPos = strpos($sidebarHtml, '</i> Suppliers');
+        $this->assertNotFalse($dashboardPos);
         $this->assertNotFalse($invoicesPos);
-        $this->assertLessThan($invoicesPos, $supplierPos, 'Supplier Invoices menu should appear before Invoices.');
+        $this->assertNotFalse($suppliersPos);
+        $this->assertTrue($dashboardPos < $invoicesPos, 'Dashboard should appear before Invoices.');
+        $this->assertTrue($invoicesPos < $suppliersPos, 'Invoices should appear before Suppliers.');
     }
 
     public function test_supplier_bill_details_page_loads(): void

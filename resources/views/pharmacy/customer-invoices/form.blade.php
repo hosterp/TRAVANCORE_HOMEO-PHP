@@ -33,8 +33,12 @@
     .pharmacy-main:has(.invoice-form-page) {
         max-width: none !important;
         width: 100% !important;
-        padding: 0.85rem 1.25rem 1.5rem !important;
+        padding: 0.75rem 1.1rem 1.5rem !important;
         box-sizing: border-box !important;
+        background:
+            url("{{ asset('images/supplier-invoice/leaves.svg') }}") right -20px top -10px / 340px no-repeat,
+            url("{{ asset('images/supplier-invoice/leaves.svg') }}") left -50px bottom -30px / 300px no-repeat,
+            linear-gradient(180deg, #f7fbf8 0%, #f3f6f4 100%) !important;
     }
     .invoice-form-page {
         max-width: none !important;
@@ -43,11 +47,210 @@
         padding-left: 0 !important;
         padding-right: 0 !important;
         box-sizing: border-box !important;
+        --si-green: #1a8a34;
+        --si-green-2: #2d8a39;
+        --si-mint: #e8f5e9;
+        --si-mint-2: #dcfce7;
+        --si-ink: #1e293b;
+        --si-muted: #64748b;
+        --si-border: #e2e8f0;
+        --si-card-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+        font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+        color: var(--si-ink);
     }
     .invoice-form-page .form-panel {
         overflow: visible !important;
-        padding: 1.1rem 1.35rem 1.25rem !important;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
         box-sizing: border-box !important;
+    }
+    .invoice-form-page .cci-topbar {
+        display: flex !important;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.85rem 1.25rem;
+        margin-bottom: 1rem;
+        grid-template-columns: none !important;
+    }
+    .invoice-form-page .cci-topbar-left {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 0.75rem 1rem;
+        min-width: 0;
+        flex: 1 1 18rem;
+    }
+    .invoice-form-page .cci-topbar-right {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0.55rem;
+        margin-left: auto;
+        min-width: 0;
+    }
+    .invoice-form-page .cci-status {
+        justify-content: flex-end !important;
+    }
+    .invoice-form-page .cci-actions {
+        justify-content: flex-end !important;
+    }
+    .invoice-form-page .cci-title-block {
+        text-align: left !important;
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .invoice-form-page .cci-title {
+        margin: 0 !important;
+        color: var(--si-ink) !important;
+        font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif !important;
+        font-size: 1.7rem !important;
+        font-style: normal !important;
+        font-weight: 800 !important;
+        letter-spacing: -0.025em !important;
+        line-height: 1.15 !important;
+        text-transform: none !important;
+    }
+    .invoice-form-page .cci-meta-chips {
+        justify-content: flex-start !important;
+    }
+    .invoice-form-page .cci-status-pill.is-active {
+        background: var(--si-mint) !important;
+        border-color: #a7f3d0 !important;
+        color: var(--si-green-2) !important;
+    }
+    .invoice-form-page .cci-chip,
+    .invoice-form-page .cci-chip-date input[type="date"] {
+        border-color: #86efac !important;
+        background: #fff !important;
+        color: #14532d !important;
+    }
+    .invoice-form-page .cci-back-btn {
+        background: #fff !important;
+        color: #1e3a5f !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 10px !important;
+        padding: 0.4rem 0.85rem !important;
+        font-weight: 700 !important;
+        align-self: flex-start;
+    }
+    .invoice-form-page .cci-back-btn:hover {
+        background: #f8fafc !important;
+        border-color: #94a3b8 !important;
+        color: #1e3a5f !important;
+    }
+    .invoice-form-page .cci-actions .btn-primary {
+        background: linear-gradient(180deg, #2ea043 0%, var(--si-green) 100%) !important;
+        border-color: #178a2f !important;
+        color: #fff !important;
+        border-radius: 10px !important;
+        box-shadow: 0 6px 14px rgba(26, 138, 52, 0.28) !important;
+    }
+    .invoice-form-page .cci-actions .btn-secondary,
+    .invoice-form-page .cci-actions .btn-ghost {
+        border-radius: 10px !important;
+        background: #fff !important;
+        border: 1px solid #cbd5e1 !important;
+        color: #1e3a5f !important;
+    }
+    .invoice-form-page .cci-actions .btn-danger {
+        border-radius: 10px !important;
+        background: #fff !important;
+        border: 1px solid #fecaca !important;
+        color: #b91c1c !important;
+    }
+    .invoice-form-page .cci-card {
+        background: #fff;
+        border: 1px solid #e8eee9;
+        border-radius: 14px;
+        box-shadow: var(--si-card-shadow);
+        margin-bottom: 0.9rem;
+        overflow: visible;
+    }
+    .invoice-form-page .cci-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.72rem 1rem;
+        background:
+            url("{{ asset('images/supplier-invoice/leaves.svg') }}") right -18px center / 120px no-repeat,
+            linear-gradient(180deg, #eef9f0 0%, #e5f5e8 100%);
+        border-bottom: 1px solid #d7eedb;
+        border-radius: 14px 14px 0 0;
+    }
+    .invoice-form-page .cci-card-title {
+        margin: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        font-size: 0.98rem;
+        font-weight: 800;
+        color: #14532d;
+    }
+    .invoice-form-page .cci-card-title i { color: var(--si-green-2); }
+    .invoice-form-page .cci-card-body {
+        padding: 0.95rem 1rem 1.1rem;
+    }
+    .invoice-form-page .cci-card-body .invoice-header-table {
+        margin: 0;
+    }
+    .invoice-form-page .invoice-header-label {
+        background: #f7fbf8 !important;
+        color: #0f2744 !important;
+        border-color: #d7eedb !important;
+    }
+    .invoice-form-page .invoice-header-table td {
+        border-color: #d7eedb !important;
+    }
+    .invoice-form-page .cci-credit-banner {
+        border-color: #a7f3d0 !important;
+        background: var(--si-mint) !important;
+    }
+    .invoice-form-page .cci-credit-banner-meta strong {
+        color: var(--si-green-2) !important;
+    }
+    .invoice-form-page .cci-lines-toolbar {
+        margin-bottom: 0.65rem;
+    }
+    .invoice-form-page .cci-add-line {
+        color: var(--si-green) !important;
+        font-weight: 700 !important;
+    }
+    .invoice-form-page .cci-summary-row {
+        gap: 0.9rem;
+    }
+    .invoice-form-page .cci-summary-table {
+        background: #fff;
+        border: 1px solid #e8eee9;
+        border-radius: 14px;
+        box-shadow: var(--si-card-shadow);
+        padding: 0.75rem 0.85rem;
+        overflow: hidden;
+    }
+    .invoice-form-page .cci-summary-label {
+        color: #0f2744 !important;
+        font-weight: 700 !important;
+    }
+    .invoice-form-page .cci-summary-table input,
+    .invoice-form-page .cci-summary-table select {
+        border-radius: 10px !important;
+        border-color: #d0d7e2 !important;
+    }
+    .invoice-form-page .cci-summary-table input:focus,
+    .invoice-form-page .cci-summary-table select:focus,
+    .invoice-form-page .invoice-header-value input:focus,
+    .invoice-form-page .invoice-header-value select:focus {
+        outline: none !important;
+        border-color: var(--si-green) !important;
+        box-shadow: 0 0 0 3px rgba(26, 138, 52, 0.2) !important;
+    }
+    .invoice-form-page .invoice-lines-table td:nth-child(-n+8) input,
+    .invoice-form-page .invoice-lines-table td:nth-child(-n+8) select,
+    .invoice-form-page .invoice-lines-table td:nth-child(-n+8) .js-master-combobox-search {
+        background: #f0fdf4 !important;
     }
     .invoice-form-page .table-scroll {
         overflow-x: auto !important;
@@ -767,86 +970,39 @@
 
         <div class="list-panel form-panel cash-credit-invoice">
             <div class="cci-topbar">
-                <div class="cci-status">
+                <div class="cci-topbar-left">
                     <a
                         class="btn-ghost cci-back-btn"
                         id="cci-focus-back"
                         href="{{ route($prefix.'.index') }}"
                         title="Back to invoice list"
                     >Back</a>
-                    @if ($isReturnNoteForm)
-                        <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                        <span class="cci-status-pill {{ $invoiceState === 'posted' ? 'is-active' : '' }}">Posted</span>
-                        <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
-                    @elseif ($isPackingForm)
-                        <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                        <span class="cci-status-pill {{ ($packingIsOpen || in_array($invoiceState, ['open', 'posted', 'paid'], true)) && ! in_array($invoiceState, ['moved_to_holding', 'cancelled'], true) ? 'is-active' : '' }}">Open</span>
-                        @if ($invoiceState === 'moved_to_holding')
-                            <span class="cci-status-pill is-active">Import from packing slip</span>
-                        @endif
-                        <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
-                    @elseif ($isQuotationForm)
-                        <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                        <span class="cci-status-pill {{ $quotationIsOpen || in_array($invoiceState, ['open', 'posted', 'paid'], true) ? 'is-active' : '' }}">Open</span>
-                        @if ($invoiceState === 'cancelled')
-                            <span class="cci-status-pill is-active">Cancelled</span>
-                        @endif
-                    @elseif ($isHoldingForm)
-                        <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                        <span class="cci-status-pill {{ in_array($invoiceState, ['holding', 'open'], true) || (($invoice->holding_is_open ?? false) && ! in_array($invoiceState, ['moved', 'moved_to_holding', 'cancelled'], true)) ? 'is-active' : '' }}">Open</span>
-                        @if ($invoiceState === 'moved_to_holding')
-                            <span class="cci-status-pill is-active">Imported from Customer Invoice</span>
-                        @endif
-                        @if ($invoiceState === 'moved')
-                            <span class="cci-status-pill is-active">Moved to Customer Invoice</span>
-                        @endif
-                        <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
-                    @else
-                        <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                        <span class="cci-status-pill {{ $invoiceState === 'holding' ? 'is-active' : '' }}">Hold</span>
-                        <span class="cci-status-pill {{ in_array($invoiceState, ['open', 'posted'], true) && ! $isPaidInvoice ? 'is-active' : '' }}">Open</span>
-                        @if ($invoiceState === 'moved_to_holding')
-                            <span class="cci-status-pill is-active">
-                                @if ($isCreditNoteForm)
-                                    Move from credit note
-                                @elseif ($isPackingForm)
-                                    Import from packing slip
-                                @elseif ($isHoldingRoute)
-                                    Imported from Customer Invoice
-                                @else
-                                    Move to Holding Invoice
-                                @endif
-                            </span>
-                        @endif
-                        <span class="cci-status-pill {{ $isPaidInvoice ? 'is-active' : '' }}">Paid</span>
-                        <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
-                    @endif
-                </div>
-                <div class="cci-title-block">
-                    <div class="cci-title">
-                        @if ($isQuotationForm)
-                            QUOTATION
-                        @elseif ($isDebitNoteForm)
-                            DEBIT NOTE
-                        @elseif ($isCreditNoteForm)
-                            CREDIT NOTE
-                        @elseif ($isPackingForm)
-                            PACKING SLIP
-                        @elseif ($isHoldingForm)
-                            HOLDING INVOICE
-                        @elseif ($isB2bForm)
-                            B2B TAX INVOICE
-                        @else
-                            CASH/CREDIT TAX INVOICE
-                        @endif
-                    </div>
-                    <div class="cci-meta-chips">
-                        <span class="cci-chip">{{ $invoice->exists ? $invoice->displayNumber() : 'NEW' }}</span>
-                        @unless ($isDebitNoteForm)
-                            <label class="cci-chip cci-chip-date">
-                                <input type="date" name="invoice_date" value="{{ $invoiceDateValue }}">
-                            </label>
-                        @endunless
+                    <div class="cci-title-block">
+                        <div class="cci-title">
+                            @if ($isQuotationForm)
+                                QUOTATION
+                            @elseif ($isDebitNoteForm)
+                                DEBIT NOTE
+                            @elseif ($isCreditNoteForm)
+                                CREDIT NOTE
+                            @elseif ($isPackingForm)
+                                PACKING SLIP
+                            @elseif ($isHoldingForm)
+                                HOLDING INVOICE
+                            @elseif ($isB2bForm)
+                                B2B TAX INVOICE
+                            @else
+                                CASH/CREDIT TAX INVOICE
+                            @endif
+                        </div>
+                        <div class="cci-meta-chips">
+                            <span class="cci-chip">{{ $invoice->exists ? $invoice->displayNumber() : 'NEW' }}</span>
+                            @unless ($isDebitNoteForm)
+                                <label class="cci-chip cci-chip-date">
+                                    <input type="date" name="invoice_date" value="{{ $invoiceDateValue }}">
+                                </label>
+                            @endunless
+                        </div>
                     </div>
                 </div>
                 @php
@@ -866,7 +1022,57 @@
                         && ! $isReturnNoteForm
                         && ! $isQuotationForm;
                 @endphp
-                <div class="cci-actions">
+                <div class="cci-topbar-right">
+                    <div class="cci-status">
+                        @if ($isReturnNoteForm)
+                            <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                            <span class="cci-status-pill {{ $invoiceState === 'posted' ? 'is-active' : '' }}">Posted</span>
+                            <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
+                        @elseif ($isPackingForm)
+                            <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                            <span class="cci-status-pill {{ ($packingIsOpen || in_array($invoiceState, ['open', 'posted', 'paid'], true)) && ! in_array($invoiceState, ['moved_to_holding', 'cancelled'], true) ? 'is-active' : '' }}">Open</span>
+                            @if ($invoiceState === 'moved_to_holding')
+                                <span class="cci-status-pill is-active">Import from packing slip</span>
+                            @endif
+                            <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
+                        @elseif ($isQuotationForm)
+                            <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                            <span class="cci-status-pill {{ $quotationIsOpen || in_array($invoiceState, ['open', 'posted', 'paid'], true) ? 'is-active' : '' }}">Open</span>
+                            @if ($invoiceState === 'cancelled')
+                                <span class="cci-status-pill is-active">Cancelled</span>
+                            @endif
+                        @elseif ($isHoldingForm)
+                            <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                            <span class="cci-status-pill {{ in_array($invoiceState, ['holding', 'open'], true) || (($invoice->holding_is_open ?? false) && ! in_array($invoiceState, ['moved', 'moved_to_holding', 'cancelled'], true)) ? 'is-active' : '' }}">Open</span>
+                            @if ($invoiceState === 'moved_to_holding')
+                                <span class="cci-status-pill is-active">Imported from Customer Invoice</span>
+                            @endif
+                            @if ($invoiceState === 'moved')
+                                <span class="cci-status-pill is-active">Moved to Customer Invoice</span>
+                            @endif
+                            <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
+                        @else
+                            <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                            <span class="cci-status-pill {{ $invoiceState === 'holding' ? 'is-active' : '' }}">Hold</span>
+                            <span class="cci-status-pill {{ in_array($invoiceState, ['open', 'posted'], true) && ! $isPaidInvoice ? 'is-active' : '' }}">Open</span>
+                            @if ($invoiceState === 'moved_to_holding')
+                                <span class="cci-status-pill is-active">
+                                    @if ($isCreditNoteForm)
+                                        Move from credit note
+                                    @elseif ($isPackingForm)
+                                        Import from packing slip
+                                    @elseif ($isHoldingRoute)
+                                        Imported from Customer Invoice
+                                    @else
+                                        Move to Holding Invoice
+                                    @endif
+                                </span>
+                            @endif
+                            <span class="cci-status-pill {{ $isPaidInvoice ? 'is-active' : '' }}">Paid</span>
+                            <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
+                        @endif
+                    </div>
+                    <div class="cci-actions">
                     <a class="btn-primary" href="{{ route($prefix.'.create') }}">New</a>
                     @if ($canPayInvoice)
                         <button type="button" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Open payment password (F12), then print after pay">Pay (F12)</button>
@@ -948,6 +1154,7 @@
                     @if ($canVerifyInvoice)
                         <button type="button" class="btn-primary js-open-verify-wizard" id="btn-verify-invoice">Verify</button>
                     @endif
+                    </div>
                 </div>
             </div>
 
@@ -957,6 +1164,11 @@
                     'debitNoteSourceInvoices' => $supplierInvoices ?? collect(),
                 ])
             @else
+            <section class="cci-card cci-customer-card">
+                <div class="cci-card-head">
+                    <h2 class="cci-card-title"><i class="fa fa-user" aria-hidden="true"></i> Customer Information</h2>
+                </div>
+                <div class="cci-card-body">
             {{-- Credit note: Customer (+ Doctor). Else: Customer / Doctor bill header. --}}
             <table class="invoice-header-table">
                 <colgroup>
@@ -1129,6 +1341,8 @@
                 </tr>
                 </tbody>
             </table>
+                </div>
+            </section>
             @endif
 
             @unless ($isQuotationForm)
@@ -1142,6 +1356,11 @@
                 </div>
             @endunless
 
+            <section class="cci-card cci-items-card">
+                <div class="cci-card-head">
+                    <h2 class="cci-card-title"><i class="fa fa-cube" aria-hidden="true"></i> Items</h2>
+                </div>
+                <div class="cci-card-body">
             <div class="cci-lines-toolbar">
                 @unless ($isQuotationForm)
                     <div class="cci-lines-tools">
@@ -1261,8 +1480,10 @@
                 </table>
             </div>
             @unless ($isPaidInvoice)
-                <button type="button" class="cci-add-line" id="add-invoice-line">Add a line</button>
+                <button type="button" class="cci-add-line" id="add-invoice-line">+ Add a line</button>
             @endunless
+                </div>
+            </section>
 
             <div class="cci-mid-nav">
                 <div>

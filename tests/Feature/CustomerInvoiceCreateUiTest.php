@@ -263,4 +263,41 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $edit->assertSee('id="product-search-enabled" value="1" checked', false);
         $edit->assertSee('DELIVERY CHARGE');
     }
+
+    public function test_customer_invoice_form_uses_supplier_invoice_card_theme(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $response = $this->get(route('customer-invoices.edit', $invoice));
+        $response->assertOk();
+        $response->assertSee('CASH/CREDIT TAX INVOICE');
+        $response->assertSee('cci-customer-card', false);
+        $response->assertSee('cci-items-card', false);
+        $response->assertSee('Customer Information');
+        $response->assertSee('Items</h2>', false);
+        $response->assertSee('#1a8a34', false);
+        $response->assertSee('#e8f5e9', false);
+        $response->assertSee('images/supplier-invoice/leaves.svg', false);
+        $response->assertSee('invoice-header-table', false);
+        $response->assertSee('Add a line');
+        $response->assertSee('cci-topbar-right', false);
+        $response->assertSee('cci-topbar-left', false);
+        $html = $response->getContent();
+        $rightPos = strpos($html, 'cci-topbar-right');
+        $statusPos = strpos($html, 'cci-status');
+        $this->assertNotFalse($rightPos);
+        $this->assertNotFalse($statusPos);
+        $this->assertTrue($statusPos > $rightPos, 'Status pills should render inside the right-side header cluster');
+    }
 }

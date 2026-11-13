@@ -1,0 +1,402 @@
+/* Global Athurasram green medical theme — applies to all pharmacy pages */
+:root {
+    --homeo-blue: #1a8a34;
+    --nav-ink: #0f2d4a;
+    --nav-green: #14532d;
+    --page-bg: #f3f6f4;
+    --si-green: #1a8a34;
+    --si-green-2: #2d8a39;
+    --si-mint: #e8f5e9;
+    --si-mint-2: #dcfce7;
+    --si-ink: #1e293b;
+    --si-muted: #64748b;
+    --si-border: #e2e8f0;
+    --si-card-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    --bill-primary: #1a8a34;
+    --bill-primary-2: #157a2c;
+    --bill-ink: #1e293b;
+    --bill-line: #e2e8f0;
+}
+
+body.pharmacy-app {
+    background: var(--page-bg);
+    color: var(--si-ink);
+}
+
+body.pharmacy-app.pharmacy-shell .pharmacy-main:not(:has(.pharmacy-dashboard-view)) {
+    max-width: none !important;
+    width: 100% !important;
+    padding: 0.85rem 1.15rem 1.5rem;
+    box-sizing: border-box;
+    background:
+        url("../../images/supplier-invoice/leaves.svg") right -30px top -20px / 300px no-repeat,
+        linear-gradient(180deg, #f7fbf8 0%, #f3f6f4 100%);
+}
+
+/* All tree / list views — full screen width */
+body.pharmacy-app .pharmacy-main:has(.list-page),
+body.pharmacy-app .pharmacy-main:has(.invoice-list-page),
+body.pharmacy-app .pharmacy-main:has(.si-tree-page),
+body.pharmacy-app .pharmacy-main:has(.payment-tree-page),
+body.pharmacy-app .pharmacy-main:has(.odoo-list-page),
+body.pharmacy-app .pharmacy-main:has(.stock-page),
+body.pharmacy-app .pharmacy-main:has(.report-page),
+body.pharmacy-app .pharmacy-main:has(.cheque-page),
+body.pharmacy-app .pharmacy-main:has(.payment-book),
+body.pharmacy-app .pharmacy-main:has(.master-page),
+body.pharmacy-app .pharmacy-main:has(.master-page-wrap) {
+    max-width: none !important;
+    width: 100% !important;
+}
+
+body.pharmacy-app .list-page,
+body.pharmacy-app .list-page.invoice-list-page,
+body.pharmacy-app .invoice-list-page,
+body.pharmacy-app .invoice-page:not(.invoice-form-page),
+body.pharmacy-app .si-tree-page,
+body.pharmacy-app .payment-tree-page,
+body.pharmacy-app .odoo-list-page,
+body.pharmacy-app .stock-page:not(.stock-entry-page),
+body.pharmacy-app .report-page,
+body.pharmacy-app .cheque-page,
+body.pharmacy-app .payment-book:not(.customer-payment-page),
+body.pharmacy-app .master-page,
+body.pharmacy-app .master-page-wrap {
+    max-width: none !important;
+    width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+}
+
+body.pharmacy-app .list-panel,
+body.pharmacy-app .odoo-list-sheet,
+body.pharmacy-app .table-scroll {
+    width: 100%;
+    max-width: none;
+    box-sizing: border-box;
+}
+
+/* Page chrome */
+.list-page-title,
+.master-header h1,
+.page-header h1 {
+    color: var(--si-ink) !important;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+.list-page-subtitle {
+    color: var(--si-muted) !important;
+}
+
+.list-panel,
+.master-page,
+.panel,
+.form-panel,
+.odoo-form-sheet,
+.odoo-list-sheet,
+.summary-card {
+    background: #fff;
+    border: 1px solid #eef2f7 !important;
+    border-radius: 14px !important;
+    box-shadow: var(--si-card-shadow) !important;
+}
+
+.odoo-control-panel,
+.odoo-list-cp {
+    background: #fff;
+    border: 1px solid #eef2f7;
+    border-radius: 14px;
+    box-shadow: var(--si-card-shadow);
+    padding: 0.75rem 1rem;
+    margin-bottom: 0.85rem;
+}
+
+.odoo-list-title,
+.odoo-sheet-heading {
+    color: var(--si-ink) !important;
+    font-weight: 800;
+}
+
+.odoo-breadcrumb a {
+    color: var(--si-green) !important;
+}
+
+.odoo-title-input:focus {
+    border-bottom-color: var(--si-green) !important;
+}
+
+.list-page-header {
+    margin-bottom: 1rem;
+}
+
+/* Primary actions — green */
+.btn-primary,
+.btn-new,
+.odoo-btn-new,
+.premium-card-btn.btn-primary,
+.header-actions .btn-primary,
+.header-actions .btn-new {
+    background: linear-gradient(180deg, #2ea043 0%, var(--si-green) 100%) !important;
+    border: 1px solid #178a2f !important;
+    color: #fff !important;
+    border-radius: 10px !important;
+    box-shadow: 0 6px 14px rgba(26, 138, 52, 0.28) !important;
+}
+
+.btn-primary:hover,
+.btn-new:hover,
+.odoo-btn-new:hover {
+    filter: brightness(1.05);
+    color: #fff !important;
+}
+
+.btn-ghost,
+.btn-secondary {
+    border-radius: 10px !important;
+}
+
+.btn-ghost {
+    background: #fff !important;
+    color: #14532d !important;
+    border: 1px solid #cbd5e1 !important;
+}
+
+.btn-ghost:hover {
+    background: var(--si-mint) !important;
+    border-color: #86efac !important;
+    color: #14532d !important;
+}
+
+.btn-danger {
+    border-radius: 10px !important;
+}
+
+/* Tables — keep blue headers; green row hover */
+.data-table thead th,
+.pro-table thead th,
+.odoo-list-table thead th,
+.list-panel .pro-table thead th,
+.list-panel .data-table thead th {
+    background: #2563eb !important;
+    color: #fff !important;
+    border-bottom-color: #1d4ed8 !important;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.data-table tbody tr:hover td,
+.pro-table tbody tr:hover td,
+.odoo-list-table tbody tr:hover td,
+.list-panel .pro-table tbody tr:hover td {
+    background: #ecfdf5 !important;
+}
+
+.cell-strong a,
+.pro-table a {
+    color: inherit;
+}
+
+.pro-table a:hover {
+    color: var(--si-green);
+}
+
+/* Forms / inputs */
+.master-form input[type="text"],
+.master-form input[type="email"],
+.master-form input[type="number"],
+.master-form input[type="date"],
+.master-form input[type="password"],
+.master-form input[type="search"],
+.master-form select,
+.master-form textarea,
+.form-row input,
+.form-row select,
+.form-row textarea,
+.odoo-search,
+.list-page input[type="text"],
+.list-page input[type="search"],
+.list-page input[type="date"],
+.list-page input[type="number"],
+.list-page select,
+.list-page textarea {
+    border-radius: 10px;
+    border-color: #d0d7e2;
+}
+
+/* Native dropdown caret (all pharmacy pages, incl. invoice forms) */
+body.pharmacy-app select:not([multiple]):not([size]):not(.invoice-master-select-sr):not(.sr-only) {
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    background-color: #fff;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23334155' d='M1.1 1.2L6 6.1l4.9-4.9 1.1 1.1L6 8.3 0 2.3z'/%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 0.7rem center !important;
+    background-size: 11px 8px !important;
+    padding-right: 1.85rem !important;
+    cursor: pointer;
+}
+
+body.pharmacy-app select:not([multiple]):not([size]):not(.invoice-master-select-sr):not(.sr-only):disabled {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%2394a3b8' d='M1.1 1.2L6 6.1l4.9-4.9 1.1 1.1L6 8.3 0 2.3z'/%3E%3C/svg%3E") !important;
+    cursor: not-allowed;
+}
+
+/* Clickable caret wrappers (injected on all pages) */
+body.pharmacy-app .pharm-select-wrap,
+body.pharmacy-app .pharm-combobox-wrap,
+body.pharmacy-app .invoice-master-combobox,
+body.pharmacy-app .invoice-customer-combobox,
+body.pharmacy-app .cci-invoice-lookup,
+body.pharmacy-app .line-select-wrap {
+    position: relative !important;
+}
+
+body.pharmacy-app .pharm-select-wrap {
+    display: block;
+    width: 100%;
+    min-width: 0;
+}
+
+body.pharmacy-app .pharm-select-wrap > select {
+    width: 100%;
+    background-image: none !important;
+    padding-right: 1.85rem !important;
+}
+
+body.pharmacy-app .line-select-wrap select {
+    background-image: none !important;
+}
+
+body.pharmacy-app .pharm-dropdown-caret,
+body.pharmacy-app .line-select-caret {
+    position: absolute !important;
+    top: 1px !important;
+    right: 1px !important;
+    bottom: 1px !important;
+    width: 1.45rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 8px 8px 0 !important;
+    background: transparent !important;
+    cursor: pointer !important;
+    z-index: 5 !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    color: #475569;
+    font-size: 0.78rem;
+    line-height: 1;
+    box-shadow: none !important;
+}
+
+body.pharmacy-app .pharm-dropdown-caret::before,
+body.pharmacy-app .line-select-caret::before {
+    content: "▾" !important;
+    font-style: normal;
+    color: #475569;
+    pointer-events: none;
+}
+
+body.pharmacy-app .pharm-dropdown-caret:hover,
+body.pharmacy-app .line-select-caret:hover,
+body.pharmacy-app .pharm-select-wrap:focus-within .pharm-dropdown-caret,
+body.pharmacy-app .invoice-master-combobox:focus-within > .pharm-dropdown-caret,
+body.pharmacy-app .invoice-customer-combobox:focus-within > .pharm-dropdown-caret,
+body.pharmacy-app .cci-invoice-lookup:focus-within > .pharm-dropdown-caret {
+    background: rgba(15, 23, 42, 0.06) !important;
+}
+
+body.pharmacy-app .invoice-master-combobox .js-master-combobox-search,
+body.pharmacy-app .invoice-customer-combobox .invoice-customer-search,
+body.pharmacy-app .cci-invoice-lookup .cci-lookup-search {
+    padding-right: 1.7rem !important;
+}
+
+.master-form input:focus,
+.master-form select:focus,
+.master-form textarea:focus,
+.form-row input:focus,
+.form-row select:focus,
+.form-row textarea:focus,
+.list-page input:focus,
+.list-page select:focus,
+.list-page textarea:focus,
+.odoo-search:focus-within {
+    outline: none !important;
+    border-color: var(--si-green) !important;
+    box-shadow: 0 0 0 3px rgba(26, 138, 52, 0.2) !important;
+}
+
+/* Search / filter bars */
+.odoo-search {
+    border-radius: 10px !important;
+}
+
+.filters-bar,
+.filter-bar,
+.search-toolbar,
+.list-filters {
+    background: #fff;
+    border: 1px solid #eef2f7;
+    border-radius: 14px;
+    box-shadow: var(--si-card-shadow);
+    padding: 0.85rem 1rem;
+}
+
+/* Badges keep semantic colors; tighten draft/paid greens */
+.badge-posted,
+.badge-paid,
+.badge-confirmed,
+.badge-cleared,
+.badge-done {
+    background: var(--si-mint-2) !important;
+    color: #166534 !important;
+}
+
+/* Cards / masters */
+.master-header {
+    margin-bottom: 1rem;
+}
+
+.flash-success,
+.alert-success,
+.status-msg {
+    background: var(--si-mint-2) !important;
+    color: #166534 !important;
+    border-radius: 10px;
+}
+
+/* Pagination */
+.list-pagination {
+    border-top-color: #eef2f7;
+}
+
+/* Window / tab pills used on list pages */
+.si-window-view.is-active,
+.filter-chip.is-active,
+.view-pill.is-active {
+    border-color: #178a2f !important;
+    background: var(--si-green) !important;
+    color: #fff !important;
+}
+
+/* Dashboard accent alignment */
+.dashboard-eyebrow {
+    color: var(--si-green) !important;
+}
+
+.pharmacy-premium-card::before {
+    background: linear-gradient(90deg, var(--si-green), #66bb6a) !important;
+}
+
+/* Keep print clean */
+@media print {
+    body.pharmacy-app.pharmacy-shell .pharmacy-main:not(:has(.pharmacy-dashboard-view)) {
+        background: #fff !important;
+        padding: 0 !important;
+    }
+}

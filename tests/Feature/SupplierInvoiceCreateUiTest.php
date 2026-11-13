@@ -23,12 +23,20 @@ class SupplierInvoiceCreateUiTest extends TestCase
 
         $response = $this->followingRedirects()->get(route('supplier-invoices.create'));
         $response->assertOk();
-        $response->assertSee('SUPPLIER INVOICE');
+        $response->assertSee('Supplier Invoice');
         $this->assertMatchesRegularExpression('/\d{4}\/\d{4}-\d{2}/', $response->getContent());
         $response->assertDontSee('>NEW</span>', false);
         $response->assertSee('si-odoo-header', false);
-        $response->assertSee('#f3e8ff', false);
-        $response->assertSee('#7c3aed', false);
+        $response->assertSee('#1a8a34', false);
+        $response->assertSee('#e8f5e9', false);
+        $response->assertSee('--si-mint', false);
+        $response->assertSee('si-id-field', false);
+        $response->assertDontSee('si-page-logo', false);
+        $response->assertSee('athurasramam-logo.jpg', false);
+        $response->assertSee('pharmacy-sidebar-logo', false);
+        $response->assertDontSee('Clear Form');
+        $response->assertDontSee('Save Draft');
+        $response->assertSee('Save &amp; Continue', false);
         $response->assertSee('name="pharmacy_supplier_id"', false);
         $response->assertSee('id="invoice-supplier"', false);
         $response->assertSee('autofocus', false);
