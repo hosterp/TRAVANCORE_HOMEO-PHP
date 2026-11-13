@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    @include('pharmacy.partials.print-odoo-font')
     <meta charset="utf-8">
     <title>{{ $title }}</title>
     <style>
@@ -16,7 +17,7 @@
             margin: {{ $isAthurasramamBillReport ? '8mm' : '10mm' }};
         }
         * { box-sizing: border-box; }
-        body { font-family: Arial, Helvetica, sans-serif; color: #000; margin: 0.4rem; }
+        body { font-family: Arial, "Liberation Sans", "Nimbus Sans", "DejaVu Sans", Helvetica, sans-serif; font-weight: 400; color: #000; margin: 0.4rem; }
         h1 {
             text-align: center;
             font-size: 15px;

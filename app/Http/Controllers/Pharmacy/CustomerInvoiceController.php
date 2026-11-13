@@ -548,6 +548,13 @@ class CustomerInvoiceController extends Controller
                 ->with('status', 'Debit note payment registered. Status is Paid.');
         }
 
+        if ($paid->is_credit_note) {
+            return redirect()
+                ->route('credit-notes.show', $paid)
+                ->with('status', 'Credit note payment registered. Status is Paid.')
+                ->with('print_after_pay_id', $paid->id);
+        }
+
         // New invoice form + print overlay of the paid bill (same as supplier pay).
         // Closing browser print preview closes the overlay HTML; Cancel does too.
         return redirect()

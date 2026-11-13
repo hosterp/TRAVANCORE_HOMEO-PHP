@@ -107,7 +107,11 @@ class CreditNoteController extends CustomerInvoiceController
             return redirect()->route('customer-invoices.edit', $credit_note);
         }
 
-        if ($credit_note->state === 'posted') {
+        // Posted + paid credit notes are read-only; unpaid posted notes stay editable for Pay.
+        if (
+            $credit_note->state === 'posted'
+            && strtolower((string) ($credit_note->payment_state ?? '')) === 'paid'
+        ) {
             return redirect()->route('credit-notes.show', $credit_note);
         }
 
@@ -120,6 +124,24 @@ class CreditNoteController extends CustomerInvoiceController
 
     public function update(Request $request, CustomerInvoice $credit_note): RedirectResponse
     {
+        // Pay (F12) posts pay_after_save on this form. Posted unpaid notes still need Pay
+        // without rewriting lines (update is otherwise blocked for posted).
+        if ($request->boolean('pay_after_save') && $credit_note->state === 'posted') {
+            $fresh = $credit_note->fresh('lines') ?? $credit_note;
+            $balance = round(abs((float) ($fresh->balance ?? $fresh->total ?? 0)), 2);
+            if ($balance > 0) {
+                $request->merge([
+                    'payment_amount' => $balance,
+                    'cash_given' => $request->input('cash_given', $balance),
+                    'payment_mode' => $request->input('payment_mode', $fresh->payment_mode ?: 'cash'),
+                    'payment_date' => $request->input('payment_date', now()->toDateString()),
+                    'payment_ref' => $request->input('payment_ref', $fresh->displayNumber()),
+                ]);
+            }
+
+            return $this->pay($request, $fresh);
+        }
+
         if ($credit_note->state === 'posted' || $credit_note->state === 'cancelled') {
             return back()->withErrors(['state' => 'This credit note cannot be edited.']);
         }
@@ -151,9 +173,21 @@ class CreditNoteController extends CustomerInvoiceController
             return back()->withInput()->withErrors($e->errors());
         }
 
-        // F12 / Pay password: save credit note, then pay + print (same as cash/credit invoices).
+        // F12 / Pay password: save credit note, then register payment → Status Paid.
         if ($request->boolean('pay_after_save')) {
-            return $this->pay($request, $credit_note->fresh('lines') ?? $credit_note);
+            $fresh = $credit_note->fresh('lines') ?? $credit_note;
+            $balance = round(abs((float) ($fresh->balance ?? $fresh->total ?? 0)), 2);
+            if ($balance > 0) {
+                $request->merge([
+                    'payment_amount' => $balance,
+                    'cash_given' => $request->input('cash_given', $balance),
+                    'payment_mode' => $request->input('payment_mode', $fresh->payment_mode ?: 'cash'),
+                    'payment_date' => $request->input('payment_date', now()->toDateString()),
+                    'payment_ref' => $request->input('payment_ref', $fresh->displayNumber()),
+                ]);
+            }
+
+            return $this->pay($request, $fresh);
         }
 
         if ($holdRedirect = $this->holdAfterSaveIfRequested($request, $credit_note)) {

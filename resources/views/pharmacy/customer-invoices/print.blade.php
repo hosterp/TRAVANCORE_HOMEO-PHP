@@ -115,16 +115,17 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    @include('pharmacy.partials.print-odoo-font')
     <meta charset="utf-8">
     <title>{{ $printDocTitle }} {{ $invoice->displayNumber() }}</title>
     <style>
-        /* Pharmacy tax/credit-note print — Odoo-like sans-serif (Arial / DejaVu). */
+        /* Pharmacy tax/credit-note print — Odoo Arial / Liberation Sans. */
         @page { size: A4 portrait; margin: 5mm; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         html, body {
             background: #fff;
             color: #000;
-            font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
+            font-family: Arial, "Liberation Sans", "Nimbus Sans", "DejaVu Sans", Helvetica, sans-serif;
             font-size: 11px;
             font-weight: 400;
             letter-spacing: 0;
@@ -176,10 +177,10 @@
             width: 100%;
             table-layout: fixed;
             font-size: 8px;
-            font-weight: 400;
+            font-weight: bold;
             margin-bottom: 1px;
         }
-        .top-dl span { display: table-cell; }
+        .top-dl span { display: table-cell; font-weight: bold; }
         .top-dl span:last-child { text-align: right; }
 
         .header {
@@ -199,8 +200,8 @@
         }
         .header h1 {
             font-size: 18px;
-            font-weight: 700;
-            letter-spacing: 0.4px;
+            font-weight: bold;
+            letter-spacing: 0;
             padding: 0 62px;
             line-height: 1.15;
             color: #000;
@@ -208,7 +209,7 @@
         }
         .header .line {
             font-size: 10px;
-            font-weight: 400;
+            font-weight: bold;
             line-height: 1.3;
             padding: 0 62px;
             text-transform: uppercase;
@@ -218,7 +219,7 @@
         }
         .header .gst {
             font-size: 10px;
-            font-weight: 400;
+            font-weight: bold;
             padding: 0 50px;
             text-transform: uppercase;
         }
@@ -234,11 +235,11 @@
         .title strong {
             display: inline-block;
             font-size: 13px;
-            font-weight: 700;
+            font-weight: bold;
             text-transform: uppercase;
             margin-bottom: 1px;
             color: #000;
-            letter-spacing: 0.35px;
+            letter-spacing: 0;
             text-decoration: none;
         }
         .title span {
@@ -246,7 +247,7 @@
             font-size: 10px;
             margin-top: 1px;
             line-height: 1.25;
-            font-weight: 400;
+            font-weight: bold;
             text-transform: none;
         }
 
@@ -272,9 +273,9 @@
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            font-weight: 700;
+            font-weight: bold;
         }
-        table.party .lab { font-weight: 700; }
+        table.party .lab { font-weight: bold; }
         /* Sample: Invoice No / Date in a crisp 2×2 bordered box. */
         table.party-meta {
             width: 100%;
@@ -292,14 +293,11 @@
             text-align: left;
             vertical-align: middle;
             color: #000;
+            font-weight: bold;
         }
         table.party-meta th {
             width: 48%;
             white-space: nowrap;
-            font-weight: 700;
-        }
-        table.party-meta td {
-            font-weight: 400;
         }
 
         /* Sample: 11-col black grid — vertical rules only in body (no per-row horizontals).
@@ -319,7 +317,7 @@
             border-left: 1px solid #000;
             border-right: none;
             font-size: 9px;
-            font-weight: 700;
+            font-weight: bold;
             text-align: center;
             padding: 2px 1px;
             height: 20px;
@@ -328,7 +326,7 @@
             background-color: #fff !important;
             color: #000;
             text-transform: uppercase;
-            letter-spacing: 0.15px;
+            letter-spacing: 0;
         }
         table.items th:last-child { border-right: 1px solid #000; }
         table.items td {
@@ -348,6 +346,7 @@
         }
         table.items td.l {
             text-transform: uppercase;
+            font-weight: bold;
         }
         table.items td:last-child { border-right: 1px solid #000; }
         table.items tbody tr.item td { border-bottom: none; }

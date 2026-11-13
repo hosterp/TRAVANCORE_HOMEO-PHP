@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    @include('pharmacy.partials.print-odoo-font')
     <meta charset="utf-8">
     <title>Print {{ $invoice->invoice_number }}</title>
     <style>
-        body { font-family: Georgia, serif; margin: 2rem; }
+        body { font-family: Arial, "Liberation Sans", "Nimbus Sans", "DejaVu Sans", Helvetica, sans-serif; font-weight: 400; margin: 2rem; }
         table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
         th, td { border: 1px solid #333; padding: 0.35rem 0.5rem; text-align: left; }
         @media print { .no-print { display: none; } }

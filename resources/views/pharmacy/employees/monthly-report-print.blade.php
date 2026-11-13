@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    @include('pharmacy.partials.print-odoo-font')
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Monthly Attendance Report — {{ $monthLabel }}</title>
@@ -11,7 +12,8 @@
             padding: 1.5rem 1.25rem 2rem;
             background: #fff;
             color: #111;
-            font-family: Arial, Helvetica, sans-serif;
+            font-family: Arial, "Liberation Sans", "Nimbus Sans", "DejaVu Sans", Helvetica, sans-serif;
+            font-weight: 400;
             font-size: 12px;
         }
         .mar-print {

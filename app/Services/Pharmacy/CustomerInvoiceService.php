@@ -473,7 +473,7 @@ class CustomerInvoiceService
     {
         $invoice = $invoice->fresh(['lines', 'customer']) ?? $invoice;
 
-        if ($invoice->is_packing_invoice || $invoice->is_quotation_invoice || $invoice->is_credit_note) {
+        if ($invoice->is_packing_invoice || $invoice->is_quotation_invoice) {
             throw ValidationException::withMessages([
                 'pay' => 'This document type cannot be paid from the invoice form.',
             ]);
@@ -500,11 +500,17 @@ class CustomerInvoiceService
 
         $invoice = $invoice->fresh(['lines', 'customer']) ?? $invoice;
 
-        if ((string) $invoice->payment_state === 'paid' && (float) $invoice->balance <= 0) {
+        if ((string) $invoice->payment_state === 'paid' && abs((float) $invoice->balance) <= 0.009) {
             return $invoice;
         }
 
-        $due = round((float) ($invoice->balance > 0 ? $invoice->balance : $invoice->total), 2);
+        // Credit notes store signed (negative) totals/balances; settle on absolute amount.
+        $rawDue = (float) (
+            abs((float) $invoice->balance) > 0.009
+                ? $invoice->balance
+                : $invoice->total
+        );
+        $due = round(abs($rawDue), 2);
         $amount = round((float) ($payment['payment_amount'] ?? $due), 2);
 
         if ($amount <= 0) {
@@ -530,11 +536,14 @@ class CustomerInvoiceService
                 // Full settlement — tree/list Balance must read 0 after Pay.
                 $invoice->balance = 0;
                 $invoice->payment_state = 'paid';
-                if ($invoice->is_debit_note) {
+                if ($invoice->is_debit_note || $invoice->is_credit_note) {
                     $invoice->status = 'paid';
                 }
             } else {
-                $invoice->balance = $newBalance;
+                // Credit notes keep signed remaining balance.
+                $invoice->balance = $invoice->is_credit_note
+                    ? round(-1 * $newBalance, 2)
+                    : $newBalance;
                 $invoice->payment_state = 'partially_paid';
             }
             // Password owner (passed as $user) is recorded as Verified By.

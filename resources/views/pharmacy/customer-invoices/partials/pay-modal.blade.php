@@ -1,8 +1,10 @@
 @php
+    // Credit notes store signed (negative) totals/balances; Pay always uses absolute amount.
     $payAmount = (float) ($invoice->balance ?? 0);
-    if ($payAmount <= 0) {
+    if (abs($payAmount) < 0.01) {
         $payAmount = (float) ($invoice->total ?? 0);
     }
+    $payAmount = abs($payAmount);
     $payDate = now()->format('Y-m-d');
     $payRef = $invoice->displayNumber();
     $defaultMode = in_array((string) $invoice->payment_mode, ['cash', 'credit', 'upi', 'card', 'cheque'], true)
@@ -100,12 +102,14 @@
         if (balanceEl) {
             amount = money(balanceEl.value);
         }
-        if (amount <= 0 && totalEl) {
+        // Credit notes show negative balance/total — treat near-zero as empty, then take abs.
+        if (Math.abs(amount) < 0.01 && totalEl) {
             amount = money(totalEl.value);
         }
-        if (amount <= 0 && amountEl) {
+        if (Math.abs(amount) < 0.01 && amountEl) {
             amount = money(amountEl.value);
         }
+        amount = Math.abs(amount);
         if (amountEl) {
             amountEl.value = amount.toFixed(2);
         }

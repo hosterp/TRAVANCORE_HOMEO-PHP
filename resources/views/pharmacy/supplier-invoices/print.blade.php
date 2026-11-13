@@ -55,6 +55,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    @include('pharmacy.partials.print-odoo-font')
     <meta charset="utf-8">
     <title>Supplier Invoice {{ $invoice->displayNumber() }}</title>
     <style>
@@ -63,8 +64,10 @@
         html, body {
             background: #fff;
             color: #000;
-            font-family: Arial, Helvetica, sans-serif;
+            font-family: Arial, "Liberation Sans", "Nimbus Sans", "DejaVu Sans", Helvetica, sans-serif;
             font-size: 11px;
+            font-weight: 400;
+            letter-spacing: 0;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
             color-adjust: exact !important;
@@ -98,7 +101,7 @@
             display: flex;
             justify-content: space-between;
             font-size: 9px;
-            font-weight: 700;
+            font-weight: bold;
             margin-bottom: 2px;
         }
 
@@ -119,21 +122,22 @@
         }
         .header h1 {
             font-size: 18px;
-            font-weight: 700;
-            letter-spacing: 0.3px;
+            font-weight: bold;
+            letter-spacing: 0;
             padding: 0 64px;
             line-height: 1.15;
+            text-transform: uppercase;
         }
         .header .line {
             font-size: 10px;
-            font-weight: 700;
+            font-weight: bold;
             line-height: 1.3;
             padding: 0 64px;
             text-transform: uppercase;
         }
         .header .gst {
             font-size: 10px;
-            font-weight: 700;
+            font-weight: bold;
             padding: 0 50px;
             text-transform: uppercase;
         }
@@ -148,15 +152,16 @@
         .title strong {
             display: inline-block;
             font-size: 15px;
-            font-weight: 700;
+            font-weight: bold;
             text-transform: uppercase;
-            text-decoration: underline;
-            text-underline-offset: 2px;
+            text-decoration: none;
+            letter-spacing: 0;
         }
         .title span {
             display: block;
             font-size: 10px;
             margin-top: 2px;
+            font-weight: bold;
         }
 
         table.party {
@@ -175,8 +180,8 @@
         }
         table.party td.l { width: 62%; }
         table.party td.r { width: 38%; }
-        table.party .row { margin: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        table.party .lab { font-weight: 700; }
+        table.party .row { margin: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: bold; }
+        table.party .lab { font-weight: bold; }
         table.party-meta {
             width: 100%;
             max-width: 210px;
@@ -192,7 +197,7 @@
             padding: 3px 6px;
             text-align: left;
             vertical-align: middle;
-            font-weight: 700;
+            font-weight: bold;
             color: #000;
         }
         table.party-meta th {
@@ -216,7 +221,7 @@
             border-left: 1px solid #000;
             border-right: none;
             font-size: 8px;
-            font-weight: 700;
+            font-weight: bold;
             text-align: center;
             padding: 2px 1px;
             height: 20px;
@@ -225,6 +230,7 @@
             background-color: #fff !important;
             color: #000;
             text-transform: uppercase;
+            letter-spacing: 0;
         }
         table.items th:last-child { border-right: 1px solid #000; }
         table.items td {
@@ -233,7 +239,7 @@
             border-left: 1px solid #000;
             border-right: none;
             font-size: 9px;
-            font-weight: 700;
+            font-weight: 400;
             padding: 0 2px;
             height: 5.5mm;
             vertical-align: middle;
@@ -241,6 +247,10 @@
             white-space: nowrap;
             text-overflow: ellipsis;
             color: #000;
+        }
+        table.items td.l {
+            text-transform: uppercase;
+            font-weight: bold;
         }
         table.items td:last-child { border-right: 1px solid #000; }
         table.items tbody tr.item td { border-bottom: none; }

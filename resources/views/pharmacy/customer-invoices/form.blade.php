@@ -1027,9 +1027,7 @@
                         @if ($isReturnNoteForm)
                             <span class="cci-status-pill {{ $invoiceState === 'draft' && ! $isPaidInvoice ? 'is-active' : '' }}">Draft</span>
                             <span class="cci-status-pill {{ in_array($invoiceState, ['posted', 'open'], true) && ! $isPaidInvoice ? 'is-active' : '' }}">Posted</span>
-                            @if ($isDebitNoteForm)
-                                <span class="cci-status-pill {{ $isPaidInvoice ? 'is-active' : '' }}">Paid</span>
-                            @endif
+                            <span class="cci-status-pill {{ $isPaidInvoice ? 'is-active' : '' }}">Paid</span>
                             <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
                         @elseif ($isPackingForm)
                             <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
@@ -1129,14 +1127,7 @@
                         </button>
                         <button type="button" class="js-open-hold-wizard" id="btn-hold-invoice-wizard" hidden aria-hidden="true" tabindex="-1"></button>
                     @endif
-                    @if ($isCreditNoteForm && $invoice->exists && $invoiceState === 'draft' && ! $isFormReadonly)
-                        <button
-                            type="button"
-                            class="btn-primary js-open-credit-post-wizard"
-                            id="btn-credit-post-invoice"
-                            title="Confirm staff password to post this credit note (F12)"
-                        >Post (F12)</button>
-                    @endif
+                    {{-- Credit notes: Pay only (no Post) — same as debit notes. --}}
                     @if ($canPrintInvoice)
                         <a
                             class="btn-secondary"
@@ -1806,15 +1797,6 @@
             'action' => route('customer-invoices.verify', $invoice),
         ])
     @endif
-    @if ($isCreditNoteForm && $invoice->exists && $invoiceState === 'draft')
-        @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
-            'wizardId' => 'credit-post-password-wizard',
-            'title' => 'Post Credit Note',
-            'formId' => 'credit-post-password-form',
-            'action' => route('credit-notes.post', $invoice),
-            'submitLabel' => 'Post',
-        ])
-    @endif
     @if ($canImportHoldingToInvoice)
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'holding-import-password-wizard',
@@ -1855,13 +1837,13 @@
     @if (
         $invoice->exists
         && ! $isHoldingForm
-        && ! $isCreditNoteForm
         && ! $isQuotationForm
         && ! $isPackingForm
         && ! $isMovedToHolding
-        && in_array($invoiceState, ['draft', 'holding', 'posted'], true)
+        && in_array($invoiceState, ['draft', 'holding', 'posted', 'open'], true)
         && ($invoice->payment_state ?? '') !== 'paid'
     )
+        {{-- Cash/credit, debit notes, and credit notes: F12 → password → pay_after_save. --}}
         @include('pharmacy.customer-invoices.partials.pay-modal', ['invoice' => $invoice])
     @endif
 
@@ -2425,12 +2407,6 @@
                 window.pharmacyAllowUnload();
             }
             payBtn.click();
-            return;
-        }
-
-        var creditPostBtn = document.querySelector('.js-open-credit-post-wizard');
-        if (creditPostBtn && !creditPostBtn.disabled) {
-            creditPostBtn.click();
         }
     }
 
@@ -7578,7 +7554,6 @@
     bindPasswordWizard('.js-open-hold-wizard', 'hold-password-wizard');
     bindPasswordWizard('.js-open-cancel-wizard', 'cancel-password-wizard');
     bindPasswordWizard('.js-open-verify-wizard', 'verify-password-wizard');
-    bindPasswordWizard('.js-open-credit-post-wizard', 'credit-post-password-wizard');
     bindPasswordWizard('.js-open-holding-import-wizard', 'holding-import-password-wizard');
     bindPasswordWizard('.js-open-credit-import-wizard', 'credit-import-password-wizard');
     bindPasswordWizard('.js-open-holding-f12-wizard', 'holding-f12-password-wizard');

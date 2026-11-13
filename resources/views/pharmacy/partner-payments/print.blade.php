@@ -41,6 +41,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    @include('pharmacy.partials.print-odoo-font')
     <meta charset="utf-8">
     <title>Payment Receipt - {{ str_replace('/', '_', $receiptNo) }}</title>
     <style>
@@ -49,7 +50,8 @@
         html, body {
             background: #fff;
             color: #000;
-            font-family: Arial, Helvetica, sans-serif;
+            font-family: Arial, "Liberation Sans", "Nimbus Sans", "DejaVu Sans", Helvetica, sans-serif;
+            font-weight: 400;
             font-size: 12px;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;

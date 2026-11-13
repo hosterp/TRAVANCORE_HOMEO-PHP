@@ -51,7 +51,9 @@ class SupplierInvoicePrintTest extends TestCase
         $html->assertSee('DISC%');
         $html->assertSee('GST%');
         $html->assertSee('border: 1px solid #000', false);
-        $html->assertSee('font-family: Arial', false);
+        $html->assertSee('font-family: Arial, "Liberation Sans"', false);
+        $html->assertSee('pharmacy-print-odoo-font', false);
+        $html->assertSee('font-weight: bold', false);
         $html->assertSee('BANK DETAILS');
         $html->assertSee('Federal Bank 19520200000244');
         $html->assertSee('Tax Details');
