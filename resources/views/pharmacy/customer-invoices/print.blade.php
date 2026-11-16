@@ -65,8 +65,8 @@
 
     $qrPayload = $invoice->displayNumber().'|'.optional($invoice->invoice_date)->format('Y-m-d').'|'.number_format($invoiceAmount, 2, '.', '');
     $lines = $invoice->lines->values();
-    // Enough blank lines so the items grid fills the 186 × 193 mm sheet above the footer.
-    $totalBodyRows = max(21, $lines->count() + 4);
+    // Enough blank lines so the items grid fills the 186 × 281 mm sheet above the footer.
+    $totalBodyRows = max(46, $lines->count() + 4);
 
     $customerName = strtoupper((string) ($invoice->customer?->name ?: 'Walk-in'));
     $customerAddress = strtoupper((string) ($invoice->address ?: ($invoice->customer?->address ?: ($invoice->customer?->place ?: ''))));
@@ -151,20 +151,35 @@
          * Fixed A4 content box (210×297mm page − 5mm margins ≈ 200×287mm).
          * Footer is pinned to the bottom so blank line rows fill the middle.
          */
-        /* Fixed sheet box: 186 × 193 mm, 12 mm from the left, 8 mm from the top.
+        /* Fixed sheet box: 186 × 281 mm, 12 mm from the left, 8 mm top and bottom.
            Everything below is sized in px at 1 px = 0.75 pt (96 dpi). */
         .page {
             position: relative;
             box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
             width: 186mm;
-            height: 193mm;
-            min-height: 193mm;
+            height: 281mm;
+            min-height: 281mm;
             overflow: hidden;
             margin: 0 0 0 12mm;
             border: 1px solid #000;
             padding: 2mm 3mm 0;
             background: #fff;
         }
+        /* Reserves the pinned footer inside the flex column (QtWebKit ignores flex padding). */
+        .foot-reserve {
+            flex: 0 0 55mm;
+            height: 55mm;
+        }
+        .page > .top-dl,
+        .page > .header,
+        .page > .title,
+        .page > table.party {
+            flex: 0 0 auto;
+        }
+        /* Only the item grid takes the extra height; its rows stay at the top. */
+        .page > table.items { flex: 1 1 auto; }
         .sheet-foot {
             position: absolute;
             left: 3mm;
@@ -303,8 +318,6 @@
             table-layout: fixed;
             border-top: 2px solid #000;
             border-bottom: 2px solid #000;
-            /* Fills the sheet between the column header and the footer rule (~84.5 mm). */
-            height: 84.5mm;
         }
         table.items th {
             border: none;
@@ -492,9 +505,12 @@
             }
             body { padding-top: 8mm !important; }
             .page {
+                display: flex !important;
+                flex-direction: column !important;
                 width: 186mm !important;
-                height: 193mm !important;
-                min-height: 193mm !important;
+                height: 281mm !important;
+                min-height: 281mm !important;
+                max-height: 281mm !important;
                 max-width: none !important;
                 margin: 0 0 0 12mm !important;
                 border: 1px solid #000 !important;
@@ -503,14 +519,16 @@
                 transform: none !important;
                 overflow: hidden !important;
             }
+            .page > table.items { flex: 1 1 auto !important; }
+            .foot-reserve {
+                flex: 0 0 55mm !important;
+                height: 55mm !important;
+            }
             .sheet-foot {
                 position: absolute !important;
                 left: 3mm !important;
                 right: 3mm !important;
                 bottom: 2mm !important;
-            }
-            table.items {
-                height: 84.5mm !important;
             }
             table.items th {
                 background-color: #fff !important;
@@ -635,6 +653,8 @@
         @endfor
         </tbody>
     </table>
+
+    <div class="foot-reserve"></div>
 
     <div class="sheet-foot">
         <table class="foot">
