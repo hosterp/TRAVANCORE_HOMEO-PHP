@@ -38,7 +38,6 @@
     }
 
     $pdfMode = $pdfMode ?? false;
-    $minRows = max(6, $lines->count());
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -187,6 +186,9 @@
             height: 22px;
         }
         table.lines tbody tr:first-child td { border-top: none; }
+        /* Rows follow the data only; a row never splits across pages and the header repeats. */
+        table.lines tr { page-break-inside: avoid; page-break-after: auto; }
+        table.lines thead { display: table-header-group; }
         table.lines .n { text-align: right; font-variant-numeric: tabular-nums; }
         table.lines .c { text-align: center; }
         table.lines .l { text-align: left; }
@@ -276,22 +278,14 @@
         </tr>
         </thead>
         <tbody>
-        @for ($i = 0; $i < $minRows; $i++)
-            @php $line = $lines->get($i); @endphp
+        @foreach ($lines as $line)
             <tr>
-                @if ($line)
-                    <td class="l">{{ $line->invoice_number ?: ($line->invoice?->displayNumber() ?? '—') }}</td>
-                    <td class="n">{{ number_format((float) $line->total, 2) }}</td>
-                    <td class="n">{{ number_format((float) $line->amount_to_pay, 2) }}</td>
-                    <td class="n">{{ number_format((float) $line->balance_after, 2) }}</td>
-                @else
-                    <td class="l">&nbsp;</td>
-                    <td class="n">&nbsp;</td>
-                    <td class="n">&nbsp;</td>
-                    <td class="n">&nbsp;</td>
-                @endif
+                <td class="l">{{ $line->invoice_number ?: ($line->invoice?->displayNumber() ?? '—') }}</td>
+                <td class="n">{{ number_format((float) $line->total, 2) }}</td>
+                <td class="n">{{ number_format((float) $line->amount_to_pay, 2) }}</td>
+                <td class="n">{{ number_format((float) $line->balance_after, 2) }}</td>
             </tr>
-        @endfor
+        @endforeach
         </tbody>
     </table>
 
