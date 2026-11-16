@@ -28,6 +28,7 @@ Route::prefix('flutter')->group(function () {
     Route::post('/get_payment_book', [FlutterApiController::class, 'getPaymentBook']);
     Route::post('/get_customer_invoices', [FlutterApiController::class, 'getCustomerInvoices']);
     Route::post('/get_customer_invoice', [FlutterApiController::class, 'getCustomerInvoice']);
+    Route::post('/get_customer_invoice_pdf', [FlutterApiController::class, 'getCustomerInvoicePdf']);
 
     Route::post('/add_to_invoice', [FlutterApiController::class, 'addToInvoice']);
     Route::post('/add_to_packing_slip', [FlutterApiController::class, 'addToPackingSlip']);
@@ -42,6 +43,7 @@ Route::prefix('flutter')->group(function () {
     Route::post('/get_customer_payment_list', [FlutterApiController::class, 'getCustomerPaymentList']);
     Route::post('/get_customer_payments', [FlutterApiController::class, 'getCustomerPaymentList']);
     Route::post('/get_customer_payment', [FlutterApiController::class, 'getCustomerPaymentDetail']);
+    Route::post('/get_customer_payment_pdf', [FlutterApiController::class, 'getCustomerPaymentPdf']);
     Route::post('/get_customer_payment_detail', [FlutterApiController::class, 'getCustomerPaymentDetail']);
     Route::post('/get_customer_open_bills', [FlutterApiController::class, 'getCustomerOpenBills']);
     Route::post('/create_customer_payment', [FlutterApiController::class, 'createCustomerPayment']);

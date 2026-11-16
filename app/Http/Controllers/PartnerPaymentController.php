@@ -248,7 +248,7 @@ class PartnerPaymentController extends Controller
             ->with('status', 'Cheque cleared and payment confirmed.');
     }
 
-    public function print(PartnerPayment $partnerPayment): View|Response
+    public function print(PartnerPayment $partnerPayment): View|Response|RedirectResponse
     {
         $partnerPayment->load(['customer', 'lines.invoice', 'responsiblePerson']);
 
@@ -264,7 +264,18 @@ class PartnerPaymentController extends Controller
             'pdfMode' => true,
         ])->render();
 
-        $pdf = $this->wkhtmlToPdf->fromHtml($html);
+        try {
+            $pdf = $this->wkhtmlToPdf->fromHtml($html);
+        } catch (\Throwable $e) {
+            // Missing/failing wkhtmltopdf on the server: keep the browser print working
+            // instead of returning a bare 500. Flutter endpoints stay strict.
+            report($e);
+
+            return redirect()
+                ->route('partner-payments.print', ['partner_payment' => $partnerPayment->id, 'html' => 1])
+                ->with('status', 'PDF engine unavailable — showing the browser print view.');
+        }
+
         $filename = 'Payment Receipt - '.str_replace('/', '_', (string) ($partnerPayment->name ?? $partnerPayment->id)).'.pdf';
 
         return response($pdf, 200, [

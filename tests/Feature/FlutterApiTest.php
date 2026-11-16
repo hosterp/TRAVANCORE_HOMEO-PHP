@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\CustomerInvoice;
 use App\Models\EntryStock;
 use App\Models\PartnerPayment;
+use App\Models\PartnerPaymentLine;
 use App\Models\PharmacyCustomer;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacySupplier;
@@ -268,5 +270,209 @@ class FlutterApiTest extends TestCase
         $this->postJson('/api/supplier_invoice/scan', ['uid' => 'missing-uid-xyz'])
             ->assertStatus(422)
             ->assertJsonPath('status', 'error');
+    }
+
+    public function test_customer_invoice_pdf_endpoint_returns_a_real_pdf(): void
+    {
+        $invoice = CustomerInvoice::query()->first();
+        $this->assertNotNull($invoice, 'Database has no customer invoice to print.');
+
+        $response = $this->withHeader('Authorization', 'Bearer '.$this->flutterApiToken())
+            ->post('/api/flutter/get_customer_invoice_pdf', [
+                'jsonrpc' => '2.0',
+                'method' => 'call',
+                'params' => ['invoice_id' => $invoice->id, 'id' => $invoice->id],
+                'id' => 1,
+                'invoice_id' => $invoice->id,
+            ]);
+
+        $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', (string) $response->getContent());
+        $this->assertStringContainsString('invoice_', (string) $response->headers->get('Content-Disposition'));
+    }
+
+    public function test_customer_invoice_pdf_endpoint_supports_base64_and_invoice_number(): void
+    {
+        $invoice = CustomerInvoice::query()->whereNotNull('invoice_number')->first();
+        $this->assertNotNull($invoice, 'Database has no numbered customer invoice to print.');
+
+        $response = $this->withHeader('Authorization', 'Bearer '.$this->flutterApiToken())
+            ->postJson('/api/flutter/get_customer_invoice_pdf', [
+                'invoice_number' => $invoice->invoice_number,
+                'base64' => 1,
+            ]);
+
+        $response->assertOk()
+            ->assertJsonPath('status', 'success')
+            ->assertJsonStructure(['data' => ['pdf_base64', 'filename', 'content_type']]);
+
+        $pdf = base64_decode((string) $response->json('data.pdf_base64'), true);
+        $this->assertIsString($pdf);
+        $this->assertStringStartsWith('%PDF', $pdf);
+    }
+
+    public function test_customer_payment_pdf_endpoint_returns_a_real_pdf(): void
+    {
+        $customerId = PharmacyCustomer::query()->value('id');
+        $this->assertNotNull($customerId, 'Database has no customer to attach a payment to.');
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/'.uniqid(),
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customerId,
+            'payment_mode' => 'cash',
+            'received_amount' => 100,
+            'state' => 'draft',
+        ]);
+
+        $response = $this->withHeader('Authorization', 'Bearer '.$this->flutterApiToken())
+            ->post('/api/flutter/get_customer_payment_pdf', [
+                'jsonrpc' => '2.0',
+                'method' => 'call',
+                'params' => ['payment_id' => $payment->id, 'id' => $payment->id],
+                'id' => 1,
+                'payment_id' => $payment->id,
+            ]);
+
+        $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', (string) $response->getContent());
+        $this->assertStringContainsString('PAY_', (string) $response->headers->get('Content-Disposition'));
+    }
+
+    public function test_pdf_endpoints_return_json_errors_for_missing_ids_and_missing_token(): void
+    {
+        $this->postJson('/api/flutter/get_customer_invoice_pdf', ['invoice_id' => 999999])
+            ->assertStatus(401)
+            ->assertJsonPath('status', 'error');
+
+        $token = $this->flutterApiToken();
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/flutter/get_customer_invoice_pdf', ['invoice_id' => 999999])
+            ->assertNotFound()
+            ->assertJsonPath('status', 'error');
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/flutter/get_customer_payment_pdf', ['payment_id' => 999999])
+            ->assertNotFound()
+            ->assertJsonPath('status', 'error');
+    }
+
+    public function test_website_invoice_print_route_still_returns_pdf_or_html_fallback(): void
+    {
+        $invoice = CustomerInvoice::query()->first();
+        $this->assertNotNull($invoice, 'Database has no customer invoice to print.');
+
+        $user = User::factory()->create(['email' => 'print-'.uniqid().'@example.com']);
+
+        $response = $this->actingAs($user)->get('/customer-invoices/'.$invoice->id.'/print');
+
+        if ($response->isRedirect()) {
+            $this->assertStringContainsString('html=1', (string) $response->headers->get('Location'));
+
+            return;
+        }
+
+        $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', (string) $response->getContent());
+    }
+
+    public function test_invoice_print_shows_paid_and_balance_only_for_customer_payment_context(): void
+    {
+        $invoice = CustomerInvoice::query()->first();
+        $customerId = PharmacyCustomer::query()->value('id');
+        $this->assertNotNull($invoice);
+        $this->assertNotNull($customerId);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/'.uniqid(),
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customerId,
+            'payment_mode' => 'cash',
+            'received_amount' => 75,
+            'state' => 'draft',
+        ]);
+
+        PartnerPaymentLine::query()->create([
+            'partner_payment_id' => $payment->id,
+            'customer_invoice_id' => $invoice->id,
+            'invoice_number' => $invoice->invoice_number ?: $invoice->displayNumber(),
+            'total' => 300,
+            'balance_due' => 290,
+            'amount_to_pay' => 75,
+            'balance_after' => 215,
+            'selected' => true,
+        ]);
+
+        $user = User::factory()->create(['email' => 'print-ctx-'.uniqid().'@example.com']);
+
+        // Plain invoice print (invoice module, F10, Flutter PDF): no payment figures.
+        $this->actingAs($user)
+            ->get('/customer-invoices/'.$invoice->id.'/print?html=1')
+            ->assertOk()
+            ->assertSee('Invoice Amount')
+            ->assertDontSee('Invoice Amt Paid');
+
+        // Print opened from the Customer Payments row: paid + balance appear.
+        $this->actingAs($user)
+            ->get('/customer-invoices/'.$invoice->id.'/print?html=1&partner_payment='.$payment->id)
+            ->assertOk()
+            ->assertSee('Invoice Amt Paid')
+            ->assertSee('75.00')
+            ->assertSee('215.00');
+
+        // A payment that does not allocate this bill must not leak its amounts.
+        $otherInvoice = CustomerInvoice::query()->whereKey('!=', $invoice->id)->first();
+        if ($otherInvoice) {
+            $this->actingAs($user)
+                ->get('/customer-invoices/'.$otherInvoice->id.'/print?html=1&partner_payment='.$payment->id)
+                ->assertOk()
+                ->assertDontSee('Invoice Amt Paid');
+        }
+    }
+
+    public function test_website_print_routes_keep_html_mode_and_payment_pdf(): void
+    {
+        $invoice = CustomerInvoice::query()->first();
+        $customerId = PharmacyCustomer::query()->value('id');
+        $this->assertNotNull($invoice);
+        $this->assertNotNull($customerId);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/'.uniqid(),
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customerId,
+            'payment_mode' => 'cash',
+            'received_amount' => 40,
+            'state' => 'draft',
+        ]);
+
+        $user = User::factory()->create(['email' => 'print-pay-'.uniqid().'@example.com']);
+
+        $this->actingAs($user)
+            ->get('/customer-invoices/'.$invoice->id.'/print?html=1')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'text/html; charset=utf-8');
+
+        $this->actingAs($user)
+            ->get('/partner-payments/'.$payment->id.'/print?html=1')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'text/html; charset=utf-8');
+
+        $pdf = $this->actingAs($user)->get('/partner-payments/'.$payment->id.'/print');
+
+        if ($pdf->isRedirect()) {
+            $this->assertStringContainsString('html=1', (string) $pdf->headers->get('Location'));
+        } else {
+            $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+            $this->assertStringStartsWith('%PDF', (string) $pdf->getContent());
+        }
+    }
+
+    private function flutterApiToken(): string
+    {
+        $user = User::factory()->create(['email' => 'pdf-'.uniqid().'@example.com']);
+
+        return $user->createToken('flutter-test')->plainTextToken;
     }
 }

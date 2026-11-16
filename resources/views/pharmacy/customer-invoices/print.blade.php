@@ -125,8 +125,9 @@
         html, body {
             background: #fff;
             color: var(--odoo-text);
-            font-family: Arial, Helvetica, sans-serif;
-            font-size: 11px;
+            /* Matches the Odoo TAX INVOICE model: narrow, metric-safe sans. */
+            font-family: "Liberation Sans", Arial, Helvetica, sans-serif;
+            font-size: 9.5px;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
             color-adjust: exact !important;
@@ -155,9 +156,9 @@
             min-height: 287mm;
             max-width: 100%;
             margin: 8px auto;
-            border: 1px solid var(--odoo-border);
-            border-top: 4px solid var(--odoo-primary);
-            padding: 3mm 3.5mm 78mm;
+            /* Single frame around header + table + footer, inset from the paper edge. */
+            border: 1px solid #000;
+            padding: 2.5mm 3mm 76mm;
             overflow: hidden;
             background: #fff;
         }
@@ -172,9 +173,9 @@
             display: table;
             width: 100%;
             table-layout: fixed;
-            font-size: 9px;
+            font-size: 8.5px;
             font-weight: 700;
-            margin-bottom: 2px;
+            margin-bottom: 3px;
         }
         .top-dl span { display: table-cell; }
         .top-dl span:last-child { text-align: right; }
@@ -182,109 +183,154 @@
         .header {
             position: relative;
             text-align: center;
-            padding-bottom: 4px;
-            min-height: 78px;
+            padding: 6px 86px 8px;
+            min-height: 96px;
+            border-bottom: 2px solid #000;
         }
         .header img {
             position: absolute;
-            left: 2px;
-            top: 0;
-            width: 58px;
-            height: 58px;
+            left: 4px;
+            /* Fixed top: wkhtmltopdf ignores translateY on absolutely positioned images. */
+            top: 8px;
+            width: 78px;
+            height: 78px;
             border-radius: 50%;
+            border: 1px solid #000;
+            background: #fff;
             object-fit: cover;
         }
         .header h1 {
-            font-size: 18px;
+            font-size: 27px;
             font-weight: 700;
-            letter-spacing: 0.3px;
-            padding: 0 64px;
-            line-height: 1.15;
-            color: var(--odoo-primary);
+            letter-spacing: 0.2px;
+            padding: 0;
+            line-height: 1.1;
+            color: #000;
+            text-transform: uppercase;
         }
         .header .line {
-            font-size: 10px;
-            line-height: 1.3;
-            padding: 0 64px;
+            font-size: 9.5px;
+            font-weight: 700;
+            line-height: 1.25;
+            padding: 0;
             text-transform: uppercase;
         }
         .header .line-email {
             text-transform: none;
         }
         .header .gst {
-            font-size: 10px;
+            font-size: 9.5px;
             font-weight: 700;
-            padding: 0 50px;
+            padding: 0;
+            line-height: 1.25;
             text-transform: uppercase;
         }
 
         .title {
             text-align: center;
-            margin: 6px 0 8px;
+            margin: 6px 0 7px;
             line-height: 1.25;
         }
         .title strong {
             display: block;
-            font-size: 16px;
+            font-size: 14px;
             font-weight: 700;
             text-transform: uppercase;
-            margin-bottom: 2px;
-            color: var(--odoo-primary);
-            letter-spacing: 0.4px;
+            margin-bottom: 1px;
+            color: #000;
+            letter-spacing: 0.2px;
         }
         .title span {
             display: block;
-            font-size: 10px;
-            margin-top: 2px;
-            line-height: 1.3;
+            font-size: 9px;
+            font-weight: 700;
+            margin-top: 1px;
+            line-height: 1.25;
         }
 
         table.party {
             width: 100%;
             border-collapse: collapse;
             table-layout: fixed;
-            margin-bottom: 2px;
+            margin: 2px 0 6px;
         }
         table.party td {
             vertical-align: top;
-            font-size: 11px;
+            font-size: 9.5px;
             padding: 1px 2px;
         }
         table.party td.l { width: 58%; }
-        table.party td.r { width: 42%; }
-        table.party .row { margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        table.party .row {
+            margin: 2px 0;
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
         table.party .lab { font-weight: 700; }
+
+        /* Invoice No / Date: bordered 2x2 box on the right. */
+        table.party td.r {
+            width: 42%;
+            padding: 0;
+            vertical-align: top;
+        }
+        table.party td.r .row {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            margin: 0 !important;
+            padding: 3px 5px;
+            font-weight: 700;
+            border-top: 1px solid #000;
+            border-right: 1px solid #000;
+            border-left: 1px solid #000;
+        }
+        table.party td.r .row:last-child { border-bottom: 1px solid #000; }
+        table.party td.r .row .lab {
+            border-right: 1px solid #000;
+            padding-right: 4px;
+            flex: 0 0 46%;
+        }
 
         /* Items — fixed row height (no flex stretch in Firefox) */
         table.items {
             width: 100%;
             border-collapse: collapse;
             table-layout: fixed;
-            border-top: 1px solid #000;
+            border-top: 2px solid #000;
+            border-bottom: 2px solid #000;
         }
         table.items th {
             border: none;
-            border-bottom: 1px solid #000;
-            font-size: 8px;
+            /* Every cell carries its own right rule; the first also gets the left edge. */
+            border-right: 1px solid #000;
+            border-bottom: 2px solid #000;
+            font-size: 8.5px;
             font-weight: 700;
             text-align: center;
-            padding: 2px 1px;
-            height: 22px;
+            padding: 3px 2px;
+            height: 24px;
             vertical-align: middle;
             line-height: 1.1;
-            background-color: var(--odoo-head) !important;
-            color: var(--odoo-primary);
+            background-color: #fff !important;
+            color: #000;
             text-transform: uppercase;
         }
+        table.items th:first-child { border-left: 1px solid #000; }
         table.items td {
             border: none;
+            border-right: 1px solid #000;
+            border-bottom: none;
             font-size: 9px;
+            font-weight: 700;
             padding: 0;
             height: 7.2mm;
             max-height: 7.2mm;
             vertical-align: middle;
             overflow: hidden;
         }
+        table.items td:first-child { border-left: 1px solid #000; }
         /* Inner cell lock — Firefox print often ignores td/tr height alone. */
         table.items td .cell {
             display: block;
@@ -292,7 +338,7 @@
             max-height: 6.8mm;
             line-height: 6.8mm;
             overflow: hidden;
-            padding: 0 2px;
+            padding: 0 4px;
             white-space: nowrap;
             text-overflow: ellipsis;
         }
@@ -317,16 +363,16 @@
         .f-right { width: 38%; }
 
         .bank-h {
-            font-size: 11px;
+            font-size: 9.5px;
             font-weight: 700;
             text-transform: uppercase;
             margin-bottom: 2px;
         }
-        .bank-b { font-size: 10px; line-height: 1.35; }
+        .bank-b { font-size: 8.5px; font-weight: 400; line-height: 1.4; }
         .bank-b p { margin: 1px 0; }
         .words {
             margin: 6px 0 5px;
-            font-size: 11px;
+            font-size: 9.5px;
             font-weight: 700;
         }
 
@@ -367,7 +413,7 @@
         table.totals {
             width: 100%;
             border-collapse: collapse;
-            font-size: 11px;
+            font-size: 9.5px;
             margin-top: 2px;
         }
         table.totals td {
@@ -377,6 +423,7 @@
         table.totals td.lbl { font-weight: 700; white-space: nowrap; }
         table.totals td.val {
             text-align: right;
+            font-weight: 700;
             font-variant-numeric: tabular-nums;
             border-bottom: 1px solid #000;
             min-width: 78px;
@@ -391,10 +438,21 @@
         }
         table.totals tr.grand td.val { border-bottom: 2px solid #000; }
 
+        /* Customer payment print only: settled on this payment + remaining balance. */
+        table.totals tr.pay-row td.lbl,
+        table.totals tr.pay-row td.val {
+            font-size: 10px;
+            padding-top: 5px;
+            background: transparent !important;
+        }
+        table.totals tr.pay-row td.val { border-bottom: 1px solid #000; }
+        table.totals tr.pay-row.balance td.lbl,
+        table.totals tr.pay-row.balance td.val { font-weight: 700; }
+
         .sign {
-            margin-top: 18px;
+            margin-top: 16px;
             text-align: right;
-            font-size: 11px;
+            font-size: 9.5px;
             font-weight: 700;
         }
 
@@ -403,7 +461,7 @@
             border-collapse: collapse;
             margin-top: 4px;
             border-top: 1px solid #000;
-            font-size: 9px;
+            font-size: 8.5px;
         }
         table.bottom td {
             padding-top: 3px;
@@ -429,7 +487,7 @@
                 max-width: none !important;
                 margin: 0 auto !important;
                 border: 1px solid #000 !important;
-                padding: 2mm 2.5mm 78mm !important;
+                padding: 2.5mm 3mm 76mm !important;
                 box-shadow: none !important;
                 transform: none !important;
                 overflow: hidden !important;
@@ -441,7 +499,7 @@
                 bottom: 2mm !important;
             }
             table.items th {
-                background-color: #e8e8e8 !important;
+                background-color: #fff !important;
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
             }
@@ -644,6 +702,16 @@
                             <td class="lbl">Invoice Amount :</td>
                             <td class="val">{{ number_format($invoiceAmount, 2) }}</td>
                         </tr>
+                        @if (! empty($paymentContext))
+                            <tr class="pay-row">
+                                <td class="lbl">Invoice Amt Paid :</td>
+                                <td class="val">{{ number_format((float) $paymentContext['paid_amount'], 2) }}</td>
+                            </tr>
+                            <tr class="pay-row balance">
+                                <td class="lbl">Balance :</td>
+                                <td class="val">{{ number_format((float) $paymentContext['balance'], 2) }}</td>
+                            </tr>
+                        @endif
                     </table>
                     <div class="sign">Authorised Signatory</div>
                 </td>

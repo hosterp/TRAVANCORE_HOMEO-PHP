@@ -258,7 +258,8 @@
                         <td>{{ $payment->remarks ?: '' }}</td>
                         <td class="actions-col cpay-row-actions">
                             @if ($invoice)
-                                <a class="btn-sm btn-secondary" href="{{ route('customer-invoices.print', $invoice) }}" target="_blank" title="Print">
+                                {{-- Row Print carries the payment so the invoice print can show amount paid + balance. --}}
+                                <a class="btn-sm btn-secondary" href="{{ route('customer-invoices.print', ['customer_invoice' => $invoice, 'partner_payment' => $payment->id]) }}" target="_blank" title="Print">
                                     <i class="fa fa-print"></i> Print
                                 </a>
                             @endif

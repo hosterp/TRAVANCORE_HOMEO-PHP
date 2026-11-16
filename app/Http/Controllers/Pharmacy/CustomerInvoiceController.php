@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CustomerDiscount;
 use App\Models\CustomerInvoice;
 use App\Models\EntryStock;
+use App\Models\PartnerPayment;
 use App\Models\PharmacyCustomer;
 use App\Models\User;
 use App\Services\Pharmacy\CashCreditTimerLogService;
@@ -465,7 +466,7 @@ class CustomerInvoiceController extends Controller
             ->with('print_after_pay_id', $customerInvoice->id);
     }
 
-    public function print(CustomerInvoice $customerInvoice): View|Response
+    public function print(CustomerInvoice $customerInvoice): View|Response|RedirectResponse
     {
         $customerInvoice->load([
             'customer',
@@ -486,29 +487,64 @@ class CustomerInvoiceController extends Controller
             $customerInvoice->expense_note = $expenseNote === '' ? null : $expenseNote;
         }
 
+        // Printed from the Customer Payments screen (row Print): also show how much of
+        // this bill this payment settled and what is still owed. Plain invoice prints
+        // (F10 from the invoice form) do not pass partner_payment, so they stay unchanged.
+        $paymentContext = null;
+        if (request()->filled('partner_payment')) {
+            $printPayment = PartnerPayment::query()
+                ->with(['lines' => fn ($query) => $query->where('customer_invoice_id', $customerInvoice->id)])
+                ->find((int) request('partner_payment'));
+
+            // Only trust a payment that actually allocates this bill; a hand-edited
+            // ?partner_payment from another invoice must not print foreign amounts.
+            $paidLine = $printPayment?->lines->first();
+
+            if ($paidLine) {
+                $paymentContext = [
+                    'name' => $printPayment->name,
+                    'paid_amount' => round((float) $paidLine->amount_to_pay, 2),
+                    'balance' => round((float) $paidLine->balance_after, 2),
+                ];
+            }
+        }
+
         // HTML for tests / debugging: ?html=1 — default is A4 PDF (browser print preview stays correct).
         if (request()->boolean('html') || request()->boolean('noprint')) {
             return view('pharmacy.customer-invoices.print', [
                 'invoice' => $customerInvoice,
                 'pdfMode' => false,
+                'paymentContext' => $paymentContext,
             ]);
         }
 
         $html = view('pharmacy.customer-invoices.print', [
             'invoice' => $customerInvoice,
             'pdfMode' => true,
+            'paymentContext' => $paymentContext,
         ])->render();
 
-        $pdf = $this->wkhtmlToPdf->fromHtml($html, [
-            'page_size' => 'A4',
-            'orientation' => 'Portrait',
-            'margin_top' => '5mm',
-            'margin_bottom' => '5mm',
-            'margin_left' => '5mm',
-            'margin_right' => '5mm',
-            // A4 portrait at ~96dpi so the sheet fills one page at 100% zoom.
-            'viewport_size' => '794x1123',
-        ]);
+        try {
+            $pdf = $this->wkhtmlToPdf->fromHtml($html, [
+                'page_size' => 'A4',
+                'orientation' => 'Portrait',
+                'margin_top' => '5mm',
+                'margin_bottom' => '5mm',
+                'margin_left' => '5mm',
+                'margin_right' => '5mm',
+                // A4 portrait at ~96dpi so the sheet fills one page at 100% zoom.
+                'viewport_size' => '794x1123',
+            ]);
+        } catch (\Throwable $e) {
+            // The deployed server may not have wkhtmltopdf installed. Fall back to the
+            // browser print view instead of a bare 500. Flutter endpoints stay strict.
+            report($e);
+
+            return redirect()
+                ->route('customer-invoices.print', ['customer_invoice' => $customerInvoice->id, 'html' => 1])
+                ->with('status', 'PDF engine unavailable — showing the browser print view.');
+        }
+
         $filename = 'Tax Invoice '.$customerInvoice->displayNumber().'.pdf';
 
         return response($pdf, 200, [

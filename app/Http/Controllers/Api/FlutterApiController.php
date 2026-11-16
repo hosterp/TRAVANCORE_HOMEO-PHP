@@ -3,15 +3,19 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\CustomerInvoice;
+use App\Models\PartnerPayment;
 use App\Models\User;
 use App\Services\Pharmacy\FlutterApiService;
 use App\Services\Pharmacy\PaymentBookService;
+use App\Services\Pharmacy\WkhtmlToPdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * Flutter / mobile API — path names match Odoo pharmacy_mgmnt controllers.
@@ -21,6 +25,7 @@ class FlutterApiController extends Controller
     public function __construct(
         private readonly FlutterApiService $api,
         private readonly PaymentBookService $paymentBook,
+        private readonly WkhtmlToPdf $wkhtmlToPdf,
     ) {}
 
     public function test(): string
@@ -228,6 +233,86 @@ class FlutterApiController extends Controller
         ));
     }
 
+    /**
+     * TAX INVOICE PDF — same Blade template as the website F10 print button.
+     * Returns raw application/pdf, or JSON {"pdf_base64": ...} when base64=1.
+     */
+    public function getCustomerInvoicePdf(Request $request): Response|JsonResponse
+    {
+        if (! $this->hasValidBearerToken($request)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthenticated.'], 401);
+        }
+
+        $invoice = $this->invoiceForPdf($request);
+        if (! $invoice) {
+            return response()->json(['status' => 'error', 'message' => 'Invoice not found.'], 404);
+        }
+
+        $html = view('pharmacy.customer-invoices.print', [
+            'invoice' => $invoice,
+            'pdfMode' => true,
+        ])->render();
+
+        try {
+            $pdf = $this->wkhtmlToPdf->fromHtml($html, [
+                'page_size' => 'A4',
+                'orientation' => 'Portrait',
+                'margin_top' => '5mm',
+                'margin_bottom' => '5mm',
+                'margin_left' => '5mm',
+                'margin_right' => '5mm',
+                // A4 portrait at ~96dpi so the sheet fills one page at 100% zoom.
+                'viewport_size' => '794x1123',
+            ]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'PDF generation failed on the server: '.$e->getMessage(),
+            ], 502);
+        }
+
+        $number = $invoice->invoice_number ?: $invoice->displayNumber();
+
+        return $this->pdfResponse($request, $pdf, 'invoice_'.$this->pdfFileStem($number));
+    }
+
+    /**
+     * Payment Receipt PDF — same Blade template as the website Print button.
+     */
+    public function getCustomerPaymentPdf(Request $request): Response|JsonResponse
+    {
+        if (! $this->hasValidBearerToken($request)) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthenticated.'], 401);
+        }
+
+        $payment = $this->paymentForPdf($request);
+        if (! $payment) {
+            return response()->json(['status' => 'error', 'message' => 'Payment not found.'], 404);
+        }
+
+        $html = view('pharmacy.partner-payments.print', [
+            'payment' => $payment,
+            'pdfMode' => true,
+        ])->render();
+
+        try {
+            $pdf = $this->wkhtmlToPdf->fromHtml($html);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'PDF generation failed on the server: '.$e->getMessage(),
+            ], 502);
+        }
+
+        $name = $payment->name ?: 'PAY_'.$payment->id;
+
+        return $this->pdfResponse($request, $pdf, $this->pdfFileStem($name));
+    }
+
     public function getCustomerOpenBills(Request $request): JsonResponse
     {
         return $this->ok(fn () => $this->api->getCustomerOpenBills($request->all()));
@@ -311,6 +396,88 @@ class FlutterApiController extends Controller
 HTML;
 
         return response($html, 200, ['Content-Type' => 'text/html; charset=utf-8']);
+    }
+
+    /**
+     * The Flutter API authenticates with the Sanctum bearer token issued by /api/flutter/login.
+     * Tokens are resolved directly so these two routes are protected even though the rest of
+     * the legacy flutter endpoints remain open (they predate token enforcement).
+     */
+    private function hasValidBearerToken(Request $request): bool
+    {
+        $token = $request->bearerToken();
+
+        return is_string($token) && $token !== '' && PersonalAccessToken::findToken($token) !== null;
+    }
+
+    private function invoiceForPdf(Request $request): ?CustomerInvoice
+    {
+        $id = $request->input('invoice_id') ?? $request->input('id');
+        $number = $request->input('invoice_number') ?? $request->input('number2');
+
+        $query = CustomerInvoice::query()->with([
+            'customer',
+            'doctor',
+            'lines.medicine',
+            'lines.potency',
+            'lines.packing',
+        ]);
+
+        if (is_numeric($id)) {
+            return $query->find((int) $id);
+        }
+
+        if (is_string($number) && trim($number) !== '') {
+            return $query->where('invoice_number', trim($number))->first();
+        }
+
+        return null;
+    }
+
+    private function paymentForPdf(Request $request): ?PartnerPayment
+    {
+        $id = $request->input('payment_id')
+            ?? $request->input('partner_payment_id')
+            ?? $request->input('id');
+
+        if (! is_numeric($id)) {
+            return null;
+        }
+
+        return PartnerPayment::query()
+            ->with(['customer', 'lines.invoice', 'responsiblePerson'])
+            ->find((int) $id);
+    }
+
+    private function pdfResponse(Request $request, string $pdf, string $filename): Response|JsonResponse
+    {
+        if ($request->boolean('base64') || $request->input('format') === 'base64') {
+            return response()->json([
+                'status' => 'success',
+                'data' => [
+                    'pdf_base64' => base64_encode($pdf),
+                    'filename' => $filename,
+                    'content_type' => 'application/pdf',
+                ],
+            ]);
+        }
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'private, max-age=0, must-revalidate',
+        ]);
+    }
+
+    /**
+     * "PAY/00027" and "DR/4/2026-27" are not filename safe.
+     */
+    private function pdfFileStem(string $value): string
+    {
+        $stem = preg_replace('/[^A-Za-z0-9._-]+/', '_', $value) ?? '';
+        $stem = trim($stem, '_');
+
+        return ($stem !== '' ? $stem : 'document').'.pdf';
     }
 
     /**
