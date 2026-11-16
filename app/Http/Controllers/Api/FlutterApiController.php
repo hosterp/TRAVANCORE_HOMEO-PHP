@@ -243,7 +243,9 @@ class FlutterApiController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Unauthenticated.'], 401);
         }
 
-        $invoice = $this->invoiceForPdf($request);
+        $payload = $this->pdfPayload($request);
+
+        $invoice = $this->invoiceForPdf($payload);
         if (! $invoice) {
             return response()->json(['status' => 'error', 'message' => 'Invoice not found.'], 404);
         }
@@ -275,7 +277,7 @@ class FlutterApiController extends Controller
 
         $number = $invoice->invoice_number ?: $invoice->displayNumber();
 
-        return $this->pdfResponse($request, $pdf, 'invoice_'.$this->pdfFileStem($number));
+        return $this->pdfResponse($payload, $pdf, 'invoice_'.$this->pdfFileStem($number));
     }
 
     /**
@@ -287,7 +289,9 @@ class FlutterApiController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Unauthenticated.'], 401);
         }
 
-        $payment = $this->paymentForPdf($request);
+        $payload = $this->pdfPayload($request);
+
+        $payment = $this->paymentForPdf($payload);
         if (! $payment) {
             return response()->json(['status' => 'error', 'message' => 'Payment not found.'], 404);
         }
@@ -310,7 +314,7 @@ class FlutterApiController extends Controller
 
         $name = $payment->name ?: 'PAY_'.$payment->id;
 
-        return $this->pdfResponse($request, $pdf, $this->pdfFileStem($name));
+        return $this->pdfResponse($payload, $pdf, $this->pdfFileStem($name));
     }
 
     public function getCustomerOpenBills(Request $request): JsonResponse
@@ -410,10 +414,37 @@ HTML;
         return is_string($token) && $token !== '' && PersonalAccessToken::findToken($token) !== null;
     }
 
-    private function invoiceForPdf(Request $request): ?CustomerInvoice
+    /**
+     * Flatten a jsonrpc body: arguments live under "params", while the envelope "id" is the
+     * RPC request id — never a record id. Params win; a missing params.id drops the envelope id
+     * so "id": 1 in the envelope cannot print invoice 1.
+     *
+     * @return array<string, mixed>
+     */
+    private function pdfPayload(Request $request): array
     {
-        $id = $request->input('invoice_id') ?? $request->input('id');
-        $number = $request->input('invoice_number') ?? $request->input('number2');
+        $params = $request->input('params');
+
+        if (! is_array($params)) {
+            return $request->all();
+        }
+
+        $payload = array_merge($request->all(), $params);
+
+        if (! array_key_exists('id', $params)) {
+            unset($payload['id']);
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function invoiceForPdf(array $payload): ?CustomerInvoice
+    {
+        $id = $payload['invoice_id'] ?? $payload['id'] ?? null;
+        $number = $payload['invoice_number'] ?? $payload['number2'] ?? null;
 
         $query = CustomerInvoice::query()->with([
             'customer',
@@ -434,11 +465,15 @@ HTML;
         return null;
     }
 
-    private function paymentForPdf(Request $request): ?PartnerPayment
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function paymentForPdf(array $payload): ?PartnerPayment
     {
-        $id = $request->input('payment_id')
-            ?? $request->input('partner_payment_id')
-            ?? $request->input('id');
+        $id = $payload['payment_id']
+            ?? $payload['partner_payment_id']
+            ?? $payload['id']
+            ?? null;
 
         if (! is_numeric($id)) {
             return null;
@@ -449,9 +484,15 @@ HTML;
             ->find((int) $id);
     }
 
-    private function pdfResponse(Request $request, string $pdf, string $filename): Response|JsonResponse
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function pdfResponse(array $payload, string $pdf, string $filename): Response|JsonResponse
     {
-        if ($request->boolean('base64') || $request->input('format') === 'base64') {
+        $wantsBase64 = filter_var($payload['base64'] ?? false, FILTER_VALIDATE_BOOLEAN)
+            || ($payload['format'] ?? null) === 'base64';
+
+        if ($wantsBase64) {
             return response()->json([
                 'status' => 'success',
                 'data' => [

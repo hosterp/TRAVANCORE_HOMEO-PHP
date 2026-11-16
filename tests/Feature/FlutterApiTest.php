@@ -311,6 +311,65 @@ class FlutterApiTest extends TestCase
         $this->assertStringStartsWith('%PDF', $pdf);
     }
 
+    public function test_pdf_endpoints_read_ids_from_jsonrpc_params_and_ignore_envelope_id(): void
+    {
+        $invoice = CustomerInvoice::query()->where('id', '>', 1)->first();
+        $customerId = PharmacyCustomer::query()->value('id');
+        $this->assertNotNull($invoice, 'Database has no second invoice to test with.');
+        $this->assertNotNull($customerId);
+
+        $invoiceNumber = $invoice->invoice_number ?: $invoice->displayNumber();
+        $expectedStem = trim((string) preg_replace('/[^A-Za-z0-9._-]+/', '_', $invoiceNumber), '_');
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/'.uniqid(),
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customerId,
+            'payment_mode' => 'cash',
+            'received_amount' => 25,
+            'state' => 'draft',
+        ]);
+
+        $token = $this->flutterApiToken();
+
+        // Envelope "id": 1 is the RPC request id and must not become the invoice id.
+        $invoicePdf = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->post('/api/flutter/get_customer_invoice_pdf', [
+                'jsonrpc' => '2.0',
+                'method' => 'call',
+                'params' => ['invoice_id' => $invoice->id, 'id' => $invoice->id],
+                'id' => 1,
+            ]);
+
+        $invoicePdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', (string) $invoicePdf->getContent());
+        $this->assertStringContainsString(
+            'invoice_'.$expectedStem.'.pdf',
+            (string) $invoicePdf->headers->get('Content-Disposition'),
+            'The PDF must belong to the invoice in params, not the jsonrpc envelope id.'
+        );
+
+        $paymentPdf = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->post('/api/flutter/get_customer_payment_pdf', [
+                'jsonrpc' => '2.0',
+                'method' => 'call',
+                'params' => ['payment_id' => $payment->id],
+                'id' => 1,
+            ]);
+
+        $paymentPdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+        // base64 can also be requested inside params.
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/flutter/get_customer_payment_pdf', [
+                'payment_id' => $payment->id,
+                'params' => ['base64' => 1],
+            ])
+            ->assertOk()
+            ->assertJsonPath('status', 'success')
+            ->assertJsonStructure(['data' => ['pdf_base64', 'filename']]);
+    }
+
     public function test_customer_payment_pdf_endpoint_returns_a_real_pdf(): void
     {
         $customerId = PharmacyCustomer::query()->value('id');
