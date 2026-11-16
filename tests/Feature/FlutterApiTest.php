@@ -465,14 +465,15 @@ class FlutterApiTest extends TestCase
 
         $user = User::factory()->create(['email' => 'print-ctx-'.uniqid().'@example.com']);
 
-        // Plain invoice print (invoice module, F10, Flutter PDF): no payment figures.
+        // Plain invoice print (invoice module, F10, Flutter PDF): shows cumulative paid + balance.
         $this->actingAs($user)
             ->get('/customer-invoices/'.$invoice->id.'/print?html=1')
             ->assertOk()
             ->assertSee('Invoice Amount')
-            ->assertDontSee('Invoice Amt Paid');
+            ->assertSee('Invoice Amt Paid')
+            ->assertSee('Balance');
 
-        // Print opened from the Customer Payments row: paid + balance appear.
+        // Print opened from the Customer Payments row: that payment's paid + balance appear.
         $this->actingAs($user)
             ->get('/customer-invoices/'.$invoice->id.'/print?html=1&partner_payment='.$payment->id)
             ->assertOk()
@@ -481,12 +482,13 @@ class FlutterApiTest extends TestCase
             ->assertSee('215.00');
 
         // A payment that does not allocate this bill must not leak its amounts.
-        $otherInvoice = CustomerInvoice::query()->whereKey('!=', $invoice->id)->first();
+        $otherInvoice = CustomerInvoice::query()->where('id', '!=', $invoice->id)->first();
         if ($otherInvoice) {
             $this->actingAs($user)
                 ->get('/customer-invoices/'.$otherInvoice->id.'/print?html=1&partner_payment='.$payment->id)
                 ->assertOk()
-                ->assertDontSee('Invoice Amt Paid');
+                ->assertDontSee('75.00')
+                ->assertDontSee('215.00');
         }
     }
 

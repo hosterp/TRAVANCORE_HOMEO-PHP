@@ -702,16 +702,24 @@
                             <td class="lbl">Invoice Amount :</td>
                             <td class="val">{{ number_format($invoiceAmount, 2) }}</td>
                         </tr>
-                        @if (! empty($paymentContext))
-                            <tr class="pay-row">
-                                <td class="lbl">Invoice Amt Paid :</td>
-                                <td class="val">{{ number_format((float) $paymentContext['paid_amount'], 2) }}</td>
-                            </tr>
-                            <tr class="pay-row balance">
-                                <td class="lbl">Balance :</td>
-                                <td class="val">{{ number_format((float) $paymentContext['balance'], 2) }}</td>
-                            </tr>
-                        @endif
+                        @php
+                            if (! empty($paymentContext)) {
+                                $paidAmt = (float) $paymentContext['paid_amount'];
+                                $balanceAmt = (float) $paymentContext['balance'];
+                            } else {
+                                // Standalone customer invoice print: cumulative paid + outstanding balance.
+                                $paidAmt = round((float) $invoiceAmount - (float) ($invoice->balance ?? 0), 2);
+                                $balanceAmt = round((float) ($invoice->balance ?? 0), 2);
+                            }
+                        @endphp
+                        <tr class="pay-row">
+                            <td class="lbl">Invoice Amt Paid :</td>
+                            <td class="val">{{ number_format($paidAmt, 2) }}</td>
+                        </tr>
+                        <tr class="pay-row balance">
+                            <td class="lbl">Balance :</td>
+                            <td class="val">{{ number_format($balanceAmt, 2) }}</td>
+                        </tr>
                     </table>
                     <div class="sign">Authorised Signatory</div>
                 </td>
