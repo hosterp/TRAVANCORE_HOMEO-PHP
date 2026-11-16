@@ -239,19 +239,27 @@ class FlutterApiService
         $limit = min(max((int) ($filters['limit'] ?? 200), 1), 500);
         $rows = $query->orderByDesc('invoice_date')->orderByDesc('id')->limit($limit)->get();
 
-        $invoiceList = $rows->map(fn (CustomerInvoice $inv) => [
-            'id' => $inv->id,
-            'invoice_id' => $inv->id,
-            'invoice_number' => $inv->invoice_number,
-            'invoice_date' => $inv->invoice_date?->toDateString(),
-            'customer_id' => $inv->pharmacy_customer_id,
-            'customer_name' => $inv->customer?->name,
-            'state' => $inv->state,
-            'payment_state' => $inv->payment_state,
-            'total' => (float) $inv->total,
-            'balance' => (float) $inv->balance,
-            'is_packing_invoice' => (bool) $inv->is_packing_invoice,
-        ])->values()->all();
+        $invoiceList = $rows->map(function (CustomerInvoice $inv) {
+            $created = $this->createDateTime($inv);
+
+            return [
+                'id' => $inv->id,
+                'invoice_id' => $inv->id,
+                'invoice_number' => $inv->invoice_number,
+                'invoice_date' => $inv->invoice_date?->toDateString(),
+                'create_date' => $created,
+                'created_at' => $created,
+                'create_datetime' => $created,
+                'create_date_display' => $this->createDateTimeDisplay($inv),
+                'customer_id' => $inv->pharmacy_customer_id,
+                'customer_name' => $inv->customer?->name,
+                'state' => $inv->state,
+                'payment_state' => $inv->payment_state,
+                'total' => (float) $inv->total,
+                'balance' => (float) $inv->balance,
+                'is_packing_invoice' => (bool) $inv->is_packing_invoice,
+            ];
+        })->values()->all();
 
         return [
             'invoice_list' => $invoiceList,
@@ -1542,15 +1550,51 @@ class FlutterApiService
     }
 
     /**
+     * Cash Book creation timestamp with clock time, rendered in Asia/Kolkata (IST).
+     *
+     * Timestamps are stored in the app timezone (UTC here); a fixed Asia/Kolkata
+     * conversion keeps the website, the API and every phone showing the same
+     * clock time. Uses created_at (first save / posting), never updated_at, so
+     * editing remarks cannot reshuffle the Cash Book. Date-only business fields
+     * (invoice_date / payment date) are left untouched.
+     */
+    private function createDateTime(CustomerInvoice|PartnerPayment $model): ?string
+    {
+        $created = $model->created_at;
+
+        return $created
+            ? Carbon::parse($created)->setTimezone('Asia/Kolkata')->format('Y-m-d H:i:s')
+            : null;
+    }
+
+    /**
+     * Same Cash Book timestamp rendered for display as dd/mm/yyyy HH:MM:SS (IST).
+     */
+    private function createDateTimeDisplay(CustomerInvoice|PartnerPayment $model): ?string
+    {
+        $created = $model->created_at;
+
+        return $created
+            ? Carbon::parse($created)->setTimezone('Asia/Kolkata')->format('d/m/Y H:i:s')
+            : null;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function serializeCustomerInvoiceSummary(CustomerInvoice $inv): array
     {
+        $created = $this->createDateTime($inv);
+
         return [
             'id' => $inv->id,
             'invoice_id' => $inv->id,
             'invoice_number' => $inv->invoice_number,
             'invoice_date' => $inv->invoice_date?->toDateString(),
+            'create_date' => $created,
+            'created_at' => $created,
+            'create_datetime' => $created,
+            'create_date_display' => $this->createDateTimeDisplay($inv),
             'customer_id' => $inv->pharmacy_customer_id,
             'customer_name' => $inv->customer?->name,
             'state' => $inv->state,
@@ -1604,11 +1648,18 @@ class FlutterApiService
      */
     private function serializePayment(PartnerPayment $payment, bool $includeLines = false): array
     {
+        $created = $this->createDateTime($payment);
+
         $row = [
             'id' => $payment->id,
             'payment_id' => $payment->id,
             'name' => $payment->name,
             'date' => $payment->date?->toDateString(),
+            'create_date' => $created,
+            'created_at' => $created,
+            'datetime' => $created,
+            'payment_datetime' => $created,
+            'create_date_display' => $this->createDateTimeDisplay($payment),
             'customer_id' => $payment->pharmacy_customer_id,
             'customer_name' => $payment->customer?->name,
             'payment_mode' => $payment->payment_mode,

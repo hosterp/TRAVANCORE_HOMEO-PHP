@@ -123,6 +123,14 @@ class PaymentBookService
 
     private function serializeRow(CustomerInvoice $invoice): array
     {
+        // Cash Book ordering timestamp: stored in UTC, rendered in Asia/Kolkata.
+        $created = $invoice->created_at
+            ? Carbon::parse($invoice->created_at)->setTimezone('Asia/Kolkata')->format('Y-m-d H:i:s')
+            : null;
+        $createdDisplay = $invoice->created_at
+            ? Carbon::parse($invoice->created_at)->setTimezone('Asia/Kolkata')->format('d/m/Y H:i:s')
+            : null;
+
         return [
             'id' => $invoice->id,
             'invoice_id' => $invoice->id,
@@ -130,6 +138,10 @@ class PaymentBookService
             'customer_id' => $invoice->pharmacy_customer_id,
             'customer_name' => $invoice->customer?->name,
             'invoice_date' => $invoice->invoice_date?->toDateString(),
+            'create_date' => $created,
+            'created_at' => $created,
+            'create_datetime' => $created,
+            'create_date_display' => $createdDisplay,
             'balance' => (float) $invoice->balance,
             'total' => (float) $invoice->total,
             'payment_mode' => $invoice->payment_mode,

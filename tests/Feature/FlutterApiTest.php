@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\EntryStock;
+use App\Models\PartnerPayment;
 use App\Models\PharmacyCustomer;
 use App\Models\PharmacyMedicine;
 use App\Models\PharmacySupplier;
@@ -104,6 +105,100 @@ class FlutterApiTest extends TestCase
             ->assertJsonPath('data.line_uid', $uid)
             ->assertJsonPath('data.document_type', 'supplier')
             ->assertJsonPath('data.product_name', $medicine->name);
+    }
+
+    public function test_customer_invoice_list_and_detail_return_create_date_with_time(): void
+    {
+        $list = $this->postJson('/api/flutter/get_customer_invoice_list', [])
+            ->assertOk()
+            ->json('data.invoice_list');
+
+        if ($list === []) {
+            $this->markTestSkipped('No customer invoices in the database.');
+        }
+
+        foreach ($list as $row) {
+            $this->assertMatchesRegularExpression(
+                '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/',
+                (string) $row['create_date'],
+                'Invoice '.$row['id'].' has no clock-time create_date.'
+            );
+            $this->assertSame($row['create_date'], $row['created_at']);
+            $this->assertMatchesRegularExpression(
+                '#^\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}$#',
+                (string) $row['create_date_display'],
+                'Invoice '.$row['id'].' has no dd/mm/yyyy display timestamp.'
+            );
+            // The date-only business day stays present and unchanged for filters.
+            $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', (string) $row['invoice_date']);
+        }
+
+        $first = $list[0];
+        $detail = $this->postJson('/api/flutter/get_customer_invoice', ['invoice_id' => $first['id']])
+            ->assertOk()
+            ->json('data');
+
+        $this->assertSame($first['create_date'], $detail['create_date']);
+        $this->assertSame($first['create_date_display'], $detail['create_date_display']);
+        $this->assertSame($first['invoice_date'], $detail['invoice_date']);
+    }
+
+    public function test_customer_payment_list_and_detail_return_create_date_with_time(): void
+    {
+        $customer = PharmacyCustomer::query()->first()
+            ?? PharmacyCustomer::query()->create(['name' => 'Flutter Customer '.uniqid()]);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/TEST-'.uniqid(),
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 100,
+            'old_balance' => 0,
+            'state' => 'draft',
+        ]);
+
+        $rows = $this->postJson('/api/flutter/get_customer_payment_list', ['partner_id' => $customer->id])
+            ->assertOk()
+            ->json('data.payments');
+
+        $row = collect($rows)->firstWhere('id', $payment->id);
+        $this->assertNotNull($row, 'Payment missing from get_customer_payment_list.');
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', (string) $row['create_date']);
+        $this->assertSame($row['create_date'], $row['payment_datetime']);
+        $this->assertMatchesRegularExpression('#^\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}$#', (string) $row['create_date_display']);
+
+        $detail = $this->postJson('/api/flutter/get_customer_payment', ['payment_id' => $payment->id])
+            ->assertOk()
+            ->json('data');
+
+        $this->assertSame($row['create_date'], $detail['create_date']);
+        $this->assertSame($row['create_date_display'], $detail['create_date_display']);
+
+        // A payment created through the API is stamped at save time.
+        $created = $this->postJson('/api/flutter/create_customer_payment', [
+            'partner_id' => $customer->id,
+            'date' => now()->toDateString(),
+            'received_amount' => 50,
+        ])->assertOk()->json('data');
+
+        $this->assertMatchesRegularExpression('#^\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}$#', (string) $created['create_date_display']);
+        $this->assertSame($created['create_date'], $created['created_at']);
+
+        $createdDetail = $this->postJson('/api/flutter/get_customer_payment', ['payment_id' => $created['id']])
+            ->assertOk()
+            ->json('data');
+
+        $this->assertSame($created['create_date_display'], $createdDetail['create_date_display']);
+
+        // Editing remarks must not move the Cash Book timestamp.
+        $payment->update(['remarks' => 'edited after creation']);
+
+        $afterEdit = collect($this->postJson('/api/flutter/get_customer_payment_list', ['partner_id' => $customer->id])
+            ->assertOk()
+            ->json('data.payments'))->firstWhere('id', $payment->id);
+
+        $this->assertSame($row['create_date'], $afterEdit['create_date']);
     }
 
     public function test_get_customer_invoice_list_and_supplier_invoice_list(): void
