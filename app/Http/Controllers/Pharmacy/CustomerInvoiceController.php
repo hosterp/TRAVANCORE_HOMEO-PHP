@@ -528,11 +528,12 @@ class CustomerInvoiceController extends Controller
             $pdf = $this->wkhtmlToPdf->fromHtml($html, [
                 'page_size' => 'A4',
                 'orientation' => 'Portrait',
-                'margin_top' => '5mm',
-                'margin_bottom' => '5mm',
-                'margin_left' => '5mm',
-                'margin_right' => '5mm',
-                // A4 portrait at ~96dpi so the sheet fills one page at 100% zoom.
+                // The Blade sheet is a fixed 186 × 193 mm box at 12 mm / 8 mm, so the paper
+                // format itself must not add margins.
+                'margin_top' => '0',
+                'margin_bottom' => '0',
+                'margin_left' => '0',
+                'margin_right' => '0',
                 'viewport_size' => '794x1123',
             ]);
         } catch (\Throwable $e) {

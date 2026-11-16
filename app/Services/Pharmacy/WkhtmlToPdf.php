@@ -28,7 +28,9 @@ class WkhtmlToPdf
      *     margin_left?: string,
      *     margin_right?: string,
      *     smart_shrinking?: bool,
-     *     viewport_size?: string
+     *     viewport_size?: string,
+     *     dpi?: int,
+     *     zoom?: float
      * }  $options
      */
     public function fromHtml(string $html, array $options = []): string
@@ -62,6 +64,9 @@ class WkhtmlToPdf
             '--margin-right', $options['margin_right'] ?? '5mm',
             '--enable-local-file-access',
             '--print-media-type',
+            // 1 px = 0.75 pt: keep the page at 100% so the CSS millimetre box lands where drawn.
+            '--dpi', (string) ($options['dpi'] ?? 96),
+            '--zoom', (string) ($options['zoom'] ?? 1),
         ];
 
         if (! empty($options['viewport_size'])) {

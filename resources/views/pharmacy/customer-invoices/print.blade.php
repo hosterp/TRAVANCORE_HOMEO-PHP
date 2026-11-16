@@ -65,8 +65,8 @@
 
     $qrPayload = $invoice->displayNumber().'|'.optional($invoice->invoice_date)->format('Y-m-d').'|'.number_format($invoiceAmount, 2, '.', '');
     $lines = $invoice->lines->values();
-    // Enough blank lines so the items grid + footer fill a portrait A4 sheet.
-    $totalBodyRows = max(22, $lines->count() + 4);
+    // Enough blank lines so the items grid fills the 186 × 193 mm sheet above the footer.
+    $totalBodyRows = max(21, $lines->count() + 4);
 
     $customerName = strtoupper((string) ($invoice->customer?->name ?: 'Walk-in'));
     $customerAddress = strtoupper((string) ($invoice->address ?: ($invoice->customer?->address ?: ($invoice->customer?->place ?: ''))));
@@ -112,8 +112,8 @@
     <meta charset="utf-8">
     <title>{{ $printDocTitle }} {{ $invoice->displayNumber() }}</title>
     <style>
-        /* Pharmacy invoice print — clean A4, no item grid lines. */
-        @page { size: A4 portrait; margin: 5mm; }
+        /* Pharmacy invoice print — fixed 186 × 193 mm sheet box on A4, no item grid lines. */
+        @page { size: A4 portrait; margin: 0; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         :root {
             --odoo-primary: #111111;
@@ -127,11 +127,13 @@
             color: var(--odoo-text);
             /* Matches the Odoo TAX INVOICE model: narrow, metric-safe sans. */
             font-family: "Liberation Sans", Arial, Helvetica, sans-serif;
-            font-size: 9.5px;
+            font-size: 11px;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
             color-adjust: exact !important;
         }
+        /* Padding (not a child margin) so the 8 mm top offset cannot collapse through body. */
+        body { padding-top: 8mm; }
         .toolbar { display: flex; gap: 8px; margin: 8px; }
         .toolbar button {
             border: 1px solid #1e3a5f;
@@ -149,23 +151,24 @@
          * Fixed A4 content box (210×297mm page − 5mm margins ≈ 200×287mm).
          * Footer is pinned to the bottom so blank line rows fill the middle.
          */
+        /* Fixed sheet box: 186 × 193 mm, 12 mm from the left, 8 mm from the top.
+           Everything below is sized in px at 1 px = 0.75 pt (96 dpi). */
         .page {
             position: relative;
-            width: 200mm;
-            height: 287mm;
-            min-height: 287mm;
-            max-width: 100%;
-            margin: 8px auto;
-            /* Single frame around header + table + footer, inset from the paper edge. */
-            border: 1px solid #000;
-            padding: 2.5mm 3mm 76mm;
+            box-sizing: border-box;
+            width: 186mm;
+            height: 193mm;
+            min-height: 193mm;
             overflow: hidden;
+            margin: 0 0 0 12mm;
+            border: 1px solid #000;
+            padding: 2mm 3mm 0;
             background: #fff;
         }
         .sheet-foot {
             position: absolute;
-            left: 2.5mm;
-            right: 2.5mm;
+            left: 3mm;
+            right: 3mm;
             bottom: 2mm;
         }
 
@@ -173,7 +176,7 @@
             display: table;
             width: 100%;
             table-layout: fixed;
-            font-size: 8.5px;
+            font-size: 9px;
             font-weight: 700;
             margin-bottom: 3px;
         }
@@ -200,7 +203,7 @@
             object-fit: cover;
         }
         .header h1 {
-            font-size: 27px;
+            font-size: 22px;
             font-weight: 700;
             letter-spacing: 0.2px;
             padding: 0;
@@ -209,7 +212,7 @@
             text-transform: uppercase;
         }
         .header .line {
-            font-size: 9.5px;
+            font-size: 12px;
             font-weight: 700;
             line-height: 1.25;
             padding: 0;
@@ -219,7 +222,7 @@
             text-transform: none;
         }
         .header .gst {
-            font-size: 9.5px;
+            font-size: 12px;
             font-weight: 700;
             padding: 0;
             line-height: 1.25;
@@ -233,7 +236,7 @@
         }
         .title strong {
             display: block;
-            font-size: 14px;
+            font-size: 13px;
             font-weight: 700;
             text-transform: uppercase;
             margin-bottom: 1px;
@@ -256,7 +259,7 @@
         }
         table.party td {
             vertical-align: top;
-            font-size: 9.5px;
+            font-size: 11px;
             padding: 1px 2px;
         }
         table.party td.l { width: 58%; }
@@ -300,13 +303,15 @@
             table-layout: fixed;
             border-top: 2px solid #000;
             border-bottom: 2px solid #000;
+            /* Fills the sheet between the column header and the footer rule (~84.5 mm). */
+            height: 84.5mm;
         }
         table.items th {
             border: none;
             /* Every cell carries its own right rule; the first also gets the left edge. */
             border-right: 1px solid #000;
             border-bottom: 2px solid #000;
-            font-size: 8.5px;
+            font-size: 9px;
             font-weight: 700;
             text-align: center;
             padding: 3px 2px;
@@ -322,11 +327,12 @@
             border: none;
             border-right: 1px solid #000;
             border-bottom: none;
-            font-size: 9px;
-            font-weight: 700;
+            /* font-size:0 kills the whitespace strut that makes each row taller than height. */
+            font-size: 0;
+            line-height: 0;
             padding: 0;
-            height: 7.2mm;
-            max-height: 7.2mm;
+            height: 13.7px;
+            max-height: 13.7px;
             vertical-align: middle;
             overflow: hidden;
         }
@@ -334,15 +340,17 @@
         /* Inner cell lock — Firefox print often ignores td/tr height alone. */
         table.items td .cell {
             display: block;
-            height: 6.8mm;
-            max-height: 6.8mm;
-            line-height: 6.8mm;
+            height: 13.7px;
+            max-height: 13.7px;
+            line-height: 13.7px;
+            font-size: 10px;
+            font-weight: 700;
             overflow: hidden;
             padding: 0 4px;
             white-space: nowrap;
             text-overflow: ellipsis;
         }
-        table.items tbody tr { height: 7.2mm; }
+        table.items tbody tr { height: 13.7px; }
         table.items .c .cell { text-align: center; }
         table.items .n .cell { text-align: right; font-variant-numeric: tabular-nums; }
         table.items .l .cell { text-align: left; }
@@ -351,7 +359,8 @@
             width: 100%;
             border-collapse: collapse;
             table-layout: fixed;
-            border-top: 1px solid #000;
+            /* No rule here: the items table closes with its own 2px line just above. */
+            border-top: 0;
             margin-top: 0;
         }
         table.foot > tbody > tr > td {
@@ -363,23 +372,24 @@
         .f-right { width: 38%; }
 
         .bank-h {
-            font-size: 9.5px;
+            font-size: 11px;
             font-weight: 700;
             text-transform: uppercase;
             margin-bottom: 2px;
         }
-        .bank-b { font-size: 8.5px; font-weight: 400; line-height: 1.4; }
+        .bank-b { font-size: 10px; font-weight: 400; line-height: 1.35; }
         .bank-b p { margin: 1px 0; }
         .words {
             margin: 6px 0 5px;
-            font-size: 9.5px;
+            font-size: 11px;
             font-weight: 700;
         }
 
         table.tax {
             width: 100%;
             border-collapse: collapse;
-            font-size: 9px;
+            font-size: 10px;
+            font-weight: 400;
             margin-top: 2px;
         }
         table.tax th, table.tax td {
@@ -413,7 +423,7 @@
         table.totals {
             width: 100%;
             border-collapse: collapse;
-            font-size: 9.5px;
+            font-size: 11px;
             margin-top: 2px;
         }
         table.totals td {
@@ -432,7 +442,7 @@
         table.totals tr.grand td.lbl,
         table.totals tr.grand td.val {
             font-weight: 700;
-            font-size: 12px;
+            font-size: 11px;
             border-top: 1px solid #000;
             padding-top: 5px;
         }
@@ -441,7 +451,7 @@
         /* Customer payment print only: settled on this payment + remaining balance. */
         table.totals tr.pay-row td.lbl,
         table.totals tr.pay-row td.val {
-            font-size: 10px;
+            font-size: 11px;
             padding-top: 5px;
             background: transparent !important;
         }
@@ -450,10 +460,10 @@
         table.totals tr.pay-row.balance td.val { font-weight: 700; }
 
         .sign {
-            margin-top: 16px;
+            margin-top: 14px;
             text-align: right;
-            font-size: 9.5px;
-            font-weight: 700;
+            font-size: 8px;
+            font-weight: 400;
         }
 
         table.bottom {
@@ -461,7 +471,7 @@
             border-collapse: collapse;
             margin-top: 4px;
             border-top: 1px solid #000;
-            font-size: 8.5px;
+            font-size: 8px;
         }
         table.bottom td {
             padding-top: 3px;
@@ -472,7 +482,7 @@
 
         @media print {
             .toolbar { display: none !important; }
-            @page { size: A4 portrait; margin: 6mm; }
+            @page { size: A4 portrait; margin: 0; }
             html, body {
                 width: auto !important;
                 height: auto !important;
@@ -480,23 +490,27 @@
                 padding: 0 !important;
                 background: #fff !important;
             }
+            body { padding-top: 8mm !important; }
             .page {
-                width: 200mm !important;
-                height: 287mm !important;
-                min-height: 287mm !important;
+                width: 186mm !important;
+                height: 193mm !important;
+                min-height: 193mm !important;
                 max-width: none !important;
-                margin: 0 auto !important;
+                margin: 0 0 0 12mm !important;
                 border: 1px solid #000 !important;
-                padding: 2.5mm 3mm 76mm !important;
+                padding: 2mm 3mm 0 !important;
                 box-shadow: none !important;
                 transform: none !important;
                 overflow: hidden !important;
             }
             .sheet-foot {
                 position: absolute !important;
-                left: 2.5mm !important;
-                right: 2.5mm !important;
+                left: 3mm !important;
+                right: 3mm !important;
                 bottom: 2mm !important;
+            }
+            table.items {
+                height: 84.5mm !important;
             }
             table.items th {
                 background-color: #fff !important;
@@ -505,13 +519,13 @@
             }
             table.items td,
             table.items tbody tr {
-                height: 7.2mm !important;
-                max-height: 7.2mm !important;
+                height: 13.7px !important;
+                max-height: 13.7px !important;
             }
             table.items td .cell {
-                height: 6.8mm !important;
-                max-height: 6.8mm !important;
-                line-height: 6.8mm !important;
+                height: 13.7px !important;
+                max-height: 13.7px !important;
+                line-height: 13.7px !important;
             }
             .header, .title, table.party, table.items, table.foot, table.bottom {
                 page-break-inside: avoid;
