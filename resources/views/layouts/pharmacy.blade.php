@@ -238,7 +238,8 @@
         formIsDirty = false;
     };
     window.addEventListener('beforeunload', function (e) {
-        if (allowUnload) {
+        // Only warn when the invoice form actually has unsaved edits.
+        if (allowUnload || !formIsDirty) {
             return;
         }
         e.preventDefault();
