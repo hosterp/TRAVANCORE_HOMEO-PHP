@@ -224,9 +224,14 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('setupPrevNextSavePrompt', false);
         $response->assertSee('shouldPromptBeforeLeave', false);
         $response->assertSee('isLatestInvoiceRecord', false);
+        $response->assertSee('isNewCreatedNavInvoice', false);
+        $response->assertSee('formDirtyForNav', false);
+        $response->assertSee('markNavFormDirty', false);
         $response->assertSee('discardThenGo', false);
+        $response->assertSee('saveThenGo', false);
         $response->assertSee('allowUnloadAndGo', false);
-        $response->assertSee('cci_nav_after_save', false);
+        $response->assertSee('id="cci-nav-after-save"', false);
+        $response->assertSee('name="nav_after_save"', false);
         $response->assertSee('js-cci-nav-empty', false);
         $response->assertSee('No records found', false);
         $response->assertSee('showNoRecordsNotice', false);

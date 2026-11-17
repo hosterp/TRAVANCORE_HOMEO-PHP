@@ -241,9 +241,14 @@
 <script>
 (function () {
     // Instant feedback on master/invoice saves — avoids "frozen for 3–4s" feel while redirecting.
+    // Bubble phase (not capture): invoice validators may preventDefault first; only mark busy
+    // when the submit actually proceeds so Save is not left disabled after a blocked save.
     document.addEventListener('submit', function (e) {
         var form = e.target;
         if (!form || !form.matches || !form.matches('form')) {
+            return;
+        }
+        if (e.defaultPrevented) {
             return;
         }
         if (form.classList.contains('logout-form') || form.getAttribute('data-no-busy') !== null) {
@@ -268,7 +273,7 @@
                 submitter.textContent = 'Saving…';
             }
         }
-    }, true);
+    });
 
     var customerInvoiceCreateUrl = @json(route('customer-invoices.create'), JSON_UNESCAPED_SLASHES);
     var packingSlipCreateUrl = @json(route('packing-slips.create'), JSON_UNESCAPED_SLASHES);

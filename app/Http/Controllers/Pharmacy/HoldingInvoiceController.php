@@ -108,6 +108,11 @@ class HoldingInvoiceController extends CustomerInvoiceController
         );
         $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
 
+        $navAfterSave = $this->safeInternalRedirect($request->input('nav_after_save'));
+        if ($navAfterSave) {
+            return redirect($navAfterSave)->with('status', 'Invoice saved.');
+        }
+
         $redirect = redirect()->route('holding-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
 
         // F12: save then open staff-password confirmation (no Pay on holding).

@@ -973,6 +973,7 @@
     >
         @csrf
         @if ($invoice->exists) @method('PUT') @endif
+        <input type="hidden" name="nav_after_save" id="cci-nav-after-save" value="">
 
         <div class="list-panel form-panel cash-credit-invoice">
             <div class="cci-topbar">
@@ -1588,6 +1589,8 @@
                         $prevInvoice = null;
                         $nextInvoice = null;
                         $isLatestNavInvoice = false;
+                        // New create shell (never saved after create) should always warn on leave.
+                        $isNewCreatedNavInvoice = false;
                         if ($invoice->exists) {
                             $navQuery = \App\Models\CustomerInvoice::query();
                             if ($isCreditNoteForm) {
@@ -1617,6 +1620,11 @@
                                 ->orderBy('id')
                                 ->first();
                             $isLatestNavInvoice = $nextInvoice === null;
+                            if ($invoice->created_at && $invoice->updated_at) {
+                                $isNewCreatedNavInvoice = ! $invoice->updated_at->gt(
+                                    $invoice->created_at->copy()->addSecond()
+                                );
+                            }
                         }
                     @endphp
                     @if ($invoice->exists)
@@ -8149,19 +8157,24 @@
     var saveBtn = document.getElementById('cci-nav-confirm-save');
     var discardBtn = document.getElementById('cci-nav-confirm-discard');
     var invoiceSaveBtn = document.getElementById('btn-save-invoice');
+    var navAfterSaveInput = document.getElementById('cci-nav-after-save');
     var navLinks = document.querySelectorAll('a.js-cci-nav-link');
     var emptyNavButtons = document.querySelectorAll('.js-cci-nav-empty');
     var emptyNotice = document.getElementById('cci-nav-empty-notice');
     var emptyNoticeTimer = null;
-    // Save/discard warning only on the newest record in this invoice series.
     var isLatestInvoiceRecord = @json((bool) ($isLatestNavInvoice ?? false));
     var isFormReadonlyNav = @json((bool) ($isFormReadonly ?? false));
+    var isNewCreatedNavInvoice = @json((bool) ($isNewCreatedNavInvoice ?? false));
     var discardUrl = @json(
         $invoice->exists
             ? route('customer-invoices.discard', $invoice)
             : null
     );
     var discardBusy = false;
+    var pendingHref = '';
+    // Already-saved clean records skip the warning until the user edits something.
+    // Newly created shells always warn. Dirty edits always warn.
+    var formDirtyForNav = !!isNewCreatedNavInvoice;
 
     function showNoRecordsNotice() {
         if (!emptyNotice) {
@@ -8189,8 +8202,15 @@
         return;
     }
 
-    var invoiceJustSaved = @json(session()->has('status') && str_contains(strtolower((string) session('status')), 'saved'));
-    var navAfterSaveKey = 'cci_nav_after_save';
+    function markNavFormDirty() {
+        formDirtyForNav = true;
+        if (typeof window.pharmacyMarkFormDirty === 'function') {
+            window.pharmacyMarkFormDirty();
+        }
+    }
+
+    form.addEventListener('input', markNavFormDirty, true);
+    form.addEventListener('change', markNavFormDirty, true);
 
     function csrfToken() {
         var tokenInput = form.querySelector('input[name="_token"]');
@@ -8201,33 +8221,48 @@
         return meta ? meta.getAttribute('content') : '';
     }
 
+    function pathOnly(href) {
+        if (!href) {
+            return '';
+        }
+        try {
+            var url = new URL(href, window.location.origin);
+            return url.pathname + (url.search || '');
+        } catch (err) {
+            return String(href);
+        }
+    }
+
+    function setNavAfterSave(href) {
+        if (navAfterSaveInput) {
+            navAfterSaveInput.value = pathOnly(href);
+        }
+    }
+
+    function clearNavAfterSave() {
+        if (navAfterSaveInput) {
+            navAfterSaveInput.value = '';
+        }
+    }
+
     function allowUnloadAndGo(href) {
         if (!href) {
             return;
         }
+        clearNavAfterSave();
         if (typeof window.pharmacyAllowUnload === 'function') {
             window.pharmacyAllowUnload();
         }
-        window.location.href = href;
+        window.location.assign(href);
     }
 
     function shouldPromptBeforeLeave() {
-        return isLatestInvoiceRecord && !isFormReadonlyNav;
+        if (isFormReadonlyNav) {
+            return false;
+        }
+        // New create → warn. Saved + unchanged → skip. Saved + edits → warn.
+        return formDirtyForNav;
     }
-
-    try {
-        var pendingNav = sessionStorage.getItem(navAfterSaveKey);
-        if (pendingNav && invoiceJustSaved) {
-            sessionStorage.removeItem(navAfterSaveKey);
-            allowUnloadAndGo(pendingNav);
-            return;
-        }
-        if (pendingNav && !invoiceJustSaved) {
-            sessionStorage.removeItem(navAfterSaveKey);
-        }
-    } catch (err) {}
-
-    var pendingHref = '';
 
     function openNavModal(href) {
         pendingHref = href || '';
@@ -8238,10 +8273,12 @@
             allowUnloadAndGo(pendingHref);
             return;
         }
+        clearNavAfterSave();
         if (typeof window.pharmacyRevokeUnload === 'function') {
             window.pharmacyRevokeUnload();
         }
         navModal.hidden = false;
+        navModal.removeAttribute('hidden');
         navModal.setAttribute('aria-hidden', 'false');
         document.body.classList.add('pay-modal-open');
         if (saveBtn) {
@@ -8249,13 +8286,13 @@
         }
     }
 
-    // Packing slip / customer invoice lookups reuse the same save/discard prompt
-    // (prompt only when this page is the latest editable record).
+    // Packing slip / customer invoice lookups reuse the same save/discard prompt.
     window.pharmacyConfirmNavigate = openNavModal;
 
     function closeNavModal() {
         pendingHref = '';
         navModal.hidden = true;
+        navModal.setAttribute('hidden', 'hidden');
         navModal.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('pay-modal-open');
     }
@@ -8282,7 +8319,7 @@
         if (hasLine) {
             return false;
         }
-        var expenseAmt = form.querySelector('#expense-amt, [name="expense_amt"]');
+        var expenseAmt = form.querySelector('#invoice-expense-amt, [name="expense_amt"]');
         if (expenseAmt && Number(expenseAmt.value || 0) > 0) {
             return false;
         }
@@ -8311,7 +8348,7 @@
                 'X-Requested-With': 'XMLHttpRequest',
                 'X-CSRF-TOKEN': csrfToken()
             },
-            body: JSON.stringify({ redirect_to: href })
+            body: JSON.stringify({ redirect_to: pathOnly(href) })
         })
             .catch(function () {
                 return null;
@@ -8323,6 +8360,32 @@
                 }
                 allowUnloadAndGo(href);
             });
+    }
+
+    function saveThenGo(href) {
+        if (!href) {
+            return;
+        }
+        setNavAfterSave(href);
+        if (typeof window.pharmacyAllowUnload === 'function') {
+            window.pharmacyAllowUnload();
+        }
+        if (invoiceSaveBtn && !invoiceSaveBtn.disabled) {
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit(invoiceSaveBtn);
+            } else {
+                invoiceSaveBtn.click();
+            }
+            // If client validation blocked submit, clear nav target so a later save stays on-page.
+            window.setTimeout(function () {
+                if (form.dataset.busy === '1') {
+                    return;
+                }
+                clearNavAfterSave();
+            }, 0);
+            return;
+        }
+        allowUnloadAndGo(href);
     }
 
     navLinks.forEach(function (link) {
@@ -8342,13 +8405,16 @@
     });
 
     navModal.querySelectorAll('[data-cci-nav-cancel]').forEach(function (el) {
-        el.addEventListener('click', function () {
+        el.addEventListener('click', function (e) {
+            e.preventDefault();
+            clearNavAfterSave();
             closeNavModal();
         });
     });
 
     if (discardBtn) {
-        discardBtn.addEventListener('click', function () {
+        discardBtn.addEventListener('click', function (e) {
+            e.preventDefault();
             var href = pendingHref;
             closeNavModal();
             discardThenGo(href);
@@ -8356,28 +8422,15 @@
     }
 
     if (saveBtn) {
-        saveBtn.addEventListener('click', function () {
+        saveBtn.addEventListener('click', function (e) {
+            e.preventDefault();
             var href = pendingHref;
             if (!href) {
                 closeNavModal();
                 return;
             }
-            try {
-                sessionStorage.setItem(navAfterSaveKey, href);
-            } catch (err) {}
             closeNavModal();
-            if (typeof window.pharmacyAllowUnload === 'function') {
-                window.pharmacyAllowUnload();
-            }
-            if (invoiceSaveBtn && !invoiceSaveBtn.disabled) {
-                if (typeof form.requestSubmit === 'function') {
-                    form.requestSubmit(invoiceSaveBtn);
-                } else {
-                    invoiceSaveBtn.click();
-                }
-                return;
-            }
-            allowUnloadAndGo(href);
+            saveThenGo(href);
         });
     }
 
@@ -8389,6 +8442,7 @@
             return;
         }
         e.preventDefault();
+        clearNavAfterSave();
         closeNavModal();
     });
 })();

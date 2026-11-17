@@ -255,6 +255,12 @@ class CustomerInvoiceController extends Controller
             return $holdRedirect;
         }
 
+        // Prev/Next "Save this record": continue to the chosen invoice after save.
+        $navAfterSave = $this->safeInternalRedirect($request->input('nav_after_save'));
+        if ($navAfterSave) {
+            return redirect($navAfterSave)->with('status', 'Invoice saved.');
+        }
+
         $redirect = redirect()
             ->route($this->editRouteFor($customerInvoice->fresh() ?? $customerInvoice), $customerInvoice)
             ->with('status', 'Invoice saved.');
