@@ -1,435 +1,273 @@
-/* Left sidebar shell — Athurasram mockup (overrides old top-nav dropdowns) */
+/* Top horizontal main menu (replaces left sliding sidebar) */
 body.pharmacy-app.pharmacy-shell {
     display: block;
     background: #f3f6f4;
 }
 
-.pharmacy-shell-wrap {
+body.pharmacy-app.pharmacy-shell.pharmacy-shell--topnav {
+    padding-top: 0;
+}
+
+.pharmacy-shell-wrap--topnav {
     display: flex;
+    flex-direction: column;
     min-height: 100vh;
     align-items: stretch;
 }
 
-.pharmacy-sidebar {
-    width: 248px;
-    flex: 0 0 248px;
-    background:
-        url("../../images/supplier-invoice/leaves.svg") left -50px bottom 120px / 240px no-repeat,
-        linear-gradient(180deg, #ffffff 0%, #f7fbf8 58%, #eaf6ec 100%);
-    border-right: 1px solid #dfe8e2;
-    display: flex;
-    flex-direction: column;
-    padding: 1rem 0.85rem 0.85rem;
-    position: sticky;
-    top: 0;
-    height: 100vh;
-    z-index: 50;
-    box-sizing: border-box;
-    overflow: visible;
-    transition: width 0.28s ease, flex-basis 0.28s ease, padding 0.28s ease, border-color 0.28s ease, opacity 0.22s ease, transform 0.28s ease;
-    will-change: width, flex-basis, transform;
-}
-
-.pharmacy-sidebar-slide-btn {
+.pharmacy-topnav-toggle {
     position: absolute;
-    top: 1.15rem;
-    right: -14px;
-    z-index: 60;
-    width: 28px;
-    height: 28px;
-    border-radius: 999px;
-    border: 1px solid #cfe6d4;
-    background: #fff;
-    color: #14532d;
-    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    padding: 0;
-    font-size: 0.95rem;
-    line-height: 1;
-}
-
-.pharmacy-sidebar-slide-btn:hover {
-    background: #e8f5e9;
-    border-color: #86efac;
-}
-
-.pharmacy-sidebar-reopen {
-    display: none;
-    position: fixed;
-    left: 0.65rem;
-    top: 0.85rem;
-    z-index: 70;
-    min-height: 38px;
-    padding: 0.4rem 0.8rem;
-    border-radius: 999px;
-    border: 1px solid #cfe6d4;
-    background: #fff;
-    color: #14532d;
-    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
-    font-weight: 700;
-    font-size: 0.82rem;
-    cursor: pointer;
-    align-items: center;
-    gap: 0.4rem;
-    font-family: inherit;
-}
-
-.pharmacy-sidebar-reopen i {
-    color: #1a8a34;
-}
-
-body.pharmacy-shell--sidebar-collapsed .pharmacy-sidebar {
-    width: 0 !important;
-    flex-basis: 0 !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
-    border-right-color: transparent;
     opacity: 0;
     pointer-events: none;
-    transform: translateX(-12px);
-    overflow: hidden;
+    width: 0;
+    height: 0;
 }
 
-body.pharmacy-shell--sidebar-collapsed .pharmacy-sidebar-slide-btn {
-    display: none;
-}
-
-body.pharmacy-shell--sidebar-collapsed .pharmacy-sidebar-reopen {
-    display: inline-flex;
-}
-
-.pharmacy-sidebar details.sidebar-group[open] > .sidebar-submenu,
-.pharmacy-sidebar details.sidebar-group[open] > .nav-dropdown-menu {
-    display: block !important;
-}
-
-.pharmacy-sidebar .sidebar-dropdown-icon {
-    margin-left: auto;
-    flex: 0 0 auto;
-    font-style: normal;
-    font-size: 0.78rem;
-    line-height: 1;
-    color: #64748b;
-    transition: transform 0.2s ease, color 0.2s ease;
-}
-
-.pharmacy-sidebar details.sidebar-group[open] > .sidebar-summary > .sidebar-dropdown-icon {
-    transform: rotate(180deg);
-}
-
-.pharmacy-sidebar .sidebar-summary.is-active > .sidebar-dropdown-icon,
-.pharmacy-sidebar details.sidebar-group[open] > .sidebar-summary.is-active > .sidebar-dropdown-icon {
-    color: #fff;
-}
-
-.pharmacy-sidebar .sidebar-summary:hover > .sidebar-dropdown-icon {
-    color: #14532d;
-}
-
-.pharmacy-sidebar .sidebar-summary.is-active:hover > .sidebar-dropdown-icon {
-    color: #fff;
-}
-
-.pharmacy-sidebar-logo {
+.pharmacy-topnav {
+    position: sticky;
+    top: 0;
+    z-index: 80;
     display: flex;
-    justify-content: center;
-    padding: 0.25rem 0 0.85rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.75rem;
+    padding: 0.55rem 1rem;
+    background:
+        linear-gradient(180deg, #ffffff 0%, #f7fbf8 70%, #eef8f0 100%);
+    border-bottom: 1px solid #dfe8e2;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+}
+
+.pharmacy-topnav-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    text-decoration: none;
+    color: #0f2744;
+    font-weight: 800;
+    font-size: 0.95rem;
+    margin-right: 0.35rem;
     flex: 0 0 auto;
 }
 
-.pharmacy-sidebar-logo img {
-    width: 112px;
-    height: 112px;
+.pharmacy-topnav-brand .nav-logo {
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
     object-fit: cover;
+    border: 2px solid #e5eee7;
     background: #fff;
-    border: 3px solid #e5eee7;
-    box-shadow: 0 8px 20px rgba(26, 138, 52, 0.12);
 }
 
-.pharmacy-sidebar .pharmacy-nav {
-    display: flex !important;
-    flex-direction: column !important;
-    flex-wrap: nowrap !important;
-    align-items: stretch !important;
-    gap: 0.28rem;
-    background: transparent !important;
-    color: inherit !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    box-shadow: none !important;
-    position: static !important;
-    top: auto !important;
-    flex: 1 1 auto;
-    overflow-x: hidden;
-    overflow-y: auto;
-    min-height: 0;
-}
-
-.pharmacy-sidebar .pharmacy-nav > .nav-dropdown,
-.pharmacy-sidebar .pharmacy-nav > a,
-.pharmacy-sidebar .pharmacy-nav > .sidebar-group {
-    display: block !important;
-    width: 100% !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    position: static !important;
-}
-
-.pharmacy-sidebar .nav-dropdown {
-    position: static !important;
-    display: block !important;
-}
-
-.pharmacy-sidebar .nav-dropdown-toggle {
-    display: none !important;
-}
-
-/* Kill absolute flyout menus from dashboard.css / app.css */
-.pharmacy-sidebar .nav-dropdown-menu,
-.pharmacy-sidebar .home-menu,
-.pharmacy-sidebar .reports-menu,
-.pharmacy-sidebar .master-menu,
-.pharmacy-sidebar .sidebar-submenu {
-    display: none !important;
-    position: static !important;
-    top: auto !important;
-    left: auto !important;
-    right: auto !important;
-    bottom: auto !important;
-    min-width: 0 !important;
-    width: 100% !important;
-    max-height: none !important;
-    overflow: visible !important;
-    background: transparent !important;
-    color: inherit !important;
-    padding: 0.15rem 0 0.35rem !important;
-    margin: 0 !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    z-index: auto !important;
-}
-
-.pharmacy-sidebar .nav-dropdown:hover > .nav-dropdown-menu,
-.pharmacy-sidebar .nav-dropdown:focus-within > .nav-dropdown-menu {
-    display: none !important;
-}
-
-.pharmacy-sidebar .pharmacy-nav a,
-.pharmacy-sidebar .sidebar-link,
-.pharmacy-sidebar .sidebar-summary {
-    color: #0f2744;
-    text-decoration: none;
-}
-
-.sidebar-link,
-.sidebar-summary {
-    display: flex !important;
+.pharmacy-topnav-burger {
+    display: none;
+    margin-left: auto;
+    border: 1px solid #cfe6d4;
+    background: #fff;
+    color: #14532d;
+    border-radius: 10px;
+    min-width: 40px;
+    min-height: 36px;
     align-items: center;
-    gap: 0.7rem;
-    min-height: 42px;
-    padding: 0.55rem 0.85rem !important;
-    border-radius: 12px;
-    font-size: 0.92rem;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 1.15rem;
+    line-height: 1;
+}
+
+.pharmacy-topnav .pharmacy-nav {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 0.2rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    position: static !important;
+}
+
+.pharmacy-topnav .pharmacy-nav > .nav-dropdown,
+.pharmacy-topnav .pharmacy-nav > a,
+.pharmacy-topnav .pharmacy-nav > .topnav-group {
+    display: block !important;
+    width: auto !important;
+    margin: 0 !important;
+    position: relative !important;
+}
+
+.topnav-link,
+.topnav-summary {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 38px;
+    padding: 0.4rem 0.75rem !important;
+    border-radius: 999px;
+    font-size: 0.88rem;
     font-weight: 700;
     border: none;
     background: transparent;
     cursor: pointer;
-    width: 100%;
     box-sizing: border-box;
     text-align: left;
     font-family: inherit;
     color: #0f2744 !important;
+    text-decoration: none;
     white-space: nowrap;
+    list-style: none;
 }
 
-.sidebar-link i,
-.sidebar-summary i {
-    width: 1.15rem;
+.topnav-summary::-webkit-details-marker {
+    display: none;
+}
+
+.topnav-link i,
+.topnav-summary i {
+    width: 1rem;
     text-align: center;
     color: #1e3a5f;
-    font-size: 1rem;
-    flex: 0 0 auto;
-    background: transparent !important;
+    font-size: 0.95rem;
 }
 
-.sidebar-link:hover,
-.sidebar-summary:hover {
+.topnav-dropdown-icon {
+    font-style: normal;
+    font-size: 0.72rem;
+    color: #64748b;
+    margin-left: 0.1rem;
+    transition: transform 0.18s ease;
+}
+
+.topnav-group[open] > .topnav-summary > .topnav-dropdown-icon {
+    transform: rotate(180deg);
+}
+
+.topnav-link:hover,
+.topnav-summary:hover {
     background: #e7f6ea !important;
     color: #14532d !important;
 }
 
-.sidebar-link.is-active,
-.sidebar-summary.is-active {
+.topnav-link.is-active,
+.topnav-summary.is-active,
+.topnav-group[open] > .topnav-summary {
     background: #1a8a34 !important;
     color: #fff !important;
 }
 
-.sidebar-link.is-active i,
-.sidebar-summary.is-active i {
+.topnav-link.is-active i,
+.topnav-summary.is-active i,
+.topnav-group[open] > .topnav-summary i,
+.topnav-group[open] > .topnav-summary .topnav-dropdown-icon {
     color: #fff !important;
-    background: transparent !important;
 }
 
-.sidebar-group {
-    border-radius: 12px;
-    position: static !important;
+.pharmacy-topnav .nav-dropdown-toggle {
+    display: none !important;
 }
 
-.sidebar-group > .sidebar-summary {
-    list-style: none;
-}
-
-.sidebar-group > .sidebar-summary::-webkit-details-marker {
+.pharmacy-topnav .topnav-submenu,
+.pharmacy-topnav .nav-dropdown-menu,
+.pharmacy-topnav .home-menu,
+.pharmacy-topnav .reports-menu,
+.pharmacy-topnav .master-menu {
     display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    min-width: 260px;
+    max-width: min(420px, 92vw);
+    max-height: min(70vh, 560px);
+    overflow: auto;
+    background: #fff !important;
+    color: #0f2744 !important;
+    padding: 0.45rem !important;
+    margin: 0 !important;
+    border: 1px solid #dfe8e2 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16) !important;
+    z-index: 90 !important;
 }
 
-.pharmacy-sidebar .sidebar-submenu a,
-.pharmacy-sidebar .nav-dropdown-menu a {
+.pharmacy-topnav .nav-dropdown-reports .topnav-submenu,
+.pharmacy-topnav .nav-dropdown-master .topnav-submenu,
+.pharmacy-topnav .nav-dropdown-home .topnav-submenu {
+    min-width: 300px;
+}
+
+.pharmacy-topnav details.topnav-group[open] > .topnav-submenu,
+.pharmacy-topnav details.topnav-group[open] > .nav-dropdown-menu {
     display: block !important;
-    padding: 0.4rem 0.7rem 0.4rem 2.15rem !important;
-    margin: 0.08rem 0 !important;
+}
+
+.pharmacy-topnav .topnav-submenu a,
+.pharmacy-topnav .nav-dropdown-menu a {
+    display: block !important;
+    padding: 0.45rem 0.7rem !important;
+    margin: 0.06rem 0 !important;
     border-radius: 8px !important;
     font-size: 0.84rem !important;
     font-weight: 600 !important;
-    line-height: 1.3 !important;
-    color: #1e3a5f !important;
-    white-space: normal !important;
-    background: transparent !important;
+    color: #0f2744 !important;
+    text-decoration: none !important;
+    white-space: nowrap;
 }
 
-.pharmacy-sidebar .sidebar-submenu a:hover,
-.pharmacy-sidebar .nav-dropdown-menu a:hover {
-    background: #eef7f0 !important;
+.pharmacy-topnav .topnav-submenu a:hover,
+.pharmacy-topnav .nav-dropdown-menu a:hover {
+    background: #e7f6ea !important;
     color: #14532d !important;
 }
 
-.pharmacy-sidebar .sidebar-submenu .master-menu-section,
-.pharmacy-sidebar .nav-dropdown-menu .master-menu-section {
-    margin: 0.4rem 0.35rem 0.15rem !important;
-    padding: 0.32rem 0.65rem !important;
-    border-radius: 8px !important;
-    font-size: 0.75rem !important;
-    border: 0 !important;
+.pharmacy-topnav .master-menu-section {
+    margin: 0.45rem 0.35rem 0.2rem;
+    padding: 0.2rem 0.35rem;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #64748b;
 }
 
-.pharmacy-sidebar .nav-menu-sep {
-    margin: 0.35rem 0.75rem !important;
-    background: #e5e7eb !important;
+.pharmacy-topnav .nav-menu-sep {
+    border: 0;
+    border-top: 1px solid #e2e8f0;
+    margin: 0.35rem 0.4rem;
 }
 
-.pharmacy-sidebar-help {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    margin-top: 0.65rem;
-    padding: 0.7rem 0.8rem;
-    border-radius: 12px;
-    border: 1px solid #d7eedb;
-    background: #fff;
-    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+.pharmacy-topnav-logout {
+    margin-left: auto;
     flex: 0 0 auto;
 }
 
-.pharmacy-sidebar-help i {
-    color: #1a8a34;
-    font-size: 1.2rem;
-}
-
-.pharmacy-sidebar-help strong {
-    display: block;
-    color: #14532d;
-    font-size: 0.86rem;
-}
-
-.pharmacy-sidebar-help span {
-    display: block;
-    color: #3d9b4a;
-    font-size: 0.75rem;
-}
-
-.pharmacy-sidebar-foot {
-    margin-top: 0.55rem;
-    text-align: center;
-    color: #94a3b8;
-    font-size: 0.68rem;
-    line-height: 1.35;
-    flex: 0 0 auto;
-}
-
-.pharmacy-sidebar-logout {
-    margin-top: 0.45rem;
-    flex: 0 0 auto;
-}
-
-.pharmacy-sidebar-logout button {
-    width: 100%;
+.pharmacy-topnav-logout button {
     min-height: 36px;
-    border-radius: 10px;
+    padding: 0.4rem 0.95rem;
+    border-radius: 999px;
     border: 1px solid #bbf7d0;
-    background: #e8f5e9;
-    color: #14532d;
+    background: #1a8a34;
+    color: #fff;
     font-weight: 700;
+    font-size: 0.84rem;
     cursor: pointer;
+    font-family: inherit;
 }
 
-.pharmacy-shell-content {
+.pharmacy-topnav-logout button:hover {
+    background: #157a2d;
+}
+
+.pharmacy-shell-wrap--topnav > .pharmacy-main {
     flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    box-sizing: border-box;
 }
 
-.pharmacy-topbar {
-    display: none;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.65rem 0.9rem;
-    background: #0f2d4a;
-    color: #fff;
-    position: sticky;
-    top: 0;
-    z-index: 45;
-}
-
-.pharmacy-topbar .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    color: #fff;
-    text-decoration: none;
-    font-weight: 700;
-}
-
-.pharmacy-topbar .nav-logo {
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    object-fit: cover;
-    background: #fff;
-}
-
-.pharmacy-sidebar-toggle {
-    display: none;
-}
-
-.pharmacy-sidebar-burger {
-    display: none;
-    border: 1px solid rgba(255, 255, 255, 0.35);
-    background: rgba(255, 255, 255, 0.1);
-    color: #fff;
-    border-radius: 8px;
-    min-width: 38px;
-    min-height: 34px;
-    cursor: pointer;
-}
-
-.pharmacy-sidebar .sr-only {
+.sr-only {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -441,56 +279,56 @@ body.pharmacy-shell--sidebar-collapsed .pharmacy-sidebar-reopen {
     border: 0;
 }
 
-.pharmacy-shell-content > .pharmacy-main {
-    flex: 1 1 auto;
-}
-
 @media (max-width: 980px) {
-    .pharmacy-sidebar {
-        position: fixed;
-        left: 0;
-        top: 0;
-        transform: translateX(-105%);
-        transition: transform 0.2s ease;
-        box-shadow: 8px 0 24px rgba(15, 23, 42, 0.18);
-        opacity: 1;
-        pointer-events: auto;
-        width: 248px !important;
-        flex-basis: 248px !important;
-        padding: 1rem 0.85rem 0.85rem !important;
-        border-right: 1px solid #dfe8e2;
+    .pharmacy-topnav-burger {
+        display: inline-flex;
     }
 
-    .pharmacy-sidebar-toggle:checked ~ .pharmacy-shell-wrap .pharmacy-sidebar {
-        transform: translateX(0);
-    }
-
-    body.pharmacy-shell--sidebar-collapsed .pharmacy-sidebar {
-        width: 248px !important;
-        flex-basis: 248px !important;
-        padding: 1rem 0.85rem 0.85rem !important;
-        opacity: 1;
-        pointer-events: auto;
-        transform: translateX(-105%);
-    }
-
-    .pharmacy-sidebar-toggle:checked ~ .pharmacy-shell-wrap .pharmacy-sidebar,
-    body.pharmacy-shell--sidebar-collapsed .pharmacy-sidebar-toggle:checked ~ .pharmacy-shell-wrap .pharmacy-sidebar {
-        transform: translateX(0);
-    }
-
-    .pharmacy-sidebar-slide-btn,
-    .pharmacy-sidebar-reopen,
-    body.pharmacy-shell--sidebar-collapsed .pharmacy-sidebar-reopen {
+    .pharmacy-topnav .pharmacy-nav,
+    .pharmacy-topnav-logout {
         display: none !important;
+        width: 100%;
     }
 
-    .pharmacy-topbar,
-    .pharmacy-sidebar-burger {
-        display: flex;
+    .pharmacy-topnav-toggle:checked ~ .pharmacy-shell-wrap--topnav .pharmacy-nav,
+    .pharmacy-topnav-toggle:checked ~ .pharmacy-shell-wrap--topnav .pharmacy-topnav-logout {
+        display: flex !important;
     }
 
-    .pharmacy-shell-wrap {
-        display: block;
+    .pharmacy-topnav-toggle:checked ~ .pharmacy-shell-wrap--topnav .pharmacy-nav {
+        flex-direction: column !important;
+        align-items: stretch !important;
+    }
+
+    .pharmacy-topnav-toggle:checked ~ .pharmacy-shell-wrap--topnav .pharmacy-nav > .nav-dropdown,
+    .pharmacy-topnav-toggle:checked ~ .pharmacy-shell-wrap--topnav .pharmacy-nav > a,
+    .pharmacy-topnav-toggle:checked ~ .pharmacy-shell-wrap--topnav .pharmacy-nav > .topnav-group {
+        width: 100% !important;
+    }
+
+    .pharmacy-topnav .topnav-link,
+    .pharmacy-topnav .topnav-summary {
+        width: 100%;
+        border-radius: 10px;
+    }
+
+    .pharmacy-topnav .topnav-submenu,
+    .pharmacy-topnav .nav-dropdown-menu {
+        position: static;
+        max-width: none;
+        max-height: none;
+        box-shadow: none !important;
+        border: 0 !important;
+        padding: 0.15rem 0 0.35rem 0.5rem !important;
+        background: transparent !important;
+    }
+
+    .pharmacy-topnav-logout {
+        margin-left: 0;
+        justify-content: stretch;
+    }
+
+    .pharmacy-topnav-logout button {
+        width: 100%;
     }
 }

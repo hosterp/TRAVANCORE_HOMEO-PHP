@@ -7,7 +7,7 @@ use Tests\TestCase;
 
 class HomeMenuNavTest extends TestCase
 {
-    public function test_home_menu_lists_odoo_section_shortcuts(): void
+    public function test_top_nav_lists_odoo_main_menus(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -16,45 +16,73 @@ class HomeMenuNavTest extends TestCase
 
         $home = $this->get(route('pharmacy.home'));
         $home->assertOk();
-        $home->assertSee('Dashboard');
-        $home->assertSee('Home ▾', false);
-        $home->assertSee('home-menu', false);
-        $home->assertSee('pharmacy-sidebar', false);
-        $home->assertSee('Supplier and Invoice');
-        $home->assertSee('Supplier Invoices');
-        $home->assertSee('Purchase Order');
-        $home->assertSee('Customer and Invoices');
-        $home->assertSee('Customer Invoice');
-        $home->assertSee('Holding Invoice');
-        $home->assertSee('Packing Invoice');
-        $home->assertSee('Medicine Transfered');
-        $home->assertSee('Customer Payment');
-        $home->assertSee('Medicine Details');
-        $home->assertSee('Product Stock Entry');
-        $home->assertSee('Full Stock Transfer');
-        $home->assertSee('Partial Stock Transfer');
-        $home->assertSee('Transactions');
-        $home->assertSee('Cheque Details');
-        $home->assertSee('>Search</a>', false);
+        $home->assertSee('pharmacy-topnav', false);
+        $home->assertDontSee('id="pharmacy-sidebar"', false);
+        $home->assertDontSee('class="pharmacy-sidebar"', false);
+
+        $home->assertSee('</i> Home', false);
+        $home->assertSee('Supplier Invoices ▾', false);
+        $home->assertSee('Invoices ▾', false);
+        $home->assertSee('Stock Entry ▾', false);
+        $home->assertSee('Payments ▾', false);
+        $home->assertSee('Master ▾', false);
+        $home->assertSee('</i> Enquiry', false);
+        $home->assertSee('Reports ▾', false);
+        $home->assertSee('</i> Invoice History', false);
+        $home->assertSee('Employee Attendance ▾', false);
+
+        $html = $home->getContent();
+        $homePos = strpos($html, '</i> Home');
+        $supplierPos = strpos($html, 'Supplier Invoices ▾');
+        $invoicesPos = strpos($html, 'Invoices ▾');
+        $stockPos = strpos($html, 'Stock Entry ▾');
+        $paymentsPos = strpos($html, 'Payments ▾');
+        $masterPos = strpos($html, 'Master ▾');
+        $enquiryPos = strpos($html, '</i> Enquiry');
+        $reportsPos = strpos($html, 'Reports ▾');
+        $historyPos = strpos($html, '</i> Invoice History');
+        $attendancePos = strpos($html, 'Employee Attendance ▾');
+
+        $this->assertNotFalse($homePos);
+        $this->assertNotFalse($supplierPos);
+        $this->assertNotFalse($invoicesPos);
+        $this->assertNotFalse($stockPos);
+        $this->assertNotFalse($paymentsPos);
+        $this->assertNotFalse($masterPos);
+        $this->assertNotFalse($enquiryPos);
+        $this->assertNotFalse($reportsPos);
+        $this->assertNotFalse($historyPos);
+        $this->assertNotFalse($attendancePos);
+
+        $this->assertTrue($homePos < $supplierPos);
+        $this->assertTrue($supplierPos < $invoicesPos);
+        $this->assertTrue($invoicesPos < $stockPos);
+        $this->assertTrue($stockPos < $paymentsPos);
+        $this->assertTrue($paymentsPos < $masterPos);
+        $this->assertTrue($masterPos < $enquiryPos);
+        $this->assertTrue($enquiryPos < $reportsPos);
+        $this->assertTrue($reportsPos < $historyPos);
+        $this->assertTrue($historyPos < $attendancePos);
+
         $home->assertSee(route('supplier-invoices.index'), false);
         $home->assertSee(route('purchase-orders.index'), false);
         $home->assertSee(route('customer-invoices.index'), false);
         $home->assertSee(route('holding-invoices.index'), false);
         $home->assertSee(route('packing-slips.index'), false);
-        $home->assertSee(route('stock.transfers.index'), false);
-        $home->assertSee(route('partner-payments.index'), false);
         $home->assertSee(route('stock.entries.index'), false);
+        $home->assertSee(route('partner-payments.index'), false);
+        $home->assertSee(route('cheque-entries.index'), false);
+        $home->assertSee(route('enquiries.index'), false);
+        $home->assertSee(route('invoice-history.index'), false);
+        $home->assertSee(route('attendance-marking.index'), false);
         $home->assertSee(route('stock.transfers.create', ['mode' => 'full']), false);
         $home->assertSee(route('stock.transfers.create', ['mode' => 'partial']), false);
-        $home->assertSee(route('cheque-entries.index'), false);
-        $home->assertSee(route('stock.search'), false);
         $home->assertSee("e.key === 'F2'", false);
         $home->assertSee(route('customer-invoices.create'), false);
         $home->assertSee("e.key === 'F5'", false);
         $home->assertSee(route('packing-slips.create'), false);
         $home->assertSee("e.key === 'F6'", false);
         $home->assertSee(route('holding-invoices.create'), false);
-        // Menu clicks open in a new tab; closing the tab shows a leave warning.
         $home->assertSee("querySelectorAll('.pharmacy-nav a[href]')", false);
         $home->assertSee("setAttribute('target', '_blank')", false);
         $home->assertSee("setAttribute('rel', 'noopener noreferrer')", false);

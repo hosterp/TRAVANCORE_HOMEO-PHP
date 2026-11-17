@@ -33,7 +33,7 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('si-id-field', false);
         $response->assertDontSee('si-page-logo', false);
         $response->assertSee('athurasramam-logo.jpg', false);
-        $response->assertSee('pharmacy-sidebar-logo', false);
+        $response->assertSee('pharmacy-topnav-brand', false);
         $response->assertDontSee('Clear Form');
         $response->assertDontSee('Save Draft');
         $response->assertSee('Save &amp; Continue', false);
