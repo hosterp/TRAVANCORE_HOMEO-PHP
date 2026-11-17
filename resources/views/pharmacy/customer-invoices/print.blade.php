@@ -65,8 +65,6 @@
 
     $qrPayload = $invoice->displayNumber().'|'.optional($invoice->invoice_date)->format('Y-m-d').'|'.number_format($invoiceAmount, 2, '.', '');
     $lines = $invoice->lines->values();
-    // Enough blank lines so the items grid fills the 186 × 281 mm sheet above the footer.
-    $totalBodyRows = max(46, $lines->count() + 4);
 
     $customerName = strtoupper((string) ($invoice->customer?->name ?: 'Walk-in'));
     $customerAddress = strtoupper((string) ($invoice->address ?: ($invoice->customer?->address ?: ($invoice->customer?->place ?: ''))));
@@ -78,6 +76,15 @@
     $expenseNote = trim((string) ($invoice->expense_note ?? ''));
     $expenseAmt = round((float) ($invoice->expense_amt ?? $invoice->expense ?? 0), 2);
     $showExpenseOnPrint = ! (bool) ($invoice->is_credit_note ?? false) && ($expenseAmt > 0.004 || $expenseNote !== '');
+
+    // Browser print sizes the blank grid to the height left above the footer (a
+    // doctor line or an expense row makes the footer taller, so it takes one row
+    // less). wkhtmltopdf cannot distribute flex height, so the server PDF keeps
+    // the original 46-row grid above its reserved footer block.
+    $gridRows = 45 - ($showExpenseOnPrint ? 2 : 0) - ($doctorName !== '' ? 1 : 0);
+    $totalBodyRows = $pdfMode
+        ? max(46, $lines->count() + 4)
+        : max($gridRows, $lines->count() + 4);
 
     $printDocTitle = 'TAX INVOICE';
     $afterPrintCreateRoute = 'customer-invoices.create';
@@ -183,6 +190,19 @@
         .sheet-foot {
             flex: 0 0 auto;
             padding-top: 2mm;
+        }
+        /* wkhtmltopdf ignores flex height distribution: pin the footer and reserve
+           its space so the server PDF keeps its original, correct bottom layout. */
+        .pdf-mode .sheet-foot {
+            position: absolute;
+            left: 3mm;
+            right: 3mm;
+            bottom: 2mm;
+            padding-top: 0;
+        }
+        .pdf-mode .foot-reserve {
+            flex: 0 0 55mm;
+            height: 55mm;
         }
 
         .top-dl {
@@ -525,6 +545,17 @@
                 flex: 0 0 auto !important;
                 padding-top: 2mm !important;
             }
+            .pdf-mode .sheet-foot {
+                position: absolute !important;
+                left: 3mm !important;
+                right: 3mm !important;
+                bottom: 2mm !important;
+                padding-top: 0 !important;
+            }
+            .pdf-mode .foot-reserve {
+                flex: 0 0 55mm !important;
+                height: 55mm !important;
+            }
             table.items th {
                 background-color: #fff !important;
                 -webkit-print-color-adjust: exact !important;
@@ -546,7 +577,7 @@
         }
     </style>
 </head>
-<body>
+<body class="{{ $pdfMode ? 'pdf-mode' : '' }}">
 @unless ($pdfMode)
 <div class="toolbar no-print">
     <button type="button" id="print-again-btn">Print</button>
@@ -649,6 +680,10 @@
         </tbody>
     </table>
 
+    @if ($pdfMode)
+        <div class="foot-reserve"></div>
+    @endif
+
     <div class="sheet-foot">
         <table class="foot">
             <tr>
@@ -729,24 +764,17 @@
                             <td class="lbl">Invoice Amount :</td>
                             <td class="val">{{ number_format($invoiceAmount, 2) }}</td>
                         </tr>
-                        @php
-                            if (! empty($paymentContext)) {
-                                $paidAmt = (float) $paymentContext['paid_amount'];
-                                $balanceAmt = (float) $paymentContext['balance'];
-                            } else {
-                                // Standalone customer invoice print: cumulative paid + outstanding balance.
-                                $paidAmt = round((float) $invoiceAmount - (float) ($invoice->balance ?? 0), 2);
-                                $balanceAmt = round((float) ($invoice->balance ?? 0), 2);
-                            }
-                        @endphp
-                        <tr class="pay-row">
-                            <td class="lbl">Invoice Amt Paid :</td>
-                            <td class="val">{{ number_format($paidAmt, 2) }}</td>
-                        </tr>
-                        <tr class="pay-row balance">
-                            <td class="lbl">Balance :</td>
-                            <td class="val">{{ number_format($balanceAmt, 2) }}</td>
-                        </tr>
+                        {{-- Paid / Balance only on the customer payment invoice print. --}}
+                        @if (! empty($paymentContext))
+                            <tr class="pay-row">
+                                <td class="lbl">Invoice Amt Paid :</td>
+                                <td class="val">{{ number_format((float) $paymentContext['paid_amount'], 2) }}</td>
+                            </tr>
+                            <tr class="pay-row balance">
+                                <td class="lbl">Balance :</td>
+                                <td class="val">{{ number_format((float) $paymentContext['balance'], 2) }}</td>
+                            </tr>
+                        @endif
                     </table>
                     <div class="sign">Authorised Signatory</div>
                 </td>
