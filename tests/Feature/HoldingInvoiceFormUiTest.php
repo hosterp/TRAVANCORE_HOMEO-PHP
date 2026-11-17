@@ -120,8 +120,48 @@ class HoldingInvoiceFormUiTest extends TestCase
             'html' => 1,
         ]));
         $print->assertOk();
-        $print->assertSee('Expense (PACKING) :', false);
+        $print->assertSee('HOLDING INVOICE');
+        $print->assertSee('Expense Note :', false);
+        $print->assertSee('PACKING');
+        $print->assertSee('Expense Amt :', false);
         $print->assertSee('>18.75</td>', false);
         $print->assertSee('118.75');
+        $print->assertDontSee('Expense (PACKING) :', false);
+    }
+
+    public function test_draft_holding_expense_note_and_amt_appear_on_print(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $holding = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_holding_invoice' => true,
+            'holding_is_open' => true,
+            'expense' => 12.5,
+            'expense_amt' => 12.5,
+            'expense_note' => 'FREIGHT',
+            'subtotal' => 200,
+            'tax_total' => 0,
+            'total' => 212.5,
+        ]);
+
+        $print = $this->get(route('customer-invoices.print', [
+            'customer_invoice' => $holding,
+            'html' => 1,
+        ]));
+        $print->assertOk();
+        $print->assertSee('HOLDING INVOICE');
+        $print->assertSee('Expense Note :', false);
+        $print->assertSee('FREIGHT');
+        $print->assertSee('Expense Amt :', false);
+        $print->assertSee('>12.50</td>', false);
+        $print->assertSee('212.50');
     }
 }

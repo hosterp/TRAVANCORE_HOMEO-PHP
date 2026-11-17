@@ -78,11 +78,14 @@
     // Never fall back expense_note to numeric expense — that printed "Expense (0)" when amt was zero.
     $expenseNote = trim((string) ($invoice->expense_note ?? ''));
     $expenseAmt = round((float) ($invoice->expense_amt ?? $invoice->expense ?? 0), 2);
+    $isHoldingPrint = (bool) ($invoice->is_holding_invoice ?? false);
     $showExpenseOnPrint = ! (bool) ($invoice->is_credit_note ?? false) && ($expenseAmt > 0.004 || $expenseNote !== '');
+    // Holding print shows Expense Note + Expense Amt as separate totals rows (matches the form).
+    $showHoldingExpenseRows = $isHoldingPrint && $showExpenseOnPrint;
 
     $printDocTitle = 'TAX INVOICE';
     $afterPrintCreateRoute = 'customer-invoices.create';
-    if ((bool) ($invoice->is_holding_invoice ?? false)) {
+    if ($isHoldingPrint) {
         $printDocTitle = 'HOLDING INVOICE';
         $afterPrintCreateRoute = 'holding-invoices.create';
     } elseif ((bool) ($invoice->is_packing_invoice ?? false)) {
@@ -712,7 +715,16 @@
                             <td class="lbl">SGST :</td>
                             <td class="val">{{ number_format($sgst, 2) }}</td>
                         </tr>
-                        @if ($showExpenseOnPrint)
+                        @if ($showHoldingExpenseRows)
+                            <tr>
+                                <td class="lbl">Expense Note :</td>
+                                <td class="val">{{ $expenseNote !== '' ? $expenseNote : '—' }}</td>
+                            </tr>
+                            <tr>
+                                <td class="lbl">Expense Amt :</td>
+                                <td class="val">{{ number_format($expenseAmt, 2) }}</td>
+                            </tr>
+                        @elseif ($showExpenseOnPrint)
                             <tr>
                                 <td class="lbl">Expense{{ $expenseNote !== '' ? ' ('.$expenseNote.')' : '' }} :</td>
                                 <td class="val">{{ number_format($expenseAmt, 2) }}</td>
