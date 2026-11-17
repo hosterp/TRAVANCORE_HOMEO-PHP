@@ -1046,7 +1046,9 @@
                             <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
                             <span class="cci-status-pill {{ in_array($invoiceState, ['holding', 'open'], true) || (($invoice->holding_is_open ?? false) && ! in_array($invoiceState, ['moved', 'moved_to_holding', 'cancelled'], true)) ? 'is-active' : '' }}">Open</span>
                             @if ($invoiceState === 'moved_to_holding')
-                                <span class="cci-status-pill is-active">Imported from Customer Invoice</span>
+                                <span class="cci-status-pill is-active">
+                                    {{ ! empty($invoice->is_packing_invoice) ? 'Import from packing slip' : 'Imported from Customer Invoice' }}
+                                </span>
                             @endif
                             @if ($invoiceState === 'moved')
                                 <span class="cci-status-pill is-active">Moved to Customer Invoice</span>

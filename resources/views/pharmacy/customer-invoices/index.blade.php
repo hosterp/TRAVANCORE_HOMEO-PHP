@@ -58,10 +58,17 @@
 
     <div class="odoo-list-legend invoice-status-reference">
         <span class="odoo-legend-label">Color &amp; Status Reference:</span>
-        <span class="odoo-legend-item"><span class="dot dot-green"></span> Paid / Posted</span>
-        <span class="odoo-legend-item"><span class="dot dot-orange"></span> Draft / Open</span>
-        <span class="odoo-legend-item"><span class="dot dot-red"></span> Cancelled</span>
-        <span class="odoo-legend-item"><span class="dot dot-blue"></span> Moved</span>
+        @if ($isPackingList)
+            <span class="odoo-legend-item"><span class="dot dot-green"></span> Paid</span>
+            <span class="odoo-legend-item"><span class="dot dot-orange"></span> Draft / Open</span>
+            <span class="odoo-legend-item"><span class="dot dot-red"></span> Cancelled</span>
+            <span class="odoo-legend-item"><span class="dot dot-blue"></span> Moved to Hold</span>
+        @else
+            <span class="odoo-legend-item"><span class="dot dot-green"></span> Paid / Posted</span>
+            <span class="odoo-legend-item"><span class="dot dot-orange"></span> Draft / Open</span>
+            <span class="odoo-legend-item"><span class="dot dot-red"></span> Cancelled</span>
+            <span class="odoo-legend-item"><span class="dot dot-blue"></span> Moved</span>
+        @endif
     </div>
 
     <div class="list-panel">
@@ -147,9 +154,9 @@
 
                         $listStateLabel = match ($listState) {
                             'moved' => 'Moved to Customer Invoice',
-                            'moved_to_holding' => $isPackingList
+                            'moved_to_holding' => ! empty($inv->is_packing_invoice)
                                 ? 'Import from packing slip'
-                                : ($isCreditNoteList
+                                : (! empty($inv->is_credit_note)
                                     ? 'Move from credit note'
                                     : ($isHoldingList
                                         ? 'Imported from Customer Invoice'

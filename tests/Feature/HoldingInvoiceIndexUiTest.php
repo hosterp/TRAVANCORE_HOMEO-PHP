@@ -81,4 +81,40 @@ class HoldingInvoiceIndexUiTest extends TestCase
         $response->assertSee($user->name);
         $response->assertSee(route('holding-invoices.edit', $fromCustomer), false);
     }
+
+    public function test_holding_tree_shows_import_from_packing_slip_for_packing_origin_bills(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $fromPacking = CustomerInvoice::query()->create([
+            'invoice_date' => '2026-11-03',
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'moved_to_holding',
+            'status' => 'moved_to_holding',
+            'is_holding_invoice' => true,
+            'holding_is_open' => true,
+            'is_packing_invoice' => true,
+            'packing_is_open' => false,
+            'invoice_number' => 'HOLD/PK'.uniqid(),
+            'billed_by' => $user->id,
+            'total' => 175,
+            'balance' => 175,
+        ]);
+
+        $response = $this->get(route('holding-invoices.index'));
+        $response->assertOk();
+        $response->assertSee('Import from packing slip');
+        $response->assertDontSee('>Move to Holding Invoice<', false);
+        $response->assertSee($fromPacking->displayNumber(), false);
+        $response->assertSee('ci-row-moved-to-holding', false);
+
+        $form = $this->get(route('holding-invoices.edit', $fromPacking));
+        $form->assertOk();
+        $form->assertSee('Import from packing slip');
+        $form->assertDontSee('Move to Holding Invoice');
+    }
 }

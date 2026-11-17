@@ -41,7 +41,7 @@ class CustomerInvoiceController extends Controller
         $includeB2b = request()->boolean('include_b2b');
 
         $query = CustomerInvoice::with(['customer', 'billedByUser'])
-            // Include bills moved to holding so the tree can show "Move to Holding Invoice".
+            // Include bills moved to holding so the tree can show held status.
             ->where('is_packing_invoice', false)
             ->where('is_quotation_invoice', false)
             ->where('is_credit_note', false)
