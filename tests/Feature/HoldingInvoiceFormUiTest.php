@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\CustomerInvoice;
+use App\Models\CustomerInvoiceLine;
+use App\Models\PharmacyMedicine;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
@@ -53,5 +55,73 @@ class HoldingInvoiceFormUiTest extends TestCase
         $imported = $this->get(route('holding-invoices.edit', $invoice));
         $imported->assertOk();
         $imported->assertSee('Moved to Customer Invoice');
+    }
+
+    public function test_open_holding_keeps_expense_fields_editable_for_print(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Hold Expense Med '.uniqid(),
+            'can_be_sold' => true,
+        ]);
+
+        $holding = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'holding',
+            'status' => 'holding',
+            'is_holding_invoice' => true,
+            'holding_is_open' => true,
+            'subtotal' => 100,
+            'tax_total' => 0,
+            'total' => 100,
+        ]);
+        CustomerInvoiceLine::query()->create([
+            'customer_invoice_id' => $holding->id,
+            'medicine_id' => $medicine->id,
+            'batch' => 'HE1',
+            'qty' => 1,
+            'mrp' => 100,
+            'unit_p' => 100,
+            'unit_tp' => 100,
+            'discount_percent' => 0,
+            'tax_percent' => 0,
+            'tax_amt' => 0,
+            'total' => 100,
+        ]);
+
+        $form = $this->get(route('holding-invoices.edit', $holding));
+        $form->assertOk();
+        $form->assertSee('is-paid-readonly', false);
+        $form->assertSee('id="invoice-expense-amt"', false);
+        $form->assertSee('id="invoice-expense-note"', false);
+        $form->assertSee('[data-is-holding="1"] #invoice-expense-amt', false);
+        $form->assertSee('pharmacyPersistInvoiceFormForPrint', false);
+        $form->assertSee("getAttribute('data-is-holding') === '1'", false);
+
+        $this->put(route('holding-invoices.update', $holding), [
+            'expense_amt' => 18.75,
+            'expense_note' => 'Packing',
+        ])->assertRedirect(route('holding-invoices.edit', $holding));
+
+        $holding->refresh();
+        $this->assertSame('holding', $holding->state);
+        $this->assertEqualsWithDelta(18.75, (float) $holding->expense_amt, 0.001);
+        $this->assertSame('PACKING', $holding->expense_note);
+        $this->assertEqualsWithDelta(118.75, (float) $holding->total, 0.001);
+
+        $print = $this->get(route('customer-invoices.print', [
+            'customer_invoice' => $holding,
+            'html' => 1,
+        ]));
+        $print->assertOk();
+        $print->assertSee('Expense (PACKING) :', false);
+        $print->assertSee('>18.75</td>', false);
+        $print->assertSee('118.75');
     }
 }

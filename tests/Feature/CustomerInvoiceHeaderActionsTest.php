@@ -572,12 +572,17 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
             'lines' => [],
         ])->assertSessionHasErrors('state');
 
+        // Holding route may still persist expense for print; lines/state stay locked.
         $this->put(route('holding-invoices.update', $invoice), [
-            'payment_mode' => 'cash',
-            'gst_type' => 'minus',
-            'invoice_date' => now()->toDateString(),
+            'expense_amt' => 12.5,
+            'expense_note' => 'Delivery',
             'lines' => [],
-        ])->assertSessionHasErrors('state');
+        ])->assertRedirect(route('holding-invoices.edit', $invoice));
+
+        $invoice->refresh();
+        $this->assertSame('moved_to_holding', $invoice->state);
+        $this->assertEqualsWithDelta(12.5, (float) $invoice->expense_amt, 0.001);
+        $this->assertSame('DELIVERY', $invoice->expense_note);
     }
 
     public function test_cancel_posted_invoice_restores_stock_with_staff_password(): void

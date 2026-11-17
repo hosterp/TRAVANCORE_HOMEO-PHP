@@ -76,8 +76,15 @@ class HoldingInvoiceController extends CustomerInvoiceController
 
     public function update(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
     {
-        if (strtolower((string) $customerInvoice->state) === 'moved_to_holding') {
-            return back()->withErrors(['state' => 'Invoices moved to holding are read-only.']);
+        $state = strtolower((string) $customerInvoice->state);
+
+        // Locked holding bills stay line-readonly, but expense must still save for print.
+        if (in_array($state, ['moved_to_holding', 'open', 'holding', 'posted'], true)) {
+            return $this->updateHoldingExpenseForPrint($request, $customerInvoice);
+        }
+
+        if ($state === 'moved') {
+            return back()->withErrors(['state' => 'Imported holding bills are read-only.']);
         }
 
         $lines = $this->validatedLines($request);
@@ -106,6 +113,52 @@ class HoldingInvoiceController extends CustomerInvoiceController
         // F12: save then open staff-password confirmation (no Pay on holding).
         if ($request->boolean('open_holding_f12')) {
             return $redirect->with('open_holding_f12', true);
+        }
+
+        if ($request->boolean('open_print')) {
+            return $redirect->with('open_print', true);
+        }
+
+        return $redirect;
+    }
+
+    /**
+     * Persist expense on an otherwise read-only holding bill so F10 print includes it.
+     */
+    protected function updateHoldingExpenseForPrint(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
+    {
+        $data = $request->validate([
+            'expense_note' => ['nullable', 'string', 'max:255'],
+            'expense_amt' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $expenseAmt = round((float) ($data['expense_amt'] ?? 0), 2);
+        $expenseNote = isset($data['expense_note']) ? trim((string) $data['expense_note']) : null;
+        if ($expenseNote === '') {
+            $expenseNote = null;
+        }
+        if (
+            $expenseAmt <= 0.00001
+            && $expenseNote !== null
+            && preg_match('/^\d+(?:\.\d{1,2})?$/', $expenseNote) === 1
+        ) {
+            $expenseAmt = round((float) $expenseNote, 2);
+            $expenseNote = null;
+        }
+
+        $customerInvoice->update([
+            'expense_amt' => $expenseAmt,
+            'expense' => $expenseAmt,
+            'expense_note' => $expenseNote,
+        ]);
+        $this->service->recalculate($customerInvoice->fresh('lines'));
+
+        $redirect = redirect()
+            ->route('holding-invoices.edit', $customerInvoice)
+            ->with('status', 'Expense saved.');
+
+        if ($request->boolean('open_print')) {
+            return $redirect->with('open_print', true);
         }
 
         return $redirect;

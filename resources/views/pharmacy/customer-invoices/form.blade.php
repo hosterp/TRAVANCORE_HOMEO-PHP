@@ -832,6 +832,12 @@
     .invoice-form.is-paid-readonly[data-is-holding="1"] .invoice-lines-table textarea {
         opacity: 1 !important;
     }
+    /* Holding bills: expense stays editable so F10 print can include it. */
+    .invoice-form.is-paid-readonly[data-is-holding="1"] #invoice-expense-amt,
+    .invoice-form.is-paid-readonly[data-is-holding="1"] #invoice-expense-note {
+        pointer-events: auto !important;
+        opacity: 1 !important;
+    }
 </style>
 @endpush
 
@@ -2041,7 +2047,12 @@
 
             function persistInvoiceFormForPrint() {
                 var invoiceForm = document.getElementById('invoice-form');
-                if (!invoiceForm || invoiceForm.getAttribute('data-paid-readonly') === '1') {
+                if (!invoiceForm) {
+                    return Promise.resolve(false);
+                }
+                // Holding bills stay mostly readonly, but expense must still persist for print.
+                var isHoldingForm = invoiceForm.getAttribute('data-is-holding') === '1';
+                if (invoiceForm.getAttribute('data-paid-readonly') === '1' && !isHoldingForm) {
                     return Promise.resolve(false);
                 }
                 syncNumericExpenseNoteToAmt();
