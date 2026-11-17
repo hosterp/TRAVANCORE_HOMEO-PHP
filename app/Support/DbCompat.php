@@ -48,6 +48,14 @@ class DbCompat
             );
         }
 
+        if ($driver === 'sqlite') {
+            // SQLite has no REGEXP_REPLACE: drop the letter prefix, then CAST
+            // stops at the first non-digit ("CR/40/2026-27" sorts as 40).
+            return $query->orderByRaw(
+                "COALESCE(CAST(NULLIF(ltrim({$column}, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ/'), '') AS INTEGER), id) DESC"
+            );
+        }
+
         return $query->orderByRaw(
             "COALESCE(CAST(NULLIF(REGEXP_REPLACE({$column}, '[^0-9]', ''), '') AS UNSIGNED), id) DESC"
         );

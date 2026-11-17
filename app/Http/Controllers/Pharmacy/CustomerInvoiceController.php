@@ -509,8 +509,8 @@ class CustomerInvoiceController extends Controller
             }
         }
 
-        // HTML for tests / debugging: ?html=1 — default is A4 PDF (browser print preview stays correct).
-        if (request()->boolean('html') || request()->boolean('noprint')) {
+        // HTML for tests / debugging / browser print preview: ?html=1 (or ?autoprint=1).
+        if (request()->boolean('html') || request()->boolean('noprint') || request()->boolean('autoprint')) {
             return view('pharmacy.customer-invoices.print', [
                 'invoice' => $customerInvoice,
                 'pdfMode' => false,

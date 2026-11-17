@@ -167,24 +167,22 @@
             padding: 2mm 3mm 0;
             background: #fff;
         }
-        /* Reserves the pinned footer inside the flex column (QtWebKit ignores flex padding). */
-        .foot-reserve {
-            flex: 0 0 55mm;
-            height: 55mm;
-        }
         .page > .top-dl,
         .page > .header,
         .page > .title,
         .page > table.party {
             flex: 0 0 auto;
         }
-        /* Only the item grid takes the extra height; its rows stay at the top. */
-        .page > table.items { flex: 1 1 auto; }
+        /* Only the item grid takes the leftover height; it can shrink so it never
+           pushes into the footer. Its closing 2px border is the table's bottom. */
+        .page > table.items {
+            flex: 1 1 auto;
+            min-height: 0;
+        }
+        /* Footer keeps its natural height in normal flow, directly below the table. */
         .sheet-foot {
-            position: absolute;
-            left: 3mm;
-            right: 3mm;
-            bottom: 2mm;
+            flex: 0 0 auto;
+            padding-top: 2mm;
         }
 
         .top-dl {
@@ -519,16 +517,13 @@
                 transform: none !important;
                 overflow: hidden !important;
             }
-            .page > table.items { flex: 1 1 auto !important; }
-            .foot-reserve {
-                flex: 0 0 55mm !important;
-                height: 55mm !important;
+            .page > table.items {
+                flex: 1 1 auto !important;
+                min-height: 0 !important;
             }
             .sheet-foot {
-                position: absolute !important;
-                left: 3mm !important;
-                right: 3mm !important;
-                bottom: 2mm !important;
+                flex: 0 0 auto !important;
+                padding-top: 2mm !important;
             }
             table.items th {
                 background-color: #fff !important;
@@ -653,8 +648,6 @@
         @endfor
         </tbody>
     </table>
-
-    <div class="foot-reserve"></div>
 
     <div class="sheet-foot">
         <table class="foot">
@@ -842,6 +835,14 @@
 
     window.addEventListener('afterprint', function () {
         openNewInvoiceAndCloseWindows();
+    });
+
+    // Native browser print preview: auto-open when ?autoprint=1 is present, after
+    // the page (including the logo and QR code) has finished loading.
+    window.addEventListener('load', function () {
+        if (new URLSearchParams(window.location.search).has('autoprint')) {
+            runPrint();
+        }
     });
 
     document.addEventListener('keydown', function (e) {
