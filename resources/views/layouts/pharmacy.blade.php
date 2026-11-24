@@ -427,26 +427,23 @@
         }
 
         if (e.key === 'F2') {
-            // F2 opens a new Customer Invoice in the same tab.
+            // F2 opens a new Customer Invoice in a new tab.
             e.preventDefault();
-            allowUnload = true;
-            window.location.assign(customerInvoiceCreateUrl);
+            window.open(customerInvoiceCreateUrl, '_blank', 'noopener');
             return;
         }
 
         if (e.key === 'F5') {
-            // F5 opens a new Packing Slip in the same tab (overrides browser refresh).
+            // F5 opens a new Packing Slip in a new tab (overrides browser refresh).
             e.preventDefault();
-            allowUnload = true;
-            window.location.assign(packingSlipCreateUrl);
+            window.open(packingSlipCreateUrl, '_blank', 'noopener');
             return;
         }
 
         if (e.key === 'F6') {
-            // F6 opens a new Holding Invoice in the same tab.
+            // F6 opens a new Holding Invoice in a new tab.
             e.preventDefault();
-            allowUnload = true;
-            window.location.assign(holdingInvoiceCreateUrl);
+            window.open(holdingInvoiceCreateUrl, '_blank', 'noopener');
         }
     });
 })();
