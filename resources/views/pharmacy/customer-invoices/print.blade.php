@@ -567,26 +567,29 @@
         table.bottom td.right { text-align: right; font-weight: 700; width: 22%; }
 
         @media print {
+            .no-print { display: none !important; }
             .toolbar { display: none !important; }
-            @page { size: A4 portrait; margin: 0; }
+            @page { size: A4 portrait; margin: 8mm; }
             html, body {
                 width: auto !important;
                 height: auto !important;
                 margin: 0 !important;
                 padding: 0 !important;
                 background: #fff !important;
+                overflow: visible !important;
             }
             .page {
-                width: 200mm !important;
-                height: 287mm !important;
-                min-height: 287mm !important;
+                width: 100% !important;
+                height: auto !important;
+                min-height: auto !important;
                 max-width: none !important;
-                margin: 0 auto !important;
+                margin: 0 !important;
+                padding: 2mm 2.5mm 2mm !important;
                 border: 2px solid #000 !important;
-                padding: 2mm 2.5mm 68mm !important;
                 box-shadow: none !important;
                 transform: none !important;
-                overflow: hidden !important;
+                overflow: visible !important;
+                page-break-inside: avoid !important;
             }
             .sheet-foot {
                 position: absolute !important;
