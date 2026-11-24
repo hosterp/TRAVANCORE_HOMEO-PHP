@@ -401,6 +401,11 @@
         background-color: var(--si-mint-2) !important;
         border-color: #86efac;
     }
+    /* Supplier field has no icon, so drop the icon padding. */
+    .invoice-form-page .si-supplier-card .si-input-icon.has-right-icon .js-master-combobox-search {
+        padding-left: 0.75rem !important;
+        padding-right: 0.75rem !important;
+    }
     .si-items-card { margin-bottom: 0.9rem; }
     .si-items-tools {
         display: flex;
@@ -965,7 +970,6 @@
                         <div class="si-odoo-field si-field">
                             <label for="invoice-supplier-search">Supplier *</label>
                             <div class="si-input-icon has-right-icon">
-                                <i class="fa fa-search si-icon-left" aria-hidden="true"></i>
                                 <div class="invoice-master-combobox" data-create-url="{{ route('masters.suppliers.quick-store') }}">
                                     <select name="pharmacy_supplier_id" id="invoice-supplier" class="js-invoice-supplier invoice-master-select-sr" required tabindex="-1" aria-hidden="true">
                                         <option value="">—</option>
@@ -990,7 +994,6 @@
                                     >
                                     <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
                                 </div>
-                                <i class="fa fa-search si-icon-right" aria-hidden="true"></i>
                             </div>
                         </div>
                         <div class="si-odoo-field si-field si-odoo-address">
