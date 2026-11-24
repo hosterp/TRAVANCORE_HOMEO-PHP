@@ -96,6 +96,7 @@ class PackingSlipController extends CustomerInvoiceController
         $this->syncLines($packing_slip, $lines);
         $this->service->recalculate($packing_slip->fresh('lines'));
         $this->service->resyncStockAllocations($packing_slip->fresh('lines'), $previousAllocations);
+        $this->markSaved($packing_slip);
 
         if ($holdRedirect = $this->holdAfterSaveIfRequested($request, $packing_slip)) {
             return $holdRedirect;

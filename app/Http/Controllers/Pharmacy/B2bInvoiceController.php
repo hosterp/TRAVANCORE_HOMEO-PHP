@@ -154,6 +154,7 @@ class B2bInvoiceController extends CustomerInvoiceController
             return back()->withInput()->withErrors(['credit' => $e->getMessage()]);
         }
 
+        $this->markSaved($b2b_invoice);
         $this->rememberWorkTimerState($request, (int) $b2b_invoice->id);
 
         // Same F12 / Pay flow as cash/credit: save lines, then pay + print.

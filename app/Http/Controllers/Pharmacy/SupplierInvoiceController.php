@@ -277,6 +277,7 @@ class SupplierInvoiceController extends Controller
         $this->service->recalculate($invoice);
         $this->service->syncStockFromInvoice($invoice->fresh('lines'));
 
+        $this->markSaved($invoice);
         session()->forget('supplier_invoice_new_id');
 
         return redirect()->route('supplier-invoices.edit', $invoice)->with('status', 'Supplier invoice created.')->with('saved', true);
@@ -399,6 +400,7 @@ class SupplierInvoiceController extends Controller
 
         $keptUids = $supplierInvoice->lines()->pluck('line_uid')->filter();
         $this->service->removeOrphanStock($previousUids->diff($keptUids));
+        $this->markSaved($supplierInvoice);
 
         // Pay password submit: save lines first, then register payment and open print.
         if ($request->boolean('pay_after_save')) {
@@ -490,12 +492,9 @@ class SupplierInvoiceController extends Controller
             return back()->withErrors(['discard' => 'Only draft invoices can be discarded.']);
         }
 
-        // A freshly created, never-saved draft may be removed entirely.
-        // An invoice that already exists with saved lines/items is never
-        // deleted by Discard: only unsaved browser changes are dropped.
-        $isNewDraft = (int) session('supplier_invoice_new_id') === (int) $supplierInvoice->id
-            || $request->boolean('new')
-            || $supplierInvoice->lines()->count() === 0;
+        // saved_at is set only by the explicit Save action. A saved invoice
+        // with zero lines is still saved and must never be deleted by Discard.
+        $isNewDraft = $supplierInvoice->saved_at === null;
 
         if (! $isNewDraft) {
             session()->forget('supplier_invoice_new_id');
@@ -517,6 +516,13 @@ class SupplierInvoiceController extends Controller
         session()->forget('supplier_invoice_new_id');
 
         return redirect()->route('supplier-invoices.index')->with('status', 'Draft invoice discarded.');
+    }
+
+    protected function markSaved(SupplierInvoice $supplierInvoice): void
+    {
+        if ($supplierInvoice->saved_at === null) {
+            $supplierInvoice->forceFill(['saved_at' => now()])->saveQuietly();
+        }
     }
 
     public function groupDiscount(Request $request, SupplierInvoice $supplierInvoice): RedirectResponse

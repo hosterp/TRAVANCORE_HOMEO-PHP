@@ -78,6 +78,7 @@ class SupplierInvoice extends Model
         'address',
         'supplier_state',
         'state',
+        'saved_at',
         'tax',
         'subtotal',
         'bill_discount',
@@ -96,6 +97,7 @@ class SupplierInvoice extends Model
     protected $casts = [
         'invoice_date' => 'date',
         'delivery_date' => 'date',
+        'saved_at' => 'datetime',
         'payment_date' => 'date',
         'invoice_amount' => 'float',
         'tax' => 'float',

@@ -1093,11 +1093,12 @@
                     @if ($canPayInvoice)
                         <button type="button" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Open payment password (F12), then print after pay">Pay (F12)</button>
                     @endif
-                    @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
-                        <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
-                    @endif
                     @if ($invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
                         <button class="btn-primary" type="submit" id="btn-save-invoice" @if ($isHoldingForm) title="Save holding bill (F12 opens staff password)" @endif>Save</button>
+                    @endif
+                    <x-discard-button :invoice="$invoice" :show="$invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions" />
+                    @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
+                        <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
                     @endif
                     @if ($canImportHoldingToInvoice)
                         <button
@@ -1801,6 +1802,21 @@
             @endunless
         </div>
     </form>
+
+    @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
+        @php
+            $discardMessage = $invoice->saved_at === null
+                ? 'Discard this new invoice? The data you entered will be lost.'
+                : 'Discard changes? Your saved invoice will not be affected.';
+        @endphp
+        <form
+            id="discard-changes-form"
+            method="POST"
+            action="{{ route('customer-invoices.discard', $invoice) }}"
+            style="display:none"
+            data-discard-message="{{ $discardMessage }}"
+        >@csrf</form>
+    @endif
 
     @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding'], true) && ! $invoice->is_holding_invoice && ! $isQuotationForm && ! $isDebitNoteForm)
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
@@ -8458,6 +8474,44 @@
         clearNavAfterSave();
         closeNavModal();
     });
+
+    // Discard Changes stays hidden until this edit session actually changes
+    // the document: typing, selecting, adding a row or removing a row.
+    (function () {
+        var form = document.getElementById('invoice-form');
+        var discardForm = document.getElementById('discard-changes-form');
+        var discardButton = document.getElementById('btn-discard-changes');
+        if (!form || !discardForm || !discardButton) {
+            return;
+        }
+        var revealed = false;
+        function revealDiscard() {
+            if (revealed) {
+                return;
+            }
+            revealed = true;
+            discardButton.style.display = 'inline-block';
+        }
+        form.addEventListener('input', revealDiscard, true);
+        form.addEventListener('change', revealDiscard, true);
+        form.addEventListener('click', function (e) {
+            var target = e.target;
+            if (!target || !target.closest) {
+                return;
+            }
+            if (target.closest('#add-invoice-line, .cci-add-line, .js-add-line, .js-remove-line')) {
+                revealDiscard();
+            }
+        }, true);
+
+        discardForm.addEventListener('submit', function (e) {
+            var message = discardForm.getAttribute('data-discard-message')
+                || 'Discard changes? Your saved invoice will not be affected.';
+            if (!window.confirm(message)) {
+                e.preventDefault();
+            }
+        });
+    })();
 })();
 </script>
 @endpush
