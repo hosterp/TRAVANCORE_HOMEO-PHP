@@ -2665,6 +2665,20 @@
         return focusPrevLineRack(row);
     }
 
+    // Tab is blocked inside the invoice line grid so it cannot shift focus
+    // between cells; Enter, the arrow keys and clicking move through the grid.
+    // Capture phase keeps the combobox/line handlers from also acting on Tab.
+    form.addEventListener('keydown', function (e) {
+        if (e.key !== 'Tab') {
+            return;
+        }
+        var tabTarget = e.target;
+        if (tabTarget && tabTarget.closest && tabTarget.closest('.invoice-line-row')) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
+
     form.addEventListener('keydown', function (e) {
         var target = e.target;
         if (!target) {
