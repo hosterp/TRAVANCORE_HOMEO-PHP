@@ -914,7 +914,7 @@
         </div>
     @endif
 
-    <form method="post" action="{{ $invoice->exists ? route('supplier-invoices.update', $invoice) : route('supplier-invoices.store') }}" id="invoice-form" class="invoice-form">
+    <form method="post" action="{{ $invoice->exists ? route('supplier-invoices.update', $invoice) : route('supplier-invoices.store') }}" id="invoice-form" class="invoice-form" data-saved="{{ session('saved') ? '1' : '0' }}">
         @csrf
         @if ($invoice->exists) @method('PUT') @endif
 
@@ -944,9 +944,9 @@
                     @endif
                     <a class="si-btn si-btn-ghost" href="{{ route('supplier-invoices.index') }}">Back</a>
                     @if ($invoice->exists && $invoiceState === 'draft')
-                        <button form="discard-form" class="si-btn si-btn-ghost" type="submit">Discard</button>
+                        <button form="discard-form" class="si-btn si-btn-ghost" type="submit" id="btn-discard-invoice">Discard</button>
                     @endif
-                    <button class="si-btn si-btn-primary" type="submit">
+                    <button class="si-btn si-btn-primary" type="submit" id="btn-save-continue">
                         <i class="fa fa-check" aria-hidden="true"></i> Save &amp; Continue
                         <i class="fa fa-arrow-right" aria-hidden="true"></i>
                     </button>
@@ -1296,7 +1296,7 @@
             method="post"
             action="{{ route('supplier-invoices.discard', $invoice) }}"
             style="display:none"
-            onsubmit="return confirm('Discard this draft invoice and all changes?')"
+            onsubmit="return confirm('Discard changes? Your saved invoice will not be affected.')"
         >@csrf</form>
         <form id="group-discount-form" method="post" action="{{ route('supplier-invoices.group-discount', $invoice) }}" style="display:none">@csrf</form>
     @endif
@@ -3606,6 +3606,30 @@
     }
 
     recalcInvoice();
+
+    // Save & Continue is no longer needed once this invoice has been saved;
+    // Discard is only useful while the user is editing the current invoice.
+    (function () {
+        var form = document.getElementById('invoice-form');
+        var saveContinue = document.getElementById('btn-save-continue');
+        var discard = document.getElementById('btn-discard-invoice');
+        if (!form || (!saveContinue && !discard)) {
+            return;
+        }
+        var dirty = false;
+        function update() {
+            var saved = form.getAttribute('data-saved') === '1';
+            if (saveContinue) {
+                saveContinue.style.display = (!saved || dirty) ? '' : 'none';
+            }
+            if (discard) {
+                discard.style.display = dirty ? '' : 'none';
+            }
+        }
+        form.addEventListener('input', function () { dirty = true; update(); }, true);
+        form.addEventListener('change', function () { dirty = true; update(); }, true);
+        update();
+    })();
 
     // Open staff-password wizard only after form/combobox init so supplier autofocus cannot win.
     if (
