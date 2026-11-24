@@ -252,6 +252,10 @@ class SupplierInvoiceController extends Controller
 
         $redirect = redirect()->route('supplier-invoices.edit', $invoice);
 
+        // Mark this draft as freshly created so Discard can remove it, while
+        // Discard on an already saved/existing invoice only drops unsaved edits.
+        session()->put('supplier_invoice_new_id', $invoice->id);
+
         // create() always redirects to edit — reflash so pay→create→edit keeps print overlay data.
         foreach (['status', 'success', 'print_after_pay_id'] as $flashKey) {
             if (session()->has($flashKey)) {
@@ -273,7 +277,9 @@ class SupplierInvoiceController extends Controller
         $this->service->recalculate($invoice);
         $this->service->syncStockFromInvoice($invoice->fresh('lines'));
 
-        return redirect()->route('supplier-invoices.edit', $invoice)->with('status', 'Supplier invoice created.');
+        session()->forget('supplier_invoice_new_id');
+
+        return redirect()->route('supplier-invoices.edit', $invoice)->with('status', 'Supplier invoice created.')->with('saved', true);
     }
 
     public function show(SupplierInvoice $supplierInvoice): View
@@ -411,7 +417,9 @@ class SupplierInvoiceController extends Controller
             return $this->pay($request, $fresh);
         }
 
-        $redirect = redirect()->route('supplier-invoices.edit', $supplierInvoice)->with('status', 'Updated.');
+        session()->forget('supplier_invoice_new_id');
+
+        $redirect = redirect()->route('supplier-invoices.edit', $supplierInvoice)->with('status', 'Updated.')->with('saved', true);
 
         if ($request->boolean('open_pay')) {
             return $redirect->with('open_pay', true);
@@ -476,20 +484,37 @@ class SupplierInvoiceController extends Controller
         return back()->with('status', 'Invoice cancelled.');
     }
 
-    public function discard(SupplierInvoice $supplierInvoice): RedirectResponse
+    public function discard(Request $request, SupplierInvoice $supplierInvoice): RedirectResponse
     {
         if ($supplierInvoice->state !== 'draft') {
             return back()->withErrors(['discard' => 'Only draft invoices can be discarded.']);
         }
 
+        // A freshly created, never-saved draft may be removed entirely.
+        // An invoice that already exists with saved lines/items is never
+        // deleted by Discard: only unsaved browser changes are dropped.
+        $isNewDraft = (int) session('supplier_invoice_new_id') === (int) $supplierInvoice->id
+            || $request->boolean('new')
+            || $supplierInvoice->lines()->count() === 0;
+
+        if (! $isNewDraft) {
+            session()->forget('supplier_invoice_new_id');
+
+            return redirect()->route('supplier-invoices.index')
+                ->with('status', 'Changes discarded.');
+        }
+
         try {
-            $this->service->removeStockForInvoice($supplierInvoice->fresh('lines') ?? $supplierInvoice);
+            DB::transaction(function () use ($supplierInvoice): void {
+                $this->service->removeStockForInvoice($supplierInvoice->fresh('lines') ?? $supplierInvoice);
+                $supplierInvoice->lines()->delete();
+                $supplierInvoice->delete();
+            });
         } catch (\InvalidArgumentException $e) {
             return back()->withErrors(['discard' => $e->getMessage()]);
         }
 
-        $supplierInvoice->lines()->delete();
-        $supplierInvoice->delete();
+        session()->forget('supplier_invoice_new_id');
 
         return redirect()->route('supplier-invoices.index')->with('status', 'Draft invoice discarded.');
     }
