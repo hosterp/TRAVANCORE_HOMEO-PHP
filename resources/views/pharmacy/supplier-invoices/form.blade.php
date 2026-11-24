@@ -1202,20 +1202,6 @@
                                 <td><input name="validated_by" value="{{ old('validated_by', $invoice->validated_by) }}"></td>
                             </tr>
                         </table>
-                        <div class="si-toggle-row">
-                            <span class="si-toggle-label">Apply Discount <i class="fa fa-info-circle text-muted" aria-hidden="true"></i></span>
-                            <label class="si-switch">
-                                <input type="checkbox" id="si-apply-discount" checked>
-                                <span></span>
-                            </label>
-                        </div>
-                        <div class="si-toggle-row">
-                            <span class="si-toggle-label">Round Off <i class="fa fa-info-circle text-muted" aria-hidden="true"></i></span>
-                            <label class="si-switch">
-                                <input type="checkbox" id="si-round-off">
-                                <span></span>
-                            </label>
-                        </div>
                         <div class="si-footer-actions">
                             <a
                                 class="si-btn si-btn-primary"
