@@ -238,6 +238,7 @@ class CustomerInvoiceController extends Controller
             return back()->withInput()->withErrors(['credit' => $e->getMessage()]);
         }
 
+        $this->markSaved($customerInvoice);
         $this->rememberWorkTimerState($request, (int) $customerInvoice->id);
 
         // F12 / Pay password submit: save lines first, then register payment and open print.
@@ -442,14 +443,25 @@ class CustomerInvoiceController extends Controller
     }
 
     /**
+     * Mark a document as saved only from the explicit Save controller action.
+     * create(), numbering and internal recalculation must never set this.
+     */
+    protected function markSaved(CustomerInvoice $invoice): void
+    {
+        if ($invoice->saved_at === null) {
+            $invoice->forceFill(['saved_at' => now()])->saveQuietly();
+        }
+    }
+
+    /**
      * Drafts can be thrown away from the save/discard prompt even after a customer
      * or products were added; anything already posted, paid or moved is kept.
      */
     protected function isDiscardableDraft(CustomerInvoice $invoice): bool
     {
-        return strtolower((string) $invoice->state) === 'draft'
-            && strtolower((string) ($invoice->status ?? 'draft')) === 'draft'
-            && strtolower((string) ($invoice->payment_state ?? '')) !== 'paid';
+        // saved_at is the reliable marker: null only for the fresh create()
+        // shell. Once the document has been saved it keeps its data on Discard.
+        return $invoice->isFreshDraft();
     }
 
     /**

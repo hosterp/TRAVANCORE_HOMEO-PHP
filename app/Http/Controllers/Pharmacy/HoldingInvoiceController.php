@@ -159,6 +159,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
             $previousCustomerId
         );
         $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
+        $this->markSaved($customerInvoice);
 
         $navAfterSave = $this->safeInternalRedirect($request->input('nav_after_save'));
         if ($navAfterSave) {

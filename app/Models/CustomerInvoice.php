@@ -348,6 +348,14 @@ class CustomerInvoice extends Model
         });
     }
 
+    public function isFreshDraft(): bool
+    {
+        return $this->saved_at === null
+            && strtolower((string) $this->state) === 'draft'
+            && strtolower((string) ($this->status ?? 'draft')) === 'draft'
+            && strtolower((string) ($this->payment_state ?? '')) !== 'paid';
+    }
+
     public function displayNumber(): string
     {
         if ($this->invoice_number) {
@@ -397,6 +405,7 @@ class CustomerInvoice extends Model
         'total',
         'payment_mode',
         'status',
+        'saved_at',
         'state',
         'payment_state',
         'is_credit_customer',
@@ -440,6 +449,7 @@ class CustomerInvoice extends Model
     protected $casts = [
         'invoice_date' => 'date',
         'delivery_date' => 'date',
+        'saved_at' => 'datetime',
         'staff_verified_at' => 'datetime',
         'balance' => 'float',
         'total' => 'float',

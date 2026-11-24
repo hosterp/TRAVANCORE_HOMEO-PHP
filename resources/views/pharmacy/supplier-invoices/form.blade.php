@@ -3629,6 +3629,16 @@
         }
         form.addEventListener('input', function () { dirty = true; update(); }, true);
         form.addEventListener('change', function () { dirty = true; update(); }, true);
+        form.addEventListener('click', function (e) {
+            var target = e.target;
+            if (!target || !target.closest) {
+                return;
+            }
+            if (target.closest('#add-invoice-line, #add-invoice-line-top, .js-remove-line')) {
+                dirty = true;
+                update();
+            }
+        }, true);
         update();
     })();
 

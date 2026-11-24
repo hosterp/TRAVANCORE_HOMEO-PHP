@@ -135,7 +135,7 @@ class EmployeePerformanceController extends Controller
             ->where('is_quotation_invoice', false)
             ->where('is_credit_note', false)
             ->where('is_debit_note', false)
-            ->where('state', '!=', 'cancelled')
+            ->whereNotIn('state', ['cancelled', 'draft'])
             ->where(function ($query) use ($user, $dateFrom, $dateTo, $timerInvoiceIds) {
                 $query->where(function ($billed) use ($user, $dateFrom, $dateTo) {
                     $billed->where('billed_by', $user->id)

@@ -173,6 +173,8 @@ class CreditNoteController extends CustomerInvoiceController
             return back()->withInput()->withErrors($e->errors());
         }
 
+        $this->markSaved($credit_note);
+
         // F12 / Pay password: save credit note, then register payment → Status Paid.
         if ($request->boolean('pay_after_save')) {
             $fresh = $credit_note->fresh('lines') ?? $credit_note;
