@@ -210,9 +210,9 @@ class CustomerInvoicePayModalTest extends TestCase
             ]],
         ]);
 
-        $response->assertRedirect(route('customer-invoices.create', ['print_paid' => $invoice->id]));
-        $response->assertSessionHas('print_after_pay_id', $invoice->id);
+        $response->assertRedirect(route('customer-invoices.create'));
         $response->assertSessionHas('status', 'Payment registered.');
+        $response->assertSessionHas('print_after_pay_id', $invoice->id);
 
         $invoice->refresh();
         $this->assertSame('paid', $invoice->payment_state);
@@ -276,7 +276,8 @@ class CustomerInvoicePayModalTest extends TestCase
         $this->post(route('customer-invoices.pay', $invoice), array_merge($payload, [
             'staff_password' => 'staff123',
         ]))
-            ->assertRedirect(route('customer-invoices.create', ['print_paid' => $invoice->id]))
+            ->assertRedirect(route('customer-invoices.create'))
+            ->assertSessionHas('status', 'Payment registered.')
             ->assertSessionHas('print_after_pay_id', $invoice->id);
 
         $invoice->refresh();
@@ -312,7 +313,8 @@ class CustomerInvoicePayModalTest extends TestCase
             'payment_date' => now()->toDateString(),
             'staff_password' => 'staff123',
         ])
-            ->assertRedirect(route('customer-invoices.create', ['print_paid' => $invoice->id]))
+            ->assertRedirect(route('customer-invoices.create'))
+            ->assertSessionHas('status', 'Payment registered.')
             ->assertSessionHas('print_after_pay_id', $invoice->id)
             ->assertSessionDoesntHaveErrors('pay');
 
@@ -385,7 +387,8 @@ class CustomerInvoicePayModalTest extends TestCase
             'payment_date' => now()->toDateString(),
             'staff_password' => 'staff123',
         ])
-            ->assertRedirect(route('customer-invoices.create', ['print_paid' => $invoice->id]))
+            ->assertRedirect(route('customer-invoices.create'))
+            ->assertSessionHas('status', 'Payment registered.')
             ->assertSessionHas('print_after_pay_id', $invoice->id);
 
         $invoice->refresh();
@@ -393,7 +396,7 @@ class CustomerInvoicePayModalTest extends TestCase
         $this->assertSame('paid', $invoice->payment_state);
     }
 
-    public function test_pay_redirect_opens_new_invoice_with_print_overlay(): void
+    public function test_pay_redirect_opens_print_overlay_on_new_invoice(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -423,23 +426,12 @@ class CustomerInvoicePayModalTest extends TestCase
         ]);
 
         $response->assertOk();
-        $response->assertSee('pay-print-overlay', false);
-        $response->assertSee('pay-print-overlay-close', false);
-        $response->assertSee('Close / New Invoice');
-        $response->assertSee('closePharmacyPrintOverlay', false);
-        $response->assertSee('closePrintOverlayAndOpenNewInvoice', false);
-        $response->assertSee('openPharmacyPrintOverlay', false);
-        $response->assertSee('scheduleFramePrint', false);
-        $response->assertSee('data-auto-print-path', false);
-        $response->assertSee('data-new-invoice-url', false);
-        $response->assertSee('data-print-overlay="1"', false);
-        $response->assertSee('html=1', false);
-        $response->assertSee('cci_print_after_pay_id', false);
-        $response->assertSee('location.replace', false);
-        $response->assertSee('/customer-invoices/create', false);
-        $response->assertSee('pharmacy-print-done', false);
-        $response->assertSee('/customer-invoices/'.$invoice->id.'/print?html=1', false);
-        $response->assertDontSee('http://localhost/customer-invoices/'.$invoice->id.'/print', false);
-        $response->assertSee('Payment registered.');
+        $response->assertSee('id="pay-print-overlay"', false);
+        $response->assertSee('aria-hidden="false"', false);
+        $response->assertSee('/customer-invoices/'.$invoice->id.'/print', false);
+        $response->assertSee('from_pay=1', false);
+        $response->assertDontSee('from_pay=1&autoprint=1', false);
+        $response->assertSee('bindFrameAfterPrint', false);
+        $response->assertSee('closePayPrintOverlay', false);
     }
 }

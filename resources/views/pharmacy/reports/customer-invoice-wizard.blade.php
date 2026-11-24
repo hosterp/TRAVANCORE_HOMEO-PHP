@@ -163,11 +163,11 @@
             <div class="cir-body">
                 <div class="cir-field">
                     <label for="cir-date-from">Date From</label>
-                    <input id="cir-date-from" class="rpt-date-input" type="text" name="date_from" value="{{ $fmtDate($f['date_from'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
+                    <input id="cir-date-from" class="rpt-date-input" type="text" name="date_from" value="{{ $fmtDate($f['date_from'] ?? '') }}" placeholder="DD/MM/YYYY" autocomplete="off">
                 </div>
                 <div class="cir-field">
                     <label for="cir-date-to">Date To</label>
-                    <input id="cir-date-to" class="rpt-date-input" type="text" name="date_to" value="{{ $fmtDate($f['date_to'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
+                    <input id="cir-date-to" class="rpt-date-input" type="text" name="date_to" value="{{ $fmtDate($f['date_to'] ?? '') }}" placeholder="DD/MM/YYYY" autocomplete="off">
                 </div>
 
                 <div class="cir-field">

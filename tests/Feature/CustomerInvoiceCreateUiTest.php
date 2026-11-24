@@ -40,9 +40,13 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee("isCreditCustomer ? 'credit' : 'cash'", false);
         $response->assertSee('Keep an already-selected customer when focus left', false);
         $response->assertSee('Search Stock / invoice-line focus must not wipe', false);
+        $response->assertSee('armCustomerSuggestionClickGuard', false);
+        $response->assertSee('customerPointerFocus', false);
+        $response->assertSee('Keyboard/Tab focus: select all. Mouse click: keep caret', false);
         $response->assertSee('cci_focus_after_stock_pick', false);
         $response->assertSee('addLineAndFocusProduct', false);
-        $response->assertSee('add a blank line and focus Product', false);
+        $response->assertSee('firstEmptyLineRow', false);
+        $response->assertSee('land on the next empty Product cell', false);
         $response->assertSee('keep focus on the invoice line', false);
         $response->assertSee('autofocus', false);
         $response->assertSee('name="pharmacy_doctor_id"', false);
@@ -123,6 +127,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertDontSee('Select Holding Invoice');
         $response->assertSee('Select Hold Bill');
         $response->assertSee('id="select-hold-bill-search"', false);
+        $response->assertSee('id="hold-bill-options"', false);
+        $response->assertSee('data-format="number-name-date"', false);
         $response->assertSee('Select Customer Invoice');
         $response->assertSee('id="select-customer-invoice-search"', false);
         $response->assertSee('Discount Type');
@@ -146,7 +152,8 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee(route('customer-invoices.create'), false);
         $response->assertSee('Save');
         $response->assertSee('Save As Holding Invoice');
-        $response->assertSee('name="open_hold"', false);
+        $response->assertSee('id="btn-hold-invoice"', false);
+        $response->assertSee('hold_after_save', false);
         $response->assertSee('Print Invoice(F10)');
         $response->assertSee('data-print-overlay="1"', false);
         $response->assertSee('openPharmacyPrintOverlay', false);
@@ -217,9 +224,14 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('setupPrevNextSavePrompt', false);
         $response->assertSee('shouldPromptBeforeLeave', false);
         $response->assertSee('isLatestInvoiceRecord', false);
+        $response->assertSee('isNewCreatedNavInvoice', false);
+        $response->assertSee('formDirtyForNav', false);
+        $response->assertSee('markNavFormDirty', false);
         $response->assertSee('discardThenGo', false);
+        $response->assertSee('saveThenGo', false);
         $response->assertSee('allowUnloadAndGo', false);
-        $response->assertSee('cci_nav_after_save', false);
+        $response->assertSee('id="cci-nav-after-save"', false);
+        $response->assertSee('name="nav_after_save"', false);
         $response->assertSee('js-cci-nav-empty', false);
         $response->assertSee('No records found', false);
         $response->assertSee('showNoRecordsNotice', false);
@@ -260,5 +272,42 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $edit->assertOk();
         $edit->assertSee('id="product-search-enabled" value="1" checked', false);
         $edit->assertSee('DELIVERY CHARGE');
+    }
+
+    public function test_customer_invoice_form_uses_supplier_invoice_card_theme(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $response = $this->get(route('customer-invoices.edit', $invoice));
+        $response->assertOk();
+        $response->assertSee('CASH/CREDIT TAX INVOICE');
+        $response->assertSee('cci-customer-card', false);
+        $response->assertSee('cci-items-card', false);
+        $response->assertSee('Customer Information');
+        $response->assertSee('Items</h2>', false);
+        $response->assertSee('#1a8a34', false);
+        $response->assertSee('#e8f5e9', false);
+        $response->assertSee('images/supplier-invoice/leaves.svg', false);
+        $response->assertSee('invoice-header-table', false);
+        $response->assertSee('Add a line');
+        $response->assertSee('cci-topbar-right', false);
+        $response->assertSee('cci-topbar-left', false);
+        $html = $response->getContent();
+        $rightPos = strpos($html, 'cci-topbar-right');
+        $statusPos = strpos($html, 'cci-status');
+        $this->assertNotFalse($rightPos);
+        $this->assertNotFalse($statusPos);
+        $this->assertTrue($statusPos > $rightPos, 'Status pills should render inside the right-side header cluster');
     }
 }

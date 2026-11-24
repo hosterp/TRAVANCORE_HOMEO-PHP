@@ -21,15 +21,23 @@ class SupplierMenuNavTest extends TestCase
         $home->assertSee('Supplier Invoices ▾', false);
         $home->assertSee('Supplier Bill Details');
         $home->assertSee('Purchase Order');
+        $home->assertSee('Suppliers');
+        $home->assertSee('Invoices ▾', false);
         $home->assertSee('supplier-invoices/bill-details', false);
         $home->assertSee('purchase-orders', false);
 
         $html = $home->getContent();
-        $supplierPos = strpos($html, 'Supplier Invoices ▾');
-        $invoicesPos = strpos($html, 'Invoices ▾');
+        $topnavStart = strpos($html, 'id="pharmacy-topnav"');
+        $this->assertNotFalse($topnavStart);
+        $topnavHtml = substr($html, $topnavStart, 16000);
+        $homePos = strpos($topnavHtml, '</i> Home');
+        $supplierPos = strpos($topnavHtml, '</i> Supplier Invoices');
+        $invoicesPos = strpos($topnavHtml, '</i> Invoices');
+        $this->assertNotFalse($homePos);
         $this->assertNotFalse($supplierPos);
         $this->assertNotFalse($invoicesPos);
-        $this->assertLessThan($invoicesPos, $supplierPos, 'Supplier Invoices menu should appear before Invoices.');
+        $this->assertTrue($homePos < $supplierPos, 'Home should appear before Supplier Invoices.');
+        $this->assertTrue($supplierPos < $invoicesPos, 'Supplier Invoices should appear before Invoices.');
     }
 
     public function test_supplier_bill_details_page_loads(): void

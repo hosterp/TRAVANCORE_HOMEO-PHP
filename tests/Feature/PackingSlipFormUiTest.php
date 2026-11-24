@@ -83,9 +83,7 @@ class PackingSlipFormUiTest extends TestCase
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
-        if (! $user->staff_password) {
-            $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
-        }
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
 
         $this->actingAs($user);
 

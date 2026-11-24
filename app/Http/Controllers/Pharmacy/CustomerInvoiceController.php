@@ -39,40 +39,50 @@ class CustomerInvoiceController extends Controller
     public function index(): View
     {
         $search = trim((string) request()->string('q'));
+        // Dashboard Payment History includes B2B tax invoices with cash/credit bills.
+        $includeB2b = request()->boolean('include_b2b');
+
+        $query = CustomerInvoice::with(['customer', 'billedByUser'])
+            // Include bills moved to holding so the tree can show held status.
+            ->where('is_packing_invoice', false)
+            ->where('is_quotation_invoice', false)
+            ->where('is_credit_note', false)
+            ->where('is_debit_note', false)
+            ->where(function ($query) {
+                $query->where('is_holding_invoice', false)
+                    ->orWhere('state', 'moved_to_holding');
+            });
+
+        if (! $includeB2b) {
+            $query->where('is_b2b_invoice', false)
+                ->where(function ($inner) {
+                    $inner->whereNull('pharmacy_customer_id')
+                        ->orWhereHas('customer', fn ($customer) => $customer->where('is_b2b', false));
+                });
+        }
+
+        $invoices = $query
+            ->when($search !== '', function ($query) use ($search) {
+                $like = '%'.$search.'%';
+                $query->where(function ($q) use ($like) {
+                    $q->where('invoice_number', 'like', $like)
+                        ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', $like));
+                });
+            })
+            ->tap(fn ($query) => DbCompat::orderByInvoiceNumberDesc($query))
+            ->orderByDesc('id')
+            ->paginate(20)
+            ->withQueryString();
 
         return view('pharmacy.customer-invoices.index', [
-            'title' => 'Customer Invoices',
-            'invoices' => CustomerInvoice::with(['customer', 'billedByUser'])
-                // Include bills moved to holding so the tree can show "Move to Holding Invoice".
-                ->where('is_packing_invoice', false)
-                ->where('is_quotation_invoice', false)
-                ->where('is_credit_note', false)
-                ->where('is_debit_note', false)
-                ->where('is_b2b_invoice', false)
-                ->where(function ($query) {
-                    $query->where('is_holding_invoice', false)
-                        ->orWhere('state', 'moved_to_holding');
-                })
-                ->where(function ($query) {
-                    $query->whereNull('pharmacy_customer_id')
-                        ->orWhereHas('customer', fn ($customer) => $customer->where('is_b2b', false));
-                })
-                ->when($search !== '', function ($query) use ($search) {
-                    $like = '%'.$search.'%';
-                    $query->where(function ($q) use ($like) {
-                        $q->where('invoice_number', 'like', $like)
-                            ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', $like));
-                    });
-                })
-                ->tap(fn ($query) => DbCompat::orderByInvoiceNumberDesc($query))
-                ->orderByDesc('id')
-                ->paginate(20)
-                ->withQueryString(),
+            'title' => $includeB2b ? 'Payment History' : 'Customer Invoices',
+            'invoices' => $invoices,
             'createRoute' => 'customer-invoices.create',
             'showRoute' => 'customer-invoices.show',
             'showSearch' => true,
             'showBackToHome' => true,
             'searchTerm' => $search,
+            'includeB2b' => $includeB2b,
         ]);
     }
 
@@ -164,6 +174,11 @@ class CustomerInvoiceController extends Controller
 
         $customerInvoice->load('lines');
 
+        // Backup for pay→edit?print_paid=… when flash was dropped by an intermediate hop.
+        if (request()->filled('print_paid') && ! session()->has('print_after_pay_id')) {
+            session()->flash('print_after_pay_id', (int) request()->query('print_paid'));
+        }
+
         return $this->form($customerInvoice);
     }
 
@@ -177,6 +192,9 @@ class CustomerInvoiceController extends Controller
             || strtolower((string) $customerInvoice->state) === 'paid'
         ) {
             return back()->withErrors(['state' => 'Paid invoices are read-only.']);
+        }
+        if (strtolower((string) $customerInvoice->state) === 'moved_to_holding') {
+            return back()->withErrors(['state' => 'Invoices moved to holding are read-only.']);
         }
         $lines = $this->validatedLines($request);
         $customerInvoice->loadMissing('lines');
@@ -234,9 +252,22 @@ class CustomerInvoiceController extends Controller
             return $this->pay($request, $fresh);
         }
 
-        $redirect = redirect()->route('customer-invoices.edit', $customerInvoice)->with('status', 'Invoice saved.');
+        // Save As Holding Invoice: save lines first, then park on holding with staff password.
+        if ($holdRedirect = $this->holdAfterSaveIfRequested($request, $customerInvoice)) {
+            return $holdRedirect;
+        }
 
-        // Save full bill first, then open Hold / Pay / Print so expense and lines are persisted.
+        // Prev/Next "Save this record": continue to the chosen invoice after save.
+        $navAfterSave = $this->safeInternalRedirect($request->input('nav_after_save'));
+        if ($navAfterSave) {
+            return redirect($navAfterSave)->with('status', 'Invoice saved.');
+        }
+
+        $redirect = redirect()
+            ->route($this->editRouteFor($customerInvoice->fresh() ?? $customerInvoice), $customerInvoice)
+            ->with('status', 'Invoice saved.');
+
+        // Legacy: save then open Hold wizard (new UI opens wizard first via hold_after_save).
         if ($request->boolean('open_hold')) {
             return $redirect->with('open_hold', true);
         }
@@ -280,17 +311,55 @@ class CustomerInvoiceController extends Controller
         $data = $request->validate(['password' => ['required', 'string']]);
 
         try {
-            $this->service->saveAsHolding(
+            $held = $this->service->saveAsHolding(
                 $customerInvoice->fresh('lines'),
                 $request->user(),
                 $data['password']
             );
         } catch (ValidationException $e) {
-            return back()->withInput()->withErrors($e->errors());
+            // Re-open the hold password wizard so the failure is obvious.
+            return back()
+                ->withInput()
+                ->withErrors($e->errors())
+                ->with('open_hold', true);
         }
 
         return redirect()->route('holding-invoices.index')
-            ->with('status', 'Bill moved to holding invoice.');
+            ->with('status', 'Bill moved to holding invoice as '.$held->displayNumber().'.');
+    }
+
+    /**
+     * After a normal invoice save, park the bill on Holding when the hold wizard submitted.
+     */
+    protected function holdAfterSaveIfRequested(Request $request, CustomerInvoice $invoice): ?RedirectResponse
+    {
+        if (! $request->boolean('hold_after_save')) {
+            return null;
+        }
+
+        $password = trim((string) $request->input('password', $request->input('staff_password', '')));
+        if ($password === '') {
+            return back()
+                ->withInput()
+                ->withErrors(['password' => 'Staff password is required.'])
+                ->with('open_hold', true);
+        }
+
+        try {
+            $held = $this->service->saveAsHolding(
+                $invoice->fresh('lines') ?? $invoice,
+                $request->user(),
+                $password
+            );
+        } catch (ValidationException $e) {
+            return back()
+                ->withInput()
+                ->withErrors($e->errors())
+                ->with('open_hold', true);
+        }
+
+        return redirect()->route('holding-invoices.index')
+            ->with('status', 'Bill moved to holding invoice as '.$held->displayNumber().'.');
     }
 
     public function cancel(Request $request, CustomerInvoice $customerInvoice): RedirectResponse
@@ -452,18 +521,27 @@ class CustomerInvoiceController extends Controller
             return back()->withInput($request->except('staff_password'))->withErrors($e->errors());
         }
 
-        if ($customerInvoice->fresh()?->is_debit_note) {
+        $paid = $customerInvoice->fresh() ?? $customerInvoice;
+
+        if ($paid->is_debit_note) {
             return redirect()
-                ->route('debit-notes.index')
+                ->route('debit-notes.show', $paid)
                 ->with('status', 'Debit note payment registered. Status is Paid.');
         }
 
-        // New invoice first, then print overlay on that page. Cancel/close removes the
-        // overlay (browsers cannot window.close() a same-tab redirect to print).
+        if ($paid->is_credit_note) {
+            return redirect()
+                ->route('credit-notes.show', $paid)
+                ->with('status', 'Credit note payment registered. Status is Paid.')
+                ->with('print_after_pay_id', $paid->id);
+        }
+
+        // New invoice form + print overlay of the paid bill (same as supplier pay).
+        // Closing browser print preview closes the overlay HTML; Cancel does too.
         return redirect()
-            ->route('customer-invoices.create', ['print_paid' => $customerInvoice->id])
+            ->route($this->createRouteFor($paid))
             ->with('status', 'Payment registered.')
-            ->with('print_after_pay_id', $customerInvoice->id);
+            ->with('print_after_pay_id', $paid->id);
     }
 
     public function print(CustomerInvoice $customerInvoice): View|Response|RedirectResponse
@@ -487,35 +565,15 @@ class CustomerInvoiceController extends Controller
             $customerInvoice->expense_note = $expenseNote === '' ? null : $expenseNote;
         }
 
-        // Printed from the Customer Payments screen (row Print): also show how much of
-        // this bill this payment settled and what is still owed. Plain invoice prints
-        // (F10 from the invoice form) do not pass partner_payment, so they stay unchanged.
-        $paymentContext = null;
-        if (request()->filled('partner_payment')) {
-            $printPayment = PartnerPayment::query()
-                ->with(['lines' => fn ($query) => $query->where('customer_invoice_id', $customerInvoice->id)])
-                ->find((int) request('partner_payment'));
-
-            // Only trust a payment that actually allocates this bill; a hand-edited
-            // ?partner_payment from another invoice must not print foreign amounts.
-            $paidLine = $printPayment?->lines->first();
-
-            if ($paidLine) {
-                $paymentContext = [
-                    'name' => $printPayment->name,
-                    'paid_amount' => round((float) $paidLine->amount_to_pay, 2),
-                    'balance' => round((float) $paidLine->balance_after, 2),
-                ];
-            }
-        }
-
-        // HTML for tests / debugging / browser print preview: ?html=1 (or ?autoprint=1).
-        if (request()->boolean('html') || request()->boolean('noprint') || request()->boolean('autoprint')) {
-            return view('pharmacy.customer-invoices.print', [
-                'invoice' => $customerInvoice,
-                'pdfMode' => false,
-                'paymentContext' => $paymentContext,
-            ]);
+        // HTML for tests / debugging: ?html=1 — default is A4 PDF (browser print preview stays correct).
+        if (request()->boolean('html') || request()->boolean('noprint')) {
+            return response()
+                ->view('pharmacy.customer-invoices.print', [
+                    'invoice' => $customerInvoice,
+                    'pdfMode' => false,
+                ])
+                ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+                ->header('Pragma', 'no-cache');
         }
 
         $html = view('pharmacy.customer-invoices.print', [
@@ -771,10 +829,11 @@ class CustomerInvoiceController extends Controller
                 ->limit(100)
                 ->get(['id', 'medicine_id', 'rack_id', 'batch', 'stock', 'hold_qty', 'mrp', 'exp_date']),
             'holdBills' => CustomerInvoice::query()
+                ->with(['customer:id,name'])
                 ->where('is_holding_invoice', true)
                 ->orderByDesc('id')
                 ->limit(50)
-                ->get(['id', 'invoice_number', 'sequence_name']),
+                ->get(['id', 'invoice_number', 'sequence_name', 'invoice_date', 'pharmacy_customer_id']),
             'packingSlips' => CustomerInvoice::query()
                 ->where('is_packing_invoice', true)
                 ->orderByDesc('id')
@@ -1268,6 +1327,19 @@ class CustomerInvoiceController extends Controller
             (bool) $invoice->is_quotation_invoice => 'quotations.edit',
             (bool) $invoice->is_b2b_invoice => 'b2b-invoices.edit',
             default => 'customer-invoices.edit',
+        };
+    }
+
+    protected function createRouteFor(CustomerInvoice $invoice): string
+    {
+        return match (true) {
+            (bool) $invoice->is_b2b_invoice => 'b2b-invoices.create',
+            (bool) $invoice->is_credit_note => 'credit-notes.create',
+            (bool) $invoice->is_debit_note => 'debit-notes.create',
+            (bool) $invoice->is_quotation_invoice => 'quotations.create',
+            (bool) $invoice->is_packing_invoice => 'packing-slips.create',
+            (bool) $invoice->is_holding_invoice => 'holding-invoices.create',
+            default => 'customer-invoices.create',
         };
     }
 }

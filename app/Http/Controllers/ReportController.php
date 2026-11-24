@@ -693,8 +693,82 @@ class ReportController extends Controller
 
     public function cashbook(Request $request): View
     {
-        $dateFrom = $request->input('from', $request->input('date_from', now()->toDateString()));
-        $dateTo = $request->input('to', $request->input('date_to', now()->toDateString()));
+        if ($request->boolean('print')) {
+            return $this->cashbookPrint($request);
+        }
+
+        $payload = $this->cashbookReportPayload($request);
+
+        return view('pharmacy.reports.cashbook', [
+            'rows' => $payload['rows'],
+            'total' => $payload['total'],
+            'dateFrom' => $payload['date_from'],
+            'dateTo' => $payload['date_to'],
+            'from' => $payload['date_from'],
+            'to' => $payload['date_to'],
+            'paymentMode' => $payload['payment_mode'],
+            'userId' => $payload['user_id'],
+            'users' => User::query()->orderBy('name')->get(['id', 'name']),
+            'print' => false,
+        ]);
+    }
+
+    public function cashbookPrint(Request $request): View|Response
+    {
+        $payload = $this->cashbookReportPayload($request);
+        $userName = $payload['user_id']
+            ? User::query()->whereKey($payload['user_id'])->value('name')
+            : null;
+
+        $viewData = [
+            'rows' => $payload['rows'],
+            'total' => $payload['total'],
+            'dateFrom' => $payload['date_from'],
+            'dateTo' => $payload['date_to'],
+            'paymentMode' => $payload['payment_mode'],
+            'userName' => $userName,
+            'autoPrint' => $request->boolean('print') && ! $request->boolean('noprint'),
+        ];
+
+        if ($request->boolean('html') || $request->boolean('noprint') || $request->boolean('print')) {
+            return view('pharmacy.reports.cashbook-print', [
+                ...$viewData,
+                'pdfMode' => false,
+            ]);
+        }
+
+        return $this->pdfReportResponse('pharmacy.reports.cashbook-print', $viewData, [
+            'page_size' => 'A4',
+            'orientation' => 'Portrait',
+            'margin_top' => '10mm',
+            'margin_bottom' => '10mm',
+            'margin_left' => '10mm',
+            'margin_right' => '10mm',
+            'smart_shrinking' => true,
+            'viewport_size' => '794x1123',
+        ], 'Cashbook.pdf');
+    }
+
+    /**
+     * @return array{
+     *     date_from: string,
+     *     date_to: string,
+     *     payment_mode: string,
+     *     user_id: ?int,
+     *     rows: Collection<int, CustomerInvoice>,
+     *     total: float
+     * }
+     */
+    protected function cashbookReportPayload(Request $request): array
+    {
+        $dateFrom = $this->parseFlexibleDate($request->input('from', $request->input('date_from')))
+            ?? now()->toDateString();
+        $dateTo = $this->parseFlexibleDate($request->input('to', $request->input('date_to')))
+            ?? now()->toDateString();
+        if ($dateFrom > $dateTo) {
+            [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
+        }
+
         $paymentMode = $request->has('payment_mode')
             ? (string) $request->input('payment_mode')
             : 'cash';
@@ -726,23 +800,101 @@ class ReportController extends Controller
         }
 
         $rows = $query->orderBy('invoice_date')->orderBy('invoice_number')->get();
-        $total = (float) $rows->sum('total');
 
-        return view('pharmacy.reports.cashbook', [
+        return [
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'payment_mode' => $paymentMode,
+            'user_id' => $userId,
             'rows' => $rows,
-            'total' => $total,
-            'dateFrom' => $dateFrom,
-            'dateTo' => $dateTo,
-            'from' => $dateFrom,
-            'to' => $dateTo,
-            'paymentMode' => $paymentMode,
-            'userId' => $userId,
-            'users' => User::query()->orderBy('name')->get(['id', 'name']),
-            'print' => $request->boolean('print'),
-        ]);
+            'total' => round((float) $rows->sum('total'), 2),
+        ];
     }
 
     public function customerPayments(Request $request): View
+    {
+        if ($request->boolean('print')) {
+            return $this->customerPaymentsPrint($request);
+        }
+
+        $payload = $this->customerPaymentReportPayload($request);
+
+        return view('pharmacy.reports.customer-payments', [
+            'rows' => $payload['payments'],
+            'printRows' => $payload['print_rows'],
+            'printTotals' => $payload['print_totals'],
+            'total' => $payload['total'],
+            'dateFrom' => $payload['date_from'],
+            'dateTo' => $payload['date_to'],
+            'from' => $payload['date_from'],
+            'to' => $payload['date_to'],
+            'customerId' => $payload['customer_id'],
+            'receiptNumber' => $payload['receipt_number'],
+            'userId' => $payload['user_id'],
+            'customers' => PharmacyCustomer::query()->orderBy('name')->get(['id', 'name', 'place']),
+            'users' => User::query()->orderBy('name')->get(['id', 'name']),
+            'print' => false,
+        ]);
+    }
+
+    public function customerPaymentsPrint(Request $request): View|Response
+    {
+        $payload = $this->customerPaymentReportPayload($request);
+
+        $viewData = [
+            'filters' => [
+                'date_from' => $payload['date_from'],
+                'date_to' => $payload['date_to'],
+            ],
+            'rows' => $payload['print_rows'],
+            'totals' => $payload['print_totals'],
+            'autoPrint' => $request->boolean('print') && ! $request->boolean('noprint'),
+        ];
+
+        // Browser HTML preview only when explicitly requested.
+        // Default Print / PDF path uses landscape PDF so all 14 columns fit completely.
+        if ($request->boolean('html') || $request->boolean('noprint')) {
+            return view('pharmacy.reports.customer-payments-print', [
+                ...$viewData,
+                'pdfMode' => false,
+                'autoPrint' => false,
+            ]);
+        }
+
+        if ($request->boolean('print')) {
+            return view('pharmacy.reports.customer-payments-print', [
+                ...$viewData,
+                'pdfMode' => false,
+                'autoPrint' => true,
+            ]);
+        }
+
+        return $this->pdfReportResponse('pharmacy.reports.customer-payments-print', $viewData, [
+            'page_size' => 'A4',
+            'orientation' => 'Landscape',
+            'margin_top' => '8mm',
+            'margin_bottom' => '8mm',
+            'margin_left' => '6mm',
+            'margin_right' => '6mm',
+            'smart_shrinking' => true,
+            'viewport_size' => '1400x900',
+        ], 'customer-payment-report.pdf');
+    }
+
+    /**
+     * @return array{
+     *     date_from: string,
+     *     date_to: string,
+     *     customer_id: ?int,
+     *     receipt_number: string,
+     *     user_id: ?int,
+     *     payments: Collection<int, PartnerPayment>,
+     *     total: float,
+     *     print_rows: list<array<string, mixed>>,
+     *     print_totals: array<string, float>
+     * }
+     */
+    protected function customerPaymentReportPayload(Request $request): array
     {
         $dateFrom = $this->parseFlexibleDate($request->input('from', $request->input('date_from')))
             ?? now()->startOfMonth()->toDateString();
@@ -760,7 +912,7 @@ class ReportController extends Controller
             : null;
 
         $query = PartnerPayment::query()
-            ->with(['customer', 'lines'])
+            ->with(['customer', 'responsiblePerson', 'lines'])
             ->whereDate('date', '>=', $dateFrom)
             ->whereDate('date', '<=', $dateTo)
             ->where('state', '!=', 'cancelled');
@@ -775,22 +927,128 @@ class ReportController extends Controller
             $query->where('validated_by', $userName);
         }
 
-        $rows = $query->orderBy('date')->orderBy('name')->get();
-        $total = (float) $rows->sum('received_amount');
+        $payments = $query->orderBy('date')->orderBy('name')->get();
+        $printRows = $this->customerPaymentPrintRows($payments);
+        $printTotals = [
+            'credit' => round((float) collect($printRows)->sum('credit'), 2),
+            'cash' => round((float) collect($printRows)->sum('cash'), 2),
+            'upi' => round((float) collect($printRows)->sum('upi'), 2),
+            'cheque' => round((float) collect($printRows)->sum('cheque'), 2),
+            'card' => round((float) collect($printRows)->sum('card'), 2),
+            'total_bill_amount' => round((float) collect($printRows)->sum('total_bill_amount'), 2),
+            'paid_amount' => round((float) collect($printRows)->sum('paid_amount'), 2),
+        ];
 
-        return view('pharmacy.reports.customer-payments', [
-            'rows' => $rows,
-            'total' => $total,
-            'dateFrom' => $dateFrom,
-            'dateTo' => $dateTo,
-            'from' => $dateFrom,
-            'to' => $dateTo,
-            'customerId' => $customerId,
-            'receiptNumber' => $receiptNumber,
-            'userId' => $userId,
-            'customers' => PharmacyCustomer::query()->orderBy('name')->get(['id', 'name', 'place']),
-            'users' => User::query()->orderBy('name')->get(['id', 'name']),
-            'print' => $request->boolean('print'),
-        ]);
+        return [
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'customer_id' => $customerId,
+            'receipt_number' => $receiptNumber,
+            'user_id' => $userId,
+            'payments' => $payments,
+            'total' => round((float) $payments->sum('received_amount'), 2),
+            'print_rows' => $printRows,
+            'print_totals' => $printTotals,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, PartnerPayment>  $payments
+     * @return list<array<string, mixed>>
+     */
+    protected function customerPaymentPrintRows(Collection $payments): array
+    {
+        $rows = [];
+
+        foreach ($payments as $payment) {
+            $mode = strtolower((string) ($payment->payment_mode ?? ''));
+            $customerName = trim(($payment->customer?->name ?? '—').($payment->customer?->place ? ', '.$payment->customer->place : ''));
+            $responsible = $payment->responsiblePerson?->name ?: '—';
+            $user = $payment->validated_by ?: '—';
+            $dateLabel = optional($payment->date)->format('d/m/Y') ?: '';
+            $selectedLines = $payment->lines
+                ->filter(fn ($line) => (bool) ($line->selected ?? true) || (float) ($line->amount_to_pay ?? 0) > 0)
+                ->values();
+
+            if ($selectedLines->isEmpty()) {
+                $paid = round((float) ($payment->received_amount ?? 0), 2);
+                $rows[] = $this->customerPaymentPrintRow(
+                    date: $dateLabel,
+                    receiptNo: (string) $payment->name,
+                    user: $user,
+                    customerName: $customerName,
+                    responsible: $responsible,
+                    billNumber: '',
+                    mode: $mode,
+                    modeAmount: $paid,
+                    totalBillAmount: 0.0,
+                    paidAmount: $paid,
+                );
+
+                continue;
+            }
+
+            foreach ($selectedLines as $line) {
+                $paid = round((float) ($line->amount_to_pay ?? 0), 2);
+                $billTotal = round((float) ($line->total ?? 0), 2);
+                $rows[] = $this->customerPaymentPrintRow(
+                    date: $dateLabel,
+                    receiptNo: (string) $payment->name,
+                    user: $user,
+                    customerName: $customerName,
+                    responsible: $responsible,
+                    billNumber: (string) ($line->invoice_number ?: ''),
+                    mode: $mode,
+                    modeAmount: $paid,
+                    totalBillAmount: $billTotal,
+                    paidAmount: $paid,
+                );
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function customerPaymentPrintRow(
+        string $date,
+        string $receiptNo,
+        string $user,
+        string $customerName,
+        string $responsible,
+        string $billNumber,
+        string $mode,
+        float $modeAmount,
+        float $totalBillAmount,
+        float $paidAmount,
+    ): array {
+        $modes = [
+            'credit' => 0.0,
+            'cash' => 0.0,
+            'upi' => 0.0,
+            'cheque' => 0.0,
+            'card' => 0.0,
+        ];
+        if (array_key_exists($mode, $modes)) {
+            $modes[$mode] = $modeAmount;
+        }
+
+        return [
+            'date' => $date,
+            'receipt_no' => $receiptNo,
+            'user' => $user,
+            'customer_name' => $customerName,
+            'responsible' => $responsible,
+            'bill_number' => $billNumber,
+            'credit' => $modes['credit'],
+            'cash' => $modes['cash'],
+            'upi' => $modes['upi'],
+            'cheque' => $modes['cheque'],
+            'card' => $modes['card'],
+            'total_bill_amount' => $totalBillAmount,
+            'paid_amount' => $paidAmount,
+        ];
     }
 }

@@ -149,12 +149,18 @@ class PharmacyMasterOptions
         return Cache::remember('pharmacy.masters.responsibles', self::TTL_SECONDS, fn () => PharmacyResponsible::query()->orderBy('name')->get(['id', 'name']));
     }
 
+    public static function forgetCustomers(): void
+    {
+        Cache::forget('pharmacy.masters.customers.basic');
+    }
+
     public static function forgetAll(): void
     {
+        self::forgetCustomers();
+
         foreach ([
             'pharmacy.masters.medicines.sellable',
             'pharmacy.masters.medicines.purchasable',
-            'pharmacy.masters.customers.basic',
             'pharmacy.masters.suppliers.basic',
             'pharmacy.masters.potencies',
             'pharmacy.masters.packings',

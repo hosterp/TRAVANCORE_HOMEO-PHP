@@ -51,7 +51,9 @@ class PurchaseSalesDetailsPageTest extends TestCase
         $response->assertSee('From Date');
         $response->assertSee('To Date');
         $response->assertSee('Delivery Date (Invoices Only)');
-        $response->assertSee('placeholder="dd/mm/yyyy"', false);
+        $response->assertSee('placeholder="DD/MM/YYYY"', false);
+        $response->assertSee('rpt-date-input', false);
+        $response->assertSee('report-date-picker.js', false);
         $response->assertSee('Type to filter…');
         $response->assertSee('list="psd-supplier-options"', false);
         $response->assertSee('list="psd-product-options"', false);

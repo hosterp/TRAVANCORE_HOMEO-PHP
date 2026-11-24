@@ -40,6 +40,7 @@ use App\Http\Controllers\Pharmacy\GstTaxReportController;
 use App\Http\Controllers\Pharmacy\HoldingInvoiceController;
 use App\Http\Controllers\Pharmacy\InvoiceHistoryController;
 use App\Http\Controllers\Pharmacy\MonthlyAttendanceReportController;
+use App\Http\Controllers\Pharmacy\NetAmountReportController;
 use App\Http\Controllers\Pharmacy\PackingSlipController;
 use App\Http\Controllers\Pharmacy\ProductSearchController;
 use App\Http\Controllers\Pharmacy\PurchaseOrderController;
@@ -259,6 +260,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/sales/excel', [SalesReportController::class, 'excel'])->name('reports.sales.excel');
     Route::get('/reports/sales/pdf', [SalesReportController::class, 'pdf'])->name('reports.sales.pdf');
     Route::get('/reports/sales/csv', [SalesReportController::class, 'csv'])->name('reports.sales.csv');
+    Route::get('/reports/net-amount', [NetAmountReportController::class, 'index'])->name('reports.net-amount');
+    Route::get('/reports/net-amount/{bucket}', [NetAmountReportController::class, 'details'])
+        ->whereIn('bucket', ['you_gave', 'you_got'])
+        ->name('reports.net-amount.details');
     Route::get('/reports/expense-book', [ReportController::class, 'expenseBook'])->name('reports.expense-book');
     Route::get('/reports/expense-types', [ReportController::class, 'expenseTypes'])->name('reports.expense-types');
     Route::get('/reports/customer-invoices', [ReportController::class, 'customerInvoices'])->name('reports.customer-invoices');
@@ -273,7 +278,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/purchase/print', [ReportController::class, 'purchasePrint'])->name('reports.purchase.print');
     Route::get('/reports/purchase/excel', [ReportController::class, 'purchaseExcel'])->name('reports.purchase.excel');
     Route::get('/reports/cashbook', [ReportController::class, 'cashbook'])->name('reports.cashbook');
+    Route::get('/reports/cashbook/print', [ReportController::class, 'cashbookPrint'])->name('reports.cashbook.print');
     Route::get('/reports/customer-payments', [ReportController::class, 'customerPayments'])->name('reports.customer-payments');
+    Route::get('/reports/customer-payments/print', [ReportController::class, 'customerPaymentsPrint'])->name('reports.customer-payments.print');
 
     Route::get('/invoice-history', [InvoiceHistoryController::class, 'index'])->name('invoice-history.index');
     Route::get('/invoice-history/open', [InvoiceHistoryController::class, 'open'])->name('invoice-history.open');

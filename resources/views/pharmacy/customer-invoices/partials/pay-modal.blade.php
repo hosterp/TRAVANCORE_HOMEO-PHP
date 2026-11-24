@@ -1,8 +1,10 @@
 @php
+    // Credit notes store signed (negative) totals/balances; Pay always uses absolute amount.
     $payAmount = (float) ($invoice->balance ?? 0);
-    if ($payAmount <= 0) {
+    if (abs($payAmount) < 0.01) {
         $payAmount = (float) ($invoice->total ?? 0);
     }
+    $payAmount = abs($payAmount);
     $payDate = now()->format('Y-m-d');
     $payRef = $invoice->displayNumber();
     $defaultMode = in_array((string) $invoice->payment_mode, ['cash', 'credit', 'upi', 'card', 'cheque'], true)
@@ -104,12 +106,14 @@
         if (balanceEl) {
             amount = money(balanceEl.value);
         }
-        if (amount <= 0 && totalEl) {
+        // Credit notes show negative balance/total — treat near-zero as empty, then take abs.
+        if (Math.abs(amount) < 0.01 && totalEl) {
             amount = money(totalEl.value);
         }
-        if (amount <= 0 && amountEl) {
+        if (Math.abs(amount) < 0.01 && amountEl) {
             amount = money(amountEl.value);
         }
+        amount = Math.abs(amount);
         if (amountEl) {
             amountEl.value = amount.toFixed(2);
         }
@@ -120,6 +124,11 @@
     }
 
     function openPasswordWizard() {
+        // Credit bills cannot open F12 / Pay without a responsible person.
+        if (typeof window.pharmacyValidateResponsibleForCredit === 'function'
+            && ! window.pharmacyValidateResponsibleForCredit()) {
+            return false;
+        }
         var amount = syncPayAmountFromInvoice();
         if (amount < 0.01) {
             window.alert('Add products and save before paying this bill.');
@@ -162,6 +171,11 @@
     }
 
     function submitWithPassword() {
+        if (typeof window.pharmacyValidateResponsibleForCredit === 'function'
+            && ! window.pharmacyValidateResponsibleForCredit()) {
+            closePasswordWizard();
+            return;
+        }
         var password = staffPasswordEl ? String(staffPasswordEl.value || '').trim() : '';
         if (!password) {
             if (staffPasswordEl) {
@@ -252,7 +266,11 @@
             return false;
         }
         if (typeof window.openPharmacyPrintOverlay === 'function') {
-            return !!window.openPharmacyPrintOverlay(path, { autoPrint: true });
+            // Same as F10 / Print Invoice: open preview of this invoice (no auto system print).
+            return !!window.openPharmacyPrintOverlay(path, {
+                autoPrint: false,
+                skipExpenseAppend: false
+            });
         }
         if (printBtn && printBtn.href) {
             window.location.assign(printBtn.href);

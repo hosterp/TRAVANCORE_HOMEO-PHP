@@ -36,8 +36,12 @@
     .pharmacy-main:has(.invoice-form-page) {
         max-width: none !important;
         width: 100% !important;
-        padding: 0.85rem 1.25rem 1.5rem !important;
+        padding: 0.75rem 1.1rem 1.5rem !important;
         box-sizing: border-box !important;
+        background:
+            url("{{ asset('images/supplier-invoice/leaves.svg') }}") right -20px top -10px / 340px no-repeat,
+            url("{{ asset('images/supplier-invoice/leaves.svg') }}") left -50px bottom -30px / 300px no-repeat,
+            linear-gradient(180deg, #f7fbf8 0%, #f3f6f4 100%) !important;
     }
     .invoice-form-page {
         max-width: none !important;
@@ -46,11 +50,210 @@
         padding-left: 0 !important;
         padding-right: 0 !important;
         box-sizing: border-box !important;
+        --si-green: #1a8a34;
+        --si-green-2: #2d8a39;
+        --si-mint: #e8f5e9;
+        --si-mint-2: #dcfce7;
+        --si-ink: #1e293b;
+        --si-muted: #64748b;
+        --si-border: #e2e8f0;
+        --si-card-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+        font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+        color: var(--si-ink);
     }
     .invoice-form-page .form-panel {
         overflow: visible !important;
-        padding: 1.1rem 1.35rem 1.25rem !important;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
         box-sizing: border-box !important;
+    }
+    .invoice-form-page .cci-topbar {
+        display: flex !important;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.85rem 1.25rem;
+        margin-bottom: 1rem;
+        grid-template-columns: none !important;
+    }
+    .invoice-form-page .cci-topbar-left {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 0.75rem 1rem;
+        min-width: 0;
+        flex: 1 1 18rem;
+    }
+    .invoice-form-page .cci-topbar-right {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0.55rem;
+        margin-left: auto;
+        min-width: 0;
+    }
+    .invoice-form-page .cci-status {
+        justify-content: flex-end !important;
+    }
+    .invoice-form-page .cci-actions {
+        justify-content: flex-end !important;
+    }
+    .invoice-form-page .cci-title-block {
+        text-align: left !important;
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .invoice-form-page .cci-title {
+        margin: 0 !important;
+        color: var(--si-ink) !important;
+        font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif !important;
+        font-size: 1.7rem !important;
+        font-style: normal !important;
+        font-weight: 800 !important;
+        letter-spacing: -0.025em !important;
+        line-height: 1.15 !important;
+        text-transform: none !important;
+    }
+    .invoice-form-page .cci-meta-chips {
+        justify-content: flex-start !important;
+    }
+    .invoice-form-page .cci-status-pill.is-active {
+        background: var(--si-mint) !important;
+        border-color: #a7f3d0 !important;
+        color: var(--si-green-2) !important;
+    }
+    .invoice-form-page .cci-chip,
+    .invoice-form-page .cci-chip-date input[type="date"] {
+        border-color: #86efac !important;
+        background: #fff !important;
+        color: #14532d !important;
+    }
+    .invoice-form-page .cci-back-btn {
+        background: #fff !important;
+        color: #1e3a5f !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 10px !important;
+        padding: 0.4rem 0.85rem !important;
+        font-weight: 700 !important;
+        align-self: flex-start;
+    }
+    .invoice-form-page .cci-back-btn:hover {
+        background: #f8fafc !important;
+        border-color: #94a3b8 !important;
+        color: #1e3a5f !important;
+    }
+    .invoice-form-page .cci-actions .btn-primary {
+        background: linear-gradient(180deg, #2ea043 0%, var(--si-green) 100%) !important;
+        border-color: #178a2f !important;
+        color: #fff !important;
+        border-radius: 10px !important;
+        box-shadow: 0 6px 14px rgba(26, 138, 52, 0.28) !important;
+    }
+    .invoice-form-page .cci-actions .btn-secondary,
+    .invoice-form-page .cci-actions .btn-ghost {
+        border-radius: 10px !important;
+        background: #fff !important;
+        border: 1px solid #cbd5e1 !important;
+        color: #1e3a5f !important;
+    }
+    .invoice-form-page .cci-actions .btn-danger {
+        border-radius: 10px !important;
+        background: #fff !important;
+        border: 1px solid #fecaca !important;
+        color: #b91c1c !important;
+    }
+    .invoice-form-page .cci-card {
+        background: #fff;
+        border: 1px solid #e8eee9;
+        border-radius: 14px;
+        box-shadow: var(--si-card-shadow);
+        margin-bottom: 0.9rem;
+        overflow: visible;
+    }
+    .invoice-form-page .cci-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.72rem 1rem;
+        background:
+            url("{{ asset('images/supplier-invoice/leaves.svg') }}") right -18px center / 120px no-repeat,
+            linear-gradient(180deg, #eef9f0 0%, #e5f5e8 100%);
+        border-bottom: 1px solid #d7eedb;
+        border-radius: 14px 14px 0 0;
+    }
+    .invoice-form-page .cci-card-title {
+        margin: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        font-size: 0.98rem;
+        font-weight: 800;
+        color: #14532d;
+    }
+    .invoice-form-page .cci-card-title i { color: var(--si-green-2); }
+    .invoice-form-page .cci-card-body {
+        padding: 0.95rem 1rem 1.1rem;
+    }
+    .invoice-form-page .cci-card-body .invoice-header-table {
+        margin: 0;
+    }
+    .invoice-form-page .invoice-header-label {
+        background: #f7fbf8 !important;
+        color: #0f2744 !important;
+        border-color: #d7eedb !important;
+    }
+    .invoice-form-page .invoice-header-table td {
+        border-color: #d7eedb !important;
+    }
+    .invoice-form-page .cci-credit-banner {
+        border-color: #a7f3d0 !important;
+        background: var(--si-mint) !important;
+    }
+    .invoice-form-page .cci-credit-banner-meta strong {
+        color: var(--si-green-2) !important;
+    }
+    .invoice-form-page .cci-lines-toolbar {
+        margin-bottom: 0.65rem;
+    }
+    .invoice-form-page .cci-add-line {
+        color: var(--si-green) !important;
+        font-weight: 700 !important;
+    }
+    .invoice-form-page .cci-summary-row {
+        gap: 0.9rem;
+    }
+    .invoice-form-page .cci-summary-table {
+        background: #fff;
+        border: 1px solid #e8eee9;
+        border-radius: 14px;
+        box-shadow: var(--si-card-shadow);
+        padding: 0.75rem 0.85rem;
+        overflow: hidden;
+    }
+    .invoice-form-page .cci-summary-label {
+        color: #0f2744 !important;
+        font-weight: 700 !important;
+    }
+    .invoice-form-page .cci-summary-table input,
+    .invoice-form-page .cci-summary-table select {
+        border-radius: 10px !important;
+        border-color: #d0d7e2 !important;
+    }
+    .invoice-form-page .cci-summary-table input:focus,
+    .invoice-form-page .cci-summary-table select:focus,
+    .invoice-form-page .invoice-header-value input:focus,
+    .invoice-form-page .invoice-header-value select:focus {
+        outline: none !important;
+        border-color: var(--si-green) !important;
+        box-shadow: 0 0 0 3px rgba(26, 138, 52, 0.2) !important;
+    }
+    .invoice-form-page .invoice-lines-table td:nth-child(-n+8) input,
+    .invoice-form-page .invoice-lines-table td:nth-child(-n+8) select,
+    .invoice-form-page .invoice-lines-table td:nth-child(-n+8) .js-master-combobox-search {
+        background: #f0fdf4 !important;
     }
     .invoice-form-page .table-scroll {
         overflow-x: auto !important;
@@ -608,7 +811,7 @@
     .invoice-form.is-paid-readonly .cash-credit-invoice input:not([type="hidden"]),
     .invoice-form.is-paid-readonly .cash-credit-invoice select,
     .invoice-form.is-paid-readonly .cash-credit-invoice textarea,
-    .invoice-form.is-paid-readonly .cash-credit-invoice button:not(.js-open-cancel-wizard):not(#btn-print-invoice):not(.cci-back-btn),
+    .invoice-form.is-paid-readonly .cash-credit-invoice button:not(.js-open-cancel-wizard):not(#btn-print-invoice):not(#btn-holding-import-to-invoice):not(.js-open-holding-import-wizard):not(.cci-back-btn),
     .invoice-form.is-paid-readonly .cash-credit-invoice .cci-add-line,
     .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-stock-wizard,
     .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-qr-scan,
@@ -620,9 +823,23 @@
     .invoice-form.is-paid-readonly .cash-credit-invoice .cci-back-btn,
     .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-cancel-wizard,
     .invoice-form.is-paid-readonly .cash-credit-invoice #btn-print-invoice,
+    .invoice-form.is-paid-readonly .cash-credit-invoice #btn-holding-import-to-invoice,
+    .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-holding-import-wizard,
     .invoice-form.is-paid-readonly .cash-credit-invoice a.btn-primary[href] {
         pointer-events: auto !important;
         opacity: 1;
+    }
+    /* Holding bills: keep line values fully readable while header actions stay locked. */
+    .invoice-form.is-paid-readonly[data-is-holding="1"] .invoice-lines-table input:not([type="hidden"]),
+    .invoice-form.is-paid-readonly[data-is-holding="1"] .invoice-lines-table select,
+    .invoice-form.is-paid-readonly[data-is-holding="1"] .invoice-lines-table textarea {
+        opacity: 1 !important;
+    }
+    /* Holding bills: expense stays editable so F10 print can include it. */
+    .invoice-form.is-paid-readonly[data-is-holding="1"] #invoice-expense-amt,
+    .invoice-form.is-paid-readonly[data-is-holding="1"] #invoice-expense-note {
+        pointer-events: auto !important;
+        opacity: 1 !important;
     }
 </style>
 @endpush
@@ -664,10 +881,25 @@
     // After move-to-holding / open holding: lock form like paid (client NF-CI-14 / H-11 / H-17).
     $isMovedToHolding = $invoiceState === 'moved_to_holding'
         || ($isPackingForm && $invoiceState === 'moved');
+    $isHoldingRoute = $prefix === 'holding-invoices';
     $isOpenHoldingReadonly = $isHoldingForm
         && ! $isPaidInvoice
         && in_array($invoiceState, ['open', 'holding', 'posted'], true);
-    $isFormReadonly = $isPaidInvoice || $isMovedToHolding || $isOpenHoldingReadonly;
+    // Customer-invoice record stays locked after move; holding page stays usable for lines + Import.
+    $isCustomerMovedReadonly = $isMovedToHolding && ! $isHoldingRoute;
+    $isFormReadonly = $isPaidInvoice || $isCustomerMovedReadonly || $isOpenHoldingReadonly;
+    $hideMutatingHeaderActions = $isFormReadonly || ($isHoldingRoute && $isMovedToHolding);
+    // Import/Print stay on the holding route only; hide them on customer-invoice edit of the same record.
+    $canImportHoldingToInvoice = $isHoldingRoute
+        && $invoice->exists
+        && $invoiceState !== 'cancelled'
+        && $invoiceState !== 'moved'
+        && (bool) ($invoice->holding_is_open ?? true);
+    // Paid invoices still allow print preview (F10 / after-pay Cancel → same existing invoice).
+    $canPrintInvoice = $invoice->exists
+        && ! $isQuotationForm
+        && $invoiceState !== 'cancelled'
+        && ($isHoldingRoute || ! $isFormReadonly || $isPaidInvoice);
     // Use denormalized credit columns for the full catalog (avoids 2 SUM queries × every customer).
     // Live effectiveCreditUsed() only for the selected customer so the banner can exclude this invoice.
     $customersCatalog = ($customers ?? collect())
@@ -747,90 +979,49 @@
     >
         @csrf
         @if ($invoice->exists) @method('PUT') @endif
+        <input type="hidden" name="nav_after_save" id="cci-nav-after-save" value="">
 
         <div class="list-panel form-panel cash-credit-invoice">
             <div class="cci-topbar">
-                <div class="cci-status">
+                <div class="cci-topbar-left">
                     <a
                         class="btn-ghost cci-back-btn"
                         id="cci-focus-back"
                         href="{{ route($prefix.'.index') }}"
                         title="Back to invoice list"
                     >Back</a>
-                    @if ($isReturnNoteForm)
-                        <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                        <span class="cci-status-pill {{ $invoiceState === 'posted' ? 'is-active' : '' }}">Posted</span>
-                        <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
-                    @elseif ($isPackingForm)
-                        <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                        <span class="cci-status-pill {{ ($packingIsOpen || in_array($invoiceState, ['open', 'posted', 'paid'], true)) && ! in_array($invoiceState, ['moved_to_holding', 'cancelled'], true) ? 'is-active' : '' }}">Open</span>
-                        @if ($invoiceState === 'moved_to_holding')
-                            <span class="cci-status-pill is-active">Import from packing slip</span>
-                        @endif
-                        <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
-                    @elseif ($isQuotationForm)
-                        <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                        <span class="cci-status-pill {{ $quotationIsOpen || in_array($invoiceState, ['open', 'posted', 'paid'], true) ? 'is-active' : '' }}">Open</span>
-                        @if ($invoiceState === 'cancelled')
-                            <span class="cci-status-pill is-active">Cancelled</span>
-                        @endif
-                    @elseif ($isHoldingForm)
-                        <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                        <span class="cci-status-pill {{ in_array($invoiceState, ['holding', 'open', 'moved_to_holding'], true) || (($invoice->holding_is_open ?? false) && $invoiceState !== 'moved') ? 'is-active' : '' }}">Open</span>
-                        @if ($invoiceState === 'moved')
-                            <span class="cci-status-pill is-active">Moved to Customer Invoice</span>
-                        @endif
-                        <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
-                    @else
-                        <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
-                        <span class="cci-status-pill {{ $invoiceState === 'holding' ? 'is-active' : '' }}">Hold</span>
-                        <span class="cci-status-pill {{ in_array($invoiceState, ['open', 'posted'], true) && ! $isPaidInvoice ? 'is-active' : '' }}">Open</span>
-                        @if ($invoiceState === 'moved_to_holding')
-                            <span class="cci-status-pill is-active">
-                                @if ($isCreditNoteForm)
-                                    Move from credit note
-                                @elseif ($isPackingForm)
-                                    Import from packing slip
-                                @else
-                                    Move to Holding Invoice
-                                @endif
-                            </span>
-                        @endif
-                        <span class="cci-status-pill {{ $isPaidInvoice ? 'is-active' : '' }}">Paid</span>
-                        <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
-                    @endif
-                </div>
-                <div class="cci-title-block">
-                    <div class="cci-title">
-                        @if ($isQuotationForm)
-                            QUOTATION
-                        @elseif ($isDebitNoteForm)
-                            DEBIT NOTE
-                        @elseif ($isCreditNoteForm)
-                            CREDIT NOTE
-                        @elseif ($isPackingForm)
-                            PACKING SLIP
-                        @elseif ($isHoldingForm)
-                            HOLDING INVOICE
-                        @elseif ($isB2bForm)
-                            B2B TAX INVOICE
-                        @else
-                            CASH/CREDIT TAX INVOICE
-                        @endif
-                    </div>
-                    <div class="cci-meta-chips">
-                        <span class="cci-chip">{{ $invoice->exists ? $invoice->displayNumber() : 'NEW' }}</span>
-                        @unless ($isDebitNoteForm)
-                            <label class="cci-chip cci-chip-date">
-                                <input type="date" name="invoice_date" value="{{ $invoiceDateValue }}">
-                            </label>
-                        @endunless
+                    <div class="cci-title-block">
+                        <div class="cci-title">
+                            @if ($isQuotationForm)
+                                QUOTATION
+                            @elseif ($isDebitNoteForm)
+                                DEBIT NOTE
+                            @elseif ($isCreditNoteForm)
+                                CREDIT NOTE
+                            @elseif ($isPackingForm)
+                                PACKING SLIP
+                            @elseif ($isHoldingForm)
+                                HOLDING INVOICE
+                            @elseif ($isB2bForm)
+                                B2B TAX INVOICE
+                            @else
+                                CASH/CREDIT TAX INVOICE
+                            @endif
+                        </div>
+                        <div class="cci-meta-chips">
+                            <span class="cci-chip">{{ $invoice->exists ? $invoice->displayNumber() : 'NEW' }}</span>
+                            @unless ($isDebitNoteForm)
+                                <label class="cci-chip cci-chip-date">
+                                    <input type="date" name="invoice_date" value="{{ $invoiceDateValue }}">
+                                </label>
+                            @endunless
+                        </div>
                     </div>
                 </div>
                 @php
                     // Holding: no Pay — F12 saves + staff password (NF-H-7). Packing F12 = save then print (NF-P-6).
                     $canPayInvoice = $invoice->exists
-                        && ! $isFormReadonly
+                        && ! $hideMutatingHeaderActions
                         && ! $isCreditNoteForm
                         && ! $isQuotationForm
                         && ! $isPackingForm
@@ -838,31 +1029,77 @@
                         && in_array($invoiceState, ['draft', 'holding', 'posted'], true)
                         && ($invoice->payment_state ?? '') !== 'paid';
                     $canVerifyInvoice = $invoice->exists
-                        && ! $isFormReadonly
+                        && ! $hideMutatingHeaderActions
                         && in_array($invoiceState, ['draft', 'holding'], true)
                         && ! $isPackingForm
                         && ! $isReturnNoteForm
                         && ! $isQuotationForm;
                 @endphp
-                <div class="cci-actions">
+                <div class="cci-topbar-right">
+                    <div class="cci-status">
+                        @if ($isReturnNoteForm)
+                            <span class="cci-status-pill {{ $invoiceState === 'draft' && ! $isPaidInvoice ? 'is-active' : '' }}">Draft</span>
+                            <span class="cci-status-pill {{ in_array($invoiceState, ['posted', 'open'], true) && ! $isPaidInvoice ? 'is-active' : '' }}">Posted</span>
+                            <span class="cci-status-pill {{ $isPaidInvoice ? 'is-active' : '' }}">Paid</span>
+                            <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
+                        @elseif ($isPackingForm)
+                            <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                            <span class="cci-status-pill {{ ($packingIsOpen || in_array($invoiceState, ['open', 'posted', 'paid'], true)) && ! in_array($invoiceState, ['moved_to_holding', 'cancelled'], true) ? 'is-active' : '' }}">Open</span>
+                            @if ($invoiceState === 'moved_to_holding')
+                                <span class="cci-status-pill is-active">Import from packing slip</span>
+                            @endif
+                            <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
+                        @elseif ($isQuotationForm)
+                            <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                            <span class="cci-status-pill {{ $quotationIsOpen || in_array($invoiceState, ['open', 'posted', 'paid'], true) ? 'is-active' : '' }}">Open</span>
+                            @if ($invoiceState === 'cancelled')
+                                <span class="cci-status-pill is-active">Cancelled</span>
+                            @endif
+                        @elseif ($isHoldingForm)
+                            <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                            <span class="cci-status-pill {{ in_array($invoiceState, ['holding', 'open'], true) || (($invoice->holding_is_open ?? false) && ! in_array($invoiceState, ['moved', 'moved_to_holding', 'cancelled'], true)) ? 'is-active' : '' }}">Open</span>
+                            @if ($invoiceState === 'moved_to_holding')
+                                <span class="cci-status-pill is-active">
+                                    {{ ! empty($invoice->is_packing_invoice) ? 'Import from packing slip' : 'Imported from Customer Invoice' }}
+                                </span>
+                            @endif
+                            @if ($invoiceState === 'moved')
+                                <span class="cci-status-pill is-active">Moved to Customer Invoice</span>
+                            @endif
+                            <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
+                        @else
+                            <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
+                            <span class="cci-status-pill {{ $invoiceState === 'holding' ? 'is-active' : '' }}">Hold</span>
+                            <span class="cci-status-pill {{ in_array($invoiceState, ['open', 'posted'], true) && ! $isPaidInvoice ? 'is-active' : '' }}">Open</span>
+                            @if ($invoiceState === 'moved_to_holding')
+                                <span class="cci-status-pill is-active">
+                                    @if ($isCreditNoteForm)
+                                        Move from credit note
+                                    @elseif ($isPackingForm)
+                                        Import from packing slip
+                                    @elseif ($isHoldingRoute)
+                                        Imported from Customer Invoice
+                                    @else
+                                        Move to Holding Invoice
+                                    @endif
+                                </span>
+                            @endif
+                            <span class="cci-status-pill {{ $isPaidInvoice ? 'is-active' : '' }}">Paid</span>
+                            <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
+                        @endif
+                    </div>
+                    <div class="cci-actions">
                     <a class="btn-primary" href="{{ route($prefix.'.create') }}">New</a>
                     @if ($canPayInvoice)
                         <button type="button" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Open payment password (F12), then print after pay">Pay (F12)</button>
                     @endif
-                    @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $isFormReadonly)
+                    @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
                     @endif
-                    @if ($invoiceState !== 'cancelled' && ! $isFormReadonly)
+                    @if ($invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
                         <button class="btn-primary" type="submit" id="btn-save-invoice" @if ($isHoldingForm) title="Save holding bill (F12 opens staff password)" @endif>Save</button>
                     @endif
-                    @if (
-                        $isHoldingForm
-                        && $invoice->exists
-                        && ! $isMovedToHolding
-                        && $invoiceState !== 'cancelled'
-                        && $invoiceState !== 'moved'
-                        && (bool) ($invoice->holding_is_open ?? true)
-                    )
+                    @if ($canImportHoldingToInvoice)
                         <button
                             type="button"
                             class="btn-primary js-open-holding-import-wizard"
@@ -894,36 +1131,19 @@
                         <button type="button" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice-cn" title="Open payment password (F12), then print after pay">Pay (F12)</button>
                     @endif
                     @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding'], true) && ! $invoice->is_holding_invoice && ! $isQuotationForm && ! $isDebitNoteForm && ! $isFormReadonly)
-                        {{-- Save first (open_hold) so unsaved lines are kept, then password wizard opens. --}}
+                        {{-- Same as Pay: open staff password first, then save + park via hold_after_save. --}}
                         <button
-                            type="submit"
-                            name="open_hold"
-                            value="1"
-                            class="btn-secondary"
+                            type="button"
+                            class="btn-secondary js-open-hold-wizard"
                             id="btn-hold-invoice"
-                            title="Save this bill, then confirm staff password to move it to holding"
+                            title="Confirm staff password, then move this bill to holding"
                         >
                             {{ $isPackingForm || $isCreditNoteForm ? 'Save As Hold Bill' : 'Save As Holding Invoice' }}
                         </button>
                         <button type="button" class="js-open-hold-wizard" id="btn-hold-invoice-wizard" hidden aria-hidden="true" tabindex="-1"></button>
                     @endif
-                    @if ($isCreditNoteForm && $invoice->exists && $invoiceState === 'draft' && ! $isFormReadonly)
-                        <button
-                            type="button"
-                            class="btn-primary js-open-credit-post-wizard"
-                            id="btn-credit-post-invoice"
-                            title="Confirm staff password to post this credit note (F12)"
-                        >Post (F12)</button>
-                    @endif
-                    @if ($isDebitNoteForm && $invoice->exists && $invoiceState === 'draft' && ! $isFormReadonly)
-                        <button
-                            type="button"
-                            class="btn-primary js-open-debit-post-wizard"
-                            id="btn-debit-post-invoice"
-                            title="Confirm staff password to post this debit note (F12)"
-                        >Post (F12)</button>
-                    @endif
-                    @if ($invoice->exists && ! $isQuotationForm && ! $isFormReadonly)
+                    {{-- Credit notes: Pay only (no Post) — same as debit notes. --}}
+                    @if ($canPrintInvoice)
                         <a
                             class="btn-secondary"
                             id="btn-print-invoice"
@@ -935,6 +1155,7 @@
                     @if ($canVerifyInvoice)
                         <button type="button" class="btn-primary js-open-verify-wizard" id="btn-verify-invoice">Verify</button>
                     @endif
+                    </div>
                 </div>
             </div>
 
@@ -944,6 +1165,11 @@
                     'debitNoteSourceInvoices' => $supplierInvoices ?? collect(),
                 ])
             @else
+            <section class="cci-card cci-customer-card">
+                <div class="cci-card-head">
+                    <h2 class="cci-card-title"><i class="fa fa-user" aria-hidden="true"></i> Customer Information</h2>
+                </div>
+                <div class="cci-card-body">
             {{-- Credit note: Customer (+ Doctor). Else: Customer / Doctor bill header. --}}
             <table class="invoice-header-table">
                 <colgroup>
@@ -1116,6 +1342,8 @@
                 </tr>
                 </tbody>
             </table>
+                </div>
+            </section>
             @endif
 
             @unless ($isQuotationForm)
@@ -1129,6 +1357,11 @@
                 </div>
             @endunless
 
+            <section class="cci-card cci-items-card">
+                <div class="cci-card-head">
+                    <h2 class="cci-card-title"><i class="fa fa-cube" aria-hidden="true"></i> Items</h2>
+                </div>
+                <div class="cci-card-body">
             <div class="cci-lines-toolbar">
                 @unless ($isQuotationForm)
                     <div class="cci-lines-tools">
@@ -1248,8 +1481,10 @@
                 </table>
             </div>
             @unless ($isPaidInvoice)
-                <button type="button" class="cci-add-line" id="add-invoice-line">Add a line</button>
+                <button type="button" class="cci-add-line" id="add-invoice-line">+ Add a line</button>
             @endunless
+                </div>
+            </section>
 
             <div class="cci-mid-nav">
                 <div>
@@ -1310,13 +1545,22 @@
                                     class="cci-lookup-search"
                                     list="hold-bill-options"
                                     value=""
-                                    placeholder="Type hold bill number…"
+                                    placeholder="Type number / name / date…"
                                     autocomplete="off"
                                 >
-                                <datalist id="hold-bill-options">
+                                <datalist id="hold-bill-options" data-format="number-name-date">
                                     @foreach (($holdBills ?? []) as $hold)
-                                        @php $holdLabel = $hold->sequence_name ?: ($hold->invoice_number ?: '#'.$hold->id); @endphp
-                                        <option value="{{ $holdLabel }}" data-id="{{ $hold->id }}"></option>
+                                        @php
+                                            $holdNumber = $hold->displayNumber();
+                                            $holdName = $hold->customer?->name ?: 'Walk-in';
+                                            $holdDate = optional($hold->invoice_date)->format('d/m/Y') ?: '—';
+                                            $holdLabel = $holdNumber.' - '.$holdName.' - '.$holdDate;
+                                        @endphp
+                                        <option
+                                            value="{{ $holdLabel }}"
+                                            data-id="{{ $hold->id }}"
+                                            data-number="{{ $holdNumber }}"
+                                        ></option>
                                     @endforeach
                                 </datalist>
                             </div>
@@ -1351,6 +1595,8 @@
                         $prevInvoice = null;
                         $nextInvoice = null;
                         $isLatestNavInvoice = false;
+                        // New create shell (never saved after create) should always warn on leave.
+                        $isNewCreatedNavInvoice = false;
                         if ($invoice->exists) {
                             $navQuery = \App\Models\CustomerInvoice::query();
                             if ($isCreditNoteForm) {
@@ -1379,6 +1625,11 @@
                                 ->orderBy('id')
                                 ->first();
                             $isLatestNavInvoice = $nextInvoice === null;
+                            if ($invoice->created_at && $invoice->updated_at) {
+                                $isNewCreatedNavInvoice = ! $invoice->updated_at->gt(
+                                    $invoice->created_at->copy()->addSecond()
+                                );
+                            }
                         }
                     @endphp
                     @if ($invoice->exists)
@@ -1567,25 +1818,7 @@
             'action' => route('customer-invoices.verify', $invoice),
         ])
     @endif
-    @if ($isCreditNoteForm && $invoice->exists && $invoiceState === 'draft')
-        @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
-            'wizardId' => 'credit-post-password-wizard',
-            'title' => 'Post Credit Note',
-            'formId' => 'credit-post-password-form',
-            'action' => route('credit-notes.post', $invoice),
-            'submitLabel' => 'Post',
-        ])
-    @endif
-    @if ($isDebitNoteForm && $invoice->exists && $invoiceState === 'draft')
-        @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
-            'wizardId' => 'debit-post-password-wizard',
-            'title' => 'Post Debit Note',
-            'formId' => 'debit-post-password-form',
-            'action' => route('debit-notes.post', $invoice),
-            'submitLabel' => 'Post',
-        ])
-    @endif
-    @if ($isHoldingForm && $invoice->exists && ! $isMovedToHolding && $invoiceState !== 'cancelled' && $invoiceState !== 'moved')
+    @if ($canImportHoldingToInvoice)
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'holding-import-password-wizard',
             'title' => 'Import to Invoice',
@@ -1593,6 +1826,8 @@
             'action' => route('holding-invoices.import-to-invoice', $invoice),
             'submitLabel' => 'Import',
         ])
+    @endif
+    @if ($isHoldingForm && $invoice->exists && ! $isFormReadonly && $invoiceState !== 'cancelled' && $invoiceState !== 'moved')
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'holding-f12-password-wizard',
             'title' => 'Confirm Holding Save',
@@ -1611,7 +1846,7 @@
             'submitLabel' => 'Import',
         ])
     @endif
-    @if ($invoice->exists && $invoiceState !== 'cancelled')
+    @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $isMovedToHolding)
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'cancel-password-wizard',
             'title' => 'Cancel Invoice',
@@ -1623,30 +1858,31 @@
     @if (
         $invoice->exists
         && ! $isHoldingForm
-        && ! $isCreditNoteForm
         && ! $isQuotationForm
         && ! $isPackingForm
-        && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding', 'posted'], true)
+        && ! $isMovedToHolding
+        && in_array($invoiceState, ['draft', 'holding', 'posted', 'open'], true)
         && ($invoice->payment_state ?? '') !== 'paid'
     )
+        {{-- Cash/credit, debit notes, and credit notes: F12 → password → pay_after_save. --}}
         @include('pharmacy.customer-invoices.partials.pay-modal', ['invoice' => $invoice])
     @endif
 
     @if ($invoice->exists && ! $isQuotationForm)
         @php
-            // html=1 so Cancel / afterprint can close overlay and open a new invoice
-            // (PDF iframe print dialog cannot run our Cancel handlers).
+            // html=1 + from_pay=1: after-pay overlay. Parent autoPrint once (no iframe autoprint —
+            // that opened the preview a second time and needed Cancel twice).
             $printAfterPayPath = session('print_after_pay_id')
                 ? rtrim((string) parse_url(
                     route('customer-invoices.print', (int) session('print_after_pay_id')),
                     PHP_URL_PATH
-                ), '/').'?html=1'
+                ), '/').'?html=1&from_pay=1'
                 : null;
             $currentPrintPath = rtrim((string) parse_url(
                 route('customer-invoices.print', $invoice),
                 PHP_URL_PATH
             ), '/').'?html=1';
-            $newInvoicePath = parse_url(route('customer-invoices.create'), PHP_URL_PATH) ?: '/customer-invoices/create';
+            $newInvoicePath = parse_url(route($prefix.'.create'), PHP_URL_PATH) ?: '/'.$prefix.'/create';
         @endphp
         <div
             id="pay-print-overlay"
@@ -1657,12 +1893,12 @@
             style="position:fixed;inset:0;z-index:100000;background:#fff;flex-direction:column;{{ $printAfterPayPath ? 'display:flex;' : 'display:none;' }}"
             aria-label="Print invoice"
         >
-            <div style="flex:0 0 auto;display:flex;justify-content:flex-end;gap:0.5rem;padding:0.5rem 0.75rem;background:#0f172a;">
-                <button type="button" id="pay-print-overlay-print" class="btn-primary" style="margin:0;">
+            <div style="flex:0 0 auto;display:flex;justify-content:flex-end;gap:0.5rem;padding:0.5rem 0.75rem;background:#0f172a;position:relative;z-index:2;">
+                <button type="button" id="pay-print-overlay-print" class="btn-primary" style="margin:0;pointer-events:auto;">
                     Print
                 </button>
-                <button type="button" id="pay-print-overlay-close" class="btn-primary" style="margin:0;">
-                    Close / New Invoice
+                <button type="button" id="pay-print-overlay-close" class="btn-primary" style="margin:0;pointer-events:auto;">
+                    Close
                 </button>
             </div>
             <iframe
@@ -1691,6 +1927,19 @@
                 return String(path) + (String(path).indexOf('?') === -1 ? '?' : '&') + 'html=1';
             }
 
+            function bindFrameAfterPrint() {
+                if (!frame || !frame.contentWindow || frameAfterPrintBound) {
+                    return;
+                }
+                try {
+                    frame.contentWindow.addEventListener('afterprint', function () {
+                        // Preview closed → close overlay HTML (stay on current invoice form).
+                        closePayPrintOverlay();
+                    });
+                    frameAfterPrintBound = true;
+                } catch (err) {}
+            }
+
             function printPathFromHref(href) {
                 if (!href) {
                     return '';
@@ -1701,15 +1950,6 @@
                 } catch (err) {
                     return withHtmlPrintParam(String(href).split('#')[0]);
                 }
-            }
-
-            function bindFrameAfterPrint() {
-                // Printing must not close the preview. When the browser fires
-                // afterprint without showing a print window (blocked or instant
-                // print) the old auto-close made the preview flash away and jump to
-                // a new invoice. Only the explicit Close / New Invoice button leaves
-                // the invoice now.
-                frameAfterPrintBound = true;
             }
 
             function triggerFramePrint() {
@@ -1820,7 +2060,12 @@
 
             function persistInvoiceFormForPrint() {
                 var invoiceForm = document.getElementById('invoice-form');
-                if (!invoiceForm || invoiceForm.getAttribute('data-paid-readonly') === '1') {
+                if (!invoiceForm) {
+                    return Promise.resolve(false);
+                }
+                // Holding bills stay mostly readonly, but expense must still persist for print.
+                var isHoldingForm = invoiceForm.getAttribute('data-is-holding') === '1';
+                if (invoiceForm.getAttribute('data-paid-readonly') === '1' && !isHoldingForm) {
                     return Promise.resolve(false);
                 }
                 syncNumericExpenseNoteToAmt();
@@ -1841,19 +2086,42 @@
                 });
             }
 
+            function normalizePrintPath(path) {
+                path = String(path || '');
+                try {
+                    var url = new URL(path, window.location.origin);
+                    return withHtmlPrintParam(url.pathname + (url.search || ''));
+                } catch (err) {
+                    return withHtmlPrintParam(path);
+                }
+            }
+
+            function frameShowsPath(path) {
+                if (!frame) {
+                    return false;
+                }
+                var raw = frame.getAttribute('src') || '';
+                if (!raw || raw === 'about:blank') {
+                    return false;
+                }
+                return normalizePrintPath(raw) === normalizePrintPath(path);
+            }
+
             function openPharmacyPrintOverlay(path, options) {
                 options = options || {};
                 if (!overlay || !frame || !path) {
                     return false;
                 }
                 path = options.skipExpenseAppend ? withHtmlPrintParam(path) : appendLiveExpenseToPrintPath(path);
-                var autoPrint = options.autoPrint !== false;
+                path = normalizePrintPath(path);
+                var autoPrint = options.autoPrint === true;
                 closingToNew = false;
+                frameAfterPrintBound = false;
                 overlay.hidden = false;
+                overlay.removeAttribute('hidden');
                 overlay.setAttribute('aria-hidden', 'false');
                 overlay.style.display = 'flex';
                 printPending = autoPrint;
-                frameAfterPrintBound = false;
 
                 frame.onload = function () {
                     bindFrameAfterPrint();
@@ -1862,20 +2130,23 @@
                     }
                 };
 
-                if (frame.getAttribute('src') === path) {
-                    // Force reload when expense query changed on same base path.
-                    frame.src = 'about:blank';
-                    window.setTimeout(function () {
-                        frame.src = path;
-                    }, 0);
+                // After-pay / F10: if preview is already loaded, do not blank the iframe
+                // (that previously left the print screen empty).
+                if (frameShowsPath(path)) {
+                    bindFrameAfterPrint();
+                    if (autoPrint) {
+                        scheduleFramePrint();
+                    }
                     return true;
                 }
+
                 frame.src = path;
                 return true;
             }
 
-            // Same-origin iframe Cancel / afterprint call this (or postMessage).
-            window.closePharmacyPrintOverlay = closePrintOverlayAndOpenNewInvoice;
+            // Cancel/Close return to the existing invoice; Print/F10 do not navigate away.
+            window.closePharmacyPrintOverlay = closePayPrintOverlay;
+            window.closePharmacyPrintOverlayAndOpenNew = closePrintOverlayAndOpenNewInvoice;
             window.openPharmacyPrintOverlay = openPharmacyPrintOverlay;
             window.pharmacyAppendLiveExpenseToPrintPath = appendLiveExpenseToPrintPath;
             window.pharmacyPersistInvoiceFormForPrint = persistInvoiceFormForPrint;
@@ -1885,7 +2156,7 @@
                 closeBtn.addEventListener('click', function (e) {
                     e.preventDefault();
                     e.stopPropagation();
-                    closePrintOverlayAndOpenNewInvoice();
+                    closePayPrintOverlay();
                 });
             }
 
@@ -1906,9 +2177,9 @@
                     e.preventDefault();
                     var path = printPathFromHref(invoicePrintBtn.getAttribute('href'))
                         || (overlay ? overlay.getAttribute('data-current-print-path') : '');
-                    // Persist form (incl. Expense Amt), then print with live expense query so it always shows.
+                    // Persist form (incl. Expense Amt), then open print preview of this invoice.
                     persistInvoiceFormForPrint().finally(function () {
-                        openPharmacyPrintOverlay(path, { autoPrint: true });
+                        openPharmacyPrintOverlay(path, { autoPrint: false });
                     });
                 });
             }
@@ -1918,11 +2189,14 @@
                 if (data.type === 'pharmacy-print-done') {
                     closePrintOverlayAndOpenNewInvoice();
                 }
+                if (data.type === 'pharmacy-print-close') {
+                    closePayPrintOverlay();
+                }
             });
 
             document.addEventListener('keydown', function (e) {
                 if (e.key === 'Escape' && overlay && !overlay.hidden) {
-                    closePrintOverlayAndOpenNewInvoice();
+                    closePayPrintOverlay();
                 }
             });
 
@@ -1933,7 +2207,11 @@
                 sessionStorage.removeItem('cci_print_after_pay_id');
             } catch (err) {}
             if (autoPath) {
-                openPharmacyPrintOverlay(autoPath, { autoPrint: true });
+                // After pay: show paid-invoice print + system preview; closing preview closes overlay.
+                openPharmacyPrintOverlay(autoPath, {
+                    autoPrint: true,
+                    skipExpenseAppend: true
+                });
             }
         })();
         </script>
@@ -2155,17 +2433,6 @@
                 window.pharmacyAllowUnload();
             }
             payBtn.click();
-            return;
-        }
-
-        var creditPostBtn = document.querySelector('.js-open-credit-post-wizard');
-        if (creditPostBtn && !creditPostBtn.disabled) {
-            creditPostBtn.click();
-            return;
-        }
-        var debitPostBtn = document.querySelector('.js-open-debit-post-wizard');
-        if (debitPostBtn && !debitPostBtn.disabled) {
-            debitPostBtn.click();
         }
     }
 
@@ -3038,7 +3305,10 @@
     }
 
     function syncCreditBanner() {
-        refreshLiveCredit();
+        // Line/qty edits only re-project against the last fetched facility.
+        // Do not re-fetch here — that raced when products were added one by one.
+        setCreditBannerTexts();
+        updateCreditWarning();
     }
 
     function updateCreditWarning() {
@@ -3516,15 +3786,28 @@
         var list = listId ? document.getElementById(listId) : null;
         if (list) {
             var options = list.querySelectorAll('option');
+            var matchedId = '';
             for (var i = 0; i < options.length; i += 1) {
                 var label = String(options[i].value || '').trim();
-                if (label.toLowerCase() === typed) {
-                    var id = options[i].getAttribute('data-id') || '';
-                    if (hiddenEl) {
-                        hiddenEl.value = id;
-                    }
-                    return id;
+                var number = String(options[i].getAttribute('data-number') || '').trim();
+                var labelLower = label.toLowerCase();
+                var numberLower = number.toLowerCase();
+                // Full label, invoice number only, or "NUMBER - …" prefix from the formatted list.
+                if (
+                    labelLower === typed
+                    || (numberLower && numberLower === typed)
+                    || (numberLower && labelLower.indexOf(numberLower + ' - ') === 0 && typed === numberLower)
+                    || (labelLower.indexOf(typed + ' - ') === 0)
+                ) {
+                    matchedId = options[i].getAttribute('data-id') || '';
+                    break;
                 }
+            }
+            if (matchedId) {
+                if (hiddenEl) {
+                    hiddenEl.value = matchedId;
+                }
+                return matchedId;
             }
         }
         return hiddenEl ? String(hiddenEl.value || '').trim() : '';
@@ -4671,19 +4954,20 @@
         if (responsibleSelect && String(responsibleSelect.value || '').trim() !== '') {
             return true;
         }
+        var responsibleSearch = document.getElementById('invoice-responsible-search');
+        var focusEl = responsibleSearch || responsibleSelect;
         if (responsibleSelect) {
             responsibleSelect.setAttribute('required', 'required');
-            focusField(responsibleSelect);
-            if (typeof responsibleSelect.reportValidity === 'function') {
-                responsibleSelect.setCustomValidity('Responsible person is required for Credit payment mode.');
-                responsibleSelect.reportValidity();
-                responsibleSelect.setCustomValidity('');
-            } else {
-                alert('Responsible person is required for Credit payment mode.');
-            }
         }
+        if (focusEl) {
+            focusField(focusEl);
+        }
+        window.alert('Responsible person is required for Credit payment mode.');
         return false;
     }
+
+    // Pay / F12 (separate script) must reuse the same credit responsible gate.
+    window.pharmacyValidateResponsibleForCredit = validateResponsibleForCredit;
 
     if (paymentSelect) {
         paymentSelect.addEventListener('change', function () {
@@ -4698,6 +4982,7 @@
     var customerHint = document.getElementById('invoice-customer-hint');
     var customerResolveBusy = false;
     var customerIgnoreBlur = false;
+    var customerPointerFocus = false;
     var customerActiveIndex = -1;
     var customerFiltered = [];
 
@@ -5148,6 +5433,23 @@
         customerSuggestions.hidden = false;
         customerSearchField.setAttribute('aria-expanded', 'true');
         placeCustomerSuggestions();
+        // Re-clicking Customer often hits the newly opened list and jumps focus away —
+        // block pointer events briefly after open (same as master combobox).
+        armCustomerSuggestionClickGuard();
+    }
+
+    function armCustomerSuggestionClickGuard() {
+        if (!customerSuggestions) {
+            return;
+        }
+        var token = (customerSuggestions._suggestionGuardToken || 0) + 1;
+        customerSuggestions._suggestionGuardToken = token;
+        customerSuggestions.style.pointerEvents = 'none';
+        window.setTimeout(function () {
+            if (customerSuggestions._suggestionGuardToken === token) {
+                customerSuggestions.style.pointerEvents = '';
+            }
+        }, 320);
     }
 
     function updateCustomerActiveSuggestion() {
@@ -5304,17 +5606,33 @@
             renderCustomerSuggestions(customerSearchField.value);
         });
 
+        // Mouse re-clicks: keep caret in Customer; don't let blur-resolve fight the click.
+        customerSearchField.addEventListener('mousedown', function () {
+            customerIgnoreBlur = true;
+            customerPointerFocus = true;
+            window.setTimeout(function () {
+                customerIgnoreBlur = false;
+                customerPointerFocus = false;
+            }, 220);
+        });
+
         customerSearchField.addEventListener('focus', function () {
             // List customer names on focus (no typing required) for CI / B2B / CN / Quotation.
             // Refetch so Master → Customers creates appear without a full page reload.
             refreshCustomerCatalog(false).finally(function () {
+                if (document.activeElement !== customerSearchField) {
+                    return;
+                }
                 renderCustomerSuggestions(String(customerSearchField.value || '').trim()
                     ? customerSearchField.value
                     : '');
             });
-            try {
-                customerSearchField.select();
-            } catch (err) {}
+            // Keyboard/Tab focus: select all. Mouse click: keep caret where the user clicked.
+            if (!customerPointerFocus) {
+                try {
+                    customerSearchField.select();
+                } catch (err) {}
+            }
         });
 
         document.addEventListener('visibilitychange', function () {
@@ -5570,8 +5888,19 @@
         focusField(nextRow.querySelector('.js-line-medicine'));
     }
 
+    function firstEmptyLineRow() {
+        var rows = form.querySelectorAll('#invoice-lines-body .invoice-line-row');
+        for (var i = 0; i < rows.length; i++) {
+            if (!lineRowHasAnyValue(rows[i])) {
+                return rows[i];
+            }
+        }
+        return null;
+    }
+
+    // Prefer an existing blank row; only append when every line already has values.
     function addLineAndFocusProduct() {
-        var row = addLine();
+        var row = firstEmptyLineRow() || addLine();
         if (!row) {
             return false;
         }
@@ -5586,7 +5915,7 @@
         });
     }
 
-    // After Search Stock save/reload: add a blank line and focus Product.
+    // After Search Stock save/reload: land on the next empty Product cell (not Customer).
     if (focusLineAfterStockPick) {
         window.setTimeout(function () {
             addLineAndFocusProduct();
@@ -7257,15 +7586,70 @@
     bindPasswordWizard('.js-open-hold-wizard', 'hold-password-wizard');
     bindPasswordWizard('.js-open-cancel-wizard', 'cancel-password-wizard');
     bindPasswordWizard('.js-open-verify-wizard', 'verify-password-wizard');
-    bindPasswordWizard('.js-open-credit-post-wizard', 'credit-post-password-wizard');
-    bindPasswordWizard('.js-open-debit-post-wizard', 'debit-post-password-wizard');
     bindPasswordWizard('.js-open-holding-import-wizard', 'holding-import-password-wizard');
     bindPasswordWizard('.js-open-credit-import-wizard', 'credit-import-password-wizard');
     bindPasswordWizard('.js-open-holding-f12-wizard', 'holding-f12-password-wizard');
 
-    // After Save As Holding Invoice saves the full bill, open the staff-password wizard.
+    // Hold wizard → save invoice with hold_after_save (same pattern as Pay / pay_after_save).
+    (function setupHoldAfterSaveSubmit() {
+        var holdForm = document.getElementById('hold-password-form');
+        var invoiceForm = document.getElementById('invoice-form');
+        if (!holdForm || !invoiceForm) {
+            return;
+        }
+
+        function ensureHiddenOnInvoiceForm(name, value) {
+            var el = invoiceForm.querySelector('input[name="' + name + '"]');
+            if (!el) {
+                el = document.createElement('input');
+                el.type = 'hidden';
+                el.name = name;
+                invoiceForm.appendChild(el);
+            }
+            el.value = value == null ? '' : String(value);
+            return el;
+        }
+
+        holdForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+
+            var passwordInput = document.getElementById('hold-password-wizard-password');
+            var password = passwordInput ? String(passwordInput.value || '').trim() : '';
+            if (!password) {
+                if (passwordInput) {
+                    passwordInput.focus();
+                    if (typeof passwordInput.reportValidity === 'function') {
+                        passwordInput.setCustomValidity('Staff password is required.');
+                        passwordInput.reportValidity();
+                        passwordInput.setCustomValidity('');
+                    }
+                }
+                return;
+            }
+
+            if (typeof window.pharmacyValidateResponsibleForCredit === 'function'
+                && ! window.pharmacyValidateResponsibleForCredit()) {
+                return;
+            }
+
+            ensureHiddenOnInvoiceForm('hold_after_save', '1');
+            ensureHiddenOnInvoiceForm('password', password);
+            if (typeof window.pharmacyAllowUnload === 'function') {
+                window.pharmacyAllowUnload();
+            }
+            if (typeof invoiceForm.requestSubmit === 'function') {
+                invoiceForm.requestSubmit();
+            } else {
+                invoiceForm.submit();
+            }
+        });
+    })();
+
+    // Re-open hold wizard after a failed hold_after_save / legacy open_hold redirect.
     if (@json((bool) session('open_hold', false))) {
-        var holdWizardTrigger = document.getElementById('btn-hold-invoice-wizard')
+        var holdWizardTrigger = document.getElementById('btn-hold-invoice')
+            || document.getElementById('btn-hold-invoice-wizard')
             || document.querySelector('.js-open-hold-wizard');
         if (holdWizardTrigger) {
             window.setTimeout(function () {
@@ -7292,8 +7676,8 @@
                     path = printBtnAfterSave.getAttribute('href') || '';
                 }
                 if (path) {
-                    // Form already has saved Expense Amt; overlay appends it to the print URL.
-                    window.openPharmacyPrintOverlay(path, { autoPrint: true });
+                    // Form already has saved Expense Amt; show print preview of this invoice.
+                    window.openPharmacyPrintOverlay(path, { autoPrint: false });
                 }
             }, 60);
         }
@@ -7761,7 +8145,8 @@
                     ? window.pharmacyPersistInvoiceFormForPrint()
                     : Promise.resolve(false);
                 persist.finally(function () {
-                    window.openPharmacyPrintOverlay(path, { autoPrint: true });
+                    // F10 opens print preview for the existing invoice; does not start a new invoice.
+                    window.openPharmacyPrintOverlay(path, { autoPrint: false });
                 });
                 return;
             }
@@ -7783,20 +8168,25 @@
     var saveBtn = document.getElementById('cci-nav-confirm-save');
     var discardBtn = document.getElementById('cci-nav-confirm-discard');
     var invoiceSaveBtn = document.getElementById('btn-save-invoice');
+    var navAfterSaveInput = document.getElementById('cci-nav-after-save');
     var navLinks = document.querySelectorAll('a.js-cci-nav-link');
     var emptyNavButtons = document.querySelectorAll('.js-cci-nav-empty');
     var emptyNotice = document.getElementById('cci-nav-empty-notice');
     var emptyNoticeTimer = null;
-    // Save/discard warning only on the newest record in this invoice series.
     var isLatestInvoiceRecord = @json((bool) ($isLatestNavInvoice ?? false));
     var navPromptInvoiceId = @json($invoice->id ?? null);
     var isFormReadonlyNav = @json((bool) ($isFormReadonly ?? false));
+    var isNewCreatedNavInvoice = @json((bool) ($isNewCreatedNavInvoice ?? false));
     var discardUrl = @json(
         $invoice->exists
             ? route('customer-invoices.discard', $invoice)
             : null
     );
     var discardBusy = false;
+    var pendingHref = '';
+    // Already-saved clean records skip the warning until the user edits something.
+    // Newly created shells always warn. Dirty edits always warn.
+    var formDirtyForNav = !!isNewCreatedNavInvoice;
 
     function showNoRecordsNotice() {
         if (!emptyNotice) {
@@ -7824,8 +8214,15 @@
         return;
     }
 
-    var invoiceJustSaved = @json(session()->has('status') && str_contains(strtolower((string) session('status')), 'saved'));
-    var navAfterSaveKey = 'cci_nav_after_save';
+    function markNavFormDirty() {
+        formDirtyForNav = true;
+        if (typeof window.pharmacyMarkFormDirty === 'function') {
+            window.pharmacyMarkFormDirty();
+        }
+    }
+
+    form.addEventListener('input', markNavFormDirty, true);
+    form.addEventListener('change', markNavFormDirty, true);
 
     function csrfToken() {
         var tokenInput = form.querySelector('input[name="_token"]');
@@ -7836,79 +8233,47 @@
         return meta ? meta.getAttribute('content') : '';
     }
 
+    function pathOnly(href) {
+        if (!href) {
+            return '';
+        }
+        try {
+            var url = new URL(href, window.location.origin);
+            return url.pathname + (url.search || '');
+        } catch (err) {
+            return String(href);
+        }
+    }
+
+    function setNavAfterSave(href) {
+        if (navAfterSaveInput) {
+            navAfterSaveInput.value = pathOnly(href);
+        }
+    }
+
+    function clearNavAfterSave() {
+        if (navAfterSaveInput) {
+            navAfterSaveInput.value = '';
+        }
+    }
+
     function allowUnloadAndGo(href) {
         if (!href) {
             return;
         }
+        clearNavAfterSave();
         if (typeof window.pharmacyAllowUnload === 'function') {
             window.pharmacyAllowUnload();
         }
-        markNavHop();
-        window.location.href = href;
+        window.location.assign(href);
     }
 
     function shouldPromptBeforeLeave() {
-        // Ask once: never re-ask on an invoice reached by browsing Prev/Next,
-        // and never again for a record the user already answered for.
-        return isLatestInvoiceRecord
-            && !isFormReadonlyNav
-            && !arrivedViaPrevNext
-            && !navPromptAlreadyAnswered();
-    }
-
-    try {
-        var pendingNav = sessionStorage.getItem(navAfterSaveKey);
-        if (pendingNav && invoiceJustSaved) {
-            sessionStorage.removeItem(navAfterSaveKey);
-            allowUnloadAndGo(pendingNav);
-            return;
-        }
-        if (pendingNav && !invoiceJustSaved) {
-            sessionStorage.removeItem(navAfterSaveKey);
-        }
-    } catch (err) {}
-
-    var pendingHref = '';
-
-    var navHopKey = 'cci_nav_hop';
-
-    // True when this page was opened by clicking Prev/Next on another invoice.
-    // Browsing back through older bills must not re-ask on every record.
-    var arrivedViaPrevNext = false;
-
-    try {
-        arrivedViaPrevNext = sessionStorage.getItem(navHopKey) === '1';
-        if (arrivedViaPrevNext) {
-            sessionStorage.removeItem(navHopKey);
-        }
-    } catch (err) {}
-
-    function markNavHop() {
-        try {
-            sessionStorage.setItem(navHopKey, '1');
-        } catch (err) {}
-    }
-
-    var navPromptDoneKey = navPromptInvoiceId ? 'cci_nav_prompt_done_' + navPromptInvoiceId : '';
-
-    function navPromptAlreadyAnswered() {
-        if (!navPromptDoneKey) {
+        if (isFormReadonlyNav) {
             return false;
         }
-        try {
-            return sessionStorage.getItem(navPromptDoneKey) === '1';
-        } catch (err) {
-            return false;
-        }
-    }
-
-    function markNavPromptAnswered() {
-        if (!navPromptDoneKey) {
-            return;
-        }
-        try {
-            sessionStorage.setItem(navPromptDoneKey, '1');
-        } catch (err) {}
+        // New create → warn. Saved + unchanged → skip. Saved + edits → warn.
+        return formDirtyForNav;
     }
 
     function openNavModal(href) {
@@ -7920,10 +8285,12 @@
             allowUnloadAndGo(pendingHref);
             return;
         }
+        clearNavAfterSave();
         if (typeof window.pharmacyRevokeUnload === 'function') {
             window.pharmacyRevokeUnload();
         }
         navModal.hidden = false;
+        navModal.removeAttribute('hidden');
         navModal.setAttribute('aria-hidden', 'false');
         document.body.classList.add('pay-modal-open');
         if (saveBtn) {
@@ -7931,17 +8298,44 @@
         }
     }
 
-    // Packing slip / customer invoice lookups reuse the same save/discard prompt
-    // (prompt only when this page is the latest editable record).
+    // Packing slip / customer invoice lookups reuse the same save/discard prompt.
     window.pharmacyConfirmNavigate = openNavModal;
 
     function closeNavModal() {
         pendingHref = '';
         navModal.hidden = true;
+        navModal.setAttribute('hidden', 'hidden');
         navModal.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('pay-modal-open');
-        // Save, Discard, Cancel, Escape or backdrop all count as answered.
-        markNavPromptAnswered();
+    }
+
+    function formLooksEmptyForDiscard() {
+        var customerId = form.querySelector('#invoice-customer, [name="pharmacy_customer_id"]');
+        if (customerId && String(customerId.value || '').trim() !== '') {
+            return false;
+        }
+        var doctorId = form.querySelector('#invoice-doctor, [name="pharmacy_doctor_id"]');
+        if (doctorId && String(doctorId.value || '').trim() !== '') {
+            return false;
+        }
+        var responsibleId = form.querySelector('#invoice-responsible, [name="responsible_person_id"]');
+        if (responsibleId && String(responsibleId.value || '').trim() !== '') {
+            return false;
+        }
+        var hasLine = false;
+        form.querySelectorAll('.js-line-medicine, [name*="[medicine_id]"]').forEach(function (el) {
+            if (String(el.value || '').trim() !== '') {
+                hasLine = true;
+            }
+        });
+        if (hasLine) {
+            return false;
+        }
+        var expenseAmt = form.querySelector('#invoice-expense-amt, [name="expense_amt"]');
+        if (expenseAmt && Number(expenseAmt.value || 0) > 0) {
+            return false;
+        }
+        return true;
     }
 
     function discardThenGo(href) {
@@ -7967,7 +8361,7 @@
                 'X-Requested-With': 'XMLHttpRequest',
                 'X-CSRF-TOKEN': csrfToken()
             },
-            body: JSON.stringify({ redirect_to: href })
+            body: JSON.stringify({ redirect_to: pathOnly(href) })
         })
             .catch(function () {
                 return null;
@@ -7979,6 +8373,32 @@
                 }
                 allowUnloadAndGo(href);
             });
+    }
+
+    function saveThenGo(href) {
+        if (!href) {
+            return;
+        }
+        setNavAfterSave(href);
+        if (typeof window.pharmacyAllowUnload === 'function') {
+            window.pharmacyAllowUnload();
+        }
+        if (invoiceSaveBtn && !invoiceSaveBtn.disabled) {
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit(invoiceSaveBtn);
+            } else {
+                invoiceSaveBtn.click();
+            }
+            // If client validation blocked submit, clear nav target so a later save stays on-page.
+            window.setTimeout(function () {
+                if (form.dataset.busy === '1') {
+                    return;
+                }
+                clearNavAfterSave();
+            }, 0);
+            return;
+        }
+        allowUnloadAndGo(href);
     }
 
     navLinks.forEach(function (link) {
@@ -7998,13 +8418,16 @@
     });
 
     navModal.querySelectorAll('[data-cci-nav-cancel]').forEach(function (el) {
-        el.addEventListener('click', function () {
+        el.addEventListener('click', function (e) {
+            e.preventDefault();
+            clearNavAfterSave();
             closeNavModal();
         });
     });
 
     if (discardBtn) {
-        discardBtn.addEventListener('click', function () {
+        discardBtn.addEventListener('click', function (e) {
+            e.preventDefault();
             var href = pendingHref;
             closeNavModal();
             discardThenGo(href);
@@ -8012,29 +8435,15 @@
     }
 
     if (saveBtn) {
-        saveBtn.addEventListener('click', function () {
+        saveBtn.addEventListener('click', function (e) {
+            e.preventDefault();
             var href = pendingHref;
             if (!href) {
                 closeNavModal();
                 return;
             }
-            try {
-                sessionStorage.setItem(navAfterSaveKey, href);
-            } catch (err) {}
             closeNavModal();
-            if (typeof window.pharmacyAllowUnload === 'function') {
-                window.pharmacyAllowUnload();
-            }
-            markNavHop();
-            if (invoiceSaveBtn && !invoiceSaveBtn.disabled) {
-                if (typeof form.requestSubmit === 'function') {
-                    form.requestSubmit(invoiceSaveBtn);
-                } else {
-                    invoiceSaveBtn.click();
-                }
-                return;
-            }
-            allowUnloadAndGo(href);
+            saveThenGo(href);
         });
     }
 
@@ -8046,6 +8455,7 @@
             return;
         }
         e.preventDefault();
+        clearNavAfterSave();
         closeNavModal();
     });
 })();

@@ -44,6 +44,7 @@ class CreditNoteFormTest extends TestCase
             ->assertSee($invoice->invoice_number)
             ->assertSee('Draft')
             ->assertSee('Posted')
+            ->assertSee('Paid')
             ->assertSee('Cancelled')
             ->assertSee('Customer')
             ->assertSee('id="invoice-customer"', false)
@@ -73,10 +74,17 @@ class CreditNoteFormTest extends TestCase
             ->assertSee('Open Search')
             ->assertSee('customer-invoices/open-search', false)
             ->assertSee('Save As Hold Bill')
-            ->assertSee('name="open_hold"', false)
-            ->assertSee('Post (F12)')
-            ->assertSee('js-open-credit-post-wizard', false)
-            ->assertSee('credit-post-password-wizard', false)
+            ->assertSee('id="btn-hold-invoice"', false)
+            ->assertSee('hold_after_save', false)
+            ->assertSee('Pay (F12)')
+            ->assertSee('id="btn-pay-invoice-cn"', false)
+            ->assertSee('pay-modal-form', false)
+            ->assertSee('pay-password-wizard', false)
+            ->assertSee('pharmacyPayFlow', false)
+            ->assertDontSee('Post (F12)')
+            ->assertDontSee('js-open-credit-post-wizard', false)
+            ->assertDontSee('credit-post-password-wizard', false)
+            ->assertDontSee('btn-credit-post-invoice', false)
             ->assertDontSee('formaction="'.route('credit-notes.post', $invoice).'"', false)
             ->assertSee('delete-selected-line', false)
             ->assertSee('findLineRowToDelete', false)
@@ -301,6 +309,116 @@ class CreditNoteFormTest extends TestCase
             ->assertSee('Credit Note')
             ->assertSee('New Credit Note')
             ->assertSee('Customer Name');
+    }
+
+    public function test_credit_note_cash_pay_sets_paid_without_post_button(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $draft = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'status' => 'draft',
+            'payment_state' => 'not_paid',
+            'is_credit_note' => true,
+            'total' => -100,
+            'balance' => -100,
+            'invoice_number' => 'CR/CASH'.uniqid(),
+        ]);
+
+        $this->get(route('credit-notes.edit', $draft))
+            ->assertOk()
+            ->assertSee('Pay (F12)')
+            ->assertSee('id="btn-pay-invoice-cn"', false)
+            ->assertSee('pay-modal-form', false)
+            ->assertSee('pay-password-wizard', false)
+            ->assertSee('handleF12', false)
+            ->assertSee('pay_after_save', false)
+            ->assertDontSee('Post (F12)')
+            ->assertDontSee('js-open-credit-post-wizard', false)
+            ->assertDontSee('credit-post-password-wizard', false);
+
+        // Posted unpaid stays editable for Pay (no Post button).
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+            'is_credit_note' => true,
+            'total' => -100,
+            'balance' => -100,
+            'invoice_number' => 'CR/PAY'.uniqid(),
+        ]);
+
+        $edit = $this->get(route('credit-notes.edit', $invoice));
+        $edit->assertOk()
+            ->assertSee('Pay (F12)')
+            ->assertSee('pay-modal-form', false)
+            ->assertSee('name="payment_amount"', false)
+            ->assertSee('value="100.00"', false)
+            ->assertDontSee('Post (F12)');
+
+        $this->post(route('customer-invoices.pay', $invoice), [
+            'payment_amount' => 100,
+            'payment_mode' => 'cash',
+            'cash_given' => 100,
+            'payment_date' => now()->toDateString(),
+            'staff_password' => 'staff123',
+        ])->assertRedirect(route('credit-notes.show', $invoice));
+
+        $paid = $invoice->fresh();
+        $this->assertSame('paid', $paid->payment_state);
+        $this->assertSame('paid', $paid->status);
+        $this->assertSame(0.0, (float) $paid->balance);
+    }
+
+    public function test_credit_note_posted_pay_after_save_sets_paid_status(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'CN PostedPay Customer '.uniqid(),
+        ]);
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'not_paid',
+            'is_credit_note' => true,
+            'total' => -150,
+            'balance' => -150,
+            'invoice_number' => 'CR/PAS'.uniqid(),
+        ]);
+
+        // F12 password submit → pay_after_save on posted unpaid credit note.
+        $this->put(route('credit-notes.update', $invoice), [
+            'pay_after_save' => '1',
+            'staff_password' => 'staff123',
+            'payment_amount' => 150,
+            'payment_mode' => 'cash',
+            'cash_given' => 150,
+            'payment_date' => now()->toDateString(),
+        ])->assertRedirect(route('credit-notes.show', $invoice));
+
+        $paid = $invoice->fresh();
+        $this->assertSame('paid', $paid->payment_state);
+        $this->assertSame('paid', $paid->status);
+        $this->assertSame(0.0, (float) $paid->balance);
     }
 
     public function test_credit_note_post_requires_staff_password_and_returns_to_tree(): void

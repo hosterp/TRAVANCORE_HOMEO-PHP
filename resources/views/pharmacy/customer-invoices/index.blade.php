@@ -47,18 +47,28 @@
         <form method="get" class="odoo-search invoice-history-search" role="search">
             <i class="fa fa-search" aria-hidden="true"></i>
             <input type="search" name="q" value="{{ $searchTerm ?? '' }}" placeholder="Search invoice number or customer..." autocomplete="off">
+            @if (! empty($includeB2b))
+                <input type="hidden" name="include_b2b" value="1">
+            @endif
             @if (($searchTerm ?? '') !== '')
-                <a class="btn-ghost" href="{{ route('customer-invoices.index') }}">Clear</a>
+                <a class="btn-ghost" href="{{ route('customer-invoices.index', ! empty($includeB2b) ? ['include_b2b' => 1] : []) }}">Clear</a>
             @endif
         </form>
     @endif
 
     <div class="odoo-list-legend invoice-status-reference">
         <span class="odoo-legend-label">Color &amp; Status Reference:</span>
-        <span class="odoo-legend-item"><span class="dot dot-green"></span> Paid / Posted</span>
-        <span class="odoo-legend-item"><span class="dot dot-orange"></span> Draft / Open</span>
-        <span class="odoo-legend-item"><span class="dot dot-red"></span> Cancelled</span>
-        <span class="odoo-legend-item"><span class="dot dot-blue"></span> Moved</span>
+        @if ($isPackingList)
+            <span class="odoo-legend-item"><span class="dot dot-green"></span> Paid</span>
+            <span class="odoo-legend-item"><span class="dot dot-orange"></span> Draft / Open</span>
+            <span class="odoo-legend-item"><span class="dot dot-red"></span> Cancelled</span>
+            <span class="odoo-legend-item"><span class="dot dot-blue"></span> Moved to Hold</span>
+        @else
+            <span class="odoo-legend-item"><span class="dot dot-green"></span> Paid / Posted</span>
+            <span class="odoo-legend-item"><span class="dot dot-orange"></span> Draft / Open</span>
+            <span class="odoo-legend-item"><span class="dot dot-red"></span> Cancelled</span>
+            <span class="odoo-legend-item"><span class="dot dot-blue"></span> Moved</span>
+        @endif
     </div>
 
     <div class="list-panel">
@@ -77,8 +87,7 @@
                     @else
                         <th>Number</th>
                         <th>{{ $isCreditNoteList || $isDebitNoteList ? 'Supplier' : 'Customer' }}</th>
-                        <th>Date</th>
-                        <th>Expiry Medicine Bill</th>
+                        <th>Invoice Date</th>
                         <th>Verify Status</th>
                         <th>Billed By</th>
                         <th class="num">Subtotal</th>
@@ -92,11 +101,14 @@
                 <tbody>
                 @forelse ($invoices as $inv)
                     @php
-                        $editRoute = str_replace('.show', '.edit', $showRoute);
+                        $rowShowRoute = (! empty($includeB2b) && $inv->isB2bBill())
+                            ? 'b2b-invoices.show'
+                            : $showRoute;
+                        $editRoute = str_replace('.show', '.edit', $rowShowRoute);
                         $invoiceState = strtolower((string) ($inv->state ?? 'draft'));
                         $openRoute = $invoiceState !== 'cancelled' && \Illuminate\Support\Facades\Route::has($editRoute)
                             ? route($editRoute, $inv)
-                            : route($showRoute, $inv);
+                            : route($rowShowRoute, $inv);
                         $verifyStatus = $inv->staff_verified_at ? 'Verified' : 'Not Verified';
 
                         if ($isCreditNoteList) {
@@ -142,9 +154,13 @@
 
                         $listStateLabel = match ($listState) {
                             'moved' => 'Moved to Customer Invoice',
-                            'moved_to_holding' => $isPackingList
+                            'moved_to_holding' => ! empty($inv->is_packing_invoice)
                                 ? 'Import from packing slip'
-                                : ($isCreditNoteList ? 'Move from credit note' : 'Move to Holding Invoice'),
+                                : (! empty($inv->is_credit_note)
+                                    ? 'Move from credit note'
+                                    : ($isHoldingList
+                                        ? 'Imported from Customer Invoice'
+                                        : 'Move to Holding Invoice')),
                             'open' => 'Open',
                             'draft' => 'draft',
                             default => $listState,
@@ -216,7 +232,6 @@
                                 @endif
                             </td>
                             <td>{{ optional($inv->invoice_date)->format('d M Y') }}</td>
-                            <td>{{ ! empty($inv->expiry_medicine) ? 'Yes' : 'No' }}</td>
                             <td>
                                 <span class="badge badge-{{ $inv->staff_verified_at ? 'paid' : 'draft' }}">
                                     {{ $verifyStatus }}
@@ -234,7 +249,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $useStatusTree ? 7 : 11 }}" class="empty-row">No invoices yet. Create your first bill to get started.</td>
+                        <td colspan="{{ $useStatusTree ? 7 : 10 }}" class="empty-row">No invoices yet. Create your first bill to get started.</td>
                     </tr>
                 @endforelse
                 </tbody>

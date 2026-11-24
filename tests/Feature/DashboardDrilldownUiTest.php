@@ -6,6 +6,8 @@ use App\Models\CustomerInvoice;
 use App\Models\PharmacyCustomer;
 use App\Models\PharmacyHomeCard;
 use App\Models\PharmacyResponsible;
+use App\Models\PharmacySupplier;
+use App\Models\SupplierInvoice;
 use App\Models\User;
 use App\Services\Pharmacy\DashboardCardService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -49,23 +51,41 @@ class DashboardDrilldownUiTest extends TestCase
         $before = $service->netAmountYesterdayBreakdown();
         $yesterday = now()->subDay()->toDateString();
 
-        $this->makeInvoice([
+        $supplier = PharmacySupplier::query()->create([
+            'name' => 'Net Amt Supplier '.uniqid(),
+        ]);
+        SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'supplier_invoice_no' => 'SUP-'.uniqid(),
             'invoice_date' => $yesterday,
-            'total' => 500,
-            'balance' => 0,
-            'payment_state' => 'paid',
+            'state' => 'posted',
+            'total' => 400,
+            'balance' => 400,
+            'subtotal' => 400,
         ]);
         $this->makeInvoice([
             'invoice_date' => $yesterday,
-            'total' => 900,
-            'balance' => 300,
+            'total' => 1220,
+            'balance' => 1220,
             'payment_mode' => 'credit',
             'payment_state' => 'not_paid',
         ]);
+        $this->makeInvoice([
+            'invoice_date' => $yesterday,
+            'total' => 5020,
+            'balance' => 0,
+            'payment_state' => 'paid',
+        ]);
 
         $after = $service->netAmountYesterdayBreakdown();
-        $this->assertEqualsWithDelta(500.0, $after['you_got'] - $before['you_got'], 0.001);
-        $this->assertEqualsWithDelta(300.0, $after['you_gave'] - $before['you_gave'], 0.001);
+        $this->assertEqualsWithDelta(1220.0, $after['you_got'] - $before['you_got'], 0.001);
+        $this->assertEqualsWithDelta(400.0, $after['you_gave'] - $before['you_gave'], 0.001);
+        $this->assertEqualsWithDelta(5020.0, $after['paid_total'] - $before['paid_total'], 0.001);
+        $this->assertEqualsWithDelta(
+            5020.0,
+            $service->customerPaidTotalYesterday($yesterday) - $before['paid_total'],
+            0.001,
+        );
 
         PharmacyHomeCard::query()->delete();
         PharmacyHomeCard::query()->create(['name' => 'Net Amount (Yesterday)', 'sequence' => 1]);
@@ -74,6 +94,7 @@ class DashboardDrilldownUiTest extends TestCase
         $response->assertOk();
         $response->assertSee('You Gave');
         $response->assertSee('You Got');
+        $response->assertSee('₹ '.number_format($after['paid_total'], 2));
         $response->assertSee('₹ '.number_format($after['you_got'], 2));
         $response->assertSee('₹ '.number_format($after['you_gave'], 2));
     }
@@ -92,6 +113,7 @@ class DashboardDrilldownUiTest extends TestCase
             route('customer-invoices.index'),
             route('partner-payments.index'),
             route('cheque-entries.index', ['filter' => 'today_clearance']),
+            route('reports.net-amount'),
         ] as $url) {
             $response = $this->get($url);
             $response->assertOk();
@@ -120,7 +142,7 @@ class DashboardDrilldownUiTest extends TestCase
         $tree->assertSee('Cancelled');
     }
 
-    public function test_payment_book_type_and_customer_fields_work_together(): void
+    public function test_payment_book_hides_type_and_keeps_customer_filter(): void
     {
         $this->signIn();
 
@@ -135,35 +157,27 @@ class DashboardDrilldownUiTest extends TestCase
 
         $response = $this->get(route('payment-book.index'));
         $response->assertOk();
+        $response->assertDontSee('>Type</label>', false);
+        $response->assertDontSee('<label>Type', false);
         $response->assertSee('id="payment-book-customer-type"', false);
+        $response->assertSee('type="hidden" name="customer_type"', false);
         $response->assertSee('id="payment-book-customer"', false);
         $response->assertSee($creditCustomer->name);
         $response->assertSee($normalCustomer->name);
         $response->assertSee('data-credit="1"', false);
 
-        $content = $response->getContent();
-        $this->assertLessThan(
-            strpos($content, 'id="payment-book-customer"'),
-            strpos($content, 'id="payment-book-customer-type"'),
-        );
-
-        $credit = $this->post(route('payment-book.search'), [
+        $search = $this->post(route('payment-book.search'), [
             'date_from' => now()->toDateString(),
             'date_to' => now()->toDateString(),
-            'customer_type' => 'credit',
+            'customer_type' => 'all',
             'pharmacy_customer_id' => $creditCustomer->id,
         ]);
-        $credit->assertOk();
-
-        $this->assertSame('credit', $credit->viewData('filters')['customer_type']);
-        $this->assertMatchesRegularExpression(
-            '/<option\s+value="'.$normalCustomer->id.'"[^>]*\shidden disabled/',
-            $credit->getContent(),
-        );
-        $this->assertDoesNotMatchRegularExpression(
-            '/<option\s+value="'.$creditCustomer->id.'"[^>]*\shidden disabled/',
-            $credit->getContent(),
-        );
+        $search->assertOk();
+        $this->assertSame('all', $search->viewData('filters')['customer_type']);
+        $this->assertSame((string) $creditCustomer->id, (string) $search->viewData('filters')['pharmacy_customer_id']);
+        $search->assertSee($creditCustomer->name);
+        $search->assertSee($normalCustomer->name);
+        $search->assertDontSee('hidden disabled', false);
     }
 
     public function test_customer_invoice_payment_history_has_search_and_status_reference(): void
@@ -189,6 +203,59 @@ class DashboardDrilldownUiTest extends TestCase
         $byCustomer = $this->get(route('customer-invoices.index', ['q' => $customer->name]));
         $byCustomer->assertSee($match->invoice_number);
         $byCustomer->assertDontSee($miss->invoice_number);
+    }
+
+    public function test_payment_history_card_includes_b2b_invoices(): void
+    {
+        $this->signIn();
+
+        PharmacyHomeCard::query()->delete();
+        PharmacyHomeCard::query()->create(['name' => 'Payment History', 'sequence' => 60]);
+
+        $regularCustomer = PharmacyCustomer::query()->create([
+            'name' => 'PH Regular '.uniqid(),
+            'is_b2b' => false,
+        ]);
+        $b2bCustomer = PharmacyCustomer::query()->create([
+            'name' => 'PH B2B '.uniqid(),
+            'is_b2b' => true,
+        ]);
+        $regular = $this->makeInvoice([
+            'pharmacy_customer_id' => $regularCustomer->id,
+            'invoice_number' => 'PHREG-'.uniqid(),
+            'is_b2b_invoice' => false,
+        ]);
+        $b2b = $this->makeInvoice([
+            'pharmacy_customer_id' => $b2bCustomer->id,
+            'invoice_number' => 'PHB2B-'.uniqid(),
+            'is_b2b_invoice' => true,
+        ]);
+
+        $home = $this->get(route('pharmacy.home'));
+        $home->assertOk();
+        $home->assertSee(route('customer-invoices.index', ['include_b2b' => 1]), false);
+
+        $cashOnly = $this->get(route('customer-invoices.index', ['q' => $b2bCustomer->name]));
+        $cashOnly->assertOk();
+        $cashOnly->assertDontSee('data-href="'.route('b2b-invoices.edit', $b2b).'"', false);
+        $cashOnly->assertDontSee('data-href="'.route('customer-invoices.edit', $b2b).'"', false);
+
+        $history = $this->get(route('customer-invoices.index', [
+            'include_b2b' => 1,
+            'q' => $b2bCustomer->name,
+        ]));
+        $history->assertOk();
+        $history->assertSee('Payment History');
+        $history->assertSee($b2b->invoice_number, false);
+        $history->assertSee('data-href="'.route('b2b-invoices.edit', $b2b).'"', false);
+
+        $historyRegular = $this->get(route('customer-invoices.index', [
+            'include_b2b' => 1,
+            'q' => $regularCustomer->name,
+        ]));
+        $historyRegular->assertOk();
+        $historyRegular->assertSee($regular->invoice_number, false);
+        $historyRegular->assertSee('data-href="'.route('customer-invoices.edit', $regular).'"', false);
     }
 
     public function test_customer_partner_payment_history_has_search_and_status_reference(): void
@@ -253,6 +320,11 @@ class DashboardDrilldownUiTest extends TestCase
         $response->assertSee('Invoice Count');
         $response->assertSee('Total Amount');
         $response->assertSee('Worker Count');
+        $response->assertSee('Employee Performance Graph');
+        $response->assertSee('Performance graph');
+        $response->assertSee('Work Minutes');
+        $response->assertSee('id="employee-performance-chart"', false);
+        $response->assertSee('data-type="pie"', false);
         $response->assertSee('Per-employee breakdown');
         $response->assertSee($workerA->name);
         $response->assertSee($workerB->name);

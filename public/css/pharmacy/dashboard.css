@@ -241,8 +241,9 @@ body.pharmacy-app {
     margin: 0;
 }
 
-/* Invoice form needs full viewport width for line columns */
-.pharmacy-main:has(.invoice-form-page) {
+/* Invoice form / supplier tree need full viewport width */
+.pharmacy-main:has(.invoice-form-page),
+.pharmacy-main:has(.si-tree-page) {
     max-width: none;
     width: 100%;
 }

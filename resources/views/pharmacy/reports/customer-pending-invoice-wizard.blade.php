@@ -184,7 +184,7 @@
                 </div>
                 <div class="cpir-field">
                     <label for="cpir-date-from">Date From</label>
-                    <input id="cpir-date-from" class="rpt-date-input" type="text" name="date_from" value="{{ $fmtDate($f['date_from'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
+                    <input id="cpir-date-from" class="rpt-date-input" type="text" name="date_from" value="{{ $fmtDate($f['date_from'] ?? '') }}" placeholder="DD/MM/YYYY" autocomplete="off">
                 </div>
 
                 <div class="cpir-field">
@@ -208,7 +208,7 @@
                 </div>
                 <div class="cpir-field">
                     <label for="cpir-date-to">Date To</label>
-                    <input id="cpir-date-to" class="rpt-date-input" type="text" name="date_to" value="{{ $fmtDate($f['date_to'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
+                    <input id="cpir-date-to" class="rpt-date-input" type="text" name="date_to" value="{{ $fmtDate($f['date_to'] ?? '') }}" placeholder="DD/MM/YYYY" autocomplete="off">
                 </div>
             </div>
 

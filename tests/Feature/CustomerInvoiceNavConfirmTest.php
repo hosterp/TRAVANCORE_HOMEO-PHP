@@ -13,7 +13,7 @@ class CustomerInvoiceNavConfirmTest extends TestCase
 {
     use DatabaseTransactions;
 
-    public function test_latest_invoice_prompts_to_save_or_discard_when_leaving(): void
+    public function test_new_created_invoice_prompts_to_save_or_discard_when_leaving(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -32,34 +32,67 @@ class CustomerInvoiceNavConfirmTest extends TestCase
         $response->assertSee('>Save this record</button>', false);
         $response->assertSee('>Discard this record</button>', false);
         $response->assertSee('setupPrevNextSavePrompt', false);
-        $response->assertSee('isLatestInvoiceRecord = true', false);
+        $response->assertSee('isNewCreatedNavInvoice = true', false);
+        $response->assertSee('formDirtyForNav = !!isNewCreatedNavInvoice', false);
         $response->assertSee('shouldPromptBeforeLeave', false);
+        $response->assertSee('markNavFormDirty', false);
         $response->assertSee('discardThenGo', false);
+        $response->assertSee('saveThenGo', false);
+        $response->assertSee('formLooksEmptyForDiscard', false);
         $response->assertSee('customer-invoices\/'.$latest->id.'\/discard', false);
         $response->assertSee('allowUnloadAndGo', false);
         $response->assertSee('pharmacyAllowUnload', false);
         $response->assertSee('pharmacyRevokeUnload', false);
-        $response->assertSee('cci_nav_after_save', false);
+        $response->assertSee('id="cci-nav-after-save"', false);
+        $response->assertSee('name="nav_after_save"', false);
         $response->assertSee('js-cci-nav-empty', false);
         $response->assertSee('cci-nav-empty-notice', false);
         $response->assertSee('No records found', false);
         $response->assertSee('showNoRecordsNotice', false);
     }
 
-    public function test_older_invoice_skips_leave_warning(): void
+    public function test_save_with_nav_after_save_redirects_to_previous_invoice(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
 
         $this->actingAs($user);
 
-        $older = $this->makeDraftInvoice($user);
+        $previous = $this->makeDraftInvoice($user);
+        $latest = $this->makeDraftInvoice($user);
+
+        $this->put(route('customer-invoices.update', $latest), [
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'nav_after_save' => route('customer-invoices.edit', $previous, false),
+            'lines' => [],
+        ])
+            ->assertRedirect(route('customer-invoices.edit', $previous))
+            ->assertSessionHas('status', 'Invoice saved.');
+    }
+
+    public function test_already_saved_clean_invoice_skips_leave_warning_until_edited(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $saved = $this->makeDraftInvoice($user);
+        CustomerInvoice::query()->whereKey($saved->id)->update([
+            'updated_at' => $saved->created_at->copy()->addMinutes(5),
+        ]);
         $this->makeDraftInvoice($user);
 
-        $this->get(route('customer-invoices.edit', $older))
-            ->assertOk()
-            ->assertSee('isLatestInvoiceRecord = false', false)
-            ->assertSee('shouldPromptBeforeLeave', false);
+        $response = $this->get(route('customer-invoices.edit', $saved->fresh()));
+        $response->assertOk();
+        $response->assertSee('isNewCreatedNavInvoice = false', false);
+        $response->assertSee('formDirtyForNav = !!isNewCreatedNavInvoice', false);
+        $response->assertSee('return formDirtyForNav;', false);
+        $response->assertSee('markNavFormDirty', false);
+        $response->assertSee('cci-nav-confirm-modal', false);
+        $response->assertSee('>Save this record</button>', false);
     }
 
     public function test_discard_deletes_empty_untouched_draft(): void

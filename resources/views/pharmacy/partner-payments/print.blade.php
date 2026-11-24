@@ -12,22 +12,19 @@
     $paymentMode = ucfirst((string) ($payment->payment_mode ?? 'cash'));
     $receivedAmount = round((float) $payment->received_amount, 2);
 
-    // Narration rows: paid/selected lines when present; otherwise all customer bills.
-    $paidLines = $payment->lines
-        ->filter(fn ($line) => (bool) $line->selected && (float) $line->amount_to_pay > 0.004)
-        ->values();
-    $lines = $paidLines->isNotEmpty() ? $paidLines : $payment->lines->values();
+    // Show every bill on the payment so the table matches Grand Total / Balance.
+    $lines = $payment->lines->values();
 
     // Grand Total = full customer bill total on this payment (all line totals).
-    $grandTotal = round((float) $payment->lines->sum('total'), 2);
+    $grandTotal = round((float) $lines->sum('total'), 2);
     if ($grandTotal <= 0) {
         $grandTotal = $receivedAmount;
     }
 
-    $balanceTotal = round((float) $payment->lines->sum(
+    $balanceTotal = round((float) $lines->sum(
         fn ($line) => (float) ($line->selected ? $line->balance_after : $line->balance_due)
     ), 2);
-    if ($payment->lines->isEmpty()) {
+    if ($lines->isEmpty()) {
         $balanceTotal = max(0, round($grandTotal - $receivedAmount, 2));
     }
 
@@ -38,10 +35,13 @@
     }
 
     $pdfMode = $pdfMode ?? false;
+    // One trailing blank row like Odoo; do not pad with many empty lines.
+    $minRows = max($lines->count() + 1, 2);
 @endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    @include('pharmacy.partials.print-odoo-font')
     <meta charset="utf-8">
     <title>Payment Receipt - {{ str_replace('/', '_', $receiptNo) }}</title>
     <style>
@@ -51,10 +51,9 @@
         html, body {
             background: #fff;
             color: #000;
-            font-family: "Liberation Sans", Arial, sans-serif;
-            font-size: 8pt;
+            font-family: Arial, "Liberation Sans", "Nimbus Sans", "DejaVu Sans", Helvetica, sans-serif;
             font-weight: 400;
-            line-height: 1.15;
+            font-size: 12px;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
             color-adjust: exact !important;
@@ -87,18 +86,9 @@
             background: #fff;
         }
 
-        .top-dl {
-            display: table;
-            width: 100%;
-            table-layout: fixed;
-            padding-top: 1mm;
-            font-size: 8pt;
-            font-weight: 700;
-        }
-        .top-dl span { display: table-cell; }
-        .top-dl span:last-child { text-align: right; }
-
-        .header {
+        .header-box {
+            border: 1.5px solid #000;
+            padding: 6px 8px 8px;
             position: relative;
             text-align: center;
             padding: 0.5mm 0 1mm;
@@ -295,22 +285,15 @@
 @endunless
 
 <div class="page">
-    <div class="top-dl">
-        <span>DLNO:4-01/20 C/2007/ADC-SZ</span>
-        <span>4-02/20 D/2007/ADC-SZ</span>
-    </div>
-
-    <div class="header">
-        <img class="logo" src="{{ $logoSrc }}" alt="Logo">
-        <div class="hl">
-            <h1>ATHURASRAMAM HOMOEO MEDICALS</h1>
-            <div class="line">SACHIVOTHAMAPURAM PO ,KERALA-32</div>
-            <div class="line line-email">KOTTAYAM - 686532 , EMAIL : athurasramammedicals@gmail.com</div>
-            <div class="line">MOB : 9446201433,9446570243,8086304533</div>
-            <div class="line">GSTNO :32AGKPJ1493Q1ZX , DLNO:4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ</div>
-            <div class="doc-title">PAYMENT RECEIPT ({{ $fyShort }})</div>
-            <div class="doc-sub">(Goods and services tax invoice rule)</div>
-        </div>
+    <div class="header-box">
+        <img src="{{ $logoSrc }}" alt="Logo">
+        <h1>ATHURASRAMAM HOMOEO MEDICALS</h1>
+        <div class="line">SACHIVOTHAMAPURAM PO ,KERALA-32</div>
+        <div class="line">KOTTAYAM - 686532 , EMAIL : athurasramammedicals@gmail.com</div>
+        <div class="line">MOB : 9446201433,9446570243,8086304533</div>
+        <div class="gst">GSTNO : 32AGKPJ1493Q1ZX , DLNO: 4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ</div>
+        <div class="doc-title">PAYMENT RECEIPT ({{ $fyShort }})</div>
+        <div class="doc-sub">(Goods and services tax invoice rule)</div>
     </div>
 
     <div class="rule"></div>
@@ -358,12 +341,25 @@
         </tr>
         </thead>
         <tbody>
-        @foreach ($lines as $line)
+        @for ($i = 0; $i < $minRows; $i++)
+            @php
+                $line = $lines->get($i);
+                $lineBalance = $line
+                    ? (float) ($line->selected ? $line->balance_after : $line->balance_due)
+                    : 0;
+            @endphp
             <tr>
-                <td class="l">{{ $line->invoice_number ?: ($line->invoice?->displayNumber() ?? '—') }}</td>
-                <td class="n">{{ number_format((float) $line->total, 2) }}</td>
-                <td class="n">{{ number_format((float) $line->amount_to_pay, 2) }}</td>
-                <td class="n">{{ number_format((float) $line->balance_after, 2) }}</td>
+                @if ($line)
+                    <td class="l">{{ $line->invoice_number ?: ($line->invoice?->displayNumber() ?? '—') }}</td>
+                    <td class="n">{{ number_format((float) $line->total, 2) }}</td>
+                    <td class="n">{{ number_format((float) $line->amount_to_pay, 2) }}</td>
+                    <td class="n">{{ number_format($lineBalance, 2) }}</td>
+                @else
+                    <td class="l">&nbsp;</td>
+                    <td class="n">&nbsp;</td>
+                    <td class="n">&nbsp;</td>
+                    <td class="n">&nbsp;</td>
+                @endif
             </tr>
         @endforeach
         </tbody>

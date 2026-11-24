@@ -95,6 +95,10 @@ class PackingSlipIndexUiTest extends TestCase
         $response->assertSee('Import from packing slip');
         $response->assertDontSee('Move to Holding Invoice');
         $response->assertSee('Color &amp; Status Reference', false);
+        $response->assertSee('> Paid</span>', false);
+        $response->assertDontSee('Paid / Posted');
+        $response->assertSee('Moved to Hold');
+        $response->assertDontSee('> Moved</span>', false);
         $response->assertSee('cancelled');
         $response->assertSee($open->displayNumber(), false);
         $response->assertSee($moved->displayNumber(), false);

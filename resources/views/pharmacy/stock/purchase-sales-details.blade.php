@@ -385,22 +385,22 @@
         <div class="psd-col">
             <div class="psd-field">
                 <label for="psd-date-from">From Date</label>
-                <input id="psd-date-from" type="text" name="date_from" value="{{ $fmtDate($f['date_from'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
+                <input id="psd-date-from" class="rpt-date-input" type="text" name="date_from" value="{{ $fmtDate($f['date_from'] ?? '') }}" placeholder="DD/MM/YYYY" autocomplete="off">
             </div>
             <div class="psd-field">
                 <label for="psd-date-to">To Date</label>
-                <input id="psd-date-to" type="text" name="date_to" value="{{ $fmtDate($f['date_to'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
+                <input id="psd-date-to" class="rpt-date-input" type="text" name="date_to" value="{{ $fmtDate($f['date_to'] ?? '') }}" placeholder="DD/MM/YYYY" autocomplete="off">
             </div>
             <div class="psd-delivery-block">
                 <div class="psd-delivery-label">Delivery Date (Invoices Only)</div>
                 <div class="psd-delivery-row">
                     <div>
                         <label for="psd-del-from">From</label>
-                        <input id="psd-del-from" type="text" name="delivery_date_from" value="{{ $fmtDate($f['delivery_date_from'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
+                        <input id="psd-del-from" class="rpt-date-input" type="text" name="delivery_date_from" value="{{ $fmtDate($f['delivery_date_from'] ?? '') }}" placeholder="DD/MM/YYYY" autocomplete="off">
                     </div>
                     <div>
                         <label for="psd-del-to">To</label>
-                        <input id="psd-del-to" type="text" name="delivery_date_to" value="{{ $fmtDate($f['delivery_date_to'] ?? '') }}" placeholder="dd/mm/yyyy" autocomplete="off">
+                        <input id="psd-del-to" class="rpt-date-input" type="text" name="delivery_date_to" value="{{ $fmtDate($f['delivery_date_to'] ?? '') }}" placeholder="DD/MM/YYYY" autocomplete="off">
                     </div>
                 </div>
             </div>
@@ -583,4 +583,6 @@
         </div>
     </div>
 </div>
+
+@include('pharmacy.reports.partials.report-datalist-sync')
 @endsection

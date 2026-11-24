@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PharmacyMasterOptions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -240,6 +241,9 @@ class PharmacyCustomer extends Model
         $this->credit_used_amount = $used;
         $this->credit_remaining_amount = max(0.0, round($this->creditLimitValue() - $used, 2));
         $this->save();
+
+        // Invoice forms cache customer credit columns — drop so the next bill sees fresh Used/Remaining.
+        PharmacyMasterOptions::forgetCustomers();
 
         return $this->fresh() ?? $this;
     }

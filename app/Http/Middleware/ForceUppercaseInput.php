@@ -17,6 +17,9 @@ class ForceUppercaseInput
         '_token',
         '_method',
         '_action',
+        // Internal navigation paths must keep lowercase route segments.
+        'nav_after_save',
+        'redirect_to',
         'email',
         'work_email',
         'private_email',

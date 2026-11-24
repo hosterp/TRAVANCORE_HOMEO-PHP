@@ -553,6 +553,11 @@ class CustomerInvoice extends Model
             return true;
         }
 
+        // A### numbers are reserved for B2B (guards against a cleared is_b2b_invoice flag).
+        if ($this->invoice_number && preg_match('/^A\d{3,}$/', (string) $this->invoice_number) === 1) {
+            return true;
+        }
+
         return (bool) ($this->customer?->is_b2b);
     }
 

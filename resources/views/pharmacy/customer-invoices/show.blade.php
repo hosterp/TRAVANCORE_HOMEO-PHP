@@ -6,15 +6,19 @@
 @php
     $prefix = $routePrefix ?? 'customer-invoices';
     $invoiceState = strtolower((string) ($invoice->state ?? 'draft'));
+    $isPaidInvoice = strtolower((string) ($invoice->payment_state ?? '')) === 'paid'
+        || $invoiceState === 'paid';
+    // Debit notes (and any paid bill): show Paid after payment, not only "posted".
+    $statusBadge = $isPaidInvoice ? 'paid' : ($invoice->state ?? 'draft');
     $canCancel = $invoiceState !== 'cancelled'
-        && (in_array($invoiceState, ['draft', 'holding', 'posted', 'paid'], true) || ($invoice->payment_state ?? '') === 'paid');
+        && (in_array($invoiceState, ['draft', 'holding', 'posted', 'paid'], true) || $isPaidInvoice);
 @endphp
 <div class="list-page invoice-page">
     <div class="list-page-header">
         <div>
             <h1 class="list-page-title">{{ $invoice->displayNumber() }}</h1>
             <p class="list-page-subtitle">
-                {{ $invoice->customer?->name ?? 'Walk-in' }}
+                {{ $invoice->customer?->name ?? ($invoice->supplier?->name ?? 'Walk-in') }}
                 @if ($invoice->doctor) · Doctor: {{ $invoice->doctor->name }} @endif
                 · {{ strtoupper($invoice->gst_type) }}
                 · {{ ucfirst($invoice->payment_mode) }}
@@ -22,8 +26,8 @@
             </p>
         </div>
         <div class="header-actions cci-actions">
-            <span class="badge badge-{{ str_replace(' ', '-', strtolower($invoice->state ?? 'draft')) }} badge-lg">
-                {{ $invoice->state }}
+            <span class="badge badge-{{ str_replace(' ', '-', strtolower((string) $statusBadge)) }} badge-lg" data-status-badge="{{ strtolower((string) $statusBadge) }}">
+                {{ $statusBadge }}
             </span>
             @if ($canCancel)
                 <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>

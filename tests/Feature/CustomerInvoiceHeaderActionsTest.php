@@ -177,6 +177,11 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
             'status' => 'draft',
         ]);
 
+        $edit = $this->get(route('customer-invoices.edit', $invoice));
+        $edit->assertOk();
+        $edit->assertSee('pharmacyValidateResponsibleForCredit', false);
+        $edit->assertSee('Responsible person is required for Credit payment mode.', false);
+
         $missing = $this->from(route('customer-invoices.edit', $invoice))
             ->put(route('customer-invoices.update', $invoice), [
                 'payment_mode' => 'credit',
@@ -211,10 +216,69 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $this->assertSame($responsible->id, (int) $invoice->fresh()->responsible_person_id);
     }
 
+    public function test_credit_pay_after_save_requires_responsible_person(): void
+    {
+        $user = $this->staffUser();
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Credit Pay Resp Cust '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit' => 5000,
+            'credit_limit_amount' => 5000,
+            'credit_remaining_amount' => 5000,
+            'credit_used_amount' => 0,
+        ]);
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'total' => 100,
+            'balance' => 100,
+        ]);
+
+        $response = $this->from(route('customer-invoices.edit', $invoice))
+            ->put(route('customer-invoices.update', $invoice), [
+                'pharmacy_customer_id' => $customer->id,
+                'payment_mode' => 'credit',
+                'gst_type' => 'minus',
+                'invoice_date' => now()->toDateString(),
+                'discount_type' => 'percentage',
+                'discount_rate' => 0,
+                'discount_total' => 0,
+                'pay_after_save' => '1',
+                'staff_password' => 'staff123',
+                'payment_amount' => 100,
+                'cash_given' => 100,
+                'payment_date' => now()->toDateString(),
+                'lines' => [],
+            ]);
+
+        $response->assertSessionHasErrors(['responsible_person_id']);
+        $this->assertNotSame('paid', $invoice->fresh()->payment_state);
+    }
+
     public function test_save_as_hold_bill_requires_password_and_parks_holding_invoice(): void
     {
         $user = $this->staffUser();
+        // Logged-in user password must not be the one used below — Hold accepts any staff.
+        $user->forceFill([
+            'staff_password' => Hash::make('actor-staff-password'),
+            'password' => Hash::make('actor-login-password'),
+        ])->save();
         $this->actingAs($user);
+
+        $otherStaff = User::factory()->create([
+            'email' => 'hold-other-'.uniqid().'@homeo.local',
+            'password' => Hash::make('other-login'),
+        ]);
+        $otherStaff->forceFill([
+            'staff_password' => Hash::make('other-staff-hold'),
+        ])->save();
 
         $medicine = PharmacyMedicine::query()->create([
             'name' => 'Hold Medicine '.uniqid(),
@@ -256,6 +320,7 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
             ]);
         $bad->assertRedirect(route('customer-invoices.edit', $invoice));
         $bad->assertSessionHasErrors('password');
+        $bad->assertSessionHas('open_hold', true);
         $this->assertSame('draft', $invoice->fresh()->state);
 
         // Draft save already reduces stock; hold only parks the bill.
@@ -264,7 +329,7 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $this->assertSame(17.0, (float) $stock->fresh()->stock);
 
         $ok = $this->post(route('customer-invoices.hold', $invoice), [
-            'password' => 'staff123',
+            'password' => 'other-staff-hold',
         ]);
         $ok->assertRedirect(route('holding-invoices.index'));
         $ok->assertSessionHas('status');
@@ -276,17 +341,28 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $this->assertSame(17.0, (float) $stock->fresh()->stock);
         $this->assertSame(0.0, (float) $stock->fresh()->hold_qty);
         $this->assertSame(1, $invoice->lines()->count());
+        $ok->assertSessionHas('status', 'Bill moved to holding invoice as '.$invoice->displayNumber().'.');
 
         $tree = $this->get(route('customer-invoices.index'));
         $tree->assertOk();
         $tree->assertSee('Move to Holding Invoice');
         $tree->assertSee($invoice->displayNumber(), false);
         $tree->assertSee('ci-row-moved-to-holding', false);
+
+        $holdingIndex = $this->get(route('holding-invoices.index'));
+        $holdingIndex->assertOk();
+        $holdingIndex->assertSee($invoice->displayNumber(), false);
+        $holdingIndex->assertSee('Imported from Customer Invoice');
+        $holdingIndex->assertSee('ci-row-moved-to-holding', false);
     }
 
-    public function test_save_as_holding_button_saves_bill_before_password_wizard(): void
+    public function test_save_as_holding_button_opens_password_wizard_then_hold_after_save(): void
     {
         $user = $this->staffUser();
+        $user->forceFill([
+            'staff_password' => Hash::make('hold-after-save-pwd'),
+            'password' => Hash::make('actor-login-password'),
+        ])->save();
         $this->actingAs($user);
 
         $invoice = CustomerInvoice::query()->create([
@@ -295,23 +371,38 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
             'gst_type' => 'minus',
             'state' => 'draft',
             'status' => 'draft',
+            'total' => 50,
+            'balance' => 50,
         ]);
 
         $form = $this->get(route('customer-invoices.edit', $invoice));
         $form->assertOk();
-        $form->assertSee('name="open_hold"', false);
-        $form->assertSee('btn-hold-invoice-wizard', false);
-        $form->assertSee('open_hold', false);
+        $form->assertSee('id="btn-hold-invoice"', false);
+        $form->assertSee('js-open-hold-wizard', false);
+        $form->assertSee('hold_after_save', false);
 
         $this->put(route('customer-invoices.update', $invoice), [
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
             'invoice_date' => now()->toDateString(),
-            'open_hold' => '1',
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'discount_total' => 0,
+            'hold_after_save' => '1',
+            'password' => 'hold-after-save-pwd',
             'lines' => [],
         ])
-            ->assertRedirect(route('customer-invoices.edit', $invoice))
-            ->assertSessionHas('open_hold', true);
+            ->assertRedirect(route('holding-invoices.index'))
+            ->assertSessionHas('status');
+
+        $invoice->refresh();
+        $this->assertTrue((bool) $invoice->is_holding_invoice);
+        $this->assertSame('moved_to_holding', $invoice->state);
+        $this->assertMatchesRegularExpression('/^\d{4}\/\d{4}-\d{2}$/', (string) $invoice->invoice_number);
+
+        $holdingIndex = $this->get(route('holding-invoices.index'));
+        $holdingIndex->assertOk();
+        $holdingIndex->assertSee($invoice->displayNumber(), false);
     }
 
     public function test_print_invoice_renders_printable_template(): void
@@ -338,8 +429,12 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $response->assertSee('Invoice No');
         $response->assertSee('PRODUCT NAME');
         $response->assertDontSee('>RATE</th>', false);
-        $response->assertDontSee('>EXPIRY</th>', false);
-        $response->assertSee('font-family: "Liberation Sans", Arial, sans-serif', false);
+        $response->assertSee('>EXPIRY</th>', false);
+        $response->assertSee('border: 1px solid #000', false);
+        $response->assertSee('party-meta', false);
+        $response->assertSee('table.party td', false);
+        $response->assertSee('border-bottom: 2px solid #000', false);
+        $response->assertSee('font-family: Arial', false);
         $response->assertSee('line-email', false);
         $response->assertSee('GST%', false);
         $response->assertSee('GROSS AMT');
@@ -355,7 +450,7 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $response->assertSee('Computer Generated Invoice');
         $response->assertSee('width: 187mm', false);
         $response->assertSee('sheet-foot', false);
-        $response->assertSee('class="invbox"', false);
+        $response->assertSee('tr class="fill"', false);
         $response->assertSee('Open PDF');
         $response->assertSee($invoice->displayNumber());
 
@@ -420,6 +515,72 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
             'invoice_date' => now()->toDateString(),
             'lines' => [],
         ])->assertSessionHasErrors('state');
+    }
+
+    public function test_moved_to_holding_invoice_is_readonly_and_hides_action_buttons(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'moved_to_holding',
+            'status' => 'moved_to_holding',
+            'is_holding_invoice' => true,
+            'holding_is_open' => true,
+            'total' => 50,
+        ]);
+
+        $customerResponse = $this->get(route('customer-invoices.edit', $invoice));
+        $customerResponse->assertOk();
+        $customerResponse->assertSee('is-paid-readonly', false);
+        $customerResponse->assertSee('data-paid-readonly="1"', false);
+        $customerResponse->assertDontSee('id="btn-save-invoice"', false);
+        $customerResponse->assertDontSee('id="btn-pay-invoice"', false);
+        $customerResponse->assertDontSee('id="btn-cancel-invoice"', false);
+        $customerResponse->assertDontSee('id="btn-print-invoice"', false);
+        $customerResponse->assertDontSee('id="btn-verify-invoice"', false);
+        $customerResponse->assertDontSee('>Import to Invoice<', false);
+        $customerResponse->assertDontSee('id="cancel-password-wizard"', false);
+        $customerResponse->assertDontSee('id="pay-password-wizard"', false);
+        $customerResponse->assertDontSee('id="pay-modal-form"', false);
+
+        $holdingResponse = $this->get(route('holding-invoices.edit', $invoice));
+        $holdingResponse->assertOk();
+        // Holding page stays editable for lines + Import (not paid-readonly).
+        $holdingResponse->assertSee('data-paid-readonly="0"', false);
+        $holdingResponse->assertDontSee('id="btn-save-invoice"', false);
+        $holdingResponse->assertDontSee('id="btn-pay-invoice"', false);
+        $holdingResponse->assertDontSee('id="btn-cancel-invoice"', false);
+        $holdingResponse->assertDontSee('id="btn-verify-invoice"', false);
+        $holdingResponse->assertSee('id="btn-print-invoice"', false);
+        $holdingResponse->assertSee('>Import to Invoice<', false);
+        $holdingResponse->assertSee('id="btn-holding-import-to-invoice"', false);
+        $holdingResponse->assertSee('id="invoice-lines-body"', false);
+        $holdingResponse->assertDontSee('id="cancel-password-wizard"', false);
+        $holdingResponse->assertDontSee('id="pay-password-wizard"', false);
+        $holdingResponse->assertDontSee('id="pay-modal-form"', false);
+
+        $this->put(route('customer-invoices.update', $invoice), [
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'lines' => [],
+        ])->assertSessionHasErrors('state');
+
+        // Holding route may still persist expense for print; lines/state stay locked.
+        $this->put(route('holding-invoices.update', $invoice), [
+            'expense_amt' => 12.5,
+            'expense_note' => 'Delivery',
+            'lines' => [],
+        ])->assertRedirect(route('holding-invoices.edit', $invoice));
+
+        $invoice->refresh();
+        $this->assertSame('moved_to_holding', $invoice->state);
+        $this->assertEqualsWithDelta(12.5, (float) $invoice->expense_amt, 0.001);
+        $this->assertSame('DELIVERY', $invoice->expense_note);
     }
 
     public function test_cancel_posted_invoice_restores_stock_with_staff_password(): void

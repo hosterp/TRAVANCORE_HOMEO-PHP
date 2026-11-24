@@ -56,7 +56,8 @@
     .pharmacy-main:has(.stock-entry-page),
     .pharmacy-main:has(.customer-payment-page),
     .pharmacy-main:has(.cashbook-page),
-    .pharmacy-main:has(.payment-tree-page) {
+    .pharmacy-main:has(.payment-tree-page),
+    .pharmacy-main:has(.si-tree-page) {
         padding: 0.65rem 0.65rem 1rem !important;
     }
 

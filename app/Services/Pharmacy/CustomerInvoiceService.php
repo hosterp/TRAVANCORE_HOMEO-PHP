@@ -158,6 +158,12 @@ class CustomerInvoiceService
             return;
         }
 
+        if (! $invoice->responsible_person_id) {
+            throw ValidationException::withMessages([
+                'responsible_person_id' => 'Responsible person is required for Credit payment mode.',
+            ]);
+        }
+
         $customer = PharmacyCustomer::query()->find($invoice->pharmacy_customer_id);
         if (! $customer) {
             throw ValidationException::withMessages([
@@ -195,7 +201,8 @@ class CustomerInvoiceService
 
     public function saveAsHolding(CustomerInvoice $invoice, User $user, string $password): CustomerInvoice
     {
-        $this->assertStaffPassword($user, $password);
+        // Same as Pay / Verify: any staff password may authorize Hold.
+        $this->resolveStaffByPassword($password);
 
         $invoice = $invoice->fresh('lines') ?? $invoice;
         if (in_array($invoice->state, ['posted', 'cancelled'], true)) {
@@ -211,8 +218,8 @@ class CustomerInvoiceService
 
         return DB::transaction(function () use ($invoice) {
             // Keep the full bill — only reflag as holding with a distinct status.
-            // Packing slips keep is_packing_invoice so the packing tree can show
-            // "Move to Holding Invoice" after Save As Hold Bill.
+            // Packing slips keep is_packing_invoice so lists/forms show
+            // "Import from packing slip" after Save As Hold Bill.
             $invoice->is_holding_invoice = true;
             $invoice->holding_is_open = true;
             if ($invoice->is_packing_invoice) {
@@ -466,7 +473,7 @@ class CustomerInvoiceService
     {
         $invoice = $invoice->fresh(['lines', 'customer']) ?? $invoice;
 
-        if ($invoice->is_packing_invoice || $invoice->is_quotation_invoice || $invoice->is_credit_note) {
+        if ($invoice->is_packing_invoice || $invoice->is_quotation_invoice) {
             throw ValidationException::withMessages([
                 'pay' => 'This document type cannot be paid from the invoice form.',
             ]);
@@ -478,8 +485,14 @@ class CustomerInvoiceService
             ]);
         }
 
+        $mode = (string) ($payment['payment_mode'] ?? $invoice->payment_mode ?: 'cash');
+        if ($mode === 'credit' && ! $invoice->responsible_person_id) {
+            throw ValidationException::withMessages([
+                'responsible_person_id' => 'Responsible person is required for Credit payment mode.',
+            ]);
+        }
+
         if (in_array($invoice->state, ['draft', 'holding', 'moved_to_holding'], true)) {
-            $mode = (string) ($payment['payment_mode'] ?? $invoice->payment_mode ?: 'cash');
             $invoice->payment_mode = $mode;
             $invoice->save();
             $invoice = $this->post($invoice, $user, $timing);
@@ -487,11 +500,17 @@ class CustomerInvoiceService
 
         $invoice = $invoice->fresh(['lines', 'customer']) ?? $invoice;
 
-        if ((string) $invoice->payment_state === 'paid' && (float) $invoice->balance <= 0) {
+        if ((string) $invoice->payment_state === 'paid' && abs((float) $invoice->balance) <= 0.009) {
             return $invoice;
         }
 
-        $due = round((float) ($invoice->balance > 0 ? $invoice->balance : $invoice->total), 2);
+        // Credit notes store signed (negative) totals/balances; settle on absolute amount.
+        $rawDue = (float) (
+            abs((float) $invoice->balance) > 0.009
+                ? $invoice->balance
+                : $invoice->total
+        );
+        $due = round(abs($rawDue), 2);
         $amount = round((float) ($payment['payment_amount'] ?? $due), 2);
 
         if ($amount <= 0) {
@@ -517,8 +536,14 @@ class CustomerInvoiceService
                 // Full settlement — tree/list Balance must read 0 after Pay.
                 $invoice->balance = 0;
                 $invoice->payment_state = 'paid';
+                if ($invoice->is_debit_note || $invoice->is_credit_note) {
+                    $invoice->status = 'paid';
+                }
             } else {
-                $invoice->balance = $newBalance;
+                // Credit notes keep signed remaining balance.
+                $invoice->balance = $invoice->is_credit_note
+                    ? round(-1 * $newBalance, 2)
+                    : $newBalance;
                 $invoice->payment_state = 'partially_paid';
             }
             // Password owner (passed as $user) is recorded as Verified By.

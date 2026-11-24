@@ -12,6 +12,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    @include('pharmacy.partials.print-odoo-font')
     <meta charset="utf-8">
     <title>Supplier Invoice Report</title>
     <style>
@@ -26,7 +27,7 @@
             width: 100%;
         }
         body {
-            font-family: DejaVu Sans, Arial, Helvetica, sans-serif;
+            font-family: Arial, "Liberation Sans", "Nimbus Sans", "DejaVu Sans", Helvetica, sans-serif;
             font-size: 11pt;
             color: #111;
             background: #fff;

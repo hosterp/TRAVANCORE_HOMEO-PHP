@@ -101,6 +101,9 @@ class InvoiceMasterQuickCreateTest extends TestCase
         $this->assertStringContainsString('invoice-master-advance', $comboboxJs);
         $this->assertStringContainsString('scheduleLineAdvance', $comboboxJs);
         $this->assertStringContainsString('alreadyMatched', $comboboxJs);
+        // Product Search checkbox on: Enter on a selected Product opens the wizard.
+        $this->assertStringContainsString('_onMedicineArrowDown', $comboboxJs);
+        $this->assertStringContainsString('openProductSearchAfterPick', $comboboxJs);
     }
 
     public function test_combobox_blur_and_enter_commit_a_wise_filtered_match(): void
@@ -121,6 +124,9 @@ class InvoiceMasterQuickCreateTest extends TestCase
         // Dropdown must sit below the input (rect.bottom + gap), not Math.min-shift up into the field.
         $this->assertStringContainsString('rect.bottom + gap', $comboboxJs);
         $this->assertStringContainsString('Never pull the panel up into the input', $comboboxJs);
+        // Re-clicking a field must not hit the freshly opened list and jump focus away.
+        $this->assertStringContainsString('armSuggestionClickGuard', $comboboxJs);
+        $this->assertStringContainsString('pointerEvents', $comboboxJs);
         $this->assertStringNotContainsString(
             'Math.min(window.innerHeight - preferred - viewportPad, rect.bottom + 2)',
             $comboboxJs

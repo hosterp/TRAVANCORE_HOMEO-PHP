@@ -55,10 +55,21 @@
                 </select>
             </label>
             <div class="cashbook-actions">
-                <button class="btn-primary" type="submit" name="print" value="1" formtarget="_blank">
+                <button
+                    class="btn-primary"
+                    type="submit"
+                    formaction="{{ route('reports.cashbook.print') }}"
+                    formtarget="_blank"
+                >
                     <i class="fa fa-print"></i> Print
                 </button>
-                <button class="btn-secondary" type="submit" name="view" value="collection">View Collection</button>
+                <button
+                    class="btn-secondary"
+                    type="submit"
+                    formaction="{{ route('reports.cashbook.print') }}"
+                    name="html"
+                    value="1"
+                >View Collection</button>
             </div>
         </div>
 
@@ -137,9 +148,3 @@
 }
 </style>
 @endpush
-
-@if (! empty($print))
-    @push('scripts')
-    <script>window.addEventListener('load', function () { window.print(); });</script>
-    @endpush
-@endif

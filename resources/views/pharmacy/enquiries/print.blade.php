@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    @include('pharmacy.partials.print-odoo-font')
     <meta charset="utf-8">
     <title>Enquiry Order - {{ $enquiry->customer?->name ?: $enquiry->displayNumber() }}</title>
     <style>
-        body { font-family: Arial, sans-serif; color: #111; margin: 1.5rem; }
+        body { font-family: Arial, "Liberation Sans", "Nimbus Sans", "DejaVu Sans", Helvetica, sans-serif; font-weight: 400; color: #111; margin: 1.5rem; }
         .company-title { text-align: center; font-size: 1.15rem; font-weight: 700; margin-bottom: 0.25rem; }
         .order-title { text-align: center; font-size: 1rem; font-weight: 700; margin-bottom: 1rem; }
         .customer-line { margin-bottom: 0.35rem; }

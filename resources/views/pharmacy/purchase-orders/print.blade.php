@@ -23,6 +23,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    @include('pharmacy.partials.print-odoo-font')
     <meta charset="utf-8">
     <title>Purchase Order Report - {{ str_replace('/', '_', $orderNo) }}</title>
     <style>
@@ -31,7 +32,8 @@
         html, body {
             background: #fff;
             color: #000;
-            font-family: Arial, Helvetica, sans-serif;
+            font-family: Arial, "Liberation Sans", "Nimbus Sans", "DejaVu Sans", Helvetica, sans-serif;
+            font-weight: 400;
             font-size: 11px;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
@@ -74,10 +76,10 @@
             width: 100%;
             table-layout: fixed;
             font-size: 9px;
-            font-weight: 700;
+            font-weight: bold;
             margin-bottom: 2px;
         }
-        .top-dl span { display: table-cell; }
+        .top-dl span { display: table-cell; font-weight: bold; }
         .top-dl span:last-child { text-align: right; }
 
         .header {
@@ -104,13 +106,14 @@
         }
         .header .line {
             font-size: 10px;
+            font-weight: bold;
             line-height: 1.3;
             padding: 0 64px;
             text-transform: uppercase;
         }
         .header .gst {
             font-size: 10px;
-            font-weight: 700;
+            font-weight: bold;
             padding: 0 50px;
             text-transform: uppercase;
         }
