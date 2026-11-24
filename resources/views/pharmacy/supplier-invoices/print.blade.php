@@ -564,5 +564,12 @@
     <div class="generated">This is a Computer Generated Invoice</div>
 </div>
 
+@if (request()->boolean('autoprint'))
+<script>
+    window.addEventListener('load', function () {
+        window.setTimeout(function () { window.print(); }, 250);
+    });
+</script>
+@endif
 </body>
 </html>

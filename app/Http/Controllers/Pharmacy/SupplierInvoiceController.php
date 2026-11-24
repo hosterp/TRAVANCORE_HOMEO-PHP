@@ -314,8 +314,8 @@ class SupplierInvoiceController extends Controller
             'lines.rack',
         ]);
 
-        // HTML preview for debugging / tests: ?html=1
-        if (request()->boolean('html') || request()->boolean('noprint')) {
+        // HTML preview for debugging / tests: ?html=1 (or ?autoprint=1).
+        if (request()->boolean('html') || request()->boolean('noprint') || request()->boolean('autoprint')) {
             return view('pharmacy.supplier-invoices.print', [
                 'invoice' => $supplierInvoice,
                 'pdfMode' => false,
