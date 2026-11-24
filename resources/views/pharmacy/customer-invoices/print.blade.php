@@ -587,8 +587,8 @@
             }
             .page {
                 width: 100% !important;
-                height: auto !important;
-                min-height: auto !important;
+                height: 281mm !important;
+                min-height: 281mm !important;
                 max-width: none !important;
                 margin: 0 !important;
                 padding: 2mm 2.5mm 2mm !important;

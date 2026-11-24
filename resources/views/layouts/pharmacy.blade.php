@@ -73,7 +73,7 @@
                 <a href="{{ route('supplier-invoices.index') }}">Supplier Invoices</a>
                 <a href="{{ route('supplier-invoices.bill-details') }}">Supplier Bill Details</a>
                 <a href="{{ route('purchase-orders.index') }}">Purchase Order</a>
-                <a href="{{ route('masters.suppliers.index') }}">Suppliers</a>
+                {{-- <a href="{{ route('masters.suppliers.index') }}">Suppliers</a> --}}
             </div>
         </details>
 

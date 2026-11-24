@@ -21,7 +21,6 @@ class SupplierMenuNavTest extends TestCase
         $home->assertSee('Supplier Invoices ▾', false);
         $home->assertSee('Supplier Bill Details');
         $home->assertSee('Purchase Order');
-        $home->assertSee('Suppliers');
         $home->assertSee('Invoices ▾', false);
         $home->assertSee('supplier-invoices/bill-details', false);
         $home->assertSee('purchase-orders', false);
