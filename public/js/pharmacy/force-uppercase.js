@@ -62,7 +62,6 @@
         gst_no: true,
         hsn: true,
         hsn_code: true,
-        batch: true,
         mfg: true,
         exp: true,
         mfd_date: true,
