@@ -173,6 +173,7 @@
     @yield('content')
 </main>
 <script src="{{ asset('js/pharmacy/force-uppercase.js') }}?v={{ @filemtime(public_path('js/pharmacy/force-uppercase.js')) ?: time() }}" defer></script>
+<script src="{{ asset('js/pharmacy/password-toggle.js') }}?v={{ @filemtime(public_path('js/pharmacy/password-toggle.js')) ?: time() }}" defer></script>
 <script src="{{ asset('js/pharmacy/searchable-select.js') }}?v={{ @filemtime(public_path('js/pharmacy/searchable-select.js')) ?: time() }}" defer></script>
 <script>
 (function () {

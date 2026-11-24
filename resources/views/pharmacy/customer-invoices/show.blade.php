@@ -28,7 +28,7 @@
             @if ($canCancel)
                 <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
             @endif
-            <a class="btn-secondary" id="btn-print-invoice" href="{{ route('customer-invoices.print', $invoice) }}" target="_blank">Print Invoice(F10)</a>
+            <a class="btn-secondary js-print-invoice" id="btn-print-invoice" href="{{ route('customer-invoices.print', $invoice) }}" data-print-overlay="1" title="Open tax invoice print preview (F10)">Print Invoice(F10)</a>
             @if ($invoiceState !== 'cancelled')
                 <a class="btn-ghost" href="{{ route($prefix.'.edit', $invoice) }}">Edit</a>
             @endif
@@ -105,7 +105,10 @@
             @if (! $invoice->is_holding_invoice)
                 <form method="post" action="{{ route('customer-invoices.hold', $invoice) }}" class="inline-action">
                     @csrf
-                    <input type="password" name="password" placeholder="Password to hold" required>
+                    <div class="password-field password-field-inline">
+                        <input type="password" name="password" placeholder="Password to hold" required data-password-field="1">
+                        <button type="button" class="password-toggle" aria-label="Show password" tabindex="-1"><i class="fa fa-eye"></i></button>
+                    </div>
                     <button class="btn-secondary" type="submit">Save As Holding Invoice</button>
                 </form>
             @endif
@@ -114,7 +117,7 @@
                 <button class="btn-primary" type="submit">Post</button>
             </form>
         @endif
-        <a class="btn-secondary" href="{{ route('customer-invoices.print', $invoice) }}" target="_blank">Print Invoice(F10)</a>
+        <a class="btn-secondary js-print-invoice" href="{{ route('customer-invoices.print', $invoice) }}" data-print-overlay="1" title="Open tax invoice print preview (F10)">Print Invoice(F10)</a>
     </div>
 
     @if ($canCancel)
@@ -127,10 +130,139 @@
         ])
     @endif
 </div>
+
+{{-- Browser popup print module: same overlay/preview used by the invoice form (F10). --}}
+<div
+    id="invoice-print-overlay"
+    hidden
+    aria-hidden="true"
+    aria-label="Print invoice"
+    style="position:fixed;inset:0;z-index:100000;background:#fff;flex-direction:column;display:none;"
+>
+    <div style="flex:0 0 auto;display:flex;justify-content:flex-end;gap:0.5rem;padding:0.5rem 0.75rem;background:#0f172a;">
+        <button type="button" id="invoice-print-overlay-print" class="btn-primary" style="margin:0;">Print</button>
+        <button type="button" id="invoice-print-overlay-close" class="btn-primary" style="margin:0;">Close</button>
+    </div>
+    <iframe
+        id="invoice-print-frame"
+        title="Print invoice"
+        src="about:blank"
+        style="flex:1 1 auto;width:100%;height:100%;border:0;background:#fff;"
+    ></iframe>
+</div>
 @endsection
 
 @push('scripts')
 <script>
+(function () {
+    var overlay = document.getElementById('invoice-print-overlay');
+    var frame = document.getElementById('invoice-print-frame');
+    if (!overlay || !frame) {
+        return;
+    }
+
+    var printPending = false;
+
+    function withHtmlPrintParam(path) {
+        if (!path || path === 'about:blank') {
+            return path;
+        }
+        if (String(path).indexOf('html=1') !== -1) {
+            return path;
+        }
+        return String(path) + (String(path).indexOf('?') === -1 ? '?' : '&') + 'html=1';
+    }
+
+    function triggerFramePrint() {
+        try {
+            if (frame.contentWindow) {
+                frame.contentWindow.focus();
+                frame.contentWindow.print();
+            }
+        } catch (err) {}
+    }
+
+    function closeOverlay() {
+        printPending = false;
+        overlay.hidden = true;
+        overlay.setAttribute('aria-hidden', 'true');
+        overlay.style.display = 'none';
+        frame.src = 'about:blank';
+    }
+
+    function openOverlay(href) {
+        if (!href) {
+            return false;
+        }
+        var path;
+        try {
+            var url = new URL(href, window.location.origin);
+            path = url.pathname + (url.search || '');
+        } catch (err) {
+            path = String(href).split('#')[0];
+        }
+        path = withHtmlPrintParam(path);
+
+        printPending = true;
+        overlay.hidden = false;
+        overlay.setAttribute('aria-hidden', 'false');
+        overlay.style.display = 'flex';
+
+        frame.onload = function () {
+            if (printPending) {
+                printPending = false;
+                triggerFramePrint();
+            }
+        };
+
+        if (frame.getAttribute('src') === path) {
+            // Force a reload so a second F10 prints again.
+            frame.src = 'about:blank';
+            window.setTimeout(function () {
+                frame.src = path;
+            }, 0);
+            return true;
+        }
+        frame.src = path;
+        return true;
+    }
+
+    window.openInvoicePrintOverlay = openOverlay;
+
+    document.querySelectorAll('.js-print-invoice').forEach(function (link) {
+        link.addEventListener('click', function (e) {
+            e.preventDefault();
+            openOverlay(link.getAttribute('href'));
+        });
+    });
+
+    var printBtn = document.getElementById('invoice-print-overlay-print');
+    if (printBtn) {
+        printBtn.addEventListener('click', function () {
+            triggerFramePrint();
+        });
+    }
+
+    var closeBtn = document.getElementById('invoice-print-overlay-close');
+    if (closeBtn) {
+        closeBtn.addEventListener('click', closeOverlay);
+    }
+
+    // The print preview posts this when its own Cancel / Escape is used.
+    window.addEventListener('message', function (event) {
+        var data = event.data || {};
+        if (data.type === 'pharmacy-print-done') {
+            closeOverlay();
+        }
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !overlay.hidden) {
+            closeOverlay();
+        }
+    });
+})();
+
 (function () {
     var wizard = document.getElementById('cancel-password-wizard');
     if (wizard) {
@@ -164,7 +296,14 @@
         if (e.key === 'F10') {
             e.preventDefault();
             var printBtn = document.getElementById('btn-print-invoice');
-            if (printBtn && printBtn.href) {
+            if (!printBtn) {
+                return;
+            }
+            if (typeof window.openInvoicePrintOverlay === 'function') {
+                window.openInvoicePrintOverlay(printBtn.getAttribute('href'));
+                return;
+            }
+            if (printBtn.href) {
                 window.open(printBtn.href, '_blank');
             }
         }

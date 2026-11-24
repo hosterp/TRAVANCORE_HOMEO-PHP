@@ -45,16 +45,22 @@
     <meta charset="utf-8">
     <title>Payment Receipt - {{ str_replace('/', '_', $receiptNo) }}</title>
     <style>
-        @page { size: A4 portrait; margin: 8mm; }
+        /* Payment receipt print — A4 portrait, 187 mm framed sheet, Odoo TAX INVOICE layout. */
+        @page { size: A4 portrait; margin: 0; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         html, body {
             background: #fff;
             color: #000;
-            font-family: Arial, Helvetica, sans-serif;
-            font-size: 12px;
+            font-family: "Liberation Sans", Arial, sans-serif;
+            font-size: 8pt;
+            font-weight: 400;
+            line-height: 1.15;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
+            color-adjust: exact !important;
         }
+        body { padding: 0; }
+
         .toolbar { display: flex; gap: 8px; margin: 8px; }
         .toolbar a, .toolbar button {
             border: 1px solid #1e3a5f;
@@ -71,154 +77,215 @@
         .toolbar button.secondary { background: #64748b; }
         .toolbar a.toolbar-pdf { background: #0f766e; }
 
+        /* One 1 px frame: 12 mm from the left edge, 11 mm from the right edge,
+           8 mm from the top. 187 mm wide, 1 mm inner padding on both sides. */
         .page {
-            width: 100%;
-            max-width: 210mm;
-            margin: 0 auto;
-            padding: 2mm;
+            width: 187mm;
+            margin: 8mm 11mm 0 12mm;
+            border: 1px solid #000;
+            padding: 0 1mm 1mm;
+            background: #fff;
         }
 
         .top-dl {
-            display: flex;
-            justify-content: space-between;
-            font-size: 10px;
+            display: table;
+            width: 100%;
+            table-layout: fixed;
+            padding-top: 1mm;
+            font-size: 8pt;
             font-weight: 700;
-            margin-bottom: 2px;
-            padding: 0 2px;
         }
+        .top-dl span { display: table-cell; }
+        .top-dl span:last-child { text-align: right; }
 
-        .header-box {
-            border: 1.5px solid #000;
-            padding: 6px 8px 8px;
+        .header {
             position: relative;
             text-align: center;
-            min-height: 110px;
+            padding: 0.5mm 0 1mm;
         }
-        .header-box img {
+        .header .hl { margin-left: 33mm; }
+        .header .logo {
             position: absolute;
-            left: 10px;
-            top: 8px;
-            width: 72px;
-            height: 72px;
+            left: 2mm;
+            top: 0.5mm;
+            width: 29mm;
+            height: 29mm;
+            border: 1px solid #000;
             border-radius: 50%;
+            background: #fff;
             object-fit: cover;
         }
-        .header-box h1 {
-            font-size: 22px;
+        .header h1 {
+            font-size: 16.5pt;
+            font-weight: 900;
+            line-height: 1.1;
+            text-transform: uppercase;
+        }
+        .header .line {
+            font-size: 9pt;
             font-weight: 700;
-            letter-spacing: 0.4px;
-            padding: 0 80px;
-            line-height: 1.15;
+            line-height: 1.2;
             text-transform: uppercase;
         }
-        .header-box .line {
-            font-size: 11px;
-            line-height: 1.35;
-            padding: 0 80px;
-            text-transform: uppercase;
-        }
-        .header-box .gst {
-            font-size: 11px;
-            font-weight: 700;
-            padding: 0 70px;
-            text-transform: uppercase;
-            margin-top: 1px;
-        }
-        .header-box .doc-title {
-            margin-top: 8px;
-            font-size: 15px;
+        .header .line-email { text-transform: none; }
+        .header .doc-title {
+            font-size: 10pt;
             font-weight: 700;
             text-transform: uppercase;
+            margin-top: 0.6mm;
+            line-height: 1.2;
         }
-        .header-box .doc-sub {
-            font-size: 11px;
-            margin-top: 1px;
+        .header .doc-sub {
+            font-size: 8pt;
+            font-weight: 700;
+            text-transform: uppercase;
+            line-height: 1.2;
+        }
+        .rule {
+            border: 0;
+            border-top: 2px solid #000;
+            height: 0;
+            margin: 0 -1.3mm;
         }
 
-        .meta-row {
-            display: flex;
-            justify-content: flex-end;
-            margin: 8px 0 10px;
-        }
-        table.meta-box {
+        table.party {
+            width: 100%;
+            table-layout: fixed;
             border-collapse: collapse;
-            width: 240px;
-            font-size: 12px;
         }
-        table.meta-box td {
-            border: 1px solid #000;
-            padding: 4px 8px;
-        }
-        table.meta-box td.lab {
+        table.party td {
+            vertical-align: top;
+            font-size: 8pt;
             font-weight: 700;
-            width: 42%;
-            white-space: nowrap;
+        }
+        table.party td.l {
+            width: 136mm;
+            padding: 1mm 0;
+        }
+        table.party .p-line { line-height: 4mm; }
+        table.party td.r {
+            width: 49mm;
+            padding: 0.8mm 0 0;
+        }
+        table.invbox {
+            width: 49mm;
+            border: 1px solid #000;
+            border-collapse: collapse;
+            font-size: 8pt;
+            font-weight: 700;
+        }
+        table.invbox td {
+            height: 4.8mm;
+            padding: 0 1mm;
+            vertical-align: middle;
+        }
+        table.invbox td.lab {
+            width: 22mm;
+            border-right: 1px solid #000;
         }
 
         .thanks {
-            font-size: 13px;
+            font-size: 8pt;
             font-weight: 700;
-            line-height: 1.45;
-            margin: 0 0 12px;
+            line-height: 4mm;
+            padding: 0 0 1mm;
         }
 
-        table.lines {
+        /* Narration: 4 fixed columns, 185 mm total. Only vertical dividers, a 2 px
+           rule above the header, under the header and at the bottom of the body. */
+        table.items {
             width: 100%;
-            border-collapse: collapse;
             table-layout: fixed;
+            border-collapse: collapse;
+            border-top: 2px solid #000;
+            border-bottom: 2px solid #000;
         }
-        table.lines th {
-            border: 1px solid #000;
-            background: #e8e8e8 !important;
-            font-size: 12px;
+        table.items thead { display: table-header-group; }
+        table.items th {
+            height: 6.4mm;
+            font-size: 7pt;
             font-weight: 700;
-            text-align: center;
-            padding: 6px 4px;
             text-transform: uppercase;
-        }
-        table.lines td {
-            border-left: 1px solid #000;
-            border-right: 1px solid #000;
-            border-bottom: 1px solid #000;
-            font-size: 12px;
-            padding: 5px 6px;
+            text-align: center;
             vertical-align: middle;
-            height: 22px;
+            line-height: 1.1;
+            padding: 0 0.5mm;
+            border-right: 1px solid #000;
+            border-bottom: 2px solid #000;
         }
-        table.lines tbody tr:first-child td { border-top: none; }
-        /* Rows follow the data only; a row never splits across pages and the header repeats. */
-        table.lines tr { page-break-inside: avoid; page-break-after: auto; }
-        table.lines thead { display: table-header-group; }
-        table.lines .n { text-align: right; font-variant-numeric: tabular-nums; }
-        table.lines .c { text-align: center; }
-        table.lines .l { text-align: left; }
-
-        .totals {
-            width: 280px;
-            margin: 14px 0 0 auto;
-            font-size: 13px;
-        }
-        .totals .row {
-            display: flex;
-            justify-content: space-between;
-            gap: 24px;
-            margin: 4px 0;
-        }
-        .totals .lab { font-weight: 700; }
-        .totals .val {
+        table.items td {
+            height: 4mm;
+            font-size: 7.5pt;
             font-weight: 700;
-            min-width: 90px;
+            line-height: 3.4mm;
+            vertical-align: top;
+            padding: 0.3mm 1.2mm;
+            border-right: 1px solid #000;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+        table.items th:last-child,
+        table.items td:last-child { border-right: 0; }
+        table.items td.l { text-align: left; padding-left: 1mm; }
+        table.items td.c { text-align: center; }
+        table.items td.n { text-align: right; }
+        table.items tbody tr { page-break-inside: avoid; }
+
+        table.totals {
+            width: 61mm;
+            margin: 1mm 0 0 auto;
+            border-collapse: collapse;
+        }
+        table.totals td {
+            height: 4.6mm;
+            font-size: 8.5pt;
+            font-weight: 400;
+            vertical-align: middle;
+        }
+        table.totals td.val {
             text-align: right;
-            font-variant-numeric: tabular-nums;
+            font-size: 9pt;
+            font-weight: 700;
+        }
+        table.totals tr.grand td.lbl {
+            font-size: 9pt;
+            font-weight: 700;
+        }
+
+        table.bottom-line {
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: collapse;
+            margin-top: 1mm;
+            font-size: 6.5pt;
+            font-weight: 400;
+        }
+        table.bottom-line td { vertical-align: bottom; }
+        table.bottom-line td.sign { text-align: right; }
+        .generated {
+            text-align: center;
+            font-size: 6.5pt;
+            font-weight: 400;
         }
 
         @media print {
-            .no-print { display: none !important; }
-            .page { max-width: none; padding: 0; }
+            .toolbar { display: none !important; }
+            @page { size: A4 portrait; margin: 0; }
+            html, body {
+                width: auto !important;
+                height: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #fff !important;
+            }
+            .page {
+                box-shadow: none !important;
+                transform: none !important;
+            }
         }
     </style>
 </head>
-<body>
+<body class="{{ $pdfMode ? 'pdf-mode' : '' }}">
 @unless ($pdfMode)
 <div class="toolbar no-print">
     <button type="button" onclick="window.print()">Print</button>
@@ -229,45 +296,58 @@
 
 <div class="page">
     <div class="top-dl">
-        <div>DLNO:4-01/20 C/2007/ADC-SZ</div>
-        <div>4-02/20 D/2007/ADC-SZ</div>
+        <span>DLNO:4-01/20 C/2007/ADC-SZ</span>
+        <span>4-02/20 D/2007/ADC-SZ</span>
     </div>
 
-    <div class="header-box">
-        <img src="{{ $logoSrc }}" alt="Logo">
-        <h1>ATHURASRAMAM HOMOEO MEDICALS</h1>
-        <div class="line">SACHIVOTHAMAPURAM PO ,KERALA-32</div>
-        <div class="line">KOTTAYAM - 686532 , EMAIL : athurasramammedicals@gmail.com</div>
-        <div class="line">MOB : 9446201433,9446570243,8086304533</div>
-        <div class="gst">GSTNO : 32AGKPJ1493Q1ZX , DLNO: 4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ</div>
-        <div class="doc-title">PAYMENT RECEIPT ({{ $fyShort }})</div>
-        <div class="doc-sub">(Goods and services tax invoice rule)</div>
+    <div class="header">
+        <img class="logo" src="{{ $logoSrc }}" alt="Logo">
+        <div class="hl">
+            <h1>ATHURASRAMAM HOMOEO MEDICALS</h1>
+            <div class="line">SACHIVOTHAMAPURAM PO ,KERALA-32</div>
+            <div class="line line-email">KOTTAYAM - 686532 , EMAIL : athurasramammedicals@gmail.com</div>
+            <div class="line">MOB : 9446201433,9446570243,8086304533</div>
+            <div class="line">GSTNO :32AGKPJ1493Q1ZX , DLNO:4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ</div>
+            <div class="doc-title">PAYMENT RECEIPT ({{ $fyShort }})</div>
+            <div class="doc-sub">(Goods and services tax invoice rule)</div>
+        </div>
     </div>
 
-    <div class="meta-row">
-        <table class="meta-box">
-            <tr>
-                <td class="lab">Receipt No :</td>
-                <td>{{ $receiptNo }}</td>
-            </tr>
-            <tr>
-                <td class="lab">Date :</td>
-                <td>{{ $receiptDateShort }}</td>
-            </tr>
-        </table>
-    </div>
+    <div class="rule"></div>
+
+    <table class="party">
+        <tr>
+            <td class="l">
+                <div class="p-line">Party : {{ $customerName }}</div>
+                <div class="p-line">Payment Mode : {{ $paymentMode }}</div>
+            </td>
+            <td class="r">
+                <table class="invbox">
+                    <tr>
+                        <td class="lab">Receipt No :</td>
+                        <td>{{ $receiptNo }}</td>
+                    </tr>
+                    <tr>
+                        <td class="lab">Date :</td>
+                        <td>{{ $receiptDateShort }}</td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
 
     <p class="thanks">
         Received with thanks from {{ $customerName }} Sum of Rs {{ number_format($receivedAmount, 1, '.', '') }}
         Receipt No: {{ $receiptNo }} Dated {{ $receiptDateLong }} with payment mode {{ $paymentMode }}
     </p>
 
-    <table class="lines">
+    <table class="items">
         <colgroup>
-            <col style="width:46%">
-            <col style="width:18%">
-            <col style="width:18%">
-            <col style="width:18%">
+            {{-- 185 mm of content: 89 + 32 + 32 + 32 mm --}}
+            <col style="width:89mm">
+            <col style="width:32mm">
+            <col style="width:32mm">
+            <col style="width:32mm">
         </colgroup>
         <thead>
         <tr>
@@ -289,16 +369,24 @@
         </tbody>
     </table>
 
-    <div class="totals">
-        <div class="row">
-            <span class="lab">Grand Total</span>
-            <span class="val">{{ number_format($grandTotal, 2) }}</span>
-        </div>
-        <div class="row">
-            <span class="lab">Balance</span>
-            <span class="val">{{ number_format($balanceTotal, 2) }}</span>
-        </div>
-    </div>
+    <table class="totals">
+        <tr>
+            <td class="lbl">Grand Total :</td>
+            <td class="val">{{ number_format($grandTotal, 2) }}</td>
+        </tr>
+        <tr class="grand">
+            <td class="lbl">Balance :</td>
+            <td class="val">{{ number_format($balanceTotal, 2) }}</td>
+        </tr>
+    </table>
+
+    <table class="bottom-line">
+        <tr>
+            <td></td>
+            <td class="sign">Authorised Signatory</td>
+        </tr>
+    </table>
+    <div class="generated">This is a Computer Generated Receipt</div>
 </div>
 
 @unless ($pdfMode)

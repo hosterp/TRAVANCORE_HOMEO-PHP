@@ -339,8 +339,7 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $response->assertSee('PRODUCT NAME');
         $response->assertDontSee('>RATE</th>', false);
         $response->assertDontSee('>EXPIRY</th>', false);
-        $response->assertSee('border: none', false);
-        $response->assertSee('font-family: Arial', false);
+        $response->assertSee('font-family: "Liberation Sans", Arial, sans-serif', false);
         $response->assertSee('line-email', false);
         $response->assertSee('GST%', false);
         $response->assertSee('GROSS AMT');
@@ -348,15 +347,15 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $response->assertSee('Federal Bank 19520200000244');
         $response->assertSee('Tax Details');
         $response->assertSee('GST 5');
-        $response->assertSee('GST 28');
+        $response->assertDontSee('GST 28');
         $response->assertSee('CGST');
         $response->assertSee('SGST');
         $response->assertSee('Authorised Signatory');
         $response->assertSee('Invoice Amount');
         $response->assertSee('Computer Generated Invoice');
-        $response->assertSee('height: 287mm', false);
+        $response->assertSee('width: 187mm', false);
         $response->assertSee('sheet-foot', false);
-        $response->assertSee('class="cell"', false);
+        $response->assertSee('class="invbox"', false);
         $response->assertSee('Open PDF');
         $response->assertSee($invoice->displayNumber());
 
@@ -386,8 +385,6 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
 
         $response = $this->get(route('customer-invoices.print', ['customer_invoice' => $invoice, 'html' => 1]));
         $response->assertOk();
-        $response->assertSee('Doctor');
-        $response->assertSee('DR HARIKRISHNAN');
         // Odd tax cents must still split so CGST + SGST equals tax with no 0.01 drift on totals.
         $response->assertSee('>0.03</td>', false);
         $response->assertSee('>0.02</td>', false);

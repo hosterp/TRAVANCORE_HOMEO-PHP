@@ -605,7 +605,7 @@
     const mainForm = document.getElementById('cpay-main-form');
     const passwordWizard = document.getElementById('cpay-form-password-wizard');
     const passwordForm = document.getElementById('cpay-form-password-form');
-    const passwordInput = passwordWizard ? passwordWizard.querySelector('input[type="password"]') : null;
+    const passwordInput = passwordWizard ? (passwordWizard.querySelector('input[data-password-field]') || passwordWizard.querySelector('input[type="password"]')) : null;
     const afterActionInput = document.getElementById('cpay-after-action');
     const staffPasswordHidden = document.getElementById('cpay-staff-password');
 
@@ -692,7 +692,7 @@
             el.addEventListener('click', function () {
                 wizard.hidden = false;
                 wizard.setAttribute('aria-hidden', 'false');
-                var input = wizard.querySelector('input[type="password"]');
+                var input = wizard.querySelector('input[data-password-field]') || wizard.querySelector('input[type="password"]');
                 if (input) { input.value = ''; input.focus(); }
             });
         });

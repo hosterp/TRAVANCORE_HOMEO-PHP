@@ -1704,17 +1704,12 @@
             }
 
             function bindFrameAfterPrint() {
-                if (!frame || !frame.contentWindow || frameAfterPrintBound) {
-                    return;
-                }
-                try {
-                    frame.contentWindow.addEventListener('afterprint', function () {
-                        closePrintOverlayAndOpenNewInvoice();
-                    });
-                    frameAfterPrintBound = true;
-                } catch (err) {
-                    // Ignore cross-origin / PDF viewer restrictions.
-                }
+                // Printing must not close the preview. When the browser fires
+                // afterprint without showing a print window (blocked or instant
+                // print) the old auto-close made the preview flash away and jump to
+                // a new invoice. Only the explicit Close / New Invoice button leaves
+                // the invoice now.
+                frameAfterPrintBound = true;
             }
 
             function triggerFramePrint() {

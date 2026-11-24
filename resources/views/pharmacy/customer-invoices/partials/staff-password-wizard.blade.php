@@ -17,15 +17,19 @@
             @csrf
             <div class="pay-modal-field">
                 <label for="{{ $wizardId }}-password">Staff Password</label>
-                <input
-                    type="password"
-                    name="password"
-                    id="{{ $wizardId }}-password"
-                    class="pay-modal-input"
-                    placeholder="Enter password"
-                    autocomplete="current-password"
-                    required
-                >
+                <div class="password-field">
+                    <input
+                        type="password"
+                        name="password"
+                        id="{{ $wizardId }}-password"
+                        class="pay-modal-input"
+                        placeholder="Enter password"
+                        autocomplete="current-password"
+                        required
+                        data-password-field="1"
+                    >
+                    <button type="button" class="password-toggle" aria-label="Show password" tabindex="-1"><i class="fa fa-eye"></i></button>
+                </div>
             </div>
             <div class="pay-modal-footer pay-modal-footer-start">
                 <button type="submit" class="btn-primary">{{ $submitLabel }}</button>

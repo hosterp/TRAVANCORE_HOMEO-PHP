@@ -89,12 +89,18 @@
             <a class="btn-ghost" href="{{ route($prefix.'.edit', $invoice) }}">Edit</a>
             <form method="post" action="{{ route('customer-invoices.verify', $invoice) }}" class="inline-action">
                 @csrf
-                <input type="password" name="password" placeholder="Staff password" required>
+                <div class="password-field password-field-inline">
+                    <input type="password" name="password" placeholder="Staff password" required data-password-field="1">
+                    <button type="button" class="password-toggle" aria-label="Show password" tabindex="-1"><i class="fa fa-eye"></i></button>
+                </div>
                 <button class="btn-primary" type="submit">Verify</button>
             </form>
             <form method="post" action="{{ route('customer-invoices.hold', $invoice) }}" class="inline-action">
                 @csrf
-                <input type="password" name="password" placeholder="Password to hold" required>
+                <div class="password-field password-field-inline">
+                    <input type="password" name="password" placeholder="Password to hold" required data-password-field="1">
+                    <button type="button" class="password-toggle" aria-label="Show password" tabindex="-1"><i class="fa fa-eye"></i></button>
+                </div>
                 <button class="btn-secondary" type="submit">Hold Bill</button>
             </form>
             <form method="post" action="{{ route('customer-invoices.post', $invoice) }}" class="inline-action">
