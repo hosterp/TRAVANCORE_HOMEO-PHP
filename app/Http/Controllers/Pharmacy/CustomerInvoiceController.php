@@ -586,8 +586,6 @@ class CustomerInvoiceController extends Controller
                 ->with(['lines' => fn ($query) => $query->where('customer_invoice_id', $customerInvoice->id)])
                 ->find((int) request('partner_payment'));
 
-            // Only trust a payment that actually allocates this bill; a hand-edited
-            // ?partner_payment from another invoice must not print foreign amounts.
             $paidLine = $printPayment?->lines->first();
 
             if ($paidLine) {
