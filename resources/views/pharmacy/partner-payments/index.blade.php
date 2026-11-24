@@ -217,7 +217,7 @@
     var form = document.getElementById('cpay-tree-password-form');
     var titleEl = document.getElementById('cpay-tree-password-wizard-title');
     var submitBtn = form ? form.querySelector('button[type="submit"]') : null;
-    var passwordInput = wizard ? wizard.querySelector('input[type="password"]') : null;
+    var passwordInput = wizard ? (wizard.querySelector('input[data-password-field]') || wizard.querySelector('input[type="password"]')) : null;
 
     document.querySelectorAll('.js-cpay-tree-action').forEach(function (btn) {
         btn.addEventListener('click', function (e) {

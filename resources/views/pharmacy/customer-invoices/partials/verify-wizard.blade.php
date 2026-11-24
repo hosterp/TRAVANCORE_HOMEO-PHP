@@ -16,16 +16,20 @@
             <input type="hidden" name="staff_name" value="">
             <div class="pay-modal-field">
                 <label for="{{ $wizardId }}-password">Staff Password</label>
-                <input
-                    type="password"
-                    name="password"
-                    id="{{ $wizardId }}-password"
-                    class="pay-modal-input"
-                    placeholder="Enter staff password"
-                    autocomplete="current-password"
-                    required
-                    autofocus
-                >
+                <div class="password-field">
+                    <input
+                        type="password"
+                        name="password"
+                        id="{{ $wizardId }}-password"
+                        class="pay-modal-input"
+                        placeholder="Enter staff password"
+                        autocomplete="current-password"
+                        required
+                        autofocus
+                        data-password-field="1"
+                    >
+                    <button type="button" class="password-toggle" aria-label="Show password" tabindex="-1"><i class="fa fa-eye"></i></button>
+                </div>
                 <p class="pay-modal-hint" style="margin:0.35rem 0 0;font-size:0.85rem;color:#64748b;">
                     The person for this password is saved as Verified By.
                 </p>

@@ -59,19 +59,22 @@
     <meta charset="utf-8">
     <title>Supplier Invoice {{ $invoice->displayNumber() }}</title>
     <style>
-        @page { size: A4 portrait; margin: 5mm; }
+        /* Supplier invoice print — A4 portrait, 187 mm framed sheet, Odoo TAX INVOICE layout. */
+        @page { size: A4 portrait; margin: 0; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         html, body {
             background: #fff;
             color: #000;
-            font-family: Arial, "Liberation Sans", "Nimbus Sans", "DejaVu Sans", Helvetica, sans-serif;
-            font-size: 11px;
+            font-family: "Liberation Sans", Arial, sans-serif;
+            font-size: 8pt;
             font-weight: 400;
-            letter-spacing: 0;
+            line-height: 1.15;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
             color-adjust: exact !important;
         }
+        body { padding: 0; }
+
         .toolbar { display: flex; gap: 8px; margin: 8px; }
         .toolbar a {
             border: 1px solid #1e3a5f;
@@ -86,302 +89,277 @@
         .toolbar a.secondary { background: #64748b; }
         .toolbar a.toolbar-pdf { background: #0f766e; }
 
-        /*
-         * No flex/grid on the page shell — Firefox print stretches flex children
-         * and makes empty table rows look huge ("Fit to page width" makes it worse).
-         */
+        /* One 1 px frame: 12 mm from the left edge, 11 mm from the right edge,
+           8 mm from the top. 187 mm wide, 1 mm inner padding on both sides. */
         .page {
-            width: 100%;
-            margin: 0 auto;
-            border: 2px solid #000;
-            padding: 2mm 2.5mm 2mm;
+            width: 187mm;
+            margin: 8mm 11mm 0 12mm;
+            border: 1px solid #000;
+            padding: 0 1mm 1mm;
+            background: #fff;
         }
 
         .top-dl {
-            display: flex;
-            justify-content: space-between;
-            font-size: 9px;
-            font-weight: bold;
-            margin-bottom: 2px;
+            display: table;
+            width: 100%;
+            table-layout: fixed;
+            padding-top: 1mm;
+            font-size: 8pt;
+            font-weight: 700;
         }
+        .top-dl span { display: table-cell; }
+        .top-dl span:last-child { text-align: right; }
 
         .header {
             position: relative;
             text-align: center;
-            padding-bottom: 4px;
-            min-height: 78px;
+            padding: 0.5mm 0 1mm;
         }
-        .header img {
+        .header .hl { margin-left: 33mm; }
+        .header .logo {
             position: absolute;
-            left: 2px;
-            top: 0;
-            width: 58px;
-            height: 58px;
+            left: 2mm;
+            top: 0.5mm;
+            width: 29mm;
+            height: 29mm;
+            border: 1px solid #000;
             border-radius: 50%;
+            background: #fff;
             object-fit: cover;
         }
         .header h1 {
-            font-size: 18px;
-            font-weight: bold;
-            letter-spacing: 0;
-            padding: 0 64px;
-            line-height: 1.15;
+            font-size: 16.5pt;
+            font-weight: 900;
+            line-height: 1.1;
             text-transform: uppercase;
         }
         .header .line {
-            font-size: 10px;
-            font-weight: bold;
-            line-height: 1.3;
-            padding: 0 64px;
+            font-size: 9pt;
+            font-weight: 700;
+            line-height: 1.2;
             text-transform: uppercase;
         }
-        .header .gst {
-            font-size: 10px;
-            font-weight: bold;
-            padding: 0 50px;
+        .header .line-email { text-transform: none; }
+        .header .doc-title {
+            font-size: 10pt;
+            font-weight: 700;
             text-transform: uppercase;
+            margin-top: 0.6mm;
+            line-height: 1.2;
         }
-
-        .title {
-            text-align: center;
-            margin: 6px 0 0;
-            border-top: 1px solid #000;
-            border-bottom: 1px solid #000;
-            padding: 6px 0 4px;
-        }
-        .title strong {
-            display: inline-block;
-            font-size: 15px;
-            font-weight: bold;
+        .header .doc-sub {
+            font-size: 8pt;
+            font-weight: 700;
             text-transform: uppercase;
-            text-decoration: none;
-            letter-spacing: 0;
+            line-height: 1.2;
         }
-        .title span {
-            display: block;
-            font-size: 10px;
-            margin-top: 2px;
-            font-weight: bold;
+        .rule {
+            border: 0;
+            border-top: 2px solid #000;
+            height: 0;
+            margin: 0 -1.3mm;
         }
 
         table.party {
             width: 100%;
-            border-collapse: collapse;
             table-layout: fixed;
-            margin: 0;
-            border-top: none;
-            border-bottom: none;
+            border-collapse: collapse;
         }
         table.party td {
-            vertical-align: middle;
-            font-size: 11px;
-            padding: 3px 2px 4px;
-            border-bottom: 2px solid #000;
+            vertical-align: top;
+            font-size: 8pt;
+            font-weight: 700;
         }
-        table.party td.l { width: 62%; }
-        table.party td.r { width: 38%; }
-        table.party .row { margin: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: bold; }
-        table.party .lab { font-weight: bold; }
-        table.party-meta {
-            width: 100%;
-            max-width: 210px;
-            margin-left: auto;
-            border-collapse: collapse;
-            table-layout: fixed;
-            font-size: 11px;
-            border: 2px solid #000;
+        table.party td.l {
+            width: 136mm;
+            padding: 1mm 0;
         }
-        table.party-meta th,
-        table.party-meta td {
+        table.party .p-line { line-height: 4mm; }
+        table.party td.r {
+            width: 49mm;
+            padding: 0.8mm 0 0;
+        }
+        table.invbox {
+            width: 49mm;
             border: 1px solid #000;
-            padding: 3px 6px;
-            text-align: left;
-            vertical-align: middle;
-            font-weight: bold;
-            color: #000;
+            border-collapse: collapse;
+            font-size: 8pt;
+            font-weight: 700;
         }
-        table.party-meta th {
-            width: 48%;
-            white-space: nowrap;
+        table.invbox td {
+            height: 4.8mm;
+            padding: 0 1mm;
+            vertical-align: middle;
+        }
+        table.invbox td.lab {
+            width: 26mm;
+            border-right: 1px solid #000;
         }
 
-        /* Sample: 11-col black grid — vertical rules only in body (no per-row horizontals). */
+        /* Items: 11 fixed columns, 185 mm total. Only vertical dividers, a 2 px
+           rule above the header, under the header and at the bottom of the body. */
         table.items {
             width: 100%;
-            border-collapse: separate;
-            border-spacing: 0;
             table-layout: fixed;
-            border: none;
-            empty-cells: show;
-            margin: 0;
+            border-collapse: collapse;
+            border-top: 2px solid #000;
+            border-bottom: 2px solid #000;
         }
+        table.items thead { display: table-header-group; }
         table.items th {
-            border-top: 1px solid #000;
-            border-bottom: 1px solid #000;
-            border-left: 1px solid #000;
-            border-right: none;
-            font-size: 14px;
-            font-weight: bold;
-            text-align: center;
-            padding: 2px 1px;
-            height: 22px;
-            vertical-align: middle;
-            line-height: 1.05;
-            background-color: #fff !important;
-            color: #000;
+            height: 6.4mm;
+            font-size: 7pt;
+            font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: 0;
+            text-align: center;
+            vertical-align: middle;
+            line-height: 1.1;
+            padding: 0 0.5mm;
+            border-right: 1px solid #000;
+            border-bottom: 2px solid #000;
         }
         table.items th:last-child { border-right: 1px solid #000; }
         table.items td {
-            border-top: none;
-            border-bottom: none;
-            border-left: 1px solid #000;
-            border-right: none;
-            font-size: 14px !important;
-            font-weight: bold !important;
-            padding: 0 2px;
-            height: 7mm;
-            vertical-align: middle;
-            overflow: hidden;
-            white-space: nowrap;
-            text-overflow: ellipsis;
-            color: #000;
+            height: 4mm;
+            font-size: 7.5pt;
+            font-weight: 700;
+            line-height: 3.4mm;
+            vertical-align: top;
+            padding: 0.3mm 1.2mm;
+            border-right: 1px solid #000;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
-        table.items td.l {
-            text-transform: uppercase;
-            font-weight: bold;
-        }
-        table.items td:last-child { border-right: 1px solid #000; }
-        table.items tbody tr.item td { border-bottom: none; }
-        table.items tbody tr.fill td {
-            border-bottom: none;
-            height: 7mm;
-            vertical-align: middle;
-        }
-        table.items .c { text-align: center; }
-        table.items .n { text-align: right; font-variant-numeric: tabular-nums; }
-        table.items .l { text-align: left; }
+        table.items th:last-child,
+        table.items td:last-child { border-right: 0; }
+        table.items td.l { text-align: left; padding-left: 1mm; }
+        table.items td.c { text-align: center; }
+        table.items td.n { text-align: right; }
+        table.items tbody tr { page-break-inside: avoid; }
 
-        /* Footer — 3 columns like Odoo */
         table.foot {
             width: 100%;
-            border-collapse: collapse;
             table-layout: fixed;
-            border-top: 1px solid #000;
-            margin-top: 0;
+            border-collapse: collapse;
         }
         table.foot > tbody > tr > td {
             vertical-align: top;
-            padding: 4px 3px 2px;
+            padding: 1mm 0 0;
         }
-        .f-left { width: 46%; }
-        .f-mid { width: 16%; text-align: center; }
-        .f-right { width: 38%; }
+        .f-left { width: 96mm; }
+        .f-mid { width: 25mm; }
+        .f-right { width: 64mm; }
 
         .bank-h {
-            font-size: 11px;
+            font-size: 9pt;
             font-weight: 700;
             text-transform: uppercase;
-            margin-bottom: 2px;
         }
-        .bank-b { font-size: 10px; line-height: 1.35; }
-        .bank-b p { margin: 1px 0; }
+        .bank-b {
+            font-size: 8pt;
+            font-weight: 400;
+            line-height: 4mm;
+        }
         .words {
-            margin: 6px 0 5px;
-            font-size: 11px;
+            font-size: 9pt;
             font-weight: 700;
+            margin: 1mm 0;
+            line-height: 1.2;
         }
 
         table.tax {
-            width: 100%;
+            width: 96mm;
             border-collapse: collapse;
-            font-size: 9px;
-            margin-top: 2px;
+            font-size: 7.5pt;
+            font-weight: 400;
         }
-        table.tax th, table.tax td {
+        table.tax th,
+        table.tax td {
+            height: 4.6mm;
             border: 1px solid #000;
-            padding: 2px 3px;
-            text-align: right;
-            font-variant-numeric: tabular-nums;
+            padding: 0 1mm;
+            text-align: center;
+            vertical-align: middle;
         }
-        table.tax th { text-align: center; font-weight: 700; }
-        table.tax td:first-child, table.tax th:first-child { text-align: left; }
+        table.tax th { font-weight: 400; }
+        table.tax th:first-child,
+        table.tax td:first-child { text-align: left; }
 
         .qr {
-            width: 90px;
-            height: 90px;
             display: block;
-            margin: 12px auto 0;
+            width: 20mm;
+            height: 20mm;
+            margin-left: 5mm;
+            background: transparent;
         }
         .qr-fallback {
-            width: 90px;
-            height: 90px;
-            border: 1px solid #000;
-            margin: 12px auto 0;
             display: none;
+            width: 20mm;
+            height: 20mm;
+            margin-left: 5mm;
+            border: 1px solid #000;
             align-items: center;
             justify-content: center;
-            font-size: 8px;
-            padding: 3px;
+            font-size: 6pt;
+            padding: 1mm;
             word-break: break-all;
         }
 
         table.totals {
-            width: 100%;
+            width: 61mm;
+            margin-left: auto;
             border-collapse: collapse;
-            font-size: 11px;
-            margin-top: 2px;
         }
         table.totals td {
-            padding: 3px 0;
+            height: 4.6mm;
+            font-size: 8.5pt;
+            font-weight: 400;
             vertical-align: middle;
         }
-        table.totals td.lbl { font-weight: 700; white-space: nowrap; }
         table.totals td.val {
             text-align: right;
-            font-variant-numeric: tabular-nums;
-            border-bottom: 1px solid #000;
-            min-width: 78px;
-            padding-left: 10px;
-        }
-        table.totals tr.grand td.lbl,
-        table.totals tr.grand td.val {
+            font-size: 9pt;
             font-weight: 700;
-            font-size: 12px;
-            border-top: 1px solid #000;
-            padding-top: 5px;
         }
-        table.totals tr.grand td.val { border-bottom: 2px solid #000; }
+        table.totals tr.grand td.lbl {
+            font-size: 9pt;
+            font-weight: 700;
+        }
 
-        table.bottom {
+        table.bottom-line {
             width: 100%;
+            table-layout: fixed;
             border-collapse: collapse;
-            margin-top: 6px;
-            border-top: 1px solid #000;
-            font-size: 9px;
+            margin-top: 1mm;
+            font-size: 6.5pt;
+            font-weight: 400;
         }
-        table.bottom td {
-            padding-top: 4px;
-            vertical-align: top;
+        table.bottom-line td { vertical-align: bottom; }
+        table.bottom-line td.sign { text-align: right; }
+        .generated {
+            text-align: center;
+            font-size: 6.5pt;
+            font-weight: 400;
         }
-        table.bottom td.left { width: 44%; }
-        table.bottom td.mid { text-align: center; width: 34%; }
-        table.bottom td.right { text-align: right; font-weight: 700; width: 22%; }
 
         @media print {
             .toolbar { display: none !important; }
-            html, body { width: 100%; }
-            .page {
-                width: 100%;
-                margin: 0;
-                border-width: 2px;
+            @page { size: A4 portrait; margin: 0; }
+            html, body {
+                width: auto !important;
+                height: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #fff !important;
             }
-            table.items th { background-color: #e8e8e8 !important; }
+            .page {
+                box-shadow: none !important;
+                transform: none !important;
+            }
         }
     </style>
 </head>
-<body>
+<body class="{{ $pdfMode ? 'pdf-mode' : '' }}">
 @unless ($pdfMode)
 <div class="toolbar no-print">
     <a class="toolbar-pdf" href="{{ route('supplier-invoices.print', $invoice) }}">Open PDF</a>
@@ -391,43 +369,44 @@
 
 <div class="page">
     <div class="top-dl">
-        <div>DLNO:4-01/20 C/2007/ADC-SZ</div>
-        <div>4-02/20 D/2007/ADC-SZ</div>
+        <span>DLNO:4-01/20 C/2007/ADC-SZ</span>
+        <span>4-02/20 D/2007/ADC-SZ</span>
     </div>
 
     <div class="header">
-        <img src="{{ $logoSrc }}" alt="Logo">
-        <h1>ATHURASRAMAM HOMOEO MEDICALS</h1>
-        <div class="line">SACHIVOTHAMAPURAM PO ,KERALA-32</div>
-        <div class="line">KOTTAYAM - 686532 , EMAIL : athurasramammedicals@gmail.com</div>
-        <div class="line">MOB : 9446201433,9446570243,8086304533</div>
-        <div class="gst">GSTNO :32AGKPJ1493Q1ZX , DLNO:4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ</div>
+        <img class="logo" src="{{ $logoSrc }}" alt="Logo">
+        <div class="hl">
+            <h1>ATHURASRAMAM HOMOEO MEDICALS</h1>
+            <div class="line">SACHIVOTHAMAPURAM PO ,KERALA-32</div>
+            <div class="line line-email">KOTTAYAM - 686532 , EMAIL : athurasramammedicals@gmail.com</div>
+            <div class="line">MOB : 9446201433,9446570243,8086304533</div>
+            <div class="line">GSTNO :32AGKPJ1493Q1ZX , DLNO:4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ</div>
+            <div class="doc-title">SUPPLIER INVOICE ({{ $fyShort }})</div>
+            <div class="doc-sub">(Goods and services tax invoice rule)</div>
+        </div>
     </div>
 
-    <div class="title">
-        <strong>SUPPLIER INVOICE ({{ $fyShort }})</strong>
-        <span>(Goods and services tax invoice rule)</span>
-    </div>
+    <div class="rule"></div>
 
     <table class="party">
         <tr>
             <td class="l">
-                <div class="row"><span class="lab">Party :</span> {{ $supplierName }}</div>
+                <div class="p-line">Supplier Name : {{ $supplierName }}</div>
                 @if ($supplierAddress !== '')
-                    <div class="row"><span class="lab">Address :</span> {{ $supplierAddress }}</div>
+                    <div class="p-line">Address : {{ $supplierAddress }}</div>
                 @endif
                 @if ($supplierGst !== '')
-                    <div class="row"><span class="lab">GST No :</span> {{ $supplierGst }}</div>
+                    <div class="p-line">GST No : {{ $supplierGst }}</div>
                 @endif
             </td>
             <td class="r">
-                <table class="party-meta">
+                <table class="invbox">
                     <tr>
-                        <th>Invoice No :</th>
+                        <td class="lab">Supplier Inv No :</td>
                         <td>{{ $invNo }}</td>
                     </tr>
                     <tr>
-                        <th>Date :</th>
+                        <td class="lab">Date :</td>
                         <td>{{ $invDate }}</td>
                     </tr>
                 </table>
@@ -437,17 +416,18 @@
 
     <table class="items">
         <colgroup>
-            <col style="width:4%">
-            <col style="width:26%">
-            <col style="width:9%">
-            <col style="width:8%">
-            <col style="width:7%">
-            <col style="width:7%">
-            <col style="width:8%">
-            <col style="width:6%">
-            <col style="width:5%">
-            <col style="width:8%">
-            <col style="width:12%">
+            {{-- 185 mm of content: 6 + 50 + 15 + 14 + 12 + 9 + 12 + 10 + 9 + 13 + 35 mm --}}
+            <col style="width:6mm">
+            <col style="width:50mm">
+            <col style="width:15mm">
+            <col style="width:14mm">
+            <col style="width:12mm">
+            <col style="width:9mm">
+            <col style="width:12mm">
+            <col style="width:10mm">
+            <col style="width:9mm">
+            <col style="width:13mm">
+            <col style="width:35mm">
         </colgroup>
         <thead>
         <tr>
@@ -505,10 +485,10 @@
             <td class="f-left">
                 <div class="bank-h">BANK DETAILS</div>
                 <div class="bank-b">
-                    <p>Federal Bank 19520200000244 IFSC FDRL0001952</p>
-                    <p>HDFC 14988620000025 IFSC HDFC0001498</p>
-                    <p>FEDERAL BANK 19520100030820 IFSC FDRL0001952</p>
-                    <p>Google Pay No: 8086304533</p>
+                    <div>Federal Bank 19520200000244 IFSC FDRL0001952</div>
+                    <div>HDFC 14988620000025 IFSC HDFC0001498</div>
+                    <div>FEDERAL BANK 19520100030820 IFSC FDRL0001952</div>
+                    <div>Google Pay No: 8086304533</div>
                 </div>
                 <div class="words">{{ $amountWords }}</div>
                 <table class="tax">
@@ -575,13 +555,13 @@
         </tr>
     </table>
 
-    <table class="bottom">
+    <table class="bottom-line">
         <tr>
-            <td class="left">Declaration:Certified that the particulars given above are true and correct</td>
-            <td class="mid">This is a Computer Generated Invoice</td>
-            <td class="right">Authorised Signatory</td>
+            <td>Declaration:Certified that the particulars given above are true and correct</td>
+            <td class="sign">Authorised Signatory</td>
         </tr>
     </table>
+    <div class="generated">This is a Computer Generated Invoice</div>
 </div>
 
 </body>

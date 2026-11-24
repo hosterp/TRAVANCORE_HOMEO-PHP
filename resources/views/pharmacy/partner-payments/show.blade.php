@@ -374,7 +374,7 @@
         if (!wizard) {
             return;
         }
-        var passwordInput = wizard.querySelector('input[type="password"]');
+        var passwordInput = wizard.querySelector('input[data-password-field]') || wizard.querySelector('input[type="password"]');
         document.querySelectorAll(openSelector).forEach(function (el) {
             el.addEventListener('click', function () {
                 wizard.hidden = false;

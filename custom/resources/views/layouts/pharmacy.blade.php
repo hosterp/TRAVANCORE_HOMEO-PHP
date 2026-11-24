@@ -93,6 +93,7 @@
 <main class="pharmacy-main">
     @yield('content')
 </main>
+<script src="{{ asset('js/pharmacy/password-toggle.js') }}" defer></script>
 @stack('scripts')
 </body>
 </html>
