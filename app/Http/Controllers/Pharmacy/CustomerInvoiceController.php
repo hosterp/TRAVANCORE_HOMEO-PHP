@@ -565,12 +565,33 @@ class CustomerInvoiceController extends Controller
             $customerInvoice->expense_note = $expenseNote === '' ? null : $expenseNote;
         }
 
-        // HTML for tests / debugging: ?html=1 — default is A4 PDF (browser print preview stays correct).
-        if (request()->boolean('html') || request()->boolean('noprint')) {
+        // Printed from the Customer Payments screen (row Print): also show how much of
+        // this bill this payment settled and what is still owed. Plain invoice prints
+        // (F10 from the invoice form) do not pass partner_payment, so they stay unchanged.
+        $paymentContext = null;
+        if (request()->filled('partner_payment')) {
+            $printPayment = PartnerPayment::query()
+                ->with(['lines' => fn ($query) => $query->where('customer_invoice_id', $customerInvoice->id)])
+                ->find((int) request('partner_payment'));
+
+            $paidLine = $printPayment?->lines->first();
+
+            if ($paidLine) {
+                $paymentContext = [
+                    'name' => $printPayment->name,
+                    'paid_amount' => round((float) $paidLine->amount_to_pay, 2),
+                    'balance' => round((float) $paidLine->balance_after, 2),
+                ];
+            }
+        }
+
+        // HTML for tests / debugging / browser print preview: ?html=1 (or ?autoprint=1).
+        if (request()->boolean('html') || request()->boolean('noprint') || request()->boolean('autoprint')) {
             return response()
                 ->view('pharmacy.customer-invoices.print', [
                     'invoice' => $customerInvoice,
                     'pdfMode' => false,
+                    'paymentContext' => $paymentContext,
                 ])
                 ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
                 ->header('Pragma', 'no-cache');

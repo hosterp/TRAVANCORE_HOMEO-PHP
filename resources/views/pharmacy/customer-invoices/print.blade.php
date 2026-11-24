@@ -33,7 +33,20 @@
         $bucketSgst[$rateKey] = round($bucketTax - $half, 2);
     }
 
-    $bucketTotal = round(array_sum($taxBuckets), 2);
+    foreach (['5', '12', '18'] as $rateKey) {
+        if (! isset($taxBuckets[$rateKey])) {
+            $taxBuckets[$rateKey] = 0.0;
+            $bucketCgst[$rateKey] = 0.0;
+            $bucketSgst[$rateKey] = 0.0;
+        }
+    }
+    $taxBuckets = [
+        '5' => ['cgst' => (float) ($bucketCgst['5'] ?? 0.0), 'sgst' => (float) ($bucketSgst['5'] ?? 0.0)],
+        '12' => ['cgst' => (float) ($bucketCgst['12'] ?? 0.0), 'sgst' => (float) ($bucketSgst['12'] ?? 0.0)],
+        '18' => ['cgst' => (float) ($bucketCgst['18'] ?? 0.0), 'sgst' => (float) ($bucketSgst['18'] ?? 0.0)],
+    ];
+
+    $bucketTotal = round(array_sum(array_map(fn ($b) => $b['cgst'] + $b['sgst'], $taxBuckets)), 2);
     $cgst = round(array_sum($bucketCgst), 2);
     $sgst = round(array_sum($bucketSgst), 2);
     if ($bucketTotal <= 0.004 && (float) ($invoice->tax_total ?? 0) > 0.004) {
@@ -50,9 +63,84 @@
         $grossAmount = round((float) ($invoice->subtotal ?? 0), 2);
     }
 
+
     $invoiceAmount = (float) ($invoice->total ?? 0);
+
+    // Number to words: "Three Thousand, Four Hundred Twenty-Nine and Fifty Paise Only".
+    $amountWords = (function (float $amount): string {
+        $ones = [0 => '', 1 => 'One', 2 => 'Two', 3 => 'Three', 4 => 'Four', 5 => 'Five', 6 => 'Six', 7 => 'Seven', 8 => 'Eight', 9 => 'Nine',
+            10 => 'Ten', 11 => 'Eleven', 12 => 'Twelve', 13 => 'Thirteen', 14 => 'Fourteen', 15 => 'Fifteen', 16 => 'Sixteen', 17 => 'Seventeen', 18 => 'Eighteen', 19 => 'Nineteen'];
+        $tens = [2 => 'Twenty', 3 => 'Thirty', 4 => 'Forty', 5 => 'Fifty', 6 => 'Sixty', 7 => 'Seventy', 8 => 'Eighty', 9 => 'Ninety'];
+        $twoDigits = function (int $number) use ($ones, $tens): string {
+            if ($number < 20) {
+                return $ones[$number];
+            }
+
+            return $tens[intdiv($number, 10)].($number % 10 ? '-'.$ones[$number % 10] : '');
+        };
+        $magnitudeParts = function (int $number) use (&$magnitudeParts, $ones, $twoDigits): array {
+            if ($number <= 0) {
+                return [];
+            }
+            $parts = [];
+            foreach (['Crore' => 10000000, 'Lakh' => 100000, 'Thousand' => 1000] as $label => $divisor) {
+                if ($number >= $divisor) {
+                    $count = intdiv($number, $divisor);
+                    $number %= $divisor;
+                    $parts[] = trim(implode(' ', $magnitudeParts($count)).' '.$label);
+                }
+            }
+            $remainder = [];
+            if ($number >= 100) {
+                $remainder[] = $ones[intdiv($number, 100)].' Hundred';
+                $number %= 100;
+            }
+            if ($number > 0) {
+                $remainder[] = $twoDigits($number);
+            }
+            if ($remainder !== []) {
+                $parts[] = implode(' ', $remainder);
+            }
+
+            return $parts;
+        };
+
+        $amount = abs($amount);
+        $rupees = (int) floor($amount);
+        $paise = (int) round(($amount - $rupees) * 100);
+        if ($paise >= 100) {
+            $rupees++;
+            $paise = 0;
+        }
+
+        $text = implode(', ', $magnitudeParts($rupees));
+        if ($paise > 0) {
+            $text = ($text !== '' ? $text.' and ' : '').$twoDigits($paise).' Paise';
+        }
+
+        return ($text !== '' ? $text : 'Zero').' Only';
+    })($invoiceAmount);
+
     $expenseNote = trim((string) ($invoice->expense_note ?? ''));
     $expenseAmt = round((float) ($invoice->expense_amt ?? $invoice->expense ?? 0), 2);
+    $showExpenseOnPrint = ! (bool) ($invoice->is_credit_note ?? false) && ($expenseAmt > 0.004 || $expenseNote !== '');
+    $roundOff = round($invoiceAmount - ($grossAmount + $cgst + $sgst + ($showExpenseOnPrint ? $expenseAmt : 0)), 2);
+    $productName = function ($line): string {
+        return trim(implode(' ', array_filter([
+            $line->medicine?->name,
+            $line->potency?->name,
+            $line->packing?->name,
+        ])));
+    };
+
+    $customerName = strtoupper((string) ($invoice->customer?->name ?: 'Walk-in'));
+    $customerAddress = strtoupper((string) ($invoice->address ?: ($invoice->customer?->address ?: ($invoice->customer?->place ?: ''))));
+    $customerPhone = trim((string) ($invoice->phone_no ?: ($invoice->customer?->phone ?: ($invoice->customer?->mobile ?: ''))));
+    $customerGst = trim((string) ($invoice->customer?->gst_no ?: ''));
+    $doctorName = trim((string) ($invoice->doctor?->name ?: ''));
+    $invNo = $invoice->displayNumber();
+    $invDate = optional($invoice->invoice_date)->format('d/m/y');
+    $qrPayload = $invoice->displayNumber().'|'.optional($invoice->invoice_date)->format('Y-m-d').'|'.number_format($invoiceAmount, 2, '.', '');
     $isHoldingPrint = (bool) ($invoice->is_holding_invoice ?? false);
     $showExpenseOnPrint = ! (bool) ($invoice->is_credit_note ?? false) && ($expenseAmt > 0.004 || $expenseNote !== '');
     // Holding print shows Expense Note + Expense Amt as separate totals rows (matches the form).

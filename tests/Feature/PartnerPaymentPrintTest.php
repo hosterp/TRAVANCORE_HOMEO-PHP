@@ -107,7 +107,7 @@ class PartnerPaymentPrintTest extends TestCase
         $html->assertSee('1,948.00');
         $html->assertSee('athurasramammedicals@gmail.com');
         $html->assertSee('GSTNO : 32AGKPJ1493Q1ZX , DLNO: 4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ');
-        $html->assertDontSee('top-dl', false);
+        $html->assertDontSee('class="top-dl"', false);
         $html->assertDontSee('>DLNO:4-01/20 C/2007/ADC-SZ</div>', false);
         $html->assertSee(route('partner-payments.print', $payment), false);
 

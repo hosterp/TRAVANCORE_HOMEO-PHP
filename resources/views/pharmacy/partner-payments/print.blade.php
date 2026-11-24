@@ -361,7 +361,7 @@
                     <td class="n">&nbsp;</td>
                 @endif
             </tr>
-        @endforeach
+        @endfor
         </tbody>
     </table>
 
