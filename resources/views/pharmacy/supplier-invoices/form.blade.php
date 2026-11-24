@@ -935,6 +935,9 @@
                     </div>
                 </div>
                 <div class="si-head-actions cci-actions">
+                    <a class="si-btn si-btn-primary" href="{{ route('supplier-invoices.create') }}" id="btn-new-invoice">
+                        <i class="fa fa-plus" aria-hidden="true"></i> New
+                    </a>
                     @if ($invoice->exists && in_array($invoiceState, ['draft', 'posted'], true))
                         <button type="button" name="open_pay" value="1" class="si-btn si-btn-primary" id="btn-pay-invoice" title="Open payment password, then print after pay">Pay</button>
                         <button form="cancel-form" class="si-btn si-btn-danger" type="submit">Cancel Invoice</button>
