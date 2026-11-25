@@ -984,19 +984,47 @@
         gap: 0.5rem;
         margin-top: 0.85rem;
     }
+
+    /* Paid invoices open in read-only mode */
+    .si-readonly-note {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        margin-bottom: 0.75rem;
+        padding: 0.7rem 0.9rem;
+        border: 1px solid #fde68a;
+        border-left: 4px solid #f59e0b;
+        border-radius: 8px;
+        background: #fffbeb;
+        color: #78350f;
+        font-size: 0.9rem;
+    }
+    .si-readonly-note i { color: #b45309; }
+    .invoice-form-page.is-readonly .invoice-form input,
+    .invoice-form-page.is-readonly .invoice-form select,
+    .invoice-form-page.is-readonly .invoice-form textarea {
+        background: #f1f5f9;
+        color: #475569;
+        cursor: not-allowed;
+    }
+    .invoice-form-page.is-readonly .invoice-form .cci-add-line,
+    .invoice-form-page.is-readonly .invoice-form .js-remove-line {
+        display: none;
+    }
 </style>
 @endpush
 
 @section('content')
 @php
     $invoiceState = strtolower((string) ($invoice->state ?? 'draft'));
+    $isReadOnly = $invoiceState === 'paid';
     $invoiceDateValue = old('invoice_date', optional($invoice->invoice_date)->toDateString() ?? now()->toDateString());
     $deliveryDateValue = old('delivery_date', optional($invoice->delivery_date)->toDateString() ?? now()->toDateString());
     $selectedSupplierId = old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id);
     $selectedSupplier = $suppliers->firstWhere('id', (int) $selectedSupplierId);
     $addressValue = old('address', $invoice->address ?: ($selectedSupplier->address ?? ''));
 @endphp
-<div class="list-page invoice-page invoice-form-page">
+<div class="list-page invoice-page invoice-form-page {{ $isReadOnly ? 'is-readonly' : '' }}">
     @if (session('status') || session('success'))
         <div class="flash flash-success">{{ session('status') ?? session('success') }}</div>
     @endif
@@ -1006,7 +1034,14 @@
         </div>
     @endif
 
-    <form method="post" action="{{ $invoice->exists ? route('supplier-invoices.update', $invoice) : route('supplier-invoices.store') }}" id="invoice-form" class="invoice-form" data-saved="{{ session('saved') ? '1' : '0' }}">
+    @if ($isReadOnly)
+        <div class="si-readonly-note">
+            <i class="fa fa-lock" aria-hidden="true"></i>
+            <span>This invoice is <strong>Paid</strong>, so it is read-only and can no longer be edited.</span>
+        </div>
+    @endif
+
+    <form method="post" action="{{ $invoice->exists ? route('supplier-invoices.update', $invoice) : route('supplier-invoices.store') }}" id="invoice-form" class="invoice-form" data-saved="{{ session('saved') ? '1' : '0' }}" data-readonly="{{ $isReadOnly ? '1' : '0' }}">
         @csrf
         @if ($invoice->exists) @method('PUT') @endif
 
@@ -1038,13 +1073,15 @@
                         <a class="si-btn si-btn-outline" id="btn-print-invoice" href="{{ route('supplier-invoices.print', $invoice) }}" data-print-overlay="1">Print Invoice (F10)</a>
                     @endif
                     <a class="si-btn si-btn-ghost" href="{{ route('supplier-invoices.index') }}" id="btn-back-invoice">Back</a>
-                    @if ($invoice->exists && $invoiceState === 'draft')
-                        <button form="discard-form" class="si-btn si-btn-ghost" type="submit" id="btn-discard-invoice">Discard</button>
+                    @if (! $isReadOnly)
+                        @if ($invoice->exists && $invoiceState === 'draft')
+                            <button form="discard-form" class="si-btn si-btn-ghost" type="submit" id="btn-discard-invoice">Discard</button>
+                        @endif
+                        <button class="si-btn si-btn-primary" type="submit" id="btn-save-continue">
+                            <i class="fa fa-check" aria-hidden="true"></i> Save &amp; Continue
+                            <i class="fa fa-arrow-right" aria-hidden="true"></i>
+                        </button>
                     @endif
-                    <button class="si-btn si-btn-primary" type="submit" id="btn-save-continue">
-                        <i class="fa fa-check" aria-hidden="true"></i> Save &amp; Continue
-                        <i class="fa fa-arrow-right" aria-hidden="true"></i>
-                    </button>
                 </div>
             </div>
 
@@ -1273,7 +1310,9 @@
                         </tbody>
                     </table>
                 </div>
-                <button type="button" class="cci-add-line" id="add-invoice-line"><i class="fa fa-plus" aria-hidden="true"></i> Add a line</button>
+                @if (! $isReadOnly)
+                    <button type="button" class="cci-add-line" id="add-invoice-line"><i class="fa fa-plus" aria-hidden="true"></i> Add a line</button>
+                @endif
             </section>
 
             <div class="si-footer-row">
@@ -1650,6 +1689,13 @@
 <script>
 (function () {
     var form = document.getElementById('invoice-form');
+    // Paid invoices are read-only: lock every control so nothing can be changed.
+    if (form && form.getAttribute('data-readonly') === '1') {
+        form.querySelectorAll('input, select, textarea, button').forEach(function (el) {
+            el.disabled = true;
+        });
+        form.classList.add('is-locked');
+    }
     var groupProductLinks = @json($groupProductLinks ?? []);
     var groupPotencyLinks = @json($groupPotencyLinks ?? []);
     var groupHsns = @json($groupHsns ?? []);
@@ -3766,7 +3812,7 @@
         var saveContinue = document.getElementById('btn-save-continue');
         var discard = document.getElementById('btn-discard-invoice');
         var backLink = document.getElementById('btn-back-invoice');
-        if (!form || (!saveContinue && !discard)) {
+        if (!form) {
             return;
         }
         var dirty = false;
