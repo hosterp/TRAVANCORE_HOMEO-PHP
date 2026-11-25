@@ -5,13 +5,16 @@
 @section('content')
 @php
     $invoiceNo = $invoice->supplier_invoice_no ?: $invoice->displayNumber();
-    $companies = $invoice->lines
+    $lineCompanies = $invoice->lines
         ->map(fn ($line) => $line->displayCompanyName())
         ->filter()
         ->unique()
         ->values();
-    $companyLabel = $companies->isNotEmpty() ? $companies->implode(', ') : '';
+    $companyLabel = $lineCompanies->isNotEmpty() ? $lineCompanies->implode(', ') : '';
+    $companies = $companies ?? collect();
+    $selectedCompanyId = (string) old('pharmacy_company_id', $invoice->lines->first()?->company_id);
     $totalBox = $invoice->lines->sum(fn ($line) => (float) ($line->received_qty ?: $line->qty ?: 0));
+    $totalBoxValue = rtrim(rtrim(number_format($totalBox, 2, '.', ''), '0'), '.') ?: '0';
     $state = strtolower((string) ($invoice->state ?? 'draft'));
     $badgeLabel = match ($state) {
         'paid' => 'Paid',
@@ -94,9 +97,34 @@
                         <span class="odoo-field-value">{{ optional($invoice->invoice_date)->format('d/m/Y') ?: '—' }}</span>
                     @endif
                 </div>
-                <div class="odoo-form-group odoo-inline-field">
-                    <span class="odoo-field-label">Company</span>
-                    <span class="odoo-field-value">{{ $companyLabel !== '' ? $companyLabel : '—' }}</span>
+                <div class="odoo-form-group odoo-inline-field si-bill-details-company">
+                    <label class="odoo-field-label" for="invoice-company-search">Company</label>
+                    @if ($canEditHeader)
+                        <div class="invoice-master-combobox si-bill-details-combobox"
+                             data-options-url="{{ route('masters.options', ['type' => 'companies']) }}"
+                             data-create-url="{{ route('masters.companies.quick-store') }}"
+                             data-list-all-on-focus="1"
+                        >
+                            <select name="pharmacy_company_id" id="invoice-company" class="js-invoice-company invoice-master-select-sr" tabindex="-1" aria-hidden="true">
+                                <option value="">—</option>
+                                @foreach ($companies as $company)
+                                    <option value="{{ $company->id }}" @selected($selectedCompanyId === (string) $company->id)>{{ $company->name }}</option>
+                                @endforeach
+                            </select>
+                            <input
+                                type="text"
+                                id="invoice-company-search"
+                                class="js-master-combobox-search"
+                                value=""
+                                autocomplete="off"
+                                aria-autocomplete="list"
+                                aria-expanded="false"
+                            >
+                            <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+                        </div>
+                    @else
+                        <span class="odoo-field-value">{{ $companyLabel !== '' ? $companyLabel : '—' }}</span>
+                    @endif
                 </div>
 
                 <div class="odoo-form-group odoo-inline-field">
@@ -130,25 +158,54 @@
                     @endif
                 </div>
 
-                <div class="odoo-form-group odoo-inline-field">
-                    <label class="odoo-field-label" for="bd-supplier">Supplier</label>
+                <div class="odoo-form-group odoo-inline-field si-bill-details-supplier">
+                    <label class="odoo-field-label" for="invoice-supplier-search">Supplier</label>
                     @if ($canEditHeader)
-                        <select id="bd-supplier" name="pharmacy_supplier_id" class="odoo-field-input" required>
-                            <option value="">—</option>
-                            @foreach ($suppliers as $supplier)
-                                <option
-                                    value="{{ $supplier->id }}"
-                                    @selected((string) old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id) === (string) $supplier->id)
-                                >{{ $supplier->name }}</option>
-                            @endforeach
-                        </select>
+                        <div class="invoice-master-combobox si-bill-details-combobox"
+                             data-options-url="{{ route('masters.options', ['type' => 'suppliers']) }}"
+                             data-create-url="{{ route('masters.suppliers.quick-store') }}"
+                             data-list-all-on-focus="1"
+                        >
+                            <select name="pharmacy_supplier_id" id="bd-supplier" class="invoice-master-select-sr" tabindex="-1" aria-hidden="true">
+                                <option value="">—</option>
+                                @foreach ($suppliers as $supplier)
+                                    <option
+                                        value="{{ $supplier->id }}"
+                                        data-address="{{ $supplier->address }}"
+                                        @selected((string) old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id) === (string) $supplier->id)
+                                    >{{ $supplier->name }}</option>
+                                @endforeach
+                            </select>
+                            <input
+                                type="text"
+                                id="invoice-supplier-search"
+                                class="js-master-combobox-search"
+                                value=""
+                                autocomplete="off"
+                                aria-autocomplete="list"
+                                aria-expanded="false"
+                            >
+                            <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+                        </div>
                     @else
                         <span class="odoo-field-value">{{ $invoice->supplier?->name ?: '—' }}</span>
                     @endif
                 </div>
                 <div class="odoo-form-group odoo-inline-field">
-                    <span class="odoo-field-label">Total Box</span>
-                    <span class="odoo-field-value">{{ rtrim(rtrim(number_format($totalBox, 2, '.', ''), '0'), '.') ?: '0' }}</span>
+                    <label class="odoo-field-label" for="bd-total-box">Total Box</label>
+                    @if ($canEditHeader)
+                        <input
+                            id="bd-total-box"
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            name="total_box"
+                            class="odoo-field-input"
+                            value="{{ old('total_box', $totalBoxValue) }}"
+                        >
+                    @else
+                        <span class="odoo-field-value">{{ $totalBoxValue }}</span>
+                    @endif
                 </div>
 
                 <div class="odoo-form-group odoo-inline-field si-bill-details-remarks">
@@ -165,6 +222,19 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}?v={{ @filemtime(public_path('js/pharmacy/invoice-master-combobox.js')) ?: time() }}"></script>
+<script>
+(function () {
+    if (window.PharmacyInvoiceMasterCombobox) {
+        // Keep the suggestions list inside the combobox wrap so the SVG-field
+        // layout on the bill-details form positions the dropdown correctly.
+        window.PharmacyInvoiceMasterCombobox.bindAll(document, true);
+    }
+})();
+</script>
+@endpush
 
 @push('styles')
 <style>
@@ -238,6 +308,34 @@
         font-weight: 800;
         text-transform: none;
         white-space: nowrap;
+    }
+    .si-bill-details-form-page .si-bill-details-combobox {
+        position: relative;
+        width: 100%;
+        min-width: 0;
+    }
+    /* Company typeahead reads like the other underlined header fields. */
+    .si-bill-details-form-page .si-bill-details-combobox .js-master-combobox-search {
+        width: 100%;
+        min-width: 0;
+        border: 0;
+        border-bottom: 1px solid #cbd5e1;
+        border-radius: 0;
+        background: transparent;
+        padding: 0.15rem 0;
+        font: inherit;
+        font-size: 0.95rem;
+        color: #0f172a;
+    }
+    .si-bill-details-form-page .si-bill-details-combobox .js-master-combobox-search:focus {
+        outline: none;
+        border-bottom-color: #714b67;
+        background: transparent;
+        box-shadow: none;
+    }
+    .si-bill-details-form-page .si-bill-details-combobox .js-master-combobox-search::placeholder {
+        color: #94a3b8;
+        font-size: 0.9rem;
     }
     .si-bill-details-form-page .cci-add-line {
         display: inline-flex;

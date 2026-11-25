@@ -245,6 +245,7 @@
         if (!list || !search || list.hidden) {
             return;
         }
+        var keepInWrap = wrap && wrap._masterKeepInWrap;
         var rect = search.getBoundingClientRect();
         var viewportPad = 8;
         var gap = 2;
@@ -266,9 +267,11 @@
             Math.max(viewportPad, window.innerWidth - width - viewportPad)
         );
 
-        // Portal to <body> so header-table stacking (Doctor row, etc.) cannot paint through the list.
-        if (list.parentNode !== document.body) {
-            document.body.appendChild(list);
+        if (!keepInWrap) {
+            // Portal to <body> so header-table stacking (Doctor row, etc.) cannot paint through the list.
+            if (list.parentNode !== document.body) {
+                document.body.appendChild(list);
+            }
         }
 
         list.classList.add('is-fixed-placement');
@@ -289,7 +292,9 @@
         clearSuggestionPlacement(list);
         list.hidden = true;
         list.innerHTML = '';
-        restoreSuggestionsList(wrap, list);
+        if (wrap && !wrap._masterKeepInWrap) {
+            restoreSuggestionsList(wrap, list);
+        }
         wrap._masterFiltered = [];
         wrap._masterActiveIndex = -1;
         if (search) {
@@ -842,7 +847,7 @@
             });
     }
 
-    function bindWrap(wrap) {
+    function bindWrap(wrap, keepSuggestionsInWrap) {
         if (!wrap || wrap.dataset.masterComboboxBound === '1') {
             syncSearchFromSelect(wrap);
             return;
@@ -859,6 +864,9 @@
             return;
         }
         wrap._masterSuggestionsList = list;
+        if (keepSuggestionsInWrap) {
+            wrap._masterKeepInWrap = true;
+        }
 
         syncSearchFromSelect(wrap);
 
@@ -1065,9 +1073,11 @@
         });
     }
 
-    function bindAll(root) {
+    function bindAll(root, keepSuggestionsInWrap) {
         root = root || document;
-        root.querySelectorAll('.invoice-master-combobox').forEach(bindWrap);
+        root.querySelectorAll('.invoice-master-combobox').forEach(function (w) {
+            bindWrap(w, keepSuggestionsInWrap);
+        });
     }
 
     function repositionOpenSuggestions() {

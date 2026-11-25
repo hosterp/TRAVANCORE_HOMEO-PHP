@@ -187,6 +187,8 @@ class SupplierInvoiceController extends Controller
             'prevId' => $index !== false && $index > 0 ? $ids[$index - 1] : null,
             'nextId' => $index !== false && $index < $total - 1 ? $ids[$index + 1] : null,
             'suppliers' => PharmacySupplier::query()->orderBy('name')->get(['id', 'name']),
+            // Company master list for the header company typeahead.
+            'companies' => PharmacyMasterOptions::companies(),
             'isNew' => $supplierInvoice->state === 'draft'
                 && ! filled($supplierInvoice->supplier_invoice_no)
                 && ! $supplierInvoice->pharmacy_supplier_id,
