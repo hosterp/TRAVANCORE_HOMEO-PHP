@@ -3795,6 +3795,17 @@
         }
     });
 
+    // Number inputs must not change value on Up/Down arrows (native spinner).
+    form.addEventListener('keydown', function (e) {
+        var t = e.target;
+        if (t && t.tagName === 'INPUT' && t.type === 'number'
+            && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
+    }, true);
+
     // ArrowLeft at caret-start steps to the previous form field (reverse of Enter).
     form.addEventListener('keydown', function (e) {
         if (e.key !== 'ArrowLeft') {
