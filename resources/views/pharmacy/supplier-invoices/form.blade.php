@@ -1,4 +1,4 @@
-@extends('layouts.pharmacy')
+@extends(request()->boolean('wizard') ? 'layouts.pharmacy-wizard' : 'layouts.pharmacy')
 
 @section('title', 'Supplier Invoice Form')
 
@@ -1018,6 +1018,8 @@
 @php
     $invoiceState = strtolower((string) ($invoice->state ?? 'draft'));
     $isReadOnly = $invoiceState === 'paid';
+    // Opened from Open Search inside the wizard overlay: no page-navigation actions.
+    $isWizard = request()->boolean('wizard');
     $invoiceDateValue = old('invoice_date', optional($invoice->invoice_date)->toDateString() ?? now()->toDateString());
     $deliveryDateValue = old('delivery_date', optional($invoice->delivery_date)->toDateString() ?? now()->toDateString());
     $selectedSupplierId = old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id);
@@ -1044,6 +1046,9 @@
     <form method="post" action="{{ $invoice->exists ? route('supplier-invoices.update', $invoice) : route('supplier-invoices.store') }}" id="invoice-form" class="invoice-form" data-saved="{{ session('saved') ? '1' : '0' }}" data-readonly="{{ $isReadOnly ? '1' : '0' }}">
         @csrf
         @if ($invoice->exists) @method('PUT') @endif
+        @if ($isWizard)
+            <input type="hidden" name="wizard" value="1">
+        @endif
 
         <div class="list-panel form-panel cash-credit-invoice">
             <div class="si-page-head">
@@ -1062,19 +1067,23 @@
                     </div>
                 </div>
                 <div class="si-head-actions cci-actions">
-                    <a class="si-btn si-btn-primary" href="{{ route('supplier-invoices.create') }}" id="btn-new-invoice">
-                        <i class="fa fa-plus" aria-hidden="true"></i> New
-                    </a>
-                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'posted'], true))
-                        <button type="button" name="open_pay" value="1" class="si-btn si-btn-primary" id="btn-pay-invoice" title="Open payment password, then print after pay">Pay</button>
-                        <button form="cancel-form" class="si-btn si-btn-danger" type="submit">Cancel Invoice</button>
+                    @if (! $isWizard)
+                        <a class="si-btn si-btn-primary" href="{{ route('supplier-invoices.create') }}" id="btn-new-invoice">
+                            <i class="fa fa-plus" aria-hidden="true"></i> New
+                        </a>
+                        @if ($invoice->exists && in_array($invoiceState, ['draft', 'posted'], true))
+                            <button type="button" name="open_pay" value="1" class="si-btn si-btn-primary" id="btn-pay-invoice" title="Open payment password, then print after pay">Pay</button>
+                            <button form="cancel-form" class="si-btn si-btn-danger" type="submit">Cancel Invoice</button>
+                        @endif
                     @endif
                     @if ($invoice->exists)
                         <a class="si-btn si-btn-outline" id="btn-print-invoice" href="{{ route('supplier-invoices.print', $invoice) }}" data-print-overlay="1">Print Invoice (F10)</a>
                     @endif
-                    <a class="si-btn si-btn-ghost" href="{{ route('supplier-invoices.index') }}" id="btn-back-invoice">Back</a>
+                    @if (! $isWizard)
+                        <a class="si-btn si-btn-ghost" href="{{ route('supplier-invoices.index') }}" id="btn-back-invoice">Back</a>
+                    @endif
                     @if (! $isReadOnly)
-                        @if ($invoice->exists && $invoiceState === 'draft')
+                        @if (! $isWizard && $invoice->exists && $invoiceState === 'draft')
                             <button form="discard-form" class="si-btn si-btn-ghost" type="submit" id="btn-discard-invoice">Discard</button>
                         @endif
                         <button class="si-btn si-btn-primary" type="submit" id="btn-save-continue">

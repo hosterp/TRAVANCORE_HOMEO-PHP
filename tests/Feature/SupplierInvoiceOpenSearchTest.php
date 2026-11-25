@@ -85,8 +85,10 @@ class SupplierInvoiceOpenSearchTest extends TestCase
         $response->assertSee(number_format((float) $match->fresh()->total, 2), false);
         $response->assertSee('View Invoice');
         $response->assertSee('js-open-bill-view', false);
-        $response->assertSee(route('supplier-invoices.preview', $match), false);
+        // View Invoice opens the invoice form in the wizard overlay, not a preview.
+        $response->assertSee(route('supplier-invoices.edit', $match), false);
         $response->assertSee('si-bill-view-modal', false);
+        $response->assertSee('si-bill-view-frame', false);
         $response->assertSee('Add All Invoice Line');
         $response->assertDontSee('Choose filters and click Get Invoice Details.');
     }

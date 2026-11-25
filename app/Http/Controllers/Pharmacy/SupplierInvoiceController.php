@@ -421,7 +421,15 @@ class SupplierInvoiceController extends Controller
 
         session()->forget('supplier_invoice_new_id');
 
-        $redirect = redirect()->route('supplier-invoices.edit', $supplierInvoice)->with('status', 'Updated.')->with('saved', true);
+        $redirect = redirect()
+            ->route(
+                'supplier-invoices.edit',
+                $request->boolean('wizard')
+                    ? ['supplier_invoice' => $supplierInvoice, 'wizard' => 1]
+                    : $supplierInvoice
+            )
+            ->with('status', 'Updated.')
+            ->with('saved', true);
 
         if ($request->boolean('open_pay')) {
             return $redirect->with('open_pay', true);
