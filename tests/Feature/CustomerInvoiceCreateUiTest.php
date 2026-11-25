@@ -58,7 +58,9 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee("target.id === 'invoice-doctor-search'", false);
         $response->assertSee(route('masters.doctors.quick-store'), false);
         $response->assertSee('Type to filter…', false);
-        $response->assertSee('data-list-all-on-focus="1"', false);
+        // Responsible typeahead opens only while typing and closes on blur.
+        $response->assertSee('data-open-on-type-only="1"', false);
+        $response->assertSee('data-close-on-blur="1"', false);
         $response->assertSee('js-line-medicine', false);
         $response->assertSee('line-select-wrap', false);
         $response->assertSee('line-select-caret', false);

@@ -1312,7 +1312,8 @@
                         @endphp
                         <div
                             class="invoice-master-combobox"
-                            data-list-all-on-focus="1"
+                            data-open-on-type-only="1"
+                            data-close-on-blur="1"
                             data-options-url="{{ route('masters.options', ['type' => 'responsibles']) }}"
                             @unless ($isPackingForm || $isCreditNoteForm)
                                 data-create-url="{{ route('masters.responsibles.quick-store') }}"
