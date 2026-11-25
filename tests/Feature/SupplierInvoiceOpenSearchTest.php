@@ -248,6 +248,53 @@ class SupplierInvoiceOpenSearchTest extends TestCase
         $edit->assertSee('SRC-1');
     }
 
+    public function test_open_search_defaults_supplier_from_the_current_invoice_form(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'Default Supplier '.uniqid()]);
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        // Arriving from the form without a supplier param must pre-select its supplier.
+        $response = $this->get(route('supplier-invoices.open-search', ['from' => $invoice->id]));
+
+        $response->assertOk();
+        $response->assertSee('invoice-master-combobox', false);
+        $response->assertSee('js-master-combobox-search', false);
+        $response->assertSee('value="'.$supplier->name.'"', false);
+        $response->assertSee('value="'.$supplier->id.'"', false);
+    }
+
+    public function test_form_open_search_link_carries_the_selected_supplier(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplier = PharmacySupplier::query()->create(['name' => 'Link Supplier '.uniqid()]);
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $response = $this->get(route('supplier-invoices.edit', $invoice));
+
+        $response->assertOk();
+        $response->assertSee('si-open-search-link', false);
+        $response->assertSee('pharmacy_supplier_id='.$supplier->id, false);
+    }
+
     public function test_add_all_invoice_line_copies_expiry_date(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()

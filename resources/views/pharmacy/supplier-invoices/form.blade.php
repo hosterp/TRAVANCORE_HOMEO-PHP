@@ -1343,8 +1343,9 @@
                         <div class="si-footer-actions">
                             <a
                                 class="si-btn si-btn-primary"
+                                id="si-open-search-link"
                                 href="{{ route('supplier-invoices.open-search', array_filter([
-                                    'pharmacy_supplier_id' => $invoice->pharmacy_supplier_id,
+                                    'pharmacy_supplier_id' => $selectedSupplierId,
                                     'date_from' => optional($invoice->invoice_date)->toDateString() ?? now()->toDateString(),
                                     'date_to' => optional($invoice->invoice_date)->toDateString() ?? now()->toDateString(),
                                     'from' => $invoice->id,
@@ -2129,9 +2130,28 @@
         }
     }
 
+    var openSearchLink = document.getElementById('si-open-search-link');
+
+    /** Keep Open Search pointed at the supplier selected in this form, saved or not. */
+    function syncOpenSearchSupplier() {
+        if (!openSearchLink || !supplierField) {
+            return;
+        }
+        var url = new URL(openSearchLink.getAttribute('href'), window.location.origin);
+        if (supplierField.value) {
+            url.searchParams.set('pharmacy_supplier_id', supplierField.value);
+        } else {
+            url.searchParams.delete('pharmacy_supplier_id');
+        }
+        openSearchLink.setAttribute('href', url.toString());
+    }
+
+    syncOpenSearchSupplier();
+
     if (supplierField) {
         supplierField.addEventListener('change', function () {
             applySupplierOptionDetails(supplierField.options[supplierField.selectedIndex]);
+            syncOpenSearchSupplier();
             refreshPreviousInvoices('');
             refreshPurchaseOrders(poNumberField ? poNumberField.value : '');
         });
