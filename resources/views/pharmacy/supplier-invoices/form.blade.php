@@ -944,6 +944,46 @@
         from { transform: translateX(100%); opacity: 0; }
         to { transform: translateX(0); opacity: 1; }
     }
+
+    /* Warning popup shown when the Back button is clicked */
+    .si-warning-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 9998;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+        background: rgba(15, 23, 42, 0.45);
+    }
+    .si-warning-backdrop[hidden] { display: none; }
+    .si-warning-dialog {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0.35rem 0.85rem;
+        width: min(26rem, 100%);
+        background: #fff;
+        border-top: 4px solid #f6ad55;
+        border-radius: 10px;
+        padding: 1.1rem 1.15rem;
+        box-shadow: 0 18px 40px rgba(15, 23, 42, 0.25);
+        animation: siNotificationIn 0.2s ease-out;
+    }
+    .si-warning-icon {
+        grid-row: 1;
+        font-size: 1.35rem;
+        line-height: 1.2;
+        color: #b45309;
+    }
+    .si-warning-body strong { display: block; color: #0f172a; font-size: 1rem; }
+    .si-warning-body p { margin: 0.3rem 0 0; color: #475569; font-size: 0.9rem; }
+    .si-warning-actions {
+        grid-column: 1 / -1;
+        display: flex;
+        justify-content: flex-end;
+        gap: 0.5rem;
+        margin-top: 0.85rem;
+    }
 </style>
 @endpush
 
@@ -1324,6 +1364,20 @@
             </div>
         </div>
     </form>
+
+    <div class="si-warning-backdrop" id="si-back-warning" hidden>
+        <div class="si-warning-dialog" role="alertdialog" aria-modal="true" aria-labelledby="si-back-warning-title" aria-describedby="si-back-warning-text">
+            <div class="si-warning-icon" aria-hidden="true"><i class="fa fa-exclamation-triangle"></i></div>
+            <div class="si-warning-body">
+                <strong id="si-back-warning-title">Leave this page?</strong>
+                <p id="si-back-warning-text">You have unsaved changes. Going back now will discard them.</p>
+            </div>
+            <div class="si-warning-actions">
+                <button type="button" class="si-btn si-btn-ghost" id="si-back-warning-stay">Stay on page</button>
+                <a class="si-btn si-btn-danger" href="{{ route('supplier-invoices.index') }}" id="si-back-warning-leave">Leave</a>
+            </div>
+        </div>
+    </div>
 
     @if ($invoice->exists && in_array($invoiceState, ['draft', 'posted'], true))
         <form id="cancel-form" method="post" action="{{ route('supplier-invoices.cancel', $invoice) }}" style="display:none">@csrf</form>
@@ -3771,19 +3825,49 @@
             };
         }
 
-        // Back button confirmation if form is dirty
-        if (backLink) {
+        // Back button opens a warning popup instead of leaving straight away.
+        var backWarning = document.getElementById('si-back-warning');
+        var backWarningText = document.getElementById('si-back-warning-text');
+        var backWarningStay = document.getElementById('si-back-warning-stay');
+        var backWarningLeave = document.getElementById('si-back-warning-leave');
+
+        function closeBackWarning() {
+            if (!backWarning) {
+                return;
+            }
+            backWarning.hidden = true;
+            if (backLink) {
+                backLink.focus();
+            }
+        }
+
+        if (backLink && backWarning) {
+            if (backWarningLeave) {
+                backWarningLeave.href = backLink.href;
+            }
             backLink.addEventListener('click', function (e) {
-                if (!dirty) {
-                    showNotification('Going back', 'Returning to the supplier invoice list.', 'info');
-                    return;
-                }
                 e.preventDefault();
-                if (window.confirm('You have unsaved changes. Are you sure you want to go back?')) {
-                    showNotification('Navigating back', 'Your unsaved changes will be lost.', 'warning');
-                    setTimeout(function () {
-                        window.location.href = backLink.href;
-                    }, 1500);
+                if (backWarningText) {
+                    backWarningText.textContent = dirty
+                        ? 'You have unsaved changes. Going back now will discard them.'
+                        : 'You are leaving the supplier invoice page.';
+                }
+                backWarning.hidden = false;
+                if (backWarningStay) {
+                    backWarningStay.focus();
+                }
+            });
+            if (backWarningStay) {
+                backWarningStay.addEventListener('click', closeBackWarning);
+            }
+            backWarning.addEventListener('click', function (e) {
+                if (e.target === backWarning) {
+                    closeBackWarning();
+                }
+            });
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && !backWarning.hidden) {
+                    closeBackWarning();
                 }
             });
         }
