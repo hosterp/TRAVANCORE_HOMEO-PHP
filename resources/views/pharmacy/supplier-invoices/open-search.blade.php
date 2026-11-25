@@ -82,7 +82,8 @@
         min-height: 30px;
     }
     .si-bill-view-dialog {
-        width: min(900px, 96vw);
+        width: min(1280px, 98vw);
+        height: min(92vh, 940px);
         max-height: calc(100vh - 2rem);
         display: flex;
         flex-direction: column;
@@ -93,45 +94,19 @@
         gap: 0.4rem;
     }
     .si-bill-view-body {
-        overflow: auto;
-        max-height: calc(100vh - 6rem);
-        padding: 0.85rem 1rem 1.1rem;
-        background: #f8fafc;
+        flex: 1 1 auto;
+        display: block;
+        overflow: hidden;
+        padding: 0;
+        background: #fff;
     }
-    .si-bill-preview-badge-row {
-        display: flex;
-        align-items: center;
-        gap: 0.65rem;
-        margin-bottom: 1rem;
+    .si-bill-view-frame {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        background: #fff;
     }
-    .si-bill-details-grid {
-        max-width: none;
-        gap: 1rem 2.5rem;
-    }
-    .si-bill-details-grid .odoo-inline-field {
-        grid-template-columns: 120px 1fr;
-        align-items: start;
-    }
-    .si-bill-details-grid .odoo-field-value {
-        color: #0f172a;
-        font-size: 0.95rem;
-        font-weight: 500;
-        word-break: break-word;
-    }
-    .odoo-status-badge {
-        display: inline-flex;
-        align-items: center;
-        padding: 0.2rem 0.55rem;
-        border-radius: 4px;
-        font-size: 0.78rem;
-        font-weight: 700;
-        background: #714b67;
-        color: #fff;
-    }
-    .odoo-status-paid { background: #16a34a; }
-    .odoo-status-posted { background: #2563eb; }
-    .odoo-status-cancelled { background: #dc2626; }
-    .odoo-status-draft { background: #714b67; }
 </style>
 @endpush
 
@@ -232,7 +207,6 @@
                             <button
                                 type="button"
                                 class="btn-ghost btn-sm js-open-bill-view"
-                                data-preview-url="{{ route('supplier-invoices.preview', $invoice) }}"
                                 data-edit-url="{{ route('supplier-invoices.edit', $invoice) }}"
                                 data-print-url="{{ route('supplier-invoices.print', $invoice) }}"
                                 data-title="{{ $invoice->displayNumber() }}"
@@ -280,20 +254,28 @@
 <script>
 (function () {
     var modal = document.getElementById('si-bill-view-modal');
-    var body = document.getElementById('si-bill-view-body');
+    var frame = document.getElementById('si-bill-view-frame');
     var title = document.getElementById('si-bill-view-title');
     var editLink = document.getElementById('si-bill-view-edit');
     var printLink = document.getElementById('si-bill-view-print');
-    if (!modal || !body) {
+    if (!modal || !frame) {
         return;
     }
 
+    // The wizard shows the real invoice form (wizard layout) so the bill can be
+    // reviewed and edited without leaving Open Search.
+    function wizardUrl(url) {
+        if (!url) {
+            return 'about:blank';
+        }
+        return url + (url.indexOf('?') === -1 ? '?' : '&') + 'wizard=1';
+    }
+
     function openBillView(btn) {
-        var previewUrl = btn.getAttribute('data-preview-url');
         var editUrl = btn.getAttribute('data-edit-url');
         var printUrl = btn.getAttribute('data-print-url');
         var billTitle = btn.getAttribute('data-title') || 'Supplier Invoice';
-        if (!previewUrl) {
+        if (!editUrl) {
             return;
         }
 
@@ -301,12 +283,7 @@
             title.textContent = billTitle;
         }
         if (editLink) {
-            if (editUrl) {
-                editLink.href = editUrl;
-                editLink.hidden = false;
-            } else {
-                editLink.hidden = true;
-            }
+            editLink.href = editUrl;
         }
         if (printLink) {
             if (printUrl) {
@@ -317,38 +294,17 @@
             }
         }
 
-        body.innerHTML = '<p class="text-muted">Loading bill…</p>';
+        frame.src = wizardUrl(editUrl);
         modal.hidden = false;
         modal.setAttribute('aria-hidden', 'false');
         document.body.classList.add('pay-modal-open');
-
-        fetch(previewUrl, {
-            headers: {
-                'Accept': 'text/html',
-                'X-Requested-With': 'XMLHttpRequest'
-            }
-        })
-            .then(function (res) {
-                if (!res.ok) {
-                    throw new Error('Could not load bill details.');
-                }
-                return res.text();
-            })
-            .then(function (html) {
-                body.innerHTML = html;
-            })
-            .catch(function (err) {
-                body.innerHTML = '<p class="flash flash-error" style="margin:0">' +
-                    (err && err.message ? err.message : 'Could not load bill details.') +
-                    '</p>';
-            });
     }
 
     function closeBillView() {
         modal.hidden = true;
         modal.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('pay-modal-open');
-        body.innerHTML = '<p class="text-muted" id="si-bill-view-loading">Loading bill…</p>';
+        frame.src = 'about:blank';
     }
 
     document.querySelectorAll('.js-open-bill-view').forEach(function (btn) {
