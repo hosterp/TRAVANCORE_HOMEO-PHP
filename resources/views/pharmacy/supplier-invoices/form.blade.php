@@ -383,10 +383,16 @@
     .invoice-form-page .js-master-combobox-search:focus {
         outline: none !important;
         border-color: var(--si-green) !important;
-        background: #f0fdf4 !important;
-        box-shadow: 0 0 0 3px rgba(26, 138, 52, 0.22) !important;
+        background: #fef3c7 !important;
+        box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
         position: relative;
         z-index: 2;
+    }
+    .invoice-form-page #invoice-supplier:focus,
+    .invoice-form-page #supplier-invoice-no:focus {
+        background: #fef3c7 !important;
+        border-color: #fcd34d !important;
+        box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
     }
     .invoice-form-page input:focus-visible,
     .invoice-form-page select:focus-visible,
@@ -400,6 +406,12 @@
     .invoice-form-page #invoice-supplier-search {
         background-color: var(--si-mint-2) !important;
         border-color: #86efac;
+    }
+    .invoice-form-page #invoice-supplier-search:focus,
+    .invoice-form-page #invoice-supplier-search:focus-visible {
+        background-color: #fef3c7 !important;
+        border-color: #fcd34d !important;
+        box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
     }
     /* Supplier field has no icon, so drop the icon padding. */
     .invoice-form-page .si-supplier-card .si-input-icon.has-right-icon .js-master-combobox-search {
@@ -455,9 +467,9 @@
     .invoice-form-page .invoice-lines-table .js-line-required:focus,
     .invoice-form-page .invoice-lines-table input.js-line-required:focus,
     .invoice-form-page .invoice-lines-table .invoice-master-combobox:has(select.js-line-required) .js-master-combobox-search:focus {
-        background-color: #bbf7d0 !important;
-        border-color: #22c55e !important;
-        box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.45) !important;
+        background-color: #fef3c7 !important;
+        border-color: #fcd34d !important;
+        box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
     }
     .invoice-form-page .invoice-lines-table th,
     .invoice-form-page .invoice-lines-table td {
@@ -492,9 +504,9 @@
     }
     .invoice-form-page .invoice-lines-table input:focus,
     .invoice-form-page .invoice-lines-table select:focus {
-        background: #f0fdf4 !important;
-        border-color: var(--si-green) !important;
-        box-shadow: 0 0 0 2px rgba(26, 138, 52, 0.28) !important;
+        background: #fef3c7 !important;
+        border-color: #fcd34d !important;
+        box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
     }
     .invoice-form-page .invoice-lines-table input[type="number"] {
         -moz-appearance: textfield;

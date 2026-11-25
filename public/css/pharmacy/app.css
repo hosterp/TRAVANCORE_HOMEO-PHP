@@ -454,5 +454,19 @@
 .password-toggle:hover { color: #0f172a; }
 .password-field-wrap .password-field { margin-top: 0.25rem; }
 
+/* Yellow focus highlight for supplier invoice fields */
+.invoice-form-page #invoice-supplier:focus,
+.invoice-form-page #supplier-invoice-no:focus {
+    background: #fef3c7 !important;
+    border-color: #fcd34d !important;
+    box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
+}
+.invoice-form-page #invoice-supplier-search:focus,
+.invoice-form-page #invoice-supplier-search:focus-visible {
+    background: #fef3c7 !important;
+    border-color: #fcd34d !important;
+    box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
+}
+
 /* Keep toggled password fields from uppercasing */
 .pharmacy-app input[data-password-field] { text-transform: none; }
