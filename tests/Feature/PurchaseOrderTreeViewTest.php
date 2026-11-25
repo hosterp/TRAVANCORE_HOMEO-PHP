@@ -89,7 +89,7 @@ class PurchaseOrderTreeViewTest extends TestCase
 
         $this->get(route('purchase-orders.create'))
             ->assertOk()
-            ->assertSee('Purchase Order / /')
+            ->assertSee('>Purchase Order</h1>', false)
             ->assertSee('Stock Load')
             ->assertSee('Create Order')
             ->assertSee('Previous Purchase History')
