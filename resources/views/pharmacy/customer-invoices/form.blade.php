@@ -3626,6 +3626,15 @@
             }
             return true;
         }
+        // Text typed into a master cell without choosing an option is still entered
+        // data: keep the row required so a cleared/unsaved master is reported instead
+        // of the row being dropped on save.
+        var searches = row.querySelectorAll('.js-master-combobox-search');
+        for (var s = 0; s < searches.length; s += 1) {
+            if (String(searches[s].value || '').trim() !== '') {
+                return true;
+            }
+        }
         return false;
     }
 
@@ -3736,6 +3745,25 @@
         if (active && active !== el && active.classList && active.classList.contains('js-master-combobox-search')) {
             var leaving = active.closest('.invoice-master-combobox');
             if (leaving) {
+                // Close any open suggestion list immediately so it cannot linger
+                // after focus moves to another field (ArrowLeft/Tab navigation).
+                var leavingList = leaving._masterSuggestionsList || leaving.querySelector('.invoice-master-suggestions');
+                if (leavingList) {
+                    leavingList.hidden = true;
+                    leavingList.innerHTML = '';
+                    leavingList.classList.remove('is-fixed-placement');
+                    leavingList.style.top = '';
+                    leavingList.style.left = '';
+                    leavingList.style.width = '';
+                    leavingList.style.maxHeight = '';
+                    leavingList.style.right = '';
+                    leavingList.style.minWidth = '';
+                    if (leavingList.parentNode !== leaving) {
+                        leaving.appendChild(leavingList);
+                    }
+                }
+                leaving._masterFiltered = [];
+                leaving._masterActiveIndex = -1;
                 leaving._masterIgnoreBlur = true;
                 leaving._masterAdvanceGen = (leaving._masterAdvanceGen || 0) + 1;
                 var leaveGen = leaving._masterAdvanceGen;
@@ -3754,6 +3782,17 @@
 
     form.addEventListener('focusin', function (e) {
         rememberFormField(e.target);
+        // A fresh focus starts with the caret, not a Left-arrow select-all.
+        if (e.target && e.target.dataset) {
+            delete e.target.dataset.arrowSelectedAll;
+        }
+    });
+
+    // Typing replaces a Left-arrow select-all, so drop the marker after any edit.
+    form.addEventListener('input', function (e) {
+        if (e.target && e.target.dataset && e.target.dataset.arrowSelectedAll) {
+            delete e.target.dataset.arrowSelectedAll;
+        }
     });
 
     // ArrowLeft at caret-start steps to the previous form field (reverse of Enter).
@@ -3770,6 +3809,31 @@
             return;
         }
         if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
+            // Left arrow selects the whole value so the next keystroke replaces it.
+            // A second Left arrow (already selected) collapses to the caret instead.
+            var valueLength = String(target.value || '').length;
+            var allSelected = target.dataset.arrowSelectedAll === '1'
+                || (typeof target.selectionStart === 'number'
+                    && target.selectionStart === 0
+                    && target.selectionEnd === valueLength);
+            if (valueLength > 0 && !target.readOnly && !target.disabled) {
+                if (!allSelected) {
+                    e.preventDefault();
+                    try {
+                        target.select();
+                    } catch (err) {
+                        // Some input types reject selection; leave the caret alone.
+                    }
+                    target.dataset.arrowSelectedAll = '1';
+                    return;
+                }
+                // Second ArrowLeft (text already selected): drop the marker and
+                // move focus to the previous field instead of just collapsing.
+                delete target.dataset.arrowSelectedAll;
+                e.preventDefault();
+                moveFocusBackward(target);
+                return;
+            }
             if (typeof target.selectionStart === 'number') {
                 if (!(target.selectionStart === 0 && target.selectionEnd === 0)) {
                     return;

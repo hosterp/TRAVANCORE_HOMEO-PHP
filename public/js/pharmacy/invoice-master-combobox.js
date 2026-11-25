@@ -1030,13 +1030,24 @@
                 // While filtering with an open list and a query that is not yet the
                 // selected label, do not auto-commit — that steals focus mid-type.
                 // Opt-in masters (data-close-on-blur) instead close the list on blur.
+                // If focus has already moved to another field, still close the list
+                // instead of leaving it open after blur.
+                var focusLeftWrap = !wrap.contains(document.activeElement)
+                    && document.activeElement !== search;
                 if (
                     wrap.getAttribute('data-close-on-blur') !== '1'
                     && listWasOpen
                     && pendingTyped
                     && pendingTyped !== selectedLabel
+                    && !focusLeftWrap
                 ) {
                     return;
+                }
+                if (focusLeftWrap && list) {
+                    hideSuggestions(wrap);
+                    if (wrap.getAttribute('data-close-on-blur') !== '1') {
+                        return;
+                    }
                 }
                 resolveInput(wrap, { preferMatch: true, allowCreate: false, advance: false });
             }, 150);
