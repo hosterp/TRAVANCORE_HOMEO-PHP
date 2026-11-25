@@ -145,6 +145,20 @@
         return opt;
     }
 
+    /**
+     * Classes that identify a line master. `js-line-required` is a validation marker,
+     * not a master identity — treating it as one clones a new medicine into every
+     * required line field (potency / company / pack / group).
+     */
+    var LINE_MASTER_CLASSES = [
+        'js-line-medicine',
+        'js-line-potency',
+        'js-line-company',
+        'js-line-packing',
+        'js-line-group',
+        'js-line-rack',
+    ];
+
     function propagateOption(selectClass, id, name, extraAttrs) {
         document.querySelectorAll('select.' + selectClass).forEach(function (select) {
             ensureOption(select, id, name, extraAttrs);
@@ -793,7 +807,7 @@
 
         var selectClass = '';
         Array.prototype.forEach.call(select.classList, function (cls) {
-            if (cls.indexOf('js-line-') === 0 || cls === 'js-invoice-supplier') {
+            if (selectClass === '' && (cls === 'js-invoice-supplier' || LINE_MASTER_CLASSES.indexOf(cls) !== -1)) {
                 selectClass = cls;
             }
         });
