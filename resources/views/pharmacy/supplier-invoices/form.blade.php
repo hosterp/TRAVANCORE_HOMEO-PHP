@@ -909,6 +909,41 @@
         .si-page-head { flex-direction: column; }
         .si-head-actions { justify-content: flex-start; }
     }
+
+    /* Notification popups for Save / Discard / Back / Cancel */
+    .si-notification {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        z-index: 9999;
+        display: flex;
+        align-items: flex-start;
+        gap: 0.75rem;
+        min-width: 260px;
+        max-width: 360px;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 0.9rem 1rem;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.15);
+        animation: siNotificationIn 0.3s ease-out;
+        font-size: 0.9rem;
+        color: #1e293b;
+    }
+    .si-notification-success { border-left: 4px solid #22c55e; }
+    .si-notification-warning { border-left: 4px solid #f6e05e; }
+    .si-notification-info { border-left: 4px solid #3182ce; }
+    .si-notification-icon { font-size: 1.15rem; line-height: 1.2; }
+    .si-notification-success .si-notification-icon { color: #22c55e; }
+    .si-notification-warning .si-notification-icon { color: #b45309; }
+    .si-notification-info .si-notification-icon { color: #3182ce; }
+    .si-notification-content { display: flex; flex-direction: column; gap: 0.15rem; }
+    .si-notification-content strong { color: #0f172a; }
+    .si-notification-content span { color: #475569; }
+    @keyframes siNotificationIn {
+        from { transform: translateX(100%); opacity: 0; }
+        to { transform: translateX(0); opacity: 1; }
+    }
 </style>
 @endpush
 
@@ -962,7 +997,7 @@
                     @if ($invoice->exists)
                         <a class="si-btn si-btn-outline" id="btn-print-invoice" href="{{ route('supplier-invoices.print', $invoice) }}" data-print-overlay="1">Print Invoice (F10)</a>
                     @endif
-                    <a class="si-btn si-btn-ghost" href="{{ route('supplier-invoices.index') }}">Back</a>
+                    <a class="si-btn si-btn-ghost" href="{{ route('supplier-invoices.index') }}" id="btn-back-invoice">Back</a>
                     @if ($invoice->exists && $invoiceState === 'draft')
                         <button form="discard-form" class="si-btn si-btn-ghost" type="submit" id="btn-discard-invoice">Discard</button>
                     @endif
@@ -1300,7 +1335,6 @@
             method="post"
             action="{{ route('supplier-invoices.discard', $invoice) }}"
             style="display:none"
-            onsubmit="return confirm('Discard changes? Your saved invoice will not be affected.')"
         >@csrf</form>
         <form id="group-discount-form" method="post" action="{{ route('supplier-invoices.group-discount', $invoice) }}" style="display:none">@csrf</form>
     @endif
@@ -3677,6 +3711,7 @@
         var form = document.getElementById('invoice-form');
         var saveContinue = document.getElementById('btn-save-continue');
         var discard = document.getElementById('btn-discard-invoice');
+        var backLink = document.getElementById('btn-back-invoice');
         if (!form || (!saveContinue && !discard)) {
             return;
         }
@@ -3702,6 +3737,91 @@
                 update();
             }
         }, true);
+
+        // Save & Continue notification
+        if (saveContinue) {
+            saveContinue.onclick = function () {
+                // Save will show native Laravel validation errors
+                // We'll show a notification after form submission completes via the response handler
+                return true;
+            };
+        }
+
+        // Cancel with confirmation
+        var cancelBtn = document.querySelector('button[form="cancel-form"]');
+        if (cancelBtn) {
+            cancelBtn.onclick = function () {
+                if (!window.confirm('Are you sure you want to cancel the invoice?')) {
+                    return false;
+                }
+                // Show notification after cancel
+                showNotification('Invoice cancelled', 'The invoice has been cancelled.', 'info');
+                return true;
+            };
+        }
+
+        // Discard with confirmation
+        if (discard) {
+            discard.onclick = function () {
+                if (!window.confirm('Are you sure you want to discard changes? Your unsaved work will be lost.')) {
+                    return false;
+                }
+                // Show notification after discard
+                showNotification('Changes discarded', 'Your unsaved changes have been discarded.', 'success');
+                return true;
+            };
+        }
+
+        // Back button confirmation if form is dirty
+        if (backLink) {
+            backLink.addEventListener('click', function (e) {
+                if (!dirty) {
+                    showNotification('Going back', 'Returning to the supplier invoice list.', 'info');
+                    return;
+                }
+                e.preventDefault();
+                if (window.confirm('You have unsaved changes. Are you sure you want to go back?')) {
+                    showNotification('Navigating back', 'Your unsaved changes will be lost.', 'warning');
+                    setTimeout(function () {
+                        window.location.href = backLink.href;
+                    }, 1500);
+                }
+            });
+        }
+
+        function showNotification(title, message, type) {
+            // Create notification element
+            var notification = document.createElement('div');
+            notification.className = 'si-notification si-notification-' + type;
+            notification.innerHTML =
+                '<div class="si-notification-icon">' +
+                    '<i class="fa ' + (type === 'success' ? 'fa-check-circle' : type === 'warning' ? 'fa-exclamation-triangle' : 'fa-info-circle') + '"></i>' +
+                '</div>' +
+                '<div class="si-notification-content">' +
+                    '<strong>' + title + '</strong>' +
+                    '<span>' + message + '</span>' +
+                '</div>';
+            document.body.appendChild(notification);
+
+            // Auto-remove after 5 seconds
+            setTimeout(function () {
+                if (notification.parentNode) {
+                    notification.parentNode.removeChild(notification);
+                }
+            }, 5000);
+        }
+
+        // Surface server-side flash messages (Save / Cancel / Discard results) as popups.
+        document.querySelectorAll('.alert-success, .alert-error').forEach(function (alertEl) {
+            var isError = alertEl.classList.contains('alert-error');
+            showNotification(
+                isError ? 'Action failed' : 'Saved',
+                String(alertEl.textContent || '').trim(),
+                isError ? 'warning' : 'success'
+            );
+            alertEl.style.display = 'none';
+        });
+
         update();
     })();
 
