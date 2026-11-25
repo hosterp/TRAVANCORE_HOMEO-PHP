@@ -708,14 +708,18 @@ class SupplierInvoiceController extends Controller
             }
         }
 
-        $supplierInvoice->update($headerUpdates);
-        $supplierInvoice->lines()->delete();
-        $this->syncLines($supplierInvoice, $lines);
-        $this->service->recalculate($supplierInvoice->fresh());
-        $this->service->syncStockFromInvoice($supplierInvoice->fresh('lines'));
+        // All-or-nothing: the draft's existing lines are deleted before the copy,
+        // so a failure mid-copy must not leave the draft empty.
+        DB::transaction(function () use ($supplierInvoice, $headerUpdates, $lines, $previousUids): void {
+            $supplierInvoice->update($headerUpdates);
+            $supplierInvoice->lines()->delete();
+            $this->syncLines($supplierInvoice, $lines);
+            $this->service->recalculate($supplierInvoice->fresh());
+            $this->service->syncStockFromInvoice($supplierInvoice->fresh('lines'));
 
-        $keptUids = $supplierInvoice->lines()->pluck('line_uid')->filter();
-        $this->service->removeOrphanStock($previousUids->diff($keptUids));
+            $keptUids = $supplierInvoice->lines()->pluck('line_uid')->filter();
+            $this->service->removeOrphanStock($previousUids->diff($keptUids));
+        });
 
         return redirect()
             ->route('supplier-invoices.edit', $supplierInvoice)
@@ -1251,8 +1255,10 @@ class SupplierInvoiceController extends Controller
                 'rack_id' => $line['rack_id'] ?? null,
                 'rack_name' => $names['rack_name'],
                 'batch' => $line['batch'] ?? null,
-                'mfd' => $line['mfd'] ?? null,
-                'exp' => $line['exp'] ?? null,
+                // Copied lines arrive as MM/YYYY; the exp column is a date, so normalise
+                // both here to keep every caller (form, Add All Invoice Line) valid.
+                'mfd' => $this->normalizeMonthYearString($line['mfd'] ?? null),
+                'exp' => $this->normalizeExpiryDate($line['exp'] ?? null),
                 'mrp' => $line['mrp'] ?? 0,
                 'ordered_qty' => $line['ordered_qty'] ?? 0,
                 'received_qty' => $receivedQty,
