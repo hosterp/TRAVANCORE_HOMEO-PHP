@@ -621,6 +621,12 @@ class SupplierInvoiceController extends Controller
             ? SupplierInvoice::query()->find((int) $filters['from'])
             : null;
 
+        // Opened from the invoice form: default the supplier filter to the supplier
+        // currently selected there so searches start on the same supplier.
+        if ($fromInvoice && ! $request->has('pharmacy_supplier_id')) {
+            $filters['pharmacy_supplier_id'] = $fromInvoice->pharmacy_supplier_id;
+        }
+
         return view('pharmacy.supplier-invoices.open-search', [
             'suppliers' => PharmacySupplier::orderBy('name')->get(),
             'filters' => [

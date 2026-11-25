@@ -115,6 +115,7 @@
     $backUrl = ! empty($filters['from'])
         ? route('supplier-invoices.edit', $filters['from'])
         : route('supplier-invoices.index');
+    $selectedSupplier = $suppliers->firstWhere('id', (int) ($filters['pharmacy_supplier_id'] ?? 0));
     $crumb = $fromInvoice
         ? ($fromInvoice->displayNumber()
             .($fromInvoice->supplier?->name ? ' - '.$fromInvoice->supplier->name : '')
@@ -143,15 +144,29 @@
         @endif
 
         <div class="si-open-search-field">
-            <label for="open-search-supplier">Supplier</label>
-            <select id="open-search-supplier" name="pharmacy_supplier_id">
-                <option value="">—</option>
-                @foreach ($suppliers as $supplier)
-                    <option value="{{ $supplier->id }}" @selected((string) ($filters['pharmacy_supplier_id'] ?? '') === (string) $supplier->id)>
-                        {{ $supplier->name }}
-                    </option>
-                @endforeach
-            </select>
+            <label for="open-search-supplier-search">Supplier</label>
+            {{-- Same typeahead as the supplier invoice form: create a supplier inline. --}}
+            <div class="invoice-master-combobox" data-create-url="{{ route('masters.suppliers.quick-store') }}">
+                <select id="open-search-supplier" name="pharmacy_supplier_id" class="invoice-master-select-sr" tabindex="-1" aria-hidden="true">
+                    <option value="">—</option>
+                    @foreach ($suppliers as $supplier)
+                        <option value="{{ $supplier->id }}" @selected((string) ($filters['pharmacy_supplier_id'] ?? '') === (string) $supplier->id)>
+                            {{ $supplier->name }}
+                        </option>
+                    @endforeach
+                </select>
+                <input
+                    type="text"
+                    id="open-search-supplier-search"
+                    class="js-master-combobox-search"
+                    value="{{ $selectedSupplier?->name ?? '' }}"
+                    placeholder="Search Supplier..."
+                    autocomplete="off"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                >
+                <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+            </div>
         </div>
 
         <div class="si-open-search-field">
@@ -251,8 +266,13 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}?v={{ @filemtime(public_path('js/pharmacy/invoice-master-combobox.js')) ?: time() }}"></script>
 <script>
 (function () {
+    if (window.PharmacyInvoiceMasterCombobox) {
+        window.PharmacyInvoiceMasterCombobox.bindAll(document);
+    }
+
     var modal = document.getElementById('si-bill-view-modal');
     var frame = document.getElementById('si-bill-view-frame');
     var title = document.getElementById('si-bill-view-title');
