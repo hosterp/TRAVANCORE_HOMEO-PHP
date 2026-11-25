@@ -110,7 +110,9 @@ class ResponsiblePersonMasterTest extends TestCase
             $form->assertSee('invoice-responsible', false);
             $form->assertSee('invoice-master-combobox', false);
             $form->assertSee('js-master-combobox-search', false);
-            $form->assertSee('data-list-all-on-focus="1"', false);
+            // Type-to-open: list appears only while typing and closes on blur.
+            $form->assertSee('data-open-on-type-only="1"', false);
+            $form->assertSee('data-close-on-blur="1"', false);
             $form->assertSee($person->name, false);
             $form->assertDontSee('invoice-master-add', false);
             $form->assertDontSee(route('masters.responsibles.create'), false);
@@ -269,7 +271,8 @@ class ResponsiblePersonMasterTest extends TestCase
 
         $form = $this->get(route('credit-notes.edit', $invoice));
         $form->assertOk();
-        $form->assertSee('data-list-all-on-focus="1"', false);
+        $form->assertSee('data-open-on-type-only="1"', false);
+        $form->assertSee('data-close-on-blur="1"', false);
         $form->assertDontSee('data-create-url="'.route('masters.responsibles.quick-store').'"', false);
         $form->assertDontSee('invoice-master-add', false);
         $form->assertDontSee(route('masters.responsibles.create'), false);

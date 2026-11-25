@@ -879,6 +879,12 @@
         });
 
         search.addEventListener('focus', function () {
+            // Type-to-open masters (e.g. Responsible) stay quiet until the user types,
+            // so focus arriving from Enter/Tab does not pop the option list.
+            if (wrap.getAttribute('data-open-on-type-only') === '1') {
+                refreshOptionsFromUrl(wrap, false);
+                return;
+            }
             var show = function () {
                 var typed = String(search.value || '').trim();
                 if (typed || wrap.getAttribute('data-list-all-on-focus') === '1') {
@@ -1023,7 +1029,13 @@
                 }
                 // While filtering with an open list and a query that is not yet the
                 // selected label, do not auto-commit — that steals focus mid-type.
-                if (listWasOpen && pendingTyped && pendingTyped !== selectedLabel) {
+                // Opt-in masters (data-close-on-blur) instead close the list on blur.
+                if (
+                    wrap.getAttribute('data-close-on-blur') !== '1'
+                    && listWasOpen
+                    && pendingTyped
+                    && pendingTyped !== selectedLabel
+                ) {
                     return;
                 }
                 resolveInput(wrap, { preferMatch: true, allowCreate: false, advance: false });
