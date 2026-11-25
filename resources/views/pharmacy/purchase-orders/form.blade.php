@@ -408,7 +408,7 @@
         </div>
     </div>
 
-    <h1 class="po-title">Purchase Order / {{ $isConfirmed ? $purchaseOrder->name : '/' }}</h1>
+    <h1 class="po-title">Purchase Order{{ $isConfirmed ? ' / '.$purchaseOrder->name : '' }}</h1>
 
     <form
         method="{{ $isConfirmed ? 'get' : 'post' }}"
