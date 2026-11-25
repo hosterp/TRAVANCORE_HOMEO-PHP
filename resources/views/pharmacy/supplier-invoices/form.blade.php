@@ -2705,6 +2705,51 @@
             return;
         }
 
+        if (e.key === 'ArrowDown') {
+            if (target.closest('.invoice-line-row')) {
+                e.preventDefault();
+                var row = target.closest('.invoice-line-row');
+                var next = row ? row.nextElementSibling : null;
+                if (!next || !next.classList.contains('invoice-line-row')) {
+                    next = document.getElementById('invoice-lines-body') ? document.getElementById('invoice-lines-body').querySelector('.invoice-line-row:first-child') : null;
+                }
+                if (next) {
+                    focusField(next.querySelector('.js-line-medicine'));
+                }
+                return;
+            }
+            var fieldsDown = focusables();
+            var downIndex = fieldsDown.indexOf(target);
+            if (downIndex > -1 && downIndex < fieldsDown.length - 1) {
+                e.preventDefault();
+                focusField(fieldsDown[downIndex + 1]);
+            }
+            return;
+        }
+
+        if (e.key === 'ArrowUp') {
+            if (target.closest('.invoice-line-row')) {
+                e.preventDefault();
+                var row = target.closest('.invoice-line-row');
+                var prev = row ? row.previousElementSibling : null;
+                if (!prev || !prev.classList.contains('invoice-line-row')) {
+                    var rows = document.querySelectorAll('#invoice-lines-body .invoice-line-row');
+                    prev = rows.length > 0 ? rows[rows.length - 1] : null;
+                }
+                if (prev) {
+                    focusField(prev.querySelector('.js-line-medicine'));
+                }
+                return;
+            }
+            var fieldsUp = focusables();
+            var upIndex = fieldsUp.indexOf(target);
+            if (upIndex > 0) {
+                e.preventDefault();
+                focusField(fieldsUp[upIndex - 1]);
+            }
+            return;
+        }
+
         var isForwardTab = e.key === 'Tab' && !e.shiftKey;
         var isBackTab = e.key === 'Tab' && e.shiftKey;
         var isEnterNav = e.key === 'Enter';
