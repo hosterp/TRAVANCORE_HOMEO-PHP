@@ -5846,6 +5846,14 @@
         window.addEventListener('scroll', placeCustomerSuggestions, true);
     }
 
+    // Edit / rebill pages load with the customer already chosen. Seed the credit
+    // banner now, otherwise the Save guard compares against the unloaded 0.00
+    // and pops a false "Credit Limit Exceeded" even when the bill fits.
+    if (customerField && customerField.value && !isDebitNoteForm) {
+        syncCreditBannerFromOption();
+        refreshLiveCredit();
+    }
+
     if (customerField && isDebitNoteForm) {
         customerField.addEventListener('change', function () {
             var opt = selectedCustomerOption();

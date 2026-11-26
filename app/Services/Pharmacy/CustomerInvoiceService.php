@@ -375,7 +375,6 @@ class CustomerInvoiceService
 
         return DB::transaction(function () use ($invoice) {
             $customerId = $invoice->pharmacy_customer_id;
-            $wasCredit = $invoice->payment_mode === 'credit';
             $wasHolding = (bool) $invoice->is_holding_invoice;
 
             // Draft/holding/posted lines already deducted stock on save — restore it.
@@ -390,7 +389,9 @@ class CustomerInvoiceService
             $invoice->balance = 0;
             $invoice->save();
 
-            if ($wasCredit && $customerId) {
+            // Cancelling a bill must always give its credit back: a bill paid with
+            // cash had its payment_mode rewritten, so the credit flag alone misses it.
+            if ($customerId) {
                 $customer = PharmacyCustomer::query()->lockForUpdate()->find($customerId);
                 $customer?->syncCreditCountersFromInvoices();
             }
@@ -492,6 +493,11 @@ class CustomerInvoiceService
             ]);
         }
 
+        // Settling a credit bill with cash/UPI/card rewrites payment_mode, which
+        // takes the bill off the credit facility — remember that it was credit so
+        // the customer's Used/Remaining counters are rebuilt afterwards.
+        $wasCreditInvoice = $invoice->payment_mode === 'credit';
+
         if (in_array($invoice->state, ['draft', 'holding', 'moved_to_holding'], true)) {
             $invoice->payment_mode = $mode;
             $invoice->save();
@@ -525,9 +531,9 @@ class CustomerInvoiceService
             ]);
         }
 
-        return DB::transaction(function () use ($invoice, $payment, $amount, $due, $user) {
+        return DB::transaction(function () use ($invoice, $payment, $amount, $due, $user, $wasCreditInvoice) {
             $mode = (string) ($payment['payment_mode'] ?? $invoice->payment_mode ?: 'cash');
-            $wasCreditOutstanding = $invoice->payment_mode === 'credit'
+            $wasCreditOutstanding = $wasCreditInvoice
                 && in_array((string) $invoice->payment_state, ['not_paid', 'partial', 'partially_paid'], true);
 
             $newBalance = max(0.0, round($due - $amount, 2));
