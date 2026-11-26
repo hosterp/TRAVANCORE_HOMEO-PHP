@@ -560,10 +560,10 @@ class CustomerInvoiceController extends Controller
                 ->with('print_after_pay_id', $paid->id);
         }
 
-        // New invoice form + print overlay of the paid bill (same as supplier pay).
-        // Closing browser print preview closes the overlay HTML; Cancel does too.
+        // Stay on the paid bill (read-only) with its print overlay. Cancelling the
+        // overlay returns to this invoice instead of opening a fresh draft bill.
         return redirect()
-            ->route($this->createRouteFor($paid))
+            ->route($this->editRouteFor($paid), $paid)
             ->with('status', 'Payment registered.')
             ->with('print_after_pay_id', $paid->id);
     }
@@ -1366,19 +1366,6 @@ class CustomerInvoiceController extends Controller
             (bool) $invoice->is_quotation_invoice => 'quotations.edit',
             (bool) $invoice->is_b2b_invoice => 'b2b-invoices.edit',
             default => 'customer-invoices.edit',
-        };
-    }
-
-    protected function createRouteFor(CustomerInvoice $invoice): string
-    {
-        return match (true) {
-            (bool) $invoice->is_b2b_invoice => 'b2b-invoices.create',
-            (bool) $invoice->is_credit_note => 'credit-notes.create',
-            (bool) $invoice->is_debit_note => 'debit-notes.create',
-            (bool) $invoice->is_quotation_invoice => 'quotations.create',
-            (bool) $invoice->is_packing_invoice => 'packing-slips.create',
-            (bool) $invoice->is_holding_invoice => 'holding-invoices.create',
-            default => 'customer-invoices.create',
         };
     }
 }

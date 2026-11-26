@@ -57,7 +57,7 @@ class CustomerInvoicePrintCancelOpensNewTest extends TestCase
         $this->assertMatchesRegularExpression('#/customer-invoices/\d+/edit$#', parse_url($location, PHP_URL_PATH) ?? '');
     }
 
-    public function test_pay_opens_new_invoice_with_print_overlay_flash(): void
+    public function test_pay_returns_to_paid_invoice_with_print_overlay_flash(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -84,7 +84,7 @@ class CustomerInvoicePrintCancelOpensNewTest extends TestCase
             'payment_date' => now()->toDateString(),
             'staff_password' => 'staff123',
         ])
-            ->assertRedirect(route('customer-invoices.create'))
+            ->assertRedirect(route('customer-invoices.edit', $invoice))
             ->assertSessionHas('print_after_pay_id', $invoice->id);
     }
 }

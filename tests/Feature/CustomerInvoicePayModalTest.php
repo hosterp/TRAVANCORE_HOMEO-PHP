@@ -210,7 +210,7 @@ class CustomerInvoicePayModalTest extends TestCase
             ]],
         ]);
 
-        $response->assertRedirect(route('customer-invoices.create'));
+        $response->assertRedirect(route('customer-invoices.edit', $invoice));
         $response->assertSessionHas('status', 'Payment registered.');
         $response->assertSessionHas('print_after_pay_id', $invoice->id);
 
@@ -276,7 +276,7 @@ class CustomerInvoicePayModalTest extends TestCase
         $this->post(route('customer-invoices.pay', $invoice), array_merge($payload, [
             'staff_password' => 'staff123',
         ]))
-            ->assertRedirect(route('customer-invoices.create'))
+            ->assertRedirect(route('customer-invoices.edit', $invoice))
             ->assertSessionHas('status', 'Payment registered.')
             ->assertSessionHas('print_after_pay_id', $invoice->id);
 
@@ -313,7 +313,7 @@ class CustomerInvoicePayModalTest extends TestCase
             'payment_date' => now()->toDateString(),
             'staff_password' => 'staff123',
         ])
-            ->assertRedirect(route('customer-invoices.create'))
+            ->assertRedirect(route('customer-invoices.edit', $invoice))
             ->assertSessionHas('status', 'Payment registered.')
             ->assertSessionHas('print_after_pay_id', $invoice->id)
             ->assertSessionDoesntHaveErrors('pay');
@@ -387,7 +387,7 @@ class CustomerInvoicePayModalTest extends TestCase
             'payment_date' => now()->toDateString(),
             'staff_password' => 'staff123',
         ])
-            ->assertRedirect(route('customer-invoices.create'))
+            ->assertRedirect(route('customer-invoices.edit', $invoice))
             ->assertSessionHas('status', 'Payment registered.')
             ->assertSessionHas('print_after_pay_id', $invoice->id);
 
@@ -396,7 +396,7 @@ class CustomerInvoicePayModalTest extends TestCase
         $this->assertSame('paid', $invoice->payment_state);
     }
 
-    public function test_pay_redirect_opens_print_overlay_on_new_invoice(): void
+    public function test_pay_redirect_opens_print_overlay_on_paid_invoice(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);

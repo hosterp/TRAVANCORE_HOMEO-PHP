@@ -856,9 +856,9 @@
 @unless ($pdfMode)
 <script>
 (function () {
-    var newInvoiceUrl = @json(parse_url(route($afterPrintCreateRoute), PHP_URL_PATH));
-    var leaving = false;
-    var sawBeforePrint = false;
+    var newInvoiceUrl = @json($newInvoiceUrl, JSON_UNESCAPED_SLASHES);
+    var autoPrintOnLoad = @json(request()->boolean('autoprint'));
+    var leftPrintHtml = false;
 
     function notifyParentOverlayClosed() {
         try {
@@ -914,8 +914,14 @@
 
     var cancelBtn = document.getElementById('print-cancel-btn');
     if (cancelBtn) {
-        cancelBtn.addEventListener('click', function () {
-            openNewInvoiceAndCloseWindows();
+        cancelBtn.addEventListener('click', function (e) {
+            // Any overlay (after-pay or F10): Cancel only closes the print preview and
+            // stays on the invoice — it must never open / create another invoice.
+            if (closeParentOverlayOnly()) {
+                e.preventDefault();
+                return;
+            }
+            // Standalone print tab: normal <a href="/…/create">.
         });
     }
 
