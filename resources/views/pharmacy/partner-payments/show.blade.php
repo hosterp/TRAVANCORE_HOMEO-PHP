@@ -11,7 +11,8 @@
     $balanceAmount = (float) $payment->lines->sum(fn ($line) => $line->selected ? $line->balance_after : $line->balance_due);
     $payAmount = (float) $payment->lines->sum('amount_to_pay');
     $advanceAmount = (float) ($payment->advance_amt ?? max(0, round((float) $payment->received_amount - $payAmount, 2)));
-    $oldBalance = (float) ($payment->old_balance ?? $payment->customer?->old_balance ?? 0);
+    //"Old Balance" = what is still owed after this payment settled its part of it.
+    $oldBalance = max(0, round((float) ($payment->old_balance ?? $payment->customer?->old_balance ?? 0) - (float) ($payment->old_balance_paid ?? 0), 2));
     $validatedBy = $payment->validated_by ?: ($payment->isConfirmed() ? (auth()->user()?->name ?? 'Administrator') : '—');
     $clearanceDate = optional($payment->deposit_date)->format('d/m/Y');
     $position = $nav['position'] ?? null;
