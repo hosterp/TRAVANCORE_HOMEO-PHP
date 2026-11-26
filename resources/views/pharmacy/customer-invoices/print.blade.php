@@ -873,7 +873,6 @@
 (function () {
     var newInvoiceUrl = @json($newInvoiceUrl, JSON_UNESCAPED_SLASHES);
     var autoPrintOnLoad = @json(request()->boolean('autoprint'));
-    var fromPay = @json(request()->boolean('from_pay'));
     var leftPrintHtml = false;
 
     function parentHas(fnName) {
@@ -967,20 +966,13 @@
     var cancelBtn = document.getElementById('print-cancel-btn');
     if (cancelBtn) {
         cancelBtn.addEventListener('click', function (e) {
-            // After-pay overlay: already on a new invoice — only close print HTML.
-            if (fromPay && closeParentOverlayOnly()) {
+            // Any overlay (after-pay or F10): Cancel only closes the print preview and
+            // stays on the invoice — it must never open / create another invoice.
+            if (closeParentOverlayOnly()) {
                 e.preventDefault();
                 return;
             }
-            // F10 overlay: Cancel opens a new invoice.
-            if (parentHas('closePharmacyPrintOverlayAndOpenNew')) {
-                e.preventDefault();
-                try {
-                    window.parent.closePharmacyPrintOverlayAndOpenNew();
-                    return;
-                } catch (err) {}
-            }
-            // Standalone: normal <a href="/…/create">.
+            // Standalone print tab: normal <a href="/…/create">.
         });
     }
 
