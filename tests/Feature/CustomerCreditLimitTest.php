@@ -172,6 +172,193 @@ class CustomerCreditLimitTest extends TestCase
         $this->assertSame(100.0, (float) $customer->credit_remaining_amount);
     }
 
+    public function test_cancelling_credit_invoice_releases_credit_for_rebill(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Cancel Rebill Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit' => 600,
+            'credit_limit_amount' => 600,
+            'credit_remaining_amount' => 600,
+            'credit_used_amount' => 0,
+        ]);
+
+        $group = PharmacyGroup::query()->create(['name' => 'CR Group '.uniqid(), 'tax' => 5, 'type' => 'mrp']);
+        $potency = PharmacyPotency::query()->create(['name' => 'CR Pot '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'CR Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'CR Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'CR Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_sold' => true,
+        ]);
+        $responsible = PharmacyResponsible::query()->create(['name' => 'CR Resp '.uniqid()]);
+
+        $payload = static fn (float $mrp, float $qty): array => [
+            'pharmacy_customer_id' => $customer->id,
+            'responsible_person_id' => $responsible->id,
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'discount_total' => 0,
+            'expense' => 0,
+            'expense_amt' => 0,
+            'lines' => [[
+                'medicine_id' => $medicine->id,
+                'potency_id' => $potency->id,
+                'company_id' => $company->id,
+                'packing_id' => $packing->id,
+                'group_id' => $group->id,
+                'qty' => $qty,
+                'mrp' => $mrp,
+                'discount_percent' => 0,
+                'tax_percent' => 0,
+                'unit_p' => $mrp,
+                'unit_tp' => $mrp,
+                'tax_amt' => 0,
+                'total' => $mrp * $qty,
+            ]],
+        ];
+
+        $first = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+        $this->put(route('customer-invoices.update', $first), $payload(300, 1))
+            ->assertRedirect(route('customer-invoices.edit', $first));
+
+        $second = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+        $this->put(route('customer-invoices.update', $second), $payload(300, 1))
+            ->assertRedirect(route('customer-invoices.edit', $second));
+
+        $customer->refresh();
+        $this->assertSame(600.0, (float) $customer->credit_used_amount);
+
+        $this->post(route('customer-invoices.cancel', $second), ['password' => 'staff123'])
+            ->assertRedirect(route('customer-invoices.index'));
+
+        $customer->refresh();
+        $this->assertSame(300.0, (float) $customer->credit_used_amount);
+        $this->assertSame(300.0, (float) $customer->credit_remaining_amount);
+
+        // Rebill must not be blocked by the cancelled bill's amount.
+        $third = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+        $this->put(route('customer-invoices.update', $third), $payload(300, 1))
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('customer-invoices.edit', $third));
+
+        $customer->refresh();
+        $this->assertSame(600.0, (float) $customer->credit_used_amount);
+        $this->assertSame(0.0, $customer->effectiveCreditRemaining());
+    }
+
+    public function test_paid_credit_invoice_releases_credit_for_next_bill(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Paid Release Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'credit_limit' => 400,
+            'credit_limit_amount' => 400,
+            'credit_remaining_amount' => 400,
+            'credit_used_amount' => 0,
+        ]);
+
+        $group = PharmacyGroup::query()->create(['name' => 'PR Group '.uniqid(), 'tax' => 5, 'type' => 'mrp']);
+        $potency = PharmacyPotency::query()->create(['name' => 'PR Pot '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'PR Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'PR Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'PR Med '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_sold' => true,
+        ]);
+        $responsible = PharmacyResponsible::query()->create(['name' => 'PR Resp '.uniqid()]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $this->put(route('customer-invoices.update', $invoice), [
+            'pharmacy_customer_id' => $customer->id,
+            'responsible_person_id' => $responsible->id,
+            'payment_mode' => 'credit',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'discount_total' => 0,
+            'expense' => 0,
+            'expense_amt' => 0,
+            'lines' => [[
+                'medicine_id' => $medicine->id,
+                'potency_id' => $potency->id,
+                'company_id' => $company->id,
+                'packing_id' => $packing->id,
+                'group_id' => $group->id,
+                'qty' => 1,
+                'mrp' => 300,
+                'discount_percent' => 0,
+                'tax_percent' => 0,
+                'unit_p' => 300,
+                'unit_tp' => 300,
+                'tax_amt' => 0,
+                'total' => 300,
+            ]],
+        ])->assertRedirect(route('customer-invoices.edit', $invoice));
+
+        $customer->refresh();
+        $this->assertSame(300.0, (float) $customer->credit_used_amount);
+        $this->assertSame(100.0, (float) $customer->credit_remaining_amount);
+
+        $this->post(route('customer-invoices.pay', $invoice), [
+            'payment_amount' => 300,
+            'payment_mode' => 'cash',
+            'payment_date' => now()->toDateString(),
+            'staff_password' => 'staff123',
+        ])->assertRedirect();
+
+        $customer->refresh();
+        $this->assertSame(0.0, $customer->effectiveCreditUsed());
+        $this->assertSame(400.0, $customer->effectiveCreditRemaining());
+        $this->assertSame(0.0, (float) $customer->credit_used_amount);
+        $this->assertSame(400.0, (float) $customer->credit_remaining_amount);
+    }
+
     public function test_credit_invoice_blocked_when_total_exceeds_remaining(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
@@ -276,6 +463,9 @@ class CustomerCreditLimitTest extends TestCase
         // Line edits must project locally — refetching on every product race-breaks Used/Remaining.
         $response->assertSee('Do not re-fetch here', false);
         $response->assertSee('setCreditBannerTexts();', false);
+        // Edit/rebill pages arrive with a customer already chosen — the banner must
+        // load then, or the Save guard reads 0.00 and pops a false limit warning.
+        $response->assertSee('if (customerField && customerField.value && !isDebitNoteForm) {', false);
     }
 
     public function test_saving_credit_invoice_invalidates_customer_options_cache(): void
