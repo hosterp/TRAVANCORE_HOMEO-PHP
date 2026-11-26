@@ -20,6 +20,7 @@ class PartnerPayment extends Model
         'use_advance',
         'advance_used',
         'paid_old_balance',
+        'old_balance_paid',
         'validated_by',
         'state',
         'remarks',
@@ -44,6 +45,7 @@ class PartnerPayment extends Model
             'use_advance' => 'boolean',
             'advance_used' => 'float',
             'paid_old_balance' => 'boolean',
+            'old_balance_paid' => 'float',
         ];
     }
 

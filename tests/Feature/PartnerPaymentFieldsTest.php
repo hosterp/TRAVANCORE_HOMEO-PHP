@@ -109,6 +109,94 @@ class PartnerPaymentFieldsTest extends TestCase
         $this->assertSame(541.0, (float) CustomerInvoice::query()->whereKey($payment->lines->first()->customer_invoice_id)->value('balance'));
     }
 
+    public function test_pay_bill_settles_old_balance_once_and_confirm_does_not_repeat_it(): void
+    {
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Old Bal Pay Bill Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'old_balance' => 500,
+        ]);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/OLD-PAY-BILL',
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 200,
+            'old_balance' => 500,
+            'paid_old_balance' => true,
+            'state' => 'draft',
+        ]);
+
+        $service = app(PaymentAllocationService::class);
+
+        $service->markPaid($payment->fresh());
+
+        $this->assertSame('paid', $payment->fresh()->state);
+        $this->assertSame(300.0, (float) $customer->fresh()->old_balance);
+        $this->assertSame(200.0, (float) $payment->fresh()->old_balance_paid);
+
+        $service->confirm($payment->fresh());
+
+        $this->assertSame('confirmed', $payment->fresh()->state);
+        $this->assertSame(300.0, (float) $customer->fresh()->old_balance);
+    }
+
+    public function test_confirm_settles_old_balance_when_customer_has_no_open_invoices(): void
+    {
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Old Bal Only Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'old_balance' => 500,
+        ]);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/OLD-ONLY',
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 200,
+            'old_balance' => 500,
+            'paid_old_balance' => true,
+            'state' => 'draft',
+        ]);
+
+        $payment = app(PaymentAllocationService::class)->confirm($payment->fresh());
+
+        $this->assertSame('confirmed', $payment->state);
+        $this->assertSame(300.0, (float) $customer->fresh()->old_balance);
+    }
+
+    public function test_cancel_paid_payment_restores_old_balance(): void
+    {
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Old Bal Cancel Customer '.uniqid(),
+            'is_credit_customer' => true,
+            'old_balance' => 500,
+        ]);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/OLD-CANCEL',
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 200,
+            'old_balance' => 500,
+            'paid_old_balance' => true,
+            'state' => 'draft',
+        ]);
+
+        $service = app(PaymentAllocationService::class);
+        $service->markPaid($payment->fresh());
+        $this->assertSame(300.0, (float) $customer->fresh()->old_balance);
+
+        $payment = $service->cancel($payment->fresh());
+
+        $this->assertSame('cancelled', $payment->state);
+        $this->assertSame(500.0, (float) $customer->fresh()->old_balance);
+        $this->assertSame(0.0, (float) $payment->old_balance_paid);
+    }
+
     public function test_show_page_displays_paid_old_balance_field(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()

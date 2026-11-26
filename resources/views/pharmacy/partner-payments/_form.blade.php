@@ -193,7 +193,7 @@
                     <label class="cpay-check-label">
                         <span>Pay Old Balance</span>
                         <span class="cpay-check">
-                            <input type="checkbox" name="paid_old_balance" value="1" @checked(old('paid_old_balance', optional($payment)->paid_old_balance))>
+                            <input type="checkbox" name="paid_old_balance" id="cpay-paid-old-balance" value="1" @checked(old('paid_old_balance', optional($payment)->paid_old_balance))>
                         </span>
                     </label>
                     <label>
@@ -351,6 +351,7 @@
     const responsibleSearch = document.getElementById('cpay-responsible-search');
     const responsibleOptions = document.getElementById('cpay-responsible-options');
     const oldBalance = document.getElementById('cpay-old-balance');
+    const paidOldBalance = document.getElementById('cpay-paid-old-balance');
     const advanceAmt = document.getElementById('cpay-advance-amt');
     const receivedAmount = document.getElementById('cpay-received-amount');
     const useAdvance = document.getElementById('cpay-use-advance');
@@ -403,49 +404,25 @@
         return Number.isFinite(num) ? num : 0;
     };
 
-    const clearAutoOldBalancePaymentAmount = () => {
-        if (autoOldBalancePaymentAmount === null || !receivedAmount) {
+    const roundMoney = (value) => Math.round(Number(value || 0) * 100) / 100;
+    let baseOldBalance = 0;
+
+    // Mirrors PaymentAllocationService: an old-balance payment uses
+    // min(received amount, old balance) before any invoice allocation.
+    const syncOldBalanceDisplay = () => {
+        if (!oldBalance) {
             return;
         }
-        if (Math.abs(parseMoneyInput(receivedAmount.value) - autoOldBalancePaymentAmount) < 0.005) {
-            receivedAmount.value = '';
-        }
-        autoOldBalancePaymentAmount = null;
+        const appliedToOldBalance = paidOldBalance?.checked
+            ? Math.min(baseOldBalance, parseMoneyInput(receivedAmount?.value))
+            : 0;
+        oldBalance.value = moneyPlain(Math.max(0, roundMoney(baseOldBalance - appliedToOldBalance)));
     };
 
-    const syncOldBalancePaymentAmount = (refreshAutoFilledAmount = false) => {
-        if (!payOldBalance || !receivedAmount || !oldBalance) {
-            return;
-        }
-
-        if (!payOldBalance.checked) {
-            clearAutoOldBalancePaymentAmount();
-            return;
-        }
-
-        if (useAdvance?.checked) {
-            return;
-        }
-
-        const balance = parseMoneyInput(oldBalance.value);
-        const currentAmount = parseMoneyInput(receivedAmount.value);
-        const canRefreshAmount = refreshAutoFilledAmount
-            && autoOldBalancePaymentAmount !== null
-            && Math.abs(currentAmount - autoOldBalancePaymentAmount) < 0.005;
-
-        if (balance > 0 && (currentAmount <= 0 || canRefreshAmount)) {
-            receivedAmount.value = balance.toFixed(2);
-            autoOldBalancePaymentAmount = balance;
-        }
+    const setOldBalanceBase = (amount) => {
+        baseOldBalance = Math.max(0, roundMoney(amount));
+        syncOldBalanceDisplay();
     };
-
-    payOldBalance?.addEventListener('change', () => syncOldBalancePaymentAmount());
-    receivedAmount?.addEventListener('input', () => {
-        if (autoOldBalancePaymentAmount !== null
-            && Math.abs(parseMoneyInput(receivedAmount.value) - autoOldBalancePaymentAmount) >= 0.005) {
-            autoOldBalancePaymentAmount = null;
-        }
-    });
 
     const syncUseAdvanceIntoPaymentAmount = () => {
         if (!receivedAmount || !advanceAmt || !useAdvance) {
@@ -461,6 +438,7 @@
             advanceAddedToPayment = advance;
             const next = Math.round((current + advance) * 100) / 100;
             receivedAmount.value = next > 0 ? next.toFixed(2) : '';
+            syncOldBalanceDisplay();
             return;
         }
 
@@ -469,6 +447,7 @@
             receivedAmount.value = next > 0 ? next.toFixed(2) : '';
             advanceAddedToPayment = 0;
         }
+        syncOldBalanceDisplay();
     };
 
     const setAdvanceAmtDisplay = (amount) => {
@@ -537,15 +516,14 @@
         const selected = syncCustomerFromSearch();
         const optionOld = selected ? Number(selected.getAttribute('data-old-balance') || 0) : 0;
         const optionAdvance = selected ? Number(selected.getAttribute('data-advance-amount') || 0) : 0;
-        if (oldBalance) oldBalance.value = moneyPlain(optionOld);
+        setOldBalanceBase(optionOld);
         setAdvanceAmtDisplay(optionAdvance);
     };
 
     const loadCustomerInvoices = async (customerId) => {
         if (!customerId) {
             invoiceRows = [];
-            clearAutoOldBalancePaymentAmount();
-            if (oldBalance) oldBalance.value = '0.00';
+            setOldBalanceBase(0);
             setAdvanceAmtDisplay(0);
             renderEmpty('Select a customer to list open credit bills.');
             return;
@@ -561,7 +539,7 @@
                 throw new Error('Failed to load invoices');
             }
             const data = await response.json();
-            if (oldBalance) oldBalance.value = moneyPlain(data.old_balance);
+            setOldBalanceBase(data.old_balance);
             setAdvanceAmtDisplay(data.advance_amt);
             syncOldBalancePaymentAmount(true);
             invoiceRows = Array.isArray(data.invoices) ? data.invoices : [];
@@ -600,6 +578,13 @@
         } else {
             renderEmpty('Select a customer to list open credit bills.');
         }
+    }
+
+    if (paidOldBalance) {
+        paidOldBalance.addEventListener('change', syncOldBalanceDisplay);
+    }
+    if (receivedAmount) {
+        receivedAmount.addEventListener('input', syncOldBalanceDisplay);
     }
 
     if (useAdvance) {
