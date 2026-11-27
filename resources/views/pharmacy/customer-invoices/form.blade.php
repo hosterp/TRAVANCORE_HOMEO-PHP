@@ -464,6 +464,22 @@
         height: 1.8rem;
         padding: 0;
     }
+    .invoice-line-toast {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%);
+        z-index: 90;
+        max-width: 80vw;
+        padding: 8px 14px;
+        border-radius: 6px;
+        background: #0f172a;
+        color: #fff;
+        font-size: 12px;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.25);
+    }
+    .invoice-line-toast[hidden] { display: none; }
+
     .stock-wizard {
         position: fixed;
         inset: 0;
@@ -492,6 +508,19 @@
         overflow: hidden;
         border: 1px solid #e2e8f0;
     }
+    .stock-wizard-loading {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: #fff;
+        color: #475569;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+    }
+    .stock-wizard-dialog.is-loading .stock-wizard-loading { display: flex; }
     .stock-wizard-header {
         display: flex;
         align-items: center;
@@ -1232,6 +1261,8 @@
         id="invoice-form"
         class="invoice-form{{ $isFormReadonly ? ' is-paid-readonly' : '' }}"
         data-invoice-id="{{ $invoice->exists ? $invoice->id : '' }}"
+        data-lines-restock-url="{{ $invoice->exists ? route($prefix.'.lines.restock', $invoice) : '' }}"
+        data-saved-stock-allocations="{{ json_encode($savedStockAllocations ?? []) }}"
         data-is-credit-note="{{ $isCreditNoteForm ? '1' : '0' }}"
         data-is-debit-note="{{ $isDebitNoteForm ? '1' : '0' }}"
         data-payment-state="{{ $invoice->payment_state ?? '' }}"
@@ -2491,9 +2522,12 @@
         </script>
     @endif
 
+    <div class="invoice-line-toast" id="invoice-line-toast" role="status" aria-live="polite" hidden></div>
+
     <div class="stock-wizard" id="stock-wizard" hidden aria-hidden="true">
         <div class="stock-wizard-backdrop js-close-stock-wizard"></div>
-        <div class="stock-wizard-dialog" role="dialog" aria-modal="true" aria-labelledby="stock-wizard-title">
+        <div class="stock-wizard-dialog is-loading" id="stock-wizard-dialog" role="dialog" aria-modal="true" aria-labelledby="stock-wizard-title">
+            <div class="stock-wizard-loading" id="stock-wizard-loading" role="status">Loading stock…</div>
             <div class="stock-wizard-header">
                 <h2 id="stock-wizard-title">Stock Entry</h2>
                 <button type="button" class="stock-wizard-close js-close-stock-wizard" aria-label="Close">&times;</button>
@@ -4514,35 +4548,136 @@
         }
     }
 
-    function lineHasStockAllocation(row) {
-        if (!row) {
-            return false;
-        }
-        var stockId = row.querySelector('.js-line-stock-id');
-        var qty = row.querySelector('.js-line-qty');
-        return !!(stockId && stockId.value && qty && Number(qty.value || 0) > 0);
+    var pendingRestockLineIds = [];
+    var pendingRestockLabels = {};
+    var queuedRestockLineIds = {};
+    var restockInFlight = false;
+    var restockRetryTimer = null;
+
+    function linesRestockUrl() {
+        return String(form.getAttribute('data-lines-restock-url') || '');
     }
 
-    function persistInvoiceAfterLineChange() {
-        var saveBtn = document.getElementById('btn-save-invoice');
-        if (!saveBtn || saveBtn.disabled) {
+    function showLineRestoreToast(message) {
+        var toast = document.getElementById('invoice-line-toast');
+        if (!toast) {
             return;
         }
-        if (typeof form.requestSubmit === 'function') {
-            form.requestSubmit(saveBtn);
-        } else {
-            form.submit();
+        toast.textContent = message;
+        toast.hidden = false;
+        if (showLineRestoreToast.timer) {
+            window.clearTimeout(showLineRestoreToast.timer);
         }
+        showLineRestoreToast.timer = window.setTimeout(function () {
+            toast.hidden = true;
+        }, 4000);
     }
 
-    function removeLineRow(row, options) {
-        options = options || {};
+    function lineRestoreLabel(row) {
+        var medicine = row ? row.querySelector('.js-line-medicine') : null;
+        var option = medicine && medicine.selectedIndex >= 0 ? medicine.options[medicine.selectedIndex] : null;
+        var text = option && option.text ? option.text.trim() : '';
+        if (!text || text === '—') {
+            text = String(row ? row.getAttribute('data-entry-stock-id') || '' : '').trim();
+        }
+        return text || 'item';
+    }
+
+    function rowStockReference(row) {
+        var stockId = row ? row.querySelector('.js-line-stock-id') : null;
+        return stockId && String(stockId.value || '').trim() ? String(stockId.value).trim() : '';
+    }
+
+    /**
+     * Delete Line removes the row on screen and queues its saved qty back onto the
+     * batch in the background. Rows without a saved line id (not yet saved) or
+     * without a stock batch (manual / service item) are never deducted from stock,
+     * so they are dropped locally with no server call.
+     */
+    function queueLineStockRestore(row) {
+        var lineId = row ? String(row.getAttribute('data-line-id') || '').trim() : '';
+        if (!lineId || !rowStockReference(row) || !linesRestockUrl()) {
+            return;
+        }
+        if (queuedRestockLineIds[lineId]) {
+            return;
+        }
+        queuedRestockLineIds[lineId] = true;
+        pendingRestockLineIds.push(lineId);
+        pendingRestockLabels[lineId] = lineRestoreLabel(row);
+        flushLineStockRestore();
+    }
+
+    function requeueStockRestore(ids, labels) {
+        pendingRestockLineIds = ids.concat(pendingRestockLineIds);
+        Object.keys(labels).forEach(function (id) {
+            if (!pendingRestockLabels[id]) {
+                pendingRestockLabels[id] = labels[id];
+            }
+        });
+    }
+
+    function flushLineStockRestore() {
+        if (restockInFlight || restockRetryTimer || !pendingRestockLineIds.length) {
+            return;
+        }
+        var url = linesRestockUrl();
+        if (!url) {
+            pendingRestockLineIds = [];
+            pendingRestockLabels = {};
+            return;
+        }
+
+        var ids = pendingRestockLineIds;
+        var labels = pendingRestockLabels;
+        pendingRestockLineIds = [];
+        pendingRestockLabels = {};
+        restockInFlight = true;
+
+        fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrfToken(),
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({ line_ids: ids }),
+            credentials: 'same-origin'
+        }).then(function (res) {
+            restockInFlight = false;
+            if (!res.ok && res.status !== 408 && res.status < 500) {
+                // Read-only bill / expired session: retrying would loop, so report once.
+                showLineRestoreToast('Stock not restored: ' + (labels[ids[0]] || 'item') + '.');
+                flushLineStockRestore();
+                return;
+            }
+            if (!res.ok) {
+                throw new Error('HTTP ' + res.status);
+            }
+            flushLineStockRestore();
+        }).catch(function () {
+            restockInFlight = false;
+            requeueStockRestore(ids, labels);
+            showLineRestoreToast('Stock restore failed for ' + (labels[ids[0]] || 'item') + ', retrying…');
+            if (!restockRetryTimer) {
+                restockRetryTimer = window.setTimeout(function () {
+                    restockRetryTimer = null;
+                    flushLineStockRestore();
+                }, 2500);
+            }
+        });
+    }
+
+    function removeLineRow(row) {
         var tbody = document.getElementById('invoice-lines-body');
         if (!tbody || !row) {
             return false;
         }
 
-        var hadStock = lineHasStockAllocation(row);
+        // Restock runs in the background; the row leaves the grid immediately.
+        queueLineStockRestore(row);
+
         var rows = tbody.querySelectorAll('.invoice-line-row');
 
         if (rows.length <= 1) {
@@ -4566,11 +4701,11 @@
             if (check) {
                 check.checked = false;
             }
+            // The row is reused for the next product: drop the saved line link.
+            row.setAttribute('data-line-id', '');
+            row.setAttribute('data-entry-stock-id', '');
             syncLineRequiredFlags(row);
             recalcInvoice();
-            if (hadStock && options.persist !== false) {
-                persistInvoiceAfterLineChange();
-            }
             return true;
         }
 
@@ -4580,9 +4715,6 @@
         row.remove();
         recalcInvoice();
         syncSelectAllCheckbox();
-        if (hadStock && options.persist !== false) {
-            persistInvoiceAfterLineChange();
-        }
         return true;
     }
 
@@ -6282,17 +6414,12 @@
                 return;
             }
 
-            var needsStockRestore = lineHasStockAllocation(row);
-            removeLineRow(row, { persist: false });
+            // The row goes at once; a line that came from stock returns its qty
+            // to the batch in the background (see queueLineStockRestore).
+            removeLineRow(row);
             ensureOneEmptyLine(tbody);
             syncSelectAllCheckbox();
             lastFocusedLineRow = null;
-
-            // Saving without the deleted line returns its qty to stock.
-            // Also persist when the form already exists so cleared-only rows stick.
-            if (needsStockRestore || form.getAttribute('data-invoice-id')) {
-                persistInvoiceAfterLineChange();
-            }
         });
     }
 
@@ -6576,6 +6703,7 @@
 
     var stockWizard = document.getElementById('stock-wizard');
     var stockFrame = document.getElementById('stock-wizard-frame');
+    var stockWizardOpenedAt = 0;
     var productSearchWizard = document.getElementById('product-search-wizard');
     var productSearchUrl = @json(route('product-search.show'));
     var productSearchState = {
@@ -7489,17 +7617,92 @@
         }
     }
 
+    /**
+     * Qty per entry stock currently on screen (saved + unsaved lines).
+     */
+    function currentStockAllocations() {
+        var allocations = {};
+        var tbody = document.getElementById('invoice-lines-body');
+        if (!tbody) {
+            return allocations;
+        }
+        tbody.querySelectorAll('tr.invoice-line-row').forEach(function (row) {
+            var stockEl = row.querySelector('.js-line-stock-id');
+            var qtyEl = row.querySelector('.js-line-qty');
+            var stockId = stockEl ? String(stockEl.value || '').trim() : '';
+            var qty = qtyEl ? Number(qtyEl.value || 0) : 0;
+            if (!stockId || !(qty > 0)) {
+                return;
+            }
+            allocations[stockId] = (allocations[stockId] || 0) + qty;
+        });
+        return allocations;
+    }
+
+    /**
+     * Unsaved qty per entry stock. Saved lines are already deducted from the DB stock,
+     * so only the difference between the screen and the saved snapshot is pending.
+     */
+    function pendingStockAllocations() {
+        var saved = {};
+        try {
+            saved = JSON.parse(form.getAttribute('data-saved-stock-allocations') || '{}') || {};
+        } catch (err) {
+            saved = {};
+        }
+        var current = currentStockAllocations();
+        var pending = {};
+        Object.keys(current).forEach(function (stockId) {
+            var delta = current[stockId] - Number(saved[stockId] || 0);
+            if (delta > 0.00001) {
+                pending[stockId] = delta;
+            }
+        });
+        return pending;
+    }
+
+    /**
+     * Search Stock reads entry stock from the database. Until the invoice is saved the
+     * picked qty is only on screen, so tell the wizard to subtract those pending qtys.
+     */
+    function syncStockWizardPending() {
+        if (!stockFrame || !stockFrame.contentWindow) {
+            return;
+        }
+        try {
+            stockFrame.contentWindow.postMessage(
+                { type: 'pharmacy-stock-pending', pending: pendingStockAllocations() },
+                window.location.origin
+            );
+        } catch (err) {
+            // Frame not ready yet — the load retry sends it again.
+        }
+    }
+
     function openStockWizard() {
         if (!stockWizard || !stockFrame) {
             return;
         }
         // Opening the wizard blurs the customer field — do not clear the selected customer.
         customerIgnoreBlur = true;
+        stockWizardOpenedAt = Date.now();
+        var stockWizardDialog = document.getElementById('stock-wizard-dialog');
+        if (stockWizardDialog) {
+            // Keep the empty white frame hidden while the stock page loads.
+            stockWizardDialog.classList.add('is-loading');
+        }
         // Always reload so STOCK reflects deductions from the last save.
         stockFrame.onload = function () {
+            if (stockWizardDialog) {
+                stockWizardDialog.classList.remove('is-loading');
+            }
             focusStockWizardSearch();
+            syncStockWizardPending();
             // Retry once after paint — autofocus inside iframe is unreliable.
-            setTimeout(focusStockWizardSearch, 50);
+            setTimeout(function () {
+                focusStockWizardSearch();
+                syncStockWizardPending();
+            }, 50);
         };
         stockFrame.setAttribute('src', stockWizardSrc());
         stockWizard.hidden = false;
@@ -7791,7 +7994,16 @@
     });
 
     document.querySelectorAll('.js-close-stock-wizard').forEach(function (el) {
-        el.addEventListener('click', closeStockWizard);
+        el.addEventListener('click', function (e) {
+            // The Search Stock button sits under the full-width backdrop, so a double
+            // click (or an impatient second click while the frame is still loading)
+            // used to open and instantly re-close the wizard — it just blinked.
+            if (el.classList.contains('stock-wizard-backdrop')
+                && (e.detail > 1 || Date.now() - stockWizardOpenedAt < 500)) {
+                return;
+            }
+            closeStockWizard();
+        });
     });
 
     var qrScanWizard = document.getElementById('qr-scan-wizard');

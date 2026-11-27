@@ -110,6 +110,74 @@ class CustomerInvoiceStockAllocationTest extends TestCase
         $this->assertSame(0.0, (float) $fresh->tax_total);
     }
 
+    public function test_edit_form_exposes_saved_stock_allocations_for_the_stock_wizard(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'Snapshot Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Snapshot Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Snapshot Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'Snapshot Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Snapshot Medicine '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_sold' => true,
+        ]);
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'group_id' => $group->id,
+            'stock' => 10,
+            'item_qty' => 10,
+            'hold_qty' => 0,
+            'mrp' => 50,
+            'batch' => 'SNAP-1',
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $this->put(route('customer-invoices.update', $invoice), [
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'lines' => [[
+                'medicine_id' => $medicine->id,
+                'entry_stock_id' => $stock->id,
+                'potency_id' => $potency->id,
+                'company_id' => $company->id,
+                'packing_id' => $packing->id,
+                'group_id' => $group->id,
+                'batch' => 'SNAP-1',
+                'qty' => 2,
+                'mrp' => 50,
+                'discount_percent' => 0,
+                'tax_percent' => 0,
+            ]],
+        ])->assertRedirect(route('customer-invoices.edit', $invoice));
+
+        // Saved lines are already deducted in the database; the wizard receives this
+        // snapshot so only unsaved qty is subtracted from the listed stock.
+        $snapshot = app(CustomerInvoiceService::class)
+            ->stockAllocationSnapshot($invoice->fresh('lines'));
+
+        $this->get(route('customer-invoices.edit', $invoice))
+            ->assertOk()
+            ->assertSee('data-saved-stock-allocations="'.e(json_encode($snapshot)).'"', false);
+    }
+
     public function test_recalculate_ignores_stale_lines_relation_after_delete(): void
     {
         $invoice = CustomerInvoice::query()->create([
@@ -384,5 +452,100 @@ class CustomerInvoiceStockAllocationTest extends TestCase
 
         $this->assertSame('cancelled', $invoice->fresh()->state);
         $this->assertSame(5.0, (float) $stock->fresh()->stock);
+    }
+
+    public function test_delete_line_restocks_once_and_never_for_non_stock_lines(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'Restock Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->create(['name' => 'Restock Potency '.uniqid()]);
+        $packing = PharmacyPacking::query()->create(['name' => 'Restock Pack '.uniqid()]);
+        $company = PharmacyCompany::query()->create(['name' => 'Restock Co '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Restock Medicine '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_sold' => true,
+        ]);
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'packing_id' => $packing->id,
+            'company_id' => $company->id,
+            'group_id' => $group->id,
+            'stock' => 10,
+            'item_qty' => 10,
+            'hold_qty' => 0,
+            'mrp' => 50,
+            'batch' => 'RESTOCK-1',
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $this->put(route('customer-invoices.update', $invoice), [
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'invoice_date' => now()->toDateString(),
+            'lines' => [[
+                'medicine_id' => $medicine->id,
+                'entry_stock_id' => $stock->id,
+                'potency_id' => $potency->id,
+                'company_id' => $company->id,
+                'packing_id' => $packing->id,
+                'group_id' => $group->id,
+                'batch' => 'RESTOCK-1',
+                'qty' => 3,
+                'mrp' => 50,
+                'discount_percent' => 0,
+                'tax_percent' => 0,
+            ]],
+        ])->assertRedirect(route('customer-invoices.edit', $invoice));
+
+        $this->assertSame(7.0, (float) $stock->fresh()->stock);
+        $stockLine = $invoice->fresh('lines')->lines->firstOrFail();
+
+        // Delete Line posts the row id in the background — qty goes back at once.
+        $this->postJson(route('customer-invoices.lines.restock', $invoice), [
+            'line_ids' => [$stockLine->id],
+        ])->assertOk()->assertJson(['restored' => 1]);
+
+        $this->assertSame(10.0, (float) $stock->fresh()->stock);
+        $this->assertCount(0, $invoice->fresh('lines')->lines);
+        $this->assertSame(0.0, (float) $invoice->fresh()->total);
+
+        // Retry / second click on the same line must not restock it again.
+        $this->postJson(route('customer-invoices.lines.restock', $invoice), [
+            'line_ids' => [$stockLine->id],
+        ])->assertOk()->assertJson(['restored' => 0]);
+
+        $this->assertSame(10.0, (float) $stock->fresh()->stock);
+
+        // A manual (non-stock) line is only removed: stock stays untouched.
+        $manualLine = $invoice->lines()->create([
+            'qty' => 1,
+            'mrp' => 25,
+            'unit_p' => 25,
+            'tax_percent' => 0,
+            'discount_percent' => 0,
+            'total' => 25,
+        ]);
+
+        $this->postJson(route('customer-invoices.lines.restock', $invoice), [
+            'line_ids' => [$manualLine->id],
+        ])->assertOk()->assertJson(['restored' => 1]);
+
+        $this->assertSame(10.0, (float) $stock->fresh()->stock);
+        $this->assertCount(0, $invoice->fresh('lines')->lines);
     }
 }

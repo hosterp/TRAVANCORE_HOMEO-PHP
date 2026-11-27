@@ -401,6 +401,62 @@ class CustomerInvoiceController extends Controller
     }
 
     /**
+     * Return the qty of deleted invoice lines to stock.
+     *
+     * Delete Line drops rows on screen without saving the form, so each deleted
+     * line id is posted here in the background. Only lines that still exist are
+     * restored: a line removed by an earlier call (or by a save) is skipped, so a
+     * batch can never be restocked twice for the same line.
+     */
+    public function restockLines(Request $request, CustomerInvoice $customerInvoice): JsonResponse
+    {
+        $state = strtolower((string) $customerInvoice->state);
+        $paymentState = strtolower((string) ($customerInvoice->payment_state ?? ''));
+        if ($state === 'cancelled' || $state === 'paid' || $paymentState === 'paid' || $state === 'moved_to_holding') {
+            return response()->json(['restored' => 0, 'skipped' => [], 'message' => 'Invoice is read-only.'], 423);
+        }
+
+        $data = $request->validate([
+            'line_ids' => ['required', 'array'],
+            'line_ids.*' => ['integer'],
+        ]);
+
+        $lineIds = array_values(array_unique(array_map('intval', $data['line_ids'])));
+        $restocked = 0;
+        $skipped = [];
+
+        DB::transaction(function () use ($customerInvoice, $lineIds, &$restocked, &$skipped): void {
+            foreach ($lineIds as $lineId) {
+                $line = $customerInvoice->lines()->lockForUpdate()->find($lineId);
+                if (! $line) {
+                    // Already restocked, or removed by a save: never restore twice.
+                    $skipped[] = $lineId;
+
+                    continue;
+                }
+
+                if ($line->entry_stock_id && (float) $line->qty > 0) {
+                    $this->service->releaseStockAllocations([
+                        (int) $line->entry_stock_id => (float) $line->qty,
+                    ]);
+                }
+
+                $line->delete();
+                $restocked += 1;
+            }
+
+            if ($restocked > 0) {
+                $this->service->recalculate($customerInvoice->fresh('lines') ?? $customerInvoice);
+            }
+        });
+
+        return response()->json([
+            'restored' => $restocked,
+            'skipped' => $skipped,
+        ]);
+    }
+
+    /**
      * Leave-page discard for the current invoice.
      * "Discard this record" throws the draft away, including any products added
      * to it, so the next New invoice reuses the same number.
@@ -873,6 +929,11 @@ class CustomerInvoiceController extends Controller
                 ->orderByDesc('id')
                 ->limit(100)
                 ->get(['id', 'medicine_id', 'rack_id', 'batch', 'stock', 'hold_qty', 'mrp', 'exp_date']),
+            // Qty already deducted from entry stock for saved lines — Search Stock only
+            // needs to subtract the unsaved difference on top of the DB stock.
+            'savedStockAllocations' => $invoice->exists
+                ? $this->service->stockAllocationSnapshot($invoice->loadMissing('lines'))
+                : [],
             'packingSlips' => CustomerInvoice::query()
                 ->with(['customer:id,name'])
                 ->where('is_packing_invoice', true)

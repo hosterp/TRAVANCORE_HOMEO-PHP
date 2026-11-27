@@ -154,6 +154,7 @@ Route::middleware('auth')->group(function () {
         ->name('customer-invoices.open-search');
     Route::resource('customer-invoices', CustomerInvoiceController::class)->except(['destroy']);
     Route::post('/customer-invoices/{customer_invoice}/verify', [CustomerInvoiceController::class, 'verify'])->name('customer-invoices.verify');
+    Route::post('/customer-invoices/{customer_invoice}/lines/restock', [CustomerInvoiceController::class, 'restockLines'])->name('customer-invoices.lines.restock');
     Route::post('/customer-invoices/{customer_invoice}/hold', [CustomerInvoiceController::class, 'hold'])->name('customer-invoices.hold');
     Route::post('/customer-invoices/{customer_invoice}/cancel', [CustomerInvoiceController::class, 'cancel'])->name('customer-invoices.cancel');
     Route::post('/customer-invoices/{customer_invoice}/discard', [CustomerInvoiceController::class, 'discard'])->name('customer-invoices.discard');
@@ -172,13 +173,22 @@ Route::middleware('auth')->group(function () {
         ->name('holding-invoices.import-to-invoice');
     Route::post('/holding-invoices/{holding_invoice}/confirm-save', [HoldingInvoiceController::class, 'confirmSave'])
         ->name('holding-invoices.confirm-save');
+    Route::post('/holding-invoices/{holding_invoice}/lines/restock', [HoldingInvoiceController::class, 'restockLines'])
+        ->name('holding-invoices.lines.restock');
     Route::resource('b2b-invoices', B2bInvoiceController::class)->except(['destroy']);
+    Route::post('/b2b-invoices/{b2b_invoice}/lines/restock', [B2bInvoiceController::class, 'restockLines'])
+        ->name('b2b-invoices.lines.restock');
     Route::resource('packing-slips', PackingSlipController::class)->except(['destroy']);
+    Route::post('/packing-slips/{packing_slip}/lines/restock', [PackingSlipController::class, 'restockLines'])
+        ->name('packing-slips.lines.restock');
     Route::resource('quotations', QuotationController::class)->except(['destroy']);
+    Route::post('/quotations/{quotation}/lines/restock', [QuotationController::class, 'restockLines'])
+        ->name('quotations.lines.restock');
     Route::post('/quotations/{quotation}/import-to-invoice', [QuotationController::class, 'importToInvoice'])->name('quotations.import-to-invoice');
     Route::get('/credit-notes/supplier-invoice-options', [CreditNoteController::class, 'supplierInvoiceOptions'])->name('credit-notes.supplier-invoice-options');
     Route::get('/credit-notes/supplier-invoice-lines', [CreditNoteController::class, 'supplierInvoiceLines'])->name('credit-notes.supplier-invoice-lines');
     Route::resource('credit-notes', CreditNoteController::class)->except(['destroy']);
+    Route::post('/credit-notes/{credit_note}/lines/restock', [CreditNoteController::class, 'restockLines'])->name('credit-notes.lines.restock');
     Route::post('/credit-notes/{credit_note}/post', [CreditNoteController::class, 'post'])->name('credit-notes.post');
     Route::post('/credit-notes/{credit_note}/import-to-invoice', [CreditNoteController::class, 'importToInvoice'])
         ->name('credit-notes.import-to-invoice');
@@ -186,6 +196,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/debit-notes/supplier-invoice-options', [DebitNoteController::class, 'supplierInvoiceOptions'])->name('debit-notes.supplier-invoice-options');
     Route::get('/debit-notes/supplier-invoice-lines', [DebitNoteController::class, 'supplierInvoiceLines'])->name('debit-notes.supplier-invoice-lines');
     Route::resource('debit-notes', DebitNoteController::class)->except(['destroy']);
+    Route::post('/debit-notes/{debit_note}/lines/restock', [DebitNoteController::class, 'restockLines'])->name('debit-notes.lines.restock');
     Route::post('/debit-notes/{debit_note}/post', [DebitNoteController::class, 'post'])->name('debit-notes.post');
 
     // Nav aliases used by layout

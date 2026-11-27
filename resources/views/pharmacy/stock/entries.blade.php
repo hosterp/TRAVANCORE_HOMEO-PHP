@@ -336,6 +336,8 @@
         }
     }
 
+    var pendingByStock = {};
+
     function applyLocalStockDeduction(row, qty) {
         var available = Number(row.getAttribute('data-available') || 0);        var nextAvailable = Math.max(0, available - qty);
         row.setAttribute('data-available', String(nextAvailable));
@@ -362,6 +364,33 @@
         if (addBtn) {
             addBtn.disabled = nextAvailable <= 0;
         }
+    }
+
+    /**
+     * The invoice form opens this wizard before saving, so picked qty is still in the
+     * database stock. Subtract those pending qtys so a reopened Search Stock shows
+     * the remaining stock.
+     */
+    function applyPendingStockDeductions() {
+        var hasPending = Object.keys(pendingByStock).some(function (key) {
+            return Number(pendingByStock[key] || 0) > 0;
+        });
+        if (!hasPending) {
+            return;
+        }
+
+        tbody.querySelectorAll('tr.stock-entry-row').forEach(function (row) {
+            if (row.getAttribute('data-pending-applied') === '1') {
+                return;
+            }
+            row.setAttribute('data-pending-applied', '1');
+
+            var stockId = row.getAttribute('data-entry-stock-id') || '';
+            var qty = Number(pendingByStock[stockId] || 0);
+            if (stockId && qty > 0) {
+                applyLocalStockDeduction(row, qty);
+            }
+        });
     }
 
     function stockPayloadFromRow(row, qty) {
@@ -603,6 +632,10 @@
         if (data.type === 'pharmacy-stock-reset-qty') {
             resetPickQtyInputs();
         }
+        if (data.type === 'pharmacy-stock-pending') {
+            pendingByStock = (data.pending && typeof data.pending === 'object') ? data.pending : {};
+            applyPendingStockDeductions();
+        }
     });
     @endif
 
@@ -672,9 +705,9 @@
             })
             .then(function (payload) {
                 tbody.innerHTML = payload.html || '';
-                // Keep quantities already typed on other rows so a multi-item pick
-                // is not lost when the search box re-renders the table.
-                restorePickQty();
+                if (isWizard && typeof applyPendingStockDeductions === 'function') {
+                    applyPendingStockDeductions();
+                }
                 if (pagination) {
                     pagination.innerHTML = payload.pagination || '';
                 }
