@@ -196,12 +196,6 @@
                 <a href="{{ route('reports.supplier-invoices') }}">Supplier Invoice Report</a>
                 <a href="{{ route('reports.customer-pending-invoices') }}">Customer Pending Invoice Report</a>
                 <a href="{{ route('reports.purchase') }}">Purchase Report</a>
-
-                <div class="master-menu-section">Payments</div>
-                <a href="{{ route('partner-payments.index') }}">Customer Payments</a>
-                <a href="{{ route('cheque-entries.index') }}">Cheque Details</a>
-                <a href="{{ route('reports.cashbook') }}">Cash Book</a>
-                <a href="{{ route('reports.customer-payments') }}">Customer Payment Report</a>
             </div>
         </details>
 
