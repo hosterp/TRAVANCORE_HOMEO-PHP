@@ -41,6 +41,21 @@
         select.click();
     }
 
+    function closeCombobox(search) {
+        if (!search) {
+            return;
+        }
+        try {
+            search.dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'Escape',
+                bubbles: true,
+                cancelable: true,
+            }));
+        } catch (err) {
+            // Fall through to blur, which also closes the list.
+        }
+    }
+
     function openCombobox(wrap) {
         var search = wrap.querySelector(
             '.js-master-combobox-search, .invoice-customer-search, .cci-lookup-search, .pharmacy-select-search-input'
@@ -48,18 +63,9 @@
         if (!search || search.disabled) {
             return;
         }
-        // Toggle: when the suggestion list is already open, close it instead of
-        // reopening, so repeated clicks on the caret flip open/closed.
+        // Caret is a toggle: a second click closes an already-open dropdown.
         if (search.getAttribute('aria-expanded') === 'true') {
-            try {
-                search.dispatchEvent(new KeyboardEvent('keydown', {
-                    key: 'Escape',
-                    bubbles: true,
-                    cancelable: true,
-                }));
-            } catch (err) {
-                search.dispatchEvent(new Event('keydown', { bubbles: true }));
-            }
+            closeCombobox(search);
             return;
         }
         var hadListAll = wrap.getAttribute('data-list-all-on-focus');

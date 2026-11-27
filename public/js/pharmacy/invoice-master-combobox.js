@@ -886,7 +886,25 @@
                 return;
             }
             var show = function () {
+                // The options fetch is async: do not re-open the list after the user
+                // has already tabbed/clicked away from the field.
+                if (document.activeElement !== search) {
+                    return;
+                }
                 var typed = String(search.value || '').trim();
+                var currentOpt = selectedOption(select);
+                var currentLabel = currentOpt && currentOpt.value ? optionLabel(currentOpt) : '';
+                // Selection-only field: focusing a field that already shows its picked value
+                // (e.g. the options fetch resolving just after Enter) must not re-open it.
+                if (
+                    wrap.getAttribute('data-select-only') === '1'
+                    && typed
+                    && currentLabel
+                    && typed.toLowerCase() === currentLabel.toLowerCase()
+                ) {
+                    hideSuggestions(wrap);
+                    return;
+                }
                 if (typed || wrap.getAttribute('data-list-all-on-focus') === '1') {
                     renderSuggestions(wrap, search.value);
                 } else {
@@ -950,6 +968,15 @@
                 return;
             }
             if (e.key === 'Escape') {
+                hideSuggestions(wrap);
+                return;
+            }
+            if (
+                e.key === 'Tab'
+                && !e.shiftKey
+                && wrap.getAttribute('data-select-only') === '1'
+            ) {
+                // Selection-only fields never commit typed text: close and let Tab move on.
                 hideSuggestions(wrap);
                 return;
             }
@@ -1017,6 +1044,14 @@
         });
 
         search.addEventListener('blur', function () {
+            // Selection-only fields: close the list and keep the last picked value.
+            // Typed text is never auto-committed on blur.
+            if (wrap.getAttribute('data-select-only') === '1') {
+                hideSuggestions(wrap);
+                var pickedOpt = selectedOption(select);
+                search.value = pickedOpt && pickedOpt.value ? optionLabel(pickedOpt) : '';
+                return;
+            }
             // Capture A-wise state immediately — the delay can clear the list
             // or wipe the query via syncSearchFromSelect before resolve runs.
             var pendingTyped = String(search.value || '').trim();
