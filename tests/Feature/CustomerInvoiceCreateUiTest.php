@@ -127,12 +127,18 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('previousInvoiceLineRow', false);
         $response->assertSee('Company from previous line only after Product is entered', false);
         $response->assertDontSee('Select Holding Invoice');
-        $response->assertSee('Select Hold Bill');
-        $response->assertSee('id="select-hold-bill-search"', false);
-        $response->assertSee('id="hold-bill-options"', false);
-        $response->assertSee('data-format="number-name-date"', false);
-        $response->assertSee('Select Customer Invoice');
-        $response->assertSee('id="select-customer-invoice-search"', false);
+        // The two lookups keep their own lists, restyled as the legacy dropdown.
+        $response->assertSee('id="hold-bill-picker"', false);
+        $response->assertSee('id="customer-invoice-picker"', false);
+        $response->assertSee('data-caption="Select Hold Bill"', false);
+        $response->assertSee('data-caption="Select Customer Invoice"', false);
+        $response->assertSee('Search More...');
+        $response->assertSee('Start typing...');
+        // Picking a bill asks save-or-discard before redirecting, even on a clean form.
+        $response->assertSee('confirmNavigateToBill(href)', false);
+        $response->assertSee('pharmacyConfirmNavigate(href, true)', false);
+        $response->assertDontSee('id="select-hold-bill-search"', false);
+        $response->assertDontSee('id="select-customer-invoice-search"', false);
         $response->assertSee('Discount Type');
         $response->assertSee('Discount Rate');
         $response->assertSee('Billed By');
