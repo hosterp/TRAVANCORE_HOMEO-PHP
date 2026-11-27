@@ -219,7 +219,7 @@ class PartnerPaymentController extends Controller
         abort_unless(in_array($partnerPayment->state, ['draft', 'confirmed', 'paid'], true), 403);
         $this->assertStaffPassword($request);
 
-        $partnerPayment->update(['state' => 'bounced']);
+        $this->allocation->bounce($partnerPayment);
         $this->chequeSync->syncFromPartnerPayment($partnerPayment->fresh());
 
         return redirect()

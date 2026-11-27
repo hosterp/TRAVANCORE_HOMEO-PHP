@@ -187,8 +187,6 @@ class SupplierInvoiceController extends Controller
             'prevId' => $index !== false && $index > 0 ? $ids[$index - 1] : null,
             'nextId' => $index !== false && $index < $total - 1 ? $ids[$index + 1] : null,
             'suppliers' => PharmacySupplier::query()->orderBy('name')->get(['id', 'name']),
-            // Company master list for the header company typeahead.
-            'companies' => PharmacyMasterOptions::companies(),
             'isNew' => $supplierInvoice->state === 'draft'
                 && ! filled($supplierInvoice->supplier_invoice_no)
                 && ! $supplierInvoice->pharmacy_supplier_id,
@@ -254,10 +252,6 @@ class SupplierInvoiceController extends Controller
 
         $redirect = redirect()->route('supplier-invoices.edit', $invoice);
 
-        // Mark this draft as freshly created so Discard can remove it, while
-        // Discard on an already saved/existing invoice only drops unsaved edits.
-        session()->put('supplier_invoice_new_id', $invoice->id);
-
         // create() always redirects to edit — reflash so pay→create→edit keeps print overlay data.
         foreach (['status', 'success', 'print_after_pay_id'] as $flashKey) {
             if (session()->has($flashKey)) {
@@ -279,10 +273,7 @@ class SupplierInvoiceController extends Controller
         $this->service->recalculate($invoice);
         $this->service->syncStockFromInvoice($invoice->fresh('lines'));
 
-        $this->markSaved($invoice);
-        session()->forget('supplier_invoice_new_id');
-
-        return redirect()->route('supplier-invoices.edit', $invoice)->with('status', 'Supplier invoice created.')->with('saved', true);
+        return redirect()->route('supplier-invoices.edit', $invoice)->with('status', 'Supplier invoice created.');
     }
 
     public function show(SupplierInvoice $supplierInvoice): View
@@ -323,8 +314,8 @@ class SupplierInvoiceController extends Controller
             'lines.rack',
         ]);
 
-        // HTML preview for debugging / tests: ?html=1 (or ?autoprint=1).
-        if (request()->boolean('html') || request()->boolean('noprint') || request()->boolean('autoprint')) {
+        // HTML preview for debugging / tests: ?html=1
+        if (request()->boolean('html') || request()->boolean('noprint')) {
             return view('pharmacy.supplier-invoices.print', [
                 'invoice' => $supplierInvoice,
                 'pdfMode' => false,
@@ -402,7 +393,6 @@ class SupplierInvoiceController extends Controller
 
         $keptUids = $supplierInvoice->lines()->pluck('line_uid')->filter();
         $this->service->removeOrphanStock($previousUids->diff($keptUids));
-        $this->markSaved($supplierInvoice);
 
         // Pay password submit: save lines first, then register payment and open print.
         if ($request->boolean('pay_after_save')) {
@@ -421,17 +411,7 @@ class SupplierInvoiceController extends Controller
             return $this->pay($request, $fresh);
         }
 
-        session()->forget('supplier_invoice_new_id');
-
-        $redirect = redirect()
-            ->route(
-                'supplier-invoices.edit',
-                $request->boolean('wizard')
-                    ? ['supplier_invoice' => $supplierInvoice, 'wizard' => 1]
-                    : $supplierInvoice
-            )
-            ->with('status', 'Updated.')
-            ->with('saved', true);
+        $redirect = redirect()->route('supplier-invoices.edit', $supplierInvoice)->with('status', 'Updated.');
 
         if ($request->boolean('open_pay')) {
             return $redirect->with('open_pay', true);
@@ -496,43 +476,22 @@ class SupplierInvoiceController extends Controller
         return back()->with('status', 'Invoice cancelled.');
     }
 
-    public function discard(Request $request, SupplierInvoice $supplierInvoice): RedirectResponse
+    public function discard(SupplierInvoice $supplierInvoice): RedirectResponse
     {
         if ($supplierInvoice->state !== 'draft') {
             return back()->withErrors(['discard' => 'Only draft invoices can be discarded.']);
         }
 
-        // saved_at is set only by the explicit Save action. A saved invoice
-        // with zero lines is still saved and must never be deleted by Discard.
-        $isNewDraft = $supplierInvoice->saved_at === null;
-
-        if (! $isNewDraft) {
-            session()->forget('supplier_invoice_new_id');
-
-            return redirect()->route('supplier-invoices.index')
-                ->with('status', 'Changes discarded.');
-        }
-
         try {
-            DB::transaction(function () use ($supplierInvoice): void {
-                $this->service->removeStockForInvoice($supplierInvoice->fresh('lines') ?? $supplierInvoice);
-                $supplierInvoice->lines()->delete();
-                $supplierInvoice->delete();
-            });
+            $this->service->removeStockForInvoice($supplierInvoice->fresh('lines') ?? $supplierInvoice);
         } catch (\InvalidArgumentException $e) {
             return back()->withErrors(['discard' => $e->getMessage()]);
         }
 
-        session()->forget('supplier_invoice_new_id');
+        $supplierInvoice->lines()->delete();
+        $supplierInvoice->delete();
 
         return redirect()->route('supplier-invoices.index')->with('status', 'Draft invoice discarded.');
-    }
-
-    protected function markSaved(SupplierInvoice $supplierInvoice): void
-    {
-        if ($supplierInvoice->saved_at === null) {
-            $supplierInvoice->forceFill(['saved_at' => now()])->saveQuietly();
-        }
     }
 
     public function groupDiscount(Request $request, SupplierInvoice $supplierInvoice): RedirectResponse
@@ -623,12 +582,6 @@ class SupplierInvoiceController extends Controller
             ? SupplierInvoice::query()->find((int) $filters['from'])
             : null;
 
-        // Opened from the invoice form: default the supplier filter to the supplier
-        // currently selected there so searches start on the same supplier.
-        if ($fromInvoice && ! $request->has('pharmacy_supplier_id')) {
-            $filters['pharmacy_supplier_id'] = $fromInvoice->pharmacy_supplier_id;
-        }
-
         return view('pharmacy.supplier-invoices.open-search', [
             'suppliers' => PharmacySupplier::orderBy('name')->get(),
             'filters' => [
@@ -716,18 +669,14 @@ class SupplierInvoiceController extends Controller
             }
         }
 
-        // All-or-nothing: the draft's existing lines are deleted before the copy,
-        // so a failure mid-copy must not leave the draft empty.
-        DB::transaction(function () use ($supplierInvoice, $headerUpdates, $lines, $previousUids): void {
-            $supplierInvoice->update($headerUpdates);
-            $supplierInvoice->lines()->delete();
-            $this->syncLines($supplierInvoice, $lines);
-            $this->service->recalculate($supplierInvoice->fresh());
-            $this->service->syncStockFromInvoice($supplierInvoice->fresh('lines'));
+        $supplierInvoice->update($headerUpdates);
+        $supplierInvoice->lines()->delete();
+        $this->syncLines($supplierInvoice, $lines);
+        $this->service->recalculate($supplierInvoice->fresh());
+        $this->service->syncStockFromInvoice($supplierInvoice->fresh('lines'));
 
-            $keptUids = $supplierInvoice->lines()->pluck('line_uid')->filter();
-            $this->service->removeOrphanStock($previousUids->diff($keptUids));
-        });
+        $keptUids = $supplierInvoice->lines()->pluck('line_uid')->filter();
+        $this->service->removeOrphanStock($previousUids->diff($keptUids));
 
         return redirect()
             ->route('supplier-invoices.edit', $supplierInvoice)
@@ -1263,10 +1212,8 @@ class SupplierInvoiceController extends Controller
                 'rack_id' => $line['rack_id'] ?? null,
                 'rack_name' => $names['rack_name'],
                 'batch' => $line['batch'] ?? null,
-                // Copied lines arrive as MM/YYYY; the exp column is a date, so normalise
-                // both here to keep every caller (form, Add All Invoice Line) valid.
-                'mfd' => $this->normalizeMonthYearString($line['mfd'] ?? null),
-                'exp' => $this->normalizeExpiryDate($line['exp'] ?? null),
+                'mfd' => $line['mfd'] ?? null,
+                'exp' => $line['exp'] ?? null,
                 'mrp' => $line['mrp'] ?? 0,
                 'ordered_qty' => $line['ordered_qty'] ?? 0,
                 'received_qty' => $receivedQty,

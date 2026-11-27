@@ -143,20 +143,12 @@ class PaymentAllocationService
             throw new InvalidArgumentException('Only draft payments can be marked paid.');
         }
 
-        return DB::transaction(function () use ($payment, $selectedInvoiceIds) {
-            $this->allocateFifo($payment, $selectedInvoiceIds);
-            $payment->refresh();
+        $this->allocateFifo($payment, $selectedInvoiceIds);
+        $payment->refresh();
+        $payment->state = 'paid';
+        $payment->save();
 
-            $customer = PharmacyCustomer::query()->lockForUpdate()->find($payment->pharmacy_customer_id);
-            if ($customer) {
-                $this->applyOldBalancePayment($payment, $customer);
-            }
-
-            $payment->state = 'paid';
-            $payment->save();
-
-            return $payment->fresh('lines');
-        });
+        return $payment->fresh('lines');
     }
 
     /**
@@ -177,8 +169,7 @@ class PaymentAllocationService
 
             if ($payment->state === 'draft') {
                 $this->allocateFifo($payment, $selectedInvoiceIds);
-            } elseif (! $alreadyConfirmed && $payment->lines()->count() === 0
-                && $this->openCreditInvoicesForCustomer((int) $payment->pharmacy_customer_id)->isNotEmpty()) {
+            } elseif (! $alreadyConfirmed && $payment->lines()->count() === 0) {
                 throw new InvalidArgumentException('Paid payments must already have allocation lines.');
             }
 
@@ -212,7 +203,15 @@ class PaymentAllocationService
             $customer = PharmacyCustomer::query()->lockForUpdate()->find($payment->pharmacy_customer_id);
             if ($customer) {
                 if (! $alreadyConfirmed) {
-                    $this->applyOldBalancePayment($payment, $customer);
+                    if ($payment->paid_old_balance) {
+                        $oldPay = min(
+                            round((float) $payment->received_amount, 2),
+                            round((float) ($payment->old_balance ?: $customer->old_balance ?: 0), 2)
+                        );
+                        if ($oldPay > 0) {
+                            $customer->old_balance = round(max(0, (float) $customer->old_balance - $oldPay), 2);
+                        }
+                    }
 
                     $advanceUsed = round((float) ($payment->advance_used ?? 0), 2);
                     $advanceCreated = round((float) ($payment->advance_amt ?? 0), 2);
@@ -244,50 +243,8 @@ class PaymentAllocationService
                 return $payment;
             }
 
-            $isConfirmed = $payment->state === 'confirmed';
-
-            if ($isConfirmed) {
-                foreach ($payment->lines as $line) {
-                    if (! $line->customer_invoice_id || (float) $line->amount_to_pay <= 0.004) {
-                        continue;
-                    }
-                    $invoice = CustomerInvoice::query()->lockForUpdate()->find($line->customer_invoice_id);
-                    if (! $invoice) {
-                        continue;
-                    }
-                    $restore = round((float) $line->amount_to_pay, 2);
-                    $invoice->balance = round((float) $invoice->balance + $restore, 2);
-                    if ($invoice->balance >= ((float) $invoice->total - 0.009)) {
-                        $invoice->balance = round((float) $invoice->total, 2);
-                        $invoice->payment_state = 'not_paid';
-                        $invoice->status = $invoice->state === 'posted' ? 'posted' : $invoice->status;
-                    } else {
-                        $invoice->payment_state = 'partial';
-                        $invoice->status = 'partial';
-                    }
-                    $invoice->save();
-                }
-            }
-
-            // "Paid" already settled the old-balance portion; "confirmed" settles advances too.
-            if ($isConfirmed || $payment->state === 'paid') {
-                $customer = PharmacyCustomer::query()->lockForUpdate()->find($payment->pharmacy_customer_id);
-                if ($customer) {
-                    $oldPaid = round((float) ($payment->old_balance_paid ?? 0), 2);
-                    if ($oldPaid > 0) {
-                        $customer->old_balance = round((float) $customer->old_balance + $oldPaid, 2);
-                        $payment->old_balance_paid = 0;
-                    }
-
-                    if ($isConfirmed) {
-                        $advanceUsed = round((float) ($payment->advance_used ?? 0), 2);
-                        $advanceCreated = round((float) ($payment->advance_amt ?? 0), 2);
-                        $customer->advance_amount = round(max(0, (float) ($customer->advance_amount ?? 0) + $advanceUsed - $advanceCreated), 2);
-                    }
-                    $customer->save();
-
-                    $customer->syncCreditCountersFromInvoices();
-                }
+            if ($payment->state === 'confirmed') {
+                $this->restoreConfirmedPaymentEffects($payment);
             }
 
             $payment->state = 'cancelled';
@@ -298,31 +255,78 @@ class PaymentAllocationService
     }
 
     /**
-     * Reduce the customer's old balance by the part of this payment that settles it.
-     * Runs once per payment: `old_balance_paid` records the amount already applied.
+     * Bounce a cheque and undo its confirmed invoice and customer-balance effects.
      */
-    private function applyOldBalancePayment(PartnerPayment $payment, PharmacyCustomer $customer): void
+    public function bounce(PartnerPayment $payment): PartnerPayment
     {
-        if (! $payment->paid_old_balance) {
+        return DB::transaction(function () use ($payment): PartnerPayment {
+            $payment = PartnerPayment::query()->lockForUpdate()->findOrFail($payment->id);
+
+            if ($payment->state === 'bounced') {
+                return $payment->fresh(['lines', 'customer']);
+            }
+
+            if (! in_array($payment->state, ['draft', 'paid', 'confirmed'], true)) {
+                throw new InvalidArgumentException('Only draft, paid, or confirmed payments can be bounced.');
+            }
+
+            if ($payment->state === 'confirmed') {
+                $this->restoreConfirmedPaymentEffects($payment);
+            }
+
+            $payment->state = 'bounced';
+            $payment->save();
+
+            return $payment->fresh(['lines', 'customer']);
+        });
+    }
+
+    private function restoreConfirmedPaymentEffects(PartnerPayment $payment): void
+    {
+        $payment->loadMissing('lines');
+
+        foreach ($payment->lines as $line) {
+            if (! $line->customer_invoice_id || (float) $line->amount_to_pay <= 0.004) {
+                continue;
+            }
+
+            $invoice = CustomerInvoice::query()->lockForUpdate()->find($line->customer_invoice_id);
+            if (! $invoice) {
+                continue;
+            }
+
+            $invoice->balance = round((float) $invoice->balance + (float) $line->amount_to_pay, 2);
+            if ($invoice->balance >= ((float) $invoice->total - 0.009)) {
+                $invoice->balance = round((float) $invoice->total, 2);
+                $invoice->payment_state = 'not_paid';
+                $invoice->status = $invoice->state === 'posted' ? 'posted' : $invoice->status;
+            } else {
+                $invoice->payment_state = 'partial';
+                $invoice->status = 'partial';
+            }
+            $invoice->save();
+        }
+
+        $customer = PharmacyCustomer::query()->lockForUpdate()->find($payment->pharmacy_customer_id);
+        if (! $customer) {
             return;
         }
 
-        if (round((float) ($payment->old_balance_paid ?? 0), 2) > 0.004) {
-            return;
+        if ($payment->paid_old_balance) {
+            $oldPay = min(
+                round((float) $payment->received_amount, 2),
+                round((float) ($payment->old_balance ?: 0), 2)
+            );
+            if ($oldPay > 0) {
+                $customer->old_balance = round((float) $customer->old_balance + $oldPay, 2);
+            }
         }
 
-        $oldBalance = round((float) ($payment->old_balance ?: $customer->old_balance ?: 0), 2);
-        $oldPay = min(round((float) $payment->received_amount, 2), $oldBalance);
-
-        if ($oldPay <= 0.004) {
-            return;
-        }
-
-        $customer->old_balance = round(max(0, (float) $customer->old_balance - $oldPay), 2);
+        $advanceUsed = round((float) ($payment->advance_used ?? 0), 2);
+        $advanceCreated = round((float) ($payment->advance_amt ?? 0), 2);
+        $customer->advance_amount = round(max(0, (float) ($customer->advance_amount ?? 0) + $advanceUsed - $advanceCreated), 2);
         $customer->save();
-
-        $payment->old_balance_paid = $oldPay;
-        $payment->save();
+        $customer->syncCreditCountersFromInvoices();
     }
 
     /** @deprecated Use allocateFifo() */

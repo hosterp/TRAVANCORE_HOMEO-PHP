@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\PharmacyCompany;
 use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoice;
 use App\Models\User;
@@ -22,6 +21,7 @@ class SupplierMenuNavTest extends TestCase
         $home->assertSee('Supplier Invoices ▾', false);
         $home->assertSee('Supplier Bill Details');
         $home->assertSee('Purchase Order');
+        $home->assertSee('Suppliers');
         $home->assertSee('Invoices ▾', false);
         $home->assertSee('supplier-invoices/bill-details', false);
         $home->assertSee('purchase-orders', false);
@@ -110,8 +110,6 @@ class SupplierMenuNavTest extends TestCase
 
         $this->actingAs($user);
 
-        $company = PharmacyCompany::query()->create(['name' => 'Bill Details Company '.uniqid()]);
-
         $before = SupplierInvoice::query()->count();
         $response = $this->get(route('supplier-invoices.bill-details.create'));
         $invoice = SupplierInvoice::query()->latest('id')->first();
@@ -128,13 +126,6 @@ class SupplierMenuNavTest extends TestCase
         $form->assertSee('name="pharmacy_supplier_id"', false);
         $form->assertSee('si-bill-details-form', false);
         $form->assertDontSee('id="invoice-form"', false);
-        // Company header list comes from the master table, not only from invoice lines.
-        $form->assertSee('/masters/options/companies', false);
-        $form->assertSee('data-list-all-on-focus="1"', false);
-        $form->assertSee('>'.$company->name.'<', false);
-        // Supplier is a typeahead combobox too, and Total Box is a fillable qty field.
-        $form->assertSee('id="invoice-supplier-search"', false);
-        $form->assertSee('name="total_box"', false);
 
         $supplier = PharmacySupplier::query()->create(['name' => 'Bill Details New '.uniqid()]);
         $this->put(route('supplier-invoices.bill-details.update', $invoice), [

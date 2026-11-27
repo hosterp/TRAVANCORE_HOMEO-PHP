@@ -64,24 +64,6 @@ class StockEntryPageTest extends TestCase
         $wizard->assertDontSee('>Edit</a>', false);
     }
 
-    public function test_stock_search_keeps_typed_qty_across_search_rerenders(): void
-    {
-        $user = User::where('email', 'admin@homeo.local')->first()
-            ?? User::factory()->create(['email' => 'admin@homeo.local']);
-
-        $this->actingAs($user);
-
-        // Every search keystroke rebuilds the stock table, so picked quantities are
-        // queued by entry_stock_id and re-applied, otherwise only the last product
-        // of a multi-item pick reaches the invoice.
-        $wizard = $this->get(route('stock.entries.index', ['wizard' => 1]));
-        $wizard->assertOk();
-        $wizard->assertSee('var pendingPicks = {};', false);
-        $wizard->assertSee('rememberPick(inputRow);', false);
-        $wizard->assertSee('restorePickQty();', false);
-        $wizard->assertSee('queuedIds.forEach', false);
-    }
-
     public function test_search_stock_wizard_filters_by_expiry_medicine_checkbox(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()

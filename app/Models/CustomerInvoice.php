@@ -348,14 +348,6 @@ class CustomerInvoice extends Model
         });
     }
 
-    public function isFreshDraft(): bool
-    {
-        return $this->saved_at === null
-            && strtolower((string) $this->state) === 'draft'
-            && strtolower((string) ($this->status ?? 'draft')) === 'draft'
-            && strtolower((string) ($this->payment_state ?? '')) !== 'paid';
-    }
-
     public function displayNumber(): string
     {
         if ($this->invoice_number) {
@@ -405,7 +397,6 @@ class CustomerInvoice extends Model
         'total',
         'payment_mode',
         'status',
-        'saved_at',
         'state',
         'payment_state',
         'is_credit_customer',
@@ -449,7 +440,6 @@ class CustomerInvoice extends Model
     protected $casts = [
         'invoice_date' => 'date',
         'delivery_date' => 'date',
-        'saved_at' => 'datetime',
         'staff_verified_at' => 'datetime',
         'balance' => 'float',
         'total' => 'float',
@@ -518,9 +508,7 @@ class CustomerInvoice extends Model
     public function scopeUnpaidDues(Builder $query): Builder
     {
         return $query
-            ->where('is_holding_invoice', false)
-            ->where('is_packing_invoice', false)
-            ->where('is_quotation_invoice', false)
+            ->salesBills()
             ->where('state', 'posted')
             ->where(function (Builder $inner): void {
                 $inner->where('balance', '>', 0)
@@ -530,6 +518,57 @@ class CustomerInvoice extends Model
             ->where(function (Builder $inner): void {
                 $inner->whereNull('payment_state')
                     ->orWhereNotIn('payment_state', ['paid', 'in_payment', 'reversed']);
+            });
+    }
+
+    /**
+     * Credit bills that still occupy the customer's credit facility.
+     * Cancelled / reversed bills must never consume the limit.
+     */
+    public function scopeCountingTowardCreditLimit(Builder $query): Builder
+    {
+        return $query
+            ->where('payment_mode', 'credit')
+            ->whereNotIn('state', ['cancelled', 'reversed'])
+            ->where(function (Builder $inner): void {
+                $inner->whereNull('status')
+                    ->orWhereNotIn('status', ['cancelled', 'reversed']);
+            })
+            ->where(function (Builder $inner): void {
+                $inner->whereNull('payment_state')
+                    ->orWhereNotIn('payment_state', ['cancelled', 'reversed']);
+            });
+    }
+
+    /**
+     * Draft / holding credit totals that reserve facility before post.
+     */
+    public function scopeOpenCreditCommitments(Builder $query): Builder
+    {
+        return $query
+            ->countingTowardCreditLimit()
+            ->where(function (Builder $inner): void {
+                $inner->whereIn('state', ['draft', 'holding', 'moved_to_holding'])
+                    ->orWhere(function (Builder $status): void {
+                        $status->whereIn('status', ['draft', 'holding', 'moved_to_holding'])
+                            ->whereNotIn('state', ['posted', 'partial', 'paid', 'cancelled', 'reversed']);
+                    });
+            });
+    }
+
+    /**
+     * Posted unpaid credit balances (Used on the customer master).
+     */
+    public function scopePostedUnpaidCredit(Builder $query): Builder
+    {
+        return $query
+            ->countingTowardCreditLimit()
+            ->where('is_holding_invoice', false)
+            ->whereIn('state', ['posted', 'partial'])
+            ->where('balance', '>', 0)
+            ->where(function (Builder $inner): void {
+                $inner->whereNull('payment_state')
+                    ->orWhereNotIn('payment_state', ['paid', 'reversed', 'cancelled']);
             });
     }
 

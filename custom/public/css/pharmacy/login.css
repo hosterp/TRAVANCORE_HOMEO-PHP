@@ -74,7 +74,8 @@ body.o-homeo-login {
     font-size: 0.95rem;
 }
 
-.login-form .form-input {
+.login-form input[type="email"],
+.login-form input[type="password"] {
     width: 100%;
     height: 48px;
     border-radius: 10px;
@@ -87,22 +88,11 @@ body.o-homeo-login {
     font-family: inherit;
 }
 
-.login-form .form-input:hover {
-    border-color: #ddd;
-}
-
-.login-form .form-input:focus {
+.login-form input:focus {
     outline: none;
     border-color: #4facfe;
     box-shadow: 0 0 0 0.2rem rgba(79, 172, 254, 0.18);
     transform: translateY(-1px);
-}
-
-.login-form .form-input:-webkit-autofill,
-.login-form .form-input:-webkit-autofill:hover,
-.login-form .form-input:-webkit-autofill:focus {
-    -webkit-box-shadow: 0 0 0 1000px rgba(255, 255, 255, 0.95) inset;
-    -webkit-text-fill-color: #333;
 }
 
 .login-submit {
@@ -158,21 +148,3 @@ body.o-homeo-login {
         height: 46px;
     }
 }
-
-/* Password show/hide toggle */
-.password-field { position: relative; display: block; width: 100%; }
-.login-form .password-field input { width: 100%; padding-right: 2.6rem; box-sizing: border-box; }
-.password-toggle {
-    position: absolute;
-    right: 0.6rem;
-    top: 50%;
-    transform: translateY(-50%);
-    border: none;
-    background: transparent;
-    color: #64748b;
-    cursor: pointer;
-    padding: 0.25rem 0.4rem;
-    font-size: 1rem;
-    line-height: 1;
-}
-.password-toggle:hover { color: #0f172a; }

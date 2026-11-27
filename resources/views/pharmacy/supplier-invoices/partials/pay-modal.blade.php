@@ -42,18 +42,14 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
             @endif
             <div class="pay-modal-field">
                 <label for="pay-staff-password">Staff Password</label>
-                <div class="password-field">
-                    <input
-                        type="password"
-                        id="pay-staff-password"
-                        class="pay-modal-input"
-                        placeholder="Enter password"
-                        autocomplete="current-password"
-                        data-no-uppercase
-                        data-password-field="1"
-                    >
-                    <button type="button" class="password-toggle" aria-label="Show password" tabindex="-1"><i class="fa fa-eye"></i></button>
-                </div>
+                <input
+                    type="password"
+                    id="pay-staff-password"
+                    class="pay-modal-input"
+                    placeholder="Enter password"
+                    autocomplete="current-password"
+                    data-no-uppercase
+                >
             </div>
             <div class="pay-modal-field">
                 <label for="pay-remarks">Remarks</label>

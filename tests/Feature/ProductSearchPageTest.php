@@ -81,54 +81,6 @@ class ProductSearchPageTest extends TestCase
         $response->assertJsonMissingPath('items');
     }
 
-    public function test_product_search_reports_each_stocks_expiry_state(): void
-    {
-        $user = User::where('email', 'admin@homeo.local')->first()
-            ?? User::factory()->create(['email' => 'admin@homeo.local']);
-        $this->actingAs($user);
-
-        $group = PharmacyGroup::query()->create([
-            'name' => 'PS Expiry Group '.uniqid(),
-            'tax' => 5,
-            'type' => 'mrp',
-        ]);
-        $potency = PharmacyPotency::query()->firstOrCreate(['name' => 'QDS']);
-        $medicine = PharmacyMedicine::query()->create([
-            'name' => 'PS EXPIRY SYRUP '.uniqid(),
-            'pharmacy_group_id' => $group->id,
-            'can_be_sold' => true,
-        ]);
-
-        $bank = function (string $batch, string $expDate) use ($medicine, $potency, $group): EntryStock {
-            return EntryStock::query()->create([
-                'medicine_id' => $medicine->id,
-                'potency_id' => $potency->id,
-                'group_id' => $group->id,
-                'stock' => 10,
-                'item_qty' => 10,
-                'hold_qty' => 0,
-                'mrp' => 50,
-                'unit_price' => 40,
-                'batch' => $batch,
-                'exp_date' => $expDate,
-            ]);
-        };
-
-        $expired = $bank('PS-EXPIRED', now()->subDays(5)->toDateString());
-        $expiringSoon = $bank('PS-SOON', now()->addDays(20)->toDateString());
-        $safe = $bank('PS-SAFE', now()->addDays(400)->toDateString());
-
-        $response = $this->getJson(route('product-search.show', ['medicine_id' => $medicine->id]));
-        $response->assertOk();
-
-        $states = collect($response->json('stocks'))->keyBy('entry_stock_id');
-
-        // Product search shades each row from its bucket, so expired stock stands out.
-        $this->assertSame('expired', $states[$expired->id]['expiry_state']);
-        $this->assertSame('expiring_30', $states[$expiringSoon->id]['expiry_state']);
-        $this->assertSame('safe', $states[$safe->id]['expiry_state']);
-    }
-
     public function test_product_search_requires_medicine_id(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()

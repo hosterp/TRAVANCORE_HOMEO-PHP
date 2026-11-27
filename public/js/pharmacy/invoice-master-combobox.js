@@ -145,20 +145,6 @@
         return opt;
     }
 
-    /**
-     * Classes that identify a line master. `js-line-required` is a validation marker,
-     * not a master identity — treating it as one clones a new medicine into every
-     * required line field (potency / company / pack / group).
-     */
-    var LINE_MASTER_CLASSES = [
-        'js-line-medicine',
-        'js-line-potency',
-        'js-line-company',
-        'js-line-packing',
-        'js-line-group',
-        'js-line-rack',
-    ];
-
     function propagateOption(selectClass, id, name, extraAttrs) {
         document.querySelectorAll('select.' + selectClass).forEach(function (select) {
             ensureOption(select, id, name, extraAttrs);
@@ -245,7 +231,6 @@
         if (!list || !search || list.hidden) {
             return;
         }
-        var keepInWrap = wrap && wrap._masterKeepInWrap;
         var rect = search.getBoundingClientRect();
         var viewportPad = 8;
         var gap = 2;
@@ -267,11 +252,9 @@
             Math.max(viewportPad, window.innerWidth - width - viewportPad)
         );
 
-        if (!keepInWrap) {
-            // Portal to <body> so header-table stacking (Doctor row, etc.) cannot paint through the list.
-            if (list.parentNode !== document.body) {
-                document.body.appendChild(list);
-            }
+        // Portal to <body> so header-table stacking (Doctor row, etc.) cannot paint through the list.
+        if (list.parentNode !== document.body) {
+            document.body.appendChild(list);
         }
 
         list.classList.add('is-fixed-placement');
@@ -292,9 +275,7 @@
         clearSuggestionPlacement(list);
         list.hidden = true;
         list.innerHTML = '';
-        if (wrap && !wrap._masterKeepInWrap) {
-            restoreSuggestionsList(wrap, list);
-        }
+        restoreSuggestionsList(wrap, list);
         wrap._masterFiltered = [];
         wrap._masterActiveIndex = -1;
         if (search) {
@@ -812,7 +793,7 @@
 
         var selectClass = '';
         Array.prototype.forEach.call(select.classList, function (cls) {
-            if (selectClass === '' && (cls === 'js-invoice-supplier' || LINE_MASTER_CLASSES.indexOf(cls) !== -1)) {
+            if (cls.indexOf('js-line-') === 0 || cls === 'js-invoice-supplier') {
                 selectClass = cls;
             }
         });
@@ -847,7 +828,7 @@
             });
     }
 
-    function bindWrap(wrap, keepSuggestionsInWrap) {
+    function bindWrap(wrap) {
         if (!wrap || wrap.dataset.masterComboboxBound === '1') {
             syncSearchFromSelect(wrap);
             return;
@@ -864,9 +845,6 @@
             return;
         }
         wrap._masterSuggestionsList = list;
-        if (keepSuggestionsInWrap) {
-            wrap._masterKeepInWrap = true;
-        }
 
         syncSearchFromSelect(wrap);
 
@@ -879,12 +857,6 @@
         });
 
         search.addEventListener('focus', function () {
-            // Type-to-open masters (e.g. Responsible) stay quiet until the user types,
-            // so focus arriving from Enter/Tab does not pop the option list.
-            if (wrap.getAttribute('data-open-on-type-only') === '1') {
-                refreshOptionsFromUrl(wrap, false);
-                return;
-            }
             var show = function () {
                 var typed = String(search.value || '').trim();
                 if (typed || wrap.getAttribute('data-list-all-on-focus') === '1') {
@@ -1029,25 +1001,8 @@
                 }
                 // While filtering with an open list and a query that is not yet the
                 // selected label, do not auto-commit — that steals focus mid-type.
-                // Opt-in masters (data-close-on-blur) instead close the list on blur.
-                // If focus has already moved to another field, still close the list
-                // instead of leaving it open after blur.
-                var focusLeftWrap = !wrap.contains(document.activeElement)
-                    && document.activeElement !== search;
-                if (
-                    wrap.getAttribute('data-close-on-blur') !== '1'
-                    && listWasOpen
-                    && pendingTyped
-                    && pendingTyped !== selectedLabel
-                    && !focusLeftWrap
-                ) {
+                if (listWasOpen && pendingTyped && pendingTyped !== selectedLabel) {
                     return;
-                }
-                if (focusLeftWrap && list) {
-                    hideSuggestions(wrap);
-                    if (wrap.getAttribute('data-close-on-blur') !== '1') {
-                        return;
-                    }
                 }
                 resolveInput(wrap, { preferMatch: true, allowCreate: false, advance: false });
             }, 150);
@@ -1096,11 +1051,9 @@
         });
     }
 
-    function bindAll(root, keepSuggestionsInWrap) {
+    function bindAll(root) {
         root = root || document;
-        root.querySelectorAll('.invoice-master-combobox').forEach(function (w) {
-            bindWrap(w, keepSuggestionsInWrap);
-        });
+        root.querySelectorAll('.invoice-master-combobox').forEach(bindWrap);
     }
 
     function repositionOpenSuggestions() {

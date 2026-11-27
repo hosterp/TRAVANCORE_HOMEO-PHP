@@ -282,7 +282,7 @@ class SalesReportController extends Controller
             ->where('is_quotation_invoice', false)
             ->where('is_credit_note', false)
             ->where('is_debit_note', false)
-            ->whereNotIn('state', ['cancelled', 'draft'])
+            ->where('state', '!=', 'cancelled')
             ->when(filled($filters['date_from']), fn ($q) => $q->whereDate('invoice_date', '>=', $filters['date_from']))
             ->when(filled($filters['date_to']), fn ($q) => $q->whereDate('invoice_date', '<=', $filters['date_to']))
             ->when(filled($filters['pharmacy_customer_id']), fn ($q) => $q->where('pharmacy_customer_id', $filters['pharmacy_customer_id']))

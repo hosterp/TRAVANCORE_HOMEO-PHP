@@ -480,6 +480,8 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
 
         $response = $this->get(route('customer-invoices.print', ['customer_invoice' => $invoice, 'html' => 1]));
         $response->assertOk();
+        $response->assertSee('Doctor');
+        $response->assertSee('DR HARIKRISHNAN');
         // Odd tax cents must still split so CGST + SGST equals tax with no 0.01 drift on totals.
         $response->assertSee('>0.03</td>', false);
         $response->assertSee('>0.02</td>', false);

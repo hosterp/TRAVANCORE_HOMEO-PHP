@@ -3,7 +3,6 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Pharmacy Management') — HOMEO</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -74,7 +73,7 @@
                 <a href="{{ route('supplier-invoices.index') }}">Supplier Invoices</a>
                 <a href="{{ route('supplier-invoices.bill-details') }}">Supplier Bill Details</a>
                 <a href="{{ route('purchase-orders.index') }}">Purchase Order</a>
-                {{-- <a href="{{ route('masters.suppliers.index') }}">Suppliers</a> --}}
+                <a href="{{ route('masters.suppliers.index') }}">Suppliers</a>
             </div>
         </details>
 
@@ -109,14 +108,11 @@
                 <a href="{{ route('stock.transfers.index') }}">Rack Stock Transfer</a>
                 <a href="{{ route('stock.stock-ins.index') }}">Stock In</a>
                 <a href="{{ route('stock.medicine-details') }}">Medicine Stock Details</a>
-                <a href="{{ route('stock.transfers.create') }}">Medicine Location Transfer</a>
-                <a href="{{ route('stock.transfers.create', ['mode' => 'full']) }}">Full Stock Transfer</a>
-                <a href="{{ route('stock.transfers.create', ['mode' => 'partial']) }}">Partial Stock Transfer</a>
+                <a href="{{ route('stock.transfers.create', ['mode' => 'office']) }}">Medicine Location Transfer</a>
                 <hr class="nav-menu-sep" role="separator">
                 <a href="{{ route('stock.purchase-sales') }}">Purchase &amp; Sales Details</a>
                 <a href="{{ route('stock.create-order') }}">Create Order</a>
                 <a href="{{ route('stock.search') }}">Stock Search</a>
-                <a href="{{ route('masters.medicines.index') }}">Product/Medicine</a>
             </div>
         </details>
 
@@ -237,7 +233,6 @@
 </main>
 </div>
 <script src="{{ asset('js/pharmacy/force-uppercase.js') }}?v={{ @filemtime(public_path('js/pharmacy/force-uppercase.js')) ?: time() }}" defer></script>
-<script src="{{ asset('js/pharmacy/password-toggle.js') }}?v={{ @filemtime(public_path('js/pharmacy/password-toggle.js')) ?: time() }}" defer></script>
 <script src="{{ asset('js/pharmacy/searchable-select.js') }}?v={{ @filemtime(public_path('js/pharmacy/searchable-select.js')) ?: time() }}" defer></script>
 <script src="{{ asset('js/pharmacy/dropdown-carets.js') }}?v={{ @filemtime(public_path('js/pharmacy/dropdown-carets.js')) ?: time() }}" defer></script>
 <script>
@@ -431,23 +426,26 @@
         }
 
         if (e.key === 'F2') {
-            // F2 opens a new Customer Invoice in a new tab.
+            // F2 opens a new Customer Invoice in the same tab.
             e.preventDefault();
-            window.open(customerInvoiceCreateUrl, '_blank', 'noopener');
+            allowUnload = true;
+            window.location.assign(customerInvoiceCreateUrl);
             return;
         }
 
         if (e.key === 'F5') {
-            // F5 opens a new Packing Slip in a new tab (overrides browser refresh).
+            // F5 opens a new Packing Slip in the same tab (overrides browser refresh).
             e.preventDefault();
-            window.open(packingSlipCreateUrl, '_blank', 'noopener');
+            allowUnload = true;
+            window.location.assign(packingSlipCreateUrl);
             return;
         }
 
         if (e.key === 'F6') {
-            // F6 opens a new Holding Invoice in a new tab.
+            // F6 opens a new Holding Invoice in the same tab.
             e.preventDefault();
-            window.open(holdingInvoiceCreateUrl, '_blank', 'noopener');
+            allowUnload = true;
+            window.location.assign(holdingInvoiceCreateUrl);
         }
     });
 })();

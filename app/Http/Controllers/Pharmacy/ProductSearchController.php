@@ -151,8 +151,6 @@ class ProductSearchController extends Controller
             'mfg' => $stock->mfd_date ?: '',
             'exp' => optional($stock->exp_date)->format('Y-m-d'),
             'expiry' => optional($stock->exp_date)->format('d/m/Y'),
-            // Drives the row shade in the product search grid.
-            'expiry_state' => $stock->expiry_color_state ?: $stock->computeExpiryColorState(),
             'mrp' => $mrp,
             'srate' => $srate,
             'stock' => $stock->availableQty(),

@@ -1,15 +1,16 @@
 @extends('layouts.pharmacy')
 
-@section('title', ($editing ?? false) ? 'Edit '.$transfer->name : 'New Stock Transfer')
+@section('title', ($editing ?? false) ? 'Edit '.$transfer->name : (($transferMode ?? request('mode')) === 'rack' ? 'Rack Stock Transfer' : 'Medicine Location Transfer'))
 
 @section('content')
 @php
     $editing = (bool) ($editing ?? false);
     $fromOfficeKey = $fromOfficeKey ?? ($transfer->from_office_key ?? 'main');
-    $toOfficeKey = $toOfficeKey ?? ($transfer->to_office_key ?? $fromOfficeKey);
+    $toOfficeKey = $toOfficeKey ?? ($transfer->to_office_key ?? '');
     $offices = $offices ?? collect();
     $transferTargets = $transferTargets ?? collect();
     $targetRacks = $targetRacks ?? collect();
+    $transferMode = $transferMode ?? ($fromOfficeKey !== $toOfficeKey ? 'office' : 'rack');
     $fromRack = $racks->firstWhere('id', (int) $fromRackId);
     $selectedLineIds = $editing
         ? $transfer->lines->pluck('entry_stock_id')->map(fn ($id) => (int) $id)->all()
@@ -18,16 +19,16 @@
         ? $transfer->lines->mapWithKeys(fn ($line) => [(int) $line->entry_stock_id => (float) $line->transfer_qty])->all()
         : [];
     $state = $editing ? $transfer->normalizedState() : 'draft';
-    $crossOffice = $fromOfficeKey !== $toOfficeKey;
+    $crossOffice = $transferMode === 'office' && $toOfficeKey !== '' && $fromOfficeKey !== $toOfficeKey;
 @endphp
 <div class="list-page stock-page stock-transfer-page">
     <div class="list-page-header">
         <div>
-            <h1 class="list-page-title">{{ $editing ? $transfer->name : 'Medicine Location Transfer' }}</h1>
-            <p class="list-page-subtitle">From office / DB → target office / DB · Draft → Ready → Done</p>
+            <h1 class="list-page-title">{{ $editing ? $transfer->name : ($transferMode === 'rack' ? 'Rack Stock Transfer' : 'Medicine Location Transfer') }}</h1>
+            <p class="list-page-subtitle">{{ $transferMode === 'rack' ? 'Move stock between racks in the same office' : 'Move stock from one office database to another' }} · Draft → Ready → Done</p>
         </div>
         <div class="header-actions cci-actions">
-            <a class="btn-primary" href="{{ route('stock.transfers.create') }}">New</a>
+            <a class="btn-primary" href="{{ route('stock.transfers.create', ['mode' => $transferMode]) }}">New</a>
             <a class="btn-ghost" href="{{ route('stock.transfers.index') }}">Back</a>
             @if ($editing)
                 <a class="btn-ghost" href="{{ route('stock.transfers.show', $transfer) }}">Open</a>
@@ -48,6 +49,7 @@
 
     @unless ($editing)
         <form method="get" class="toolbar stock-transfer-rack-bar" action="{{ route('stock.transfers.create') }}">
+            <input type="hidden" name="mode" value="{{ $transferMode }}">
             <label>From Location
                 <select name="from_office_key" class="odoo-input" onchange="this.form.submit()" required>
                     @foreach ($offices as $office)
@@ -56,17 +58,20 @@
                 </select>
             </label>
             <label>To Location
-                <select name="to_office_key" class="odoo-input" onchange="this.form.submit()">
-                    <option value="{{ $fromOfficeKey }}">Same office (rack transfer)</option>
-                    @forelse ($transferTargets as $office)
-                        <option value="{{ $office['key'] }}" @selected((string) $toOfficeKey === (string) $office['key'])>{{ $office['name'] }} — target database</option>
-                    @empty
-                        <option value="" disabled>Configure OFFICE_BRANCH_DB_DATABASE for another office DB</option>
-                    @endforelse
-                </select>
+                @if ($transferMode === 'office')
+                    <select name="to_office_key" class="odoo-input" onchange="this.form.submit()" required @disabled($transferTargets->isEmpty())>
+                        @forelse ($transferTargets as $office)
+                            <option value="{{ $office['key'] }}" @selected((string) $toOfficeKey === (string) $office['key'])>{{ $office['name'] }} — target database</option>
+                        @empty
+                            <option value="" selected disabled>No other office is configured</option>
+                        @endforelse
+                    </select>
+                @else
+                    <input class="odoo-input" type="text" value="Same office (rack transfer)" readonly>
+                @endif
             </label>
             <label>From Rack
-                <select name="from_rack_id" class="odoo-input" onchange="this.form.submit()" required>
+                <select name="from_rack_id" class="odoo-input" onchange="this.form.submit()" @disabled($transferMode === 'office' && ! $crossOffice) required>
                     <option value="">Select</option>
                     @foreach ($racks as $r)
                         <option value="{{ $r->id }}" @selected((string) $fromRackId === (string) $r->id)>{{ $r->name }}</option>
@@ -74,14 +79,20 @@
                 </select>
             </label>
         </form>
+        @if ($transferMode === 'office' && $transferTargets->isEmpty())
+            <div class="flash flash-error" role="status">
+                Configure another office database before transferring stock between offices. Use Rack Stock Transfer for same-office rack moves.
+            </div>
+        @endif
     @endunless
 
-    @if ($fromRackId)
+    @if ($fromRackId && ($transferMode === 'rack' || $crossOffice))
         <form method="post" action="{{ $editing ? route('stock.transfers.update', $transfer) : route('stock.transfers.store') }}" id="stock-transfer-form">
             @csrf
             @if ($editing)
                 @method('PUT')
             @endif
+            <input type="hidden" name="transfer_mode" value="{{ $transferMode }}">
             <input type="hidden" name="from_rack_id" value="{{ $fromRackId }}">
             <input type="hidden" name="from_office_key" value="{{ $fromOfficeKey }}">
             <input type="hidden" name="to_office_key" value="{{ $toOfficeKey }}">

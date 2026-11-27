@@ -90,18 +90,12 @@
     @if ($invoice->exists && $invoice->state !== 'posted')
         <form method="post" action="{{ route('invoices.customer.hold', $invoice) }}" class="toolbar" style="margin-top:1rem">
             @csrf
-            <div class="password-field password-field-inline">
-                <input type="password" name="staff_password" placeholder="Staff password" required data-password-field="1">
-                <button type="button" class="password-toggle" aria-label="Show password" tabindex="-1"><i class="fa fa-eye"></i></button>
-            </div>
+            <input type="password" name="staff_password" placeholder="Staff password" required>
             <button type="submit">Hold Bill</button>
         </form>
         <form method="post" action="{{ route('invoices.customer.verify', $invoice) }}" class="toolbar">
             @csrf
-            <div class="password-field password-field-inline">
-                <input type="password" name="staff_password" placeholder="Staff password" required data-password-field="1">
-                <button type="button" class="password-toggle" aria-label="Show password" tabindex="-1"><i class="fa fa-eye"></i></button>
-            </div>
+            <input type="password" name="staff_password" placeholder="Staff password" required>
             <button class="btn-primary" type="submit">Verify &amp; Post</button>
         </form>
     @endif

@@ -198,42 +198,46 @@ class CustomerInvoiceController extends Controller
         }
         $lines = $this->validatedLines($request);
         $customerInvoice->loadMissing('lines');
+        if ($customerInvoice->lines->isNotEmpty() && $lines === []) {
+            return redirect()
+                ->route($this->editRouteFor($customerInvoice), $customerInvoice)
+                ->withErrors(['lines' => 'This save did not include any invoice items. The existing items were kept.']);
+        }
+
+        $header = $this->validatedHeader($request);
         $previousAllocations = $this->service->stockAllocationSnapshot($customerInvoice);
         $previousCustomerId = $customerInvoice->pharmacy_customer_id
             ? (int) $customerInvoice->pharmacy_customer_id
             : null;
 
-        $customerInvoice->update($this->validatedHeader($request));
-        $customerInvoice->lines()->delete();
-        $customerInvoice->unsetRelation('lines');
-        $this->syncLines($customerInvoice, $lines);
-
         try {
-            $this->service->recalculate($customerInvoice->fresh('lines'));
-            $this->service->syncCustomerCreditFromInvoice(
-                $customerInvoice->fresh() ?? $customerInvoice,
+            DB::transaction(function () use (
+                $customerInvoice,
+                $header,
+                $lines,
+                $previousAllocations,
                 $previousCustomerId
-            );
-            $this->service->assertCreditLimit($customerInvoice->fresh());
-            // Deleted lines return qty; new/updated lines reduce stock again.
-            $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
-        } catch (ValidationException $e) {
-            $this->service->syncCustomerCreditFromInvoice(
-                $customerInvoice->fresh() ?? $customerInvoice,
-                $previousCustomerId
-            );
+            ): void {
+                $customerInvoice->update($header);
+                $customerInvoice->lines()->delete();
+                $customerInvoice->unsetRelation('lines');
+                $this->syncLines($customerInvoice, $lines);
 
+                $this->service->recalculate($customerInvoice->fresh('lines'));
+                $this->service->syncCustomerCreditFromInvoice(
+                    $customerInvoice->fresh() ?? $customerInvoice,
+                    $previousCustomerId
+                );
+                $this->service->assertCreditLimit($customerInvoice->fresh());
+                // Replacing invoice lines and stock allocations is one atomic edit.
+                $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
+            });
+        } catch (ValidationException $e) {
             return back()->withInput()->withErrors($e->errors());
         } catch (\InvalidArgumentException $e) {
-            $this->service->syncCustomerCreditFromInvoice(
-                $customerInvoice->fresh() ?? $customerInvoice,
-                $previousCustomerId
-            );
-
             return back()->withInput()->withErrors(['credit' => $e->getMessage()]);
         }
 
-        $this->markSaved($customerInvoice);
         $this->rememberWorkTimerState($request, (int) $customerInvoice->id);
 
         // F12 / Pay password submit: save lines first, then register payment and open print.
@@ -407,6 +411,9 @@ class CustomerInvoiceController extends Controller
         $fallback = $this->indexRouteForInvoice($customerInvoice);
 
         $deleted = false;
+        $customerId = $customerInvoice->pharmacy_customer_id
+            ? (int) $customerInvoice->pharmacy_customer_id
+            : null;
         if ($this->isDiscardableDraft($customerInvoice)) {
             $deleted = DB::transaction(function () use ($customerInvoice): bool {
                 // Give reserved qty back before the draft row disappears.
@@ -417,6 +424,10 @@ class CustomerInvoiceController extends Controller
 
                 return (bool) $customerInvoice->delete();
             });
+        }
+
+        if ($deleted && $customerId) {
+            PharmacyCustomer::query()->find($customerId)?->syncCreditCountersFromInvoices();
         }
 
         if ($request->expectsJson()) {
@@ -431,25 +442,14 @@ class CustomerInvoiceController extends Controller
     }
 
     /**
-     * Mark a document as saved only from the explicit Save controller action.
-     * create(), numbering and internal recalculation must never set this.
-     */
-    protected function markSaved(CustomerInvoice $invoice): void
-    {
-        if ($invoice->saved_at === null) {
-            $invoice->forceFill(['saved_at' => now()])->saveQuietly();
-        }
-    }
-
-    /**
      * Drafts can be thrown away from the save/discard prompt even after a customer
      * or products were added; anything already posted, paid or moved is kept.
      */
     protected function isDiscardableDraft(CustomerInvoice $invoice): bool
     {
-        // saved_at is the reliable marker: null only for the fresh create()
-        // shell. Once the document has been saved it keeps its data on Discard.
-        return $invoice->isFreshDraft();
+        return strtolower((string) $invoice->state) === 'draft'
+            && strtolower((string) ($invoice->status ?? 'draft')) === 'draft'
+            && strtolower((string) ($invoice->payment_state ?? '')) !== 'paid';
     }
 
     /**
@@ -548,10 +548,10 @@ class CustomerInvoiceController extends Controller
                 ->with('print_after_pay_id', $paid->id);
         }
 
-        // Stay on the paid bill (read-only) with its print overlay. Cancelling the
-        // overlay returns to this invoice instead of opening a fresh draft bill.
+        // New invoice form + print overlay of the paid bill (same as supplier pay).
+        // Closing browser print preview closes the overlay HTML; Cancel does too.
         return redirect()
-            ->route($this->editRouteFor($paid), $paid)
+            ->route($this->createRouteFor($paid))
             ->with('status', 'Payment registered.')
             ->with('print_after_pay_id', $paid->id);
     }
@@ -586,6 +586,8 @@ class CustomerInvoiceController extends Controller
                 ->with(['lines' => fn ($query) => $query->where('customer_invoice_id', $customerInvoice->id)])
                 ->find((int) request('partner_payment'));
 
+            // Only trust a payment that actually allocates this bill; a hand-edited
+            // ?partner_payment from another invoice must not print foreign amounts.
             $paidLine = $printPayment?->lines->first();
 
             if ($paidLine) {
@@ -861,26 +863,18 @@ class CustomerInvoiceController extends Controller
                 ->orderByDesc('id')
                 ->limit(100)
                 ->get(['id', 'medicine_id', 'rack_id', 'batch', 'stock', 'hold_qty', 'mrp', 'exp_date']),
-            'holdBills' => CustomerInvoice::query()
-                ->with(['customer:id,name'])
-                ->where('is_holding_invoice', true)
-                ->orderByDesc('id')
-                ->limit(50)
-                ->get(['id', 'invoice_number', 'sequence_name', 'invoice_date', 'pharmacy_customer_id']),
             'packingSlips' => CustomerInvoice::query()
-                ->with(['customer:id,name'])
                 ->where('is_packing_invoice', true)
                 ->orderByDesc('id')
                 ->limit(50)
-                ->get(['id', 'invoice_number', 'sequence_name', 'invoice_date', 'pharmacy_customer_id']),
+                ->get(['id', 'invoice_number', 'sequence_name']),
             'lookupInvoices' => CustomerInvoice::query()
-                ->with(['customer:id,name'])
                 ->where('is_holding_invoice', false)
                 ->where('is_packing_invoice', false)
                 ->where('is_quotation_invoice', false)
                 ->orderByDesc('id')
                 ->limit(50)
-                ->get(['id', 'invoice_number', 'sequence_name', 'invoice_date', 'pharmacy_customer_id']),
+                ->get(['id', 'invoice_number']),
             'routePrefix' => 'customer-invoices',
             'workTimerState' => $invoice->id
                 ? session('cci_work_timer_'.$invoice->id)
@@ -1362,6 +1356,19 @@ class CustomerInvoiceController extends Controller
             (bool) $invoice->is_quotation_invoice => 'quotations.edit',
             (bool) $invoice->is_b2b_invoice => 'b2b-invoices.edit',
             default => 'customer-invoices.edit',
+        };
+    }
+
+    protected function createRouteFor(CustomerInvoice $invoice): string
+    {
+        return match (true) {
+            (bool) $invoice->is_b2b_invoice => 'b2b-invoices.create',
+            (bool) $invoice->is_credit_note => 'credit-notes.create',
+            (bool) $invoice->is_debit_note => 'debit-notes.create',
+            (bool) $invoice->is_quotation_invoice => 'quotations.create',
+            (bool) $invoice->is_packing_invoice => 'packing-slips.create',
+            (bool) $invoice->is_holding_invoice => 'holding-invoices.create',
+            default => 'customer-invoices.create',
         };
     }
 }

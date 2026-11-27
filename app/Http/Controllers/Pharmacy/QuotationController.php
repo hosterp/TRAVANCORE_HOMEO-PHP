@@ -107,7 +107,6 @@ class QuotationController extends CustomerInvoiceController
         $quotation->unsetRelation('lines');
         $this->syncLines($quotation, $lines);
         $this->service->recalculate($quotation->fresh('lines'));
-        $this->markSaved($quotation);
 
         return redirect()->route('quotations.edit', $quotation)->with('status', 'Quotation saved.');
     }

@@ -82,8 +82,7 @@
         min-height: 30px;
     }
     .si-bill-view-dialog {
-        width: min(1280px, 98vw);
-        height: min(92vh, 940px);
+        width: min(900px, 96vw);
         max-height: calc(100vh - 2rem);
         display: flex;
         flex-direction: column;
@@ -94,19 +93,45 @@
         gap: 0.4rem;
     }
     .si-bill-view-body {
-        flex: 1 1 auto;
-        display: block;
-        overflow: hidden;
-        padding: 0;
-        background: #fff;
+        overflow: auto;
+        max-height: calc(100vh - 6rem);
+        padding: 0.85rem 1rem 1.1rem;
+        background: #f8fafc;
     }
-    .si-bill-view-frame {
-        display: block;
-        width: 100%;
-        height: 100%;
-        border: 0;
-        background: #fff;
+    .si-bill-preview-badge-row {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        margin-bottom: 1rem;
     }
+    .si-bill-details-grid {
+        max-width: none;
+        gap: 1rem 2.5rem;
+    }
+    .si-bill-details-grid .odoo-inline-field {
+        grid-template-columns: 120px 1fr;
+        align-items: start;
+    }
+    .si-bill-details-grid .odoo-field-value {
+        color: #0f172a;
+        font-size: 0.95rem;
+        font-weight: 500;
+        word-break: break-word;
+    }
+    .odoo-status-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.2rem 0.55rem;
+        border-radius: 4px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        background: #714b67;
+        color: #fff;
+    }
+    .odoo-status-paid { background: #16a34a; }
+    .odoo-status-posted { background: #2563eb; }
+    .odoo-status-cancelled { background: #dc2626; }
+    .odoo-status-draft { background: #714b67; }
 </style>
 @endpush
 
@@ -115,7 +140,6 @@
     $backUrl = ! empty($filters['from'])
         ? route('supplier-invoices.edit', $filters['from'])
         : route('supplier-invoices.index');
-    $selectedSupplier = $suppliers->firstWhere('id', (int) ($filters['pharmacy_supplier_id'] ?? 0));
     $crumb = $fromInvoice
         ? ($fromInvoice->displayNumber()
             .($fromInvoice->supplier?->name ? ' - '.$fromInvoice->supplier->name : '')
@@ -144,29 +168,15 @@
         @endif
 
         <div class="si-open-search-field">
-            <label for="open-search-supplier-search">Supplier</label>
-            {{-- Same typeahead as the supplier invoice form: create a supplier inline. --}}
-            <div class="invoice-master-combobox" data-create-url="{{ route('masters.suppliers.quick-store') }}">
-                <select id="open-search-supplier" name="pharmacy_supplier_id" class="invoice-master-select-sr" tabindex="-1" aria-hidden="true">
-                    <option value="">—</option>
-                    @foreach ($suppliers as $supplier)
-                        <option value="{{ $supplier->id }}" @selected((string) ($filters['pharmacy_supplier_id'] ?? '') === (string) $supplier->id)>
-                            {{ $supplier->name }}
-                        </option>
-                    @endforeach
-                </select>
-                <input
-                    type="text"
-                    id="open-search-supplier-search"
-                    class="js-master-combobox-search"
-                    value="{{ $selectedSupplier?->name ?? '' }}"
-                    placeholder="Search Supplier..."
-                    autocomplete="off"
-                    aria-autocomplete="list"
-                    aria-expanded="false"
-                >
-                <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
-            </div>
+            <label for="open-search-supplier">Supplier</label>
+            <select id="open-search-supplier" name="pharmacy_supplier_id">
+                <option value="">—</option>
+                @foreach ($suppliers as $supplier)
+                    <option value="{{ $supplier->id }}" @selected((string) ($filters['pharmacy_supplier_id'] ?? '') === (string) $supplier->id)>
+                        {{ $supplier->name }}
+                    </option>
+                @endforeach
+            </select>
         </div>
 
         <div class="si-open-search-field">
@@ -222,6 +232,7 @@
                             <button
                                 type="button"
                                 class="btn-ghost btn-sm js-open-bill-view"
+                                data-preview-url="{{ route('supplier-invoices.preview', $invoice) }}"
                                 data-edit-url="{{ route('supplier-invoices.edit', $invoice) }}"
                                 data-print-url="{{ route('supplier-invoices.print', $invoice) }}"
                                 data-title="{{ $invoice->displayNumber() }}"
@@ -266,36 +277,23 @@
 @endsection
 
 @push('scripts')
-<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}?v={{ @filemtime(public_path('js/pharmacy/invoice-master-combobox.js')) ?: time() }}"></script>
 <script>
 (function () {
-    if (window.PharmacyInvoiceMasterCombobox) {
-        window.PharmacyInvoiceMasterCombobox.bindAll(document);
-    }
-
     var modal = document.getElementById('si-bill-view-modal');
-    var frame = document.getElementById('si-bill-view-frame');
+    var body = document.getElementById('si-bill-view-body');
     var title = document.getElementById('si-bill-view-title');
     var editLink = document.getElementById('si-bill-view-edit');
     var printLink = document.getElementById('si-bill-view-print');
-    if (!modal || !frame) {
+    if (!modal || !body) {
         return;
     }
 
-    // The wizard shows the real invoice form (wizard layout) so the bill can be
-    // reviewed and edited without leaving Open Search.
-    function wizardUrl(url) {
-        if (!url) {
-            return 'about:blank';
-        }
-        return url + (url.indexOf('?') === -1 ? '?' : '&') + 'wizard=1';
-    }
-
     function openBillView(btn) {
+        var previewUrl = btn.getAttribute('data-preview-url');
         var editUrl = btn.getAttribute('data-edit-url');
         var printUrl = btn.getAttribute('data-print-url');
         var billTitle = btn.getAttribute('data-title') || 'Supplier Invoice';
-        if (!editUrl) {
+        if (!previewUrl) {
             return;
         }
 
@@ -303,7 +301,12 @@
             title.textContent = billTitle;
         }
         if (editLink) {
-            editLink.href = editUrl;
+            if (editUrl) {
+                editLink.href = editUrl;
+                editLink.hidden = false;
+            } else {
+                editLink.hidden = true;
+            }
         }
         if (printLink) {
             if (printUrl) {
@@ -314,17 +317,38 @@
             }
         }
 
-        frame.src = wizardUrl(editUrl);
+        body.innerHTML = '<p class="text-muted">Loading bill…</p>';
         modal.hidden = false;
         modal.setAttribute('aria-hidden', 'false');
         document.body.classList.add('pay-modal-open');
+
+        fetch(previewUrl, {
+            headers: {
+                'Accept': 'text/html',
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+            .then(function (res) {
+                if (!res.ok) {
+                    throw new Error('Could not load bill details.');
+                }
+                return res.text();
+            })
+            .then(function (html) {
+                body.innerHTML = html;
+            })
+            .catch(function (err) {
+                body.innerHTML = '<p class="flash flash-error" style="margin:0">' +
+                    (err && err.message ? err.message : 'Could not load bill details.') +
+                    '</p>';
+            });
     }
 
     function closeBillView() {
         modal.hidden = true;
         modal.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('pay-modal-open');
-        frame.src = 'about:blank';
+        body.innerHTML = '<p class="text-muted" id="si-bill-view-loading">Loading bill…</p>';
     }
 
     document.querySelectorAll('.js-open-bill-view').forEach(function (btn) {

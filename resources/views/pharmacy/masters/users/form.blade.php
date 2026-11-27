@@ -62,10 +62,7 @@
                 </div>
                 <div class="odoo-form-group odoo-inline-field">
                     <label class="odoo-field-label" for="user_password">Login Password</label>
-                    <div class="password-field">
-                        <input id="user_password" class="odoo-input" type="password" name="password" {{ $item->exists ? '' : 'required' }} autocomplete="new-password" minlength="8" data-password-field="1">
-                        <button type="button" class="password-toggle" aria-label="Show password" tabindex="-1"><i class="fa fa-eye"></i></button>
-                    </div>
+                    <input id="user_password" class="odoo-input" type="password" name="password" {{ $item->exists ? '' : 'required' }} autocomplete="new-password" minlength="8">
                     <small class="odoo-field-help">
                         @if($item->exists)
                             Leave blank to keep the current login password. Minimum 8 characters when changing.
@@ -76,17 +73,11 @@
                 </div>
                 <div class="odoo-form-group odoo-inline-field">
                     <label class="odoo-field-label" for="user_password_confirmation">Confirm Login Password</label>
-                    <div class="password-field">
-                        <input id="user_password_confirmation" class="odoo-input" type="password" name="password_confirmation" {{ $item->exists ? '' : 'required' }} autocomplete="new-password" minlength="8" data-password-field="1">
-                        <button type="button" class="password-toggle" aria-label="Show password" tabindex="-1"><i class="fa fa-eye"></i></button>
-                    </div>
+                    <input id="user_password_confirmation" class="odoo-input" type="password" name="password_confirmation" {{ $item->exists ? '' : 'required' }} autocomplete="new-password" minlength="8">
                 </div>
                 <div class="odoo-form-group odoo-inline-field">
                     <label class="odoo-field-label" for="user_staff_password">Staff Password</label>
-                    <div class="password-field">
-                        <input id="user_staff_password" class="odoo-input" type="password" name="staff_password" autocomplete="new-password" data-password-field="1">
-                        <button type="button" class="password-toggle" aria-label="Show password" tabindex="-1"><i class="fa fa-eye"></i></button>
-                    </div>
+                    <input id="user_staff_password" class="odoo-input" type="password" name="staff_password" autocomplete="new-password">
                     <small class="odoo-field-help">Optional bill verification PIN. This is not the login password.</small>
                 </div>
             </div>

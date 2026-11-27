@@ -97,11 +97,7 @@ class PharmacyCustomer extends Model
     {
         return $query->withSum([
             'invoices as open_credit_total' => function ($q): void {
-                $q->where('payment_mode', 'credit')
-                    ->where(function ($inner): void {
-                        $inner->whereIn('state', ['draft', 'holding', 'moved_to_holding'])
-                            ->orWhereIn('status', ['draft', 'holding', 'moved_to_holding']);
-                    });
+                $q->openCreditCommitments();
             },
         ], 'total');
     }
@@ -168,23 +164,14 @@ class PharmacyCustomer extends Model
             }
 
             $exceptAmount = (float) $this->invoices()
+                ->openCreditCommitments()
                 ->whereKey($exceptInvoiceId)
-                ->where('payment_mode', 'credit')
-                ->where(function ($q): void {
-                    $q->whereIn('state', ['draft', 'holding', 'moved_to_holding'])
-                        ->orWhereIn('status', ['draft', 'holding', 'moved_to_holding']);
-                })
                 ->value('total');
 
             return max(0.0, round($total - $exceptAmount, 2));
         }
 
-        $query = $this->invoices()
-            ->where('payment_mode', 'credit')
-            ->where(function ($q): void {
-                $q->whereIn('state', ['draft', 'holding', 'moved_to_holding'])
-                    ->orWhereIn('status', ['draft', 'holding', 'moved_to_holding']);
-            });
+        $query = $this->invoices()->openCreditCommitments();
 
         if ($exceptInvoiceId !== null) {
             $query->whereKeyNot($exceptInvoiceId);
@@ -198,15 +185,7 @@ class PharmacyCustomer extends Model
      */
     public function postedCreditOutstanding(?int $exceptInvoiceId = null): float
     {
-        $query = $this->invoices()
-            ->where('payment_mode', 'credit')
-            ->where('is_holding_invoice', false)
-            ->whereIn('state', ['posted', 'partial'])
-            ->where('balance', '>', 0)
-            ->where(function ($inner): void {
-                $inner->whereNull('payment_state')
-                    ->orWhereNotIn('payment_state', ['paid', 'reversed']);
-            });
+        $query = $this->invoices()->postedUnpaidCredit();
 
         if ($exceptInvoiceId !== null) {
             $query->whereKeyNot($exceptInvoiceId);

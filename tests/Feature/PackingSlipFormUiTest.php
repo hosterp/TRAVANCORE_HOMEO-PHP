@@ -33,12 +33,10 @@ class PackingSlipFormUiTest extends TestCase
         $response->assertOk();
         $response->assertDontSee('Expiry Medicine');
         $response->assertDontSee('id="expiry-medicine"', false);
-        $response->assertSee('id="packing-slip-picker"', false);
-        $response->assertSee('id="packing-customer-invoice-picker"', false);
-        $response->assertSee('data-caption="Select Packing Slip"', false);
-        $response->assertSee('data-caption="Select Customer Invoice"', false);
-        $response->assertDontSee('id="select-packing-slip-search"', false);
-        $response->assertDontSee('id="select-customer-invoice-search"', false);
+        $response->assertSee('Select Packing Slip');
+        $response->assertSee('Select Customer Invoice');
+        $response->assertSee('id="select-packing-slip-search"', false);
+        $response->assertSee('id="select-customer-invoice-search"', false);
         $response->assertDontSee('id="select-packing-slip" class="cci-lookup-select"', false);
         $response->assertDontSee('data-customer-type="credit"', false);
         $response->assertDontSee('data-customer-type="all"', false);
@@ -48,9 +46,7 @@ class PackingSlipFormUiTest extends TestCase
         $response->assertDontSee('Type to filter', false);
         $response->assertDontSee('data-create-url="'.route('masters.responsibles.quick-store').'"', false);
         $response->assertSee('pharmacyConfirmNavigate', false);
-        $response->assertSee('packing-slip-picker', false);
-        // Picking a packing slip or invoice asks save-or-discard before redirecting.
-        $response->assertSee('confirmNavigateToBill(href)', false);
+        $response->assertSee('select-packing-slip-search', false);
         $response->assertSee('js-open-hold-wizard', false);
         $response->assertSee('Product Search');
         $response->assertSee('name="product_search_enabled"', false);

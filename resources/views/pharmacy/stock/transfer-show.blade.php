@@ -25,7 +25,7 @@
             </p>
         </div>
         <div class="header-actions cci-actions">
-            <a class="btn-primary" href="{{ route('stock.transfers.create') }}">New</a>
+            <a class="btn-primary" href="{{ route('stock.transfers.create', ['mode' => $transfer->isCrossOffice() ? 'office' : 'rack']) }}">New</a>
             <a class="btn-ghost" href="{{ route('stock.transfers.index') }}">Back</a>
             @if ($transfer->isEditable())
                 <a class="btn-ghost" href="{{ route('stock.transfers.edit', $transfer) }}">Edit</a>

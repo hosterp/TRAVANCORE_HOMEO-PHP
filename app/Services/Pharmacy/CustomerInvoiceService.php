@@ -389,8 +389,8 @@ class CustomerInvoiceService
             $invoice->balance = 0;
             $invoice->save();
 
-            // Cancelling a bill must always give its credit back: a bill paid with
-            // cash had its payment_mode rewritten, so the credit flag alone misses it.
+            // Always recount Used/Remaining so a cancelled bill immediately
+            // restores the customer's credit facility for the next (rebill) invoice.
             if ($customerId) {
                 $customer = PharmacyCustomer::query()->lockForUpdate()->find($customerId);
                 $customer?->syncCreditCountersFromInvoices();
@@ -493,11 +493,6 @@ class CustomerInvoiceService
             ]);
         }
 
-        // Settling a credit bill with cash/UPI/card rewrites payment_mode, which
-        // takes the bill off the credit facility — remember that it was credit so
-        // the customer's Used/Remaining counters are rebuilt afterwards.
-        $wasCreditInvoice = $invoice->payment_mode === 'credit';
-
         if (in_array($invoice->state, ['draft', 'holding', 'moved_to_holding'], true)) {
             $invoice->payment_mode = $mode;
             $invoice->save();
@@ -531,9 +526,9 @@ class CustomerInvoiceService
             ]);
         }
 
-        return DB::transaction(function () use ($invoice, $payment, $amount, $due, $user, $wasCreditInvoice) {
+        return DB::transaction(function () use ($invoice, $payment, $amount, $due, $user) {
             $mode = (string) ($payment['payment_mode'] ?? $invoice->payment_mode ?: 'cash');
-            $wasCreditOutstanding = $wasCreditInvoice
+            $wasCreditOutstanding = $invoice->payment_mode === 'credit'
                 && in_array((string) $invoice->payment_state, ['not_paid', 'partial', 'partially_paid'], true);
 
             $newBalance = max(0.0, round($due - $amount, 2));

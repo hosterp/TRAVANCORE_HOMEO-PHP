@@ -66,6 +66,7 @@ class ForceUppercaseInput
         'gst_no',
         'hsn',
         'hsn_code',
+        'batch',
         'mfg',
         'exp',
         'mfd_date',

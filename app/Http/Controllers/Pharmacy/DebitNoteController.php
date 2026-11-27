@@ -158,7 +158,6 @@ class DebitNoteController extends CustomerInvoiceController
         $recalculated->update([
             'invoice_amount' => (float) $recalculated->total,
         ]);
-        $this->markSaved($debit_note);
 
         // F12 / Pay password: save debit note, then register payment → Status Paid.
         if ($request->boolean('pay_after_save')) {

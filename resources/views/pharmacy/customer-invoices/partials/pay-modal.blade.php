@@ -37,17 +37,13 @@
         <div class="pay-modal-body">
             <div class="pay-modal-field">
                 <label for="pay-staff-password">Staff Password</label>
-                <div class="password-field">
-                    <input
-                        type="password"
-                        id="pay-staff-password"
-                        class="pay-modal-input"
-                        placeholder="Enter password"
-                        autocomplete="current-password"
-                        data-password-field="1"
-                    >
-                    <button type="button" class="password-toggle" aria-label="Show password" tabindex="-1"><i class="fa fa-eye"></i></button>
-                </div>
+                <input
+                    type="password"
+                    id="pay-staff-password"
+                    class="pay-modal-input"
+                    placeholder="Enter password"
+                    autocomplete="current-password"
+                >
             </div>
             <div class="pay-modal-field">
                 <label for="pay-remarks">Remarks</label>
@@ -174,6 +170,12 @@
         if (typeof window.pharmacyValidateResponsibleForCredit === 'function'
             && ! window.pharmacyValidateResponsibleForCredit()) {
             closePasswordWizard();
+            var responsibleSearch = document.getElementById('invoice-responsible-search');
+            if (responsibleSearch) {
+                window.setTimeout(function () {
+                    responsibleSearch.focus({ preventScroll: true });
+                }, 0);
+            }
             return;
         }
         var password = staffPasswordEl ? String(staffPasswordEl.value || '').trim() : '';

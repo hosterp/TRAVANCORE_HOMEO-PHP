@@ -193,7 +193,7 @@
                     <label class="cpay-check-label">
                         <span>Pay Old Balance</span>
                         <span class="cpay-check">
-                            <input type="checkbox" name="paid_old_balance" id="cpay-paid-old-balance" value="1" @checked(old('paid_old_balance', optional($payment)->paid_old_balance))>
+                            <input type="checkbox" name="paid_old_balance" value="1" @checked(old('paid_old_balance', optional($payment)->paid_old_balance))>
                         </span>
                     </label>
                     <label>
@@ -351,10 +351,10 @@
     const responsibleSearch = document.getElementById('cpay-responsible-search');
     const responsibleOptions = document.getElementById('cpay-responsible-options');
     const oldBalance = document.getElementById('cpay-old-balance');
-    const paidOldBalance = document.getElementById('cpay-paid-old-balance');
     const advanceAmt = document.getElementById('cpay-advance-amt');
     const receivedAmount = document.getElementById('cpay-received-amount');
     const useAdvance = document.getElementById('cpay-use-advance');
+    const payOldBalance = document.querySelector('input[name="paid_old_balance"]');
     const hero = document.getElementById('cpay-hero-amount');
     const body = document.getElementById('cpay-invoices-body');
     const foot = document.getElementById('cpay-invoices-foot');
@@ -362,6 +362,7 @@
     const invoicesUrlTemplate = @json(route('partner-payments.customer-invoices', ['pharmacy_customer' => '__ID__']));
     let invoiceRows = [];
     let advanceAddedToPayment = 0;
+    let autoOldBalancePaymentAmount = null;
 
     const findDatalistOption = (listEl, typed) => {
         if (!listEl) {
@@ -402,25 +403,49 @@
         return Number.isFinite(num) ? num : 0;
     };
 
-    const roundMoney = (value) => Math.round(Number(value || 0) * 100) / 100;
-    let baseOldBalance = 0;
-
-    // Mirrors PaymentAllocationService: an old-balance payment uses
-    // min(received amount, old balance) before any invoice allocation.
-    const syncOldBalanceDisplay = () => {
-        if (!oldBalance) {
+    const clearAutoOldBalancePaymentAmount = () => {
+        if (autoOldBalancePaymentAmount === null || !receivedAmount) {
             return;
         }
-        const appliedToOldBalance = paidOldBalance?.checked
-            ? Math.min(baseOldBalance, parseMoneyInput(receivedAmount?.value))
-            : 0;
-        oldBalance.value = moneyPlain(Math.max(0, roundMoney(baseOldBalance - appliedToOldBalance)));
+        if (Math.abs(parseMoneyInput(receivedAmount.value) - autoOldBalancePaymentAmount) < 0.005) {
+            receivedAmount.value = '';
+        }
+        autoOldBalancePaymentAmount = null;
     };
 
-    const setOldBalanceBase = (amount) => {
-        baseOldBalance = Math.max(0, roundMoney(amount));
-        syncOldBalanceDisplay();
+    const syncOldBalancePaymentAmount = (refreshAutoFilledAmount = false) => {
+        if (!payOldBalance || !receivedAmount || !oldBalance) {
+            return;
+        }
+
+        if (!payOldBalance.checked) {
+            clearAutoOldBalancePaymentAmount();
+            return;
+        }
+
+        if (useAdvance?.checked) {
+            return;
+        }
+
+        const balance = parseMoneyInput(oldBalance.value);
+        const currentAmount = parseMoneyInput(receivedAmount.value);
+        const canRefreshAmount = refreshAutoFilledAmount
+            && autoOldBalancePaymentAmount !== null
+            && Math.abs(currentAmount - autoOldBalancePaymentAmount) < 0.005;
+
+        if (balance > 0 && (currentAmount <= 0 || canRefreshAmount)) {
+            receivedAmount.value = balance.toFixed(2);
+            autoOldBalancePaymentAmount = balance;
+        }
     };
+
+    payOldBalance?.addEventListener('change', () => syncOldBalancePaymentAmount());
+    receivedAmount?.addEventListener('input', () => {
+        if (autoOldBalancePaymentAmount !== null
+            && Math.abs(parseMoneyInput(receivedAmount.value) - autoOldBalancePaymentAmount) >= 0.005) {
+            autoOldBalancePaymentAmount = null;
+        }
+    });
 
     const syncUseAdvanceIntoPaymentAmount = () => {
         if (!receivedAmount || !advanceAmt || !useAdvance) {
@@ -436,7 +461,6 @@
             advanceAddedToPayment = advance;
             const next = Math.round((current + advance) * 100) / 100;
             receivedAmount.value = next > 0 ? next.toFixed(2) : '';
-            syncOldBalanceDisplay();
             return;
         }
 
@@ -445,7 +469,6 @@
             receivedAmount.value = next > 0 ? next.toFixed(2) : '';
             advanceAddedToPayment = 0;
         }
-        syncOldBalanceDisplay();
     };
 
     const setAdvanceAmtDisplay = (amount) => {
@@ -514,14 +537,15 @@
         const selected = syncCustomerFromSearch();
         const optionOld = selected ? Number(selected.getAttribute('data-old-balance') || 0) : 0;
         const optionAdvance = selected ? Number(selected.getAttribute('data-advance-amount') || 0) : 0;
-        setOldBalanceBase(optionOld);
+        if (oldBalance) oldBalance.value = moneyPlain(optionOld);
         setAdvanceAmtDisplay(optionAdvance);
     };
 
     const loadCustomerInvoices = async (customerId) => {
         if (!customerId) {
             invoiceRows = [];
-            setOldBalanceBase(0);
+            clearAutoOldBalancePaymentAmount();
+            if (oldBalance) oldBalance.value = '0.00';
             setAdvanceAmtDisplay(0);
             renderEmpty('Select a customer to list open credit bills.');
             return;
@@ -537,8 +561,9 @@
                 throw new Error('Failed to load invoices');
             }
             const data = await response.json();
-            setOldBalanceBase(data.old_balance);
+            if (oldBalance) oldBalance.value = moneyPlain(data.old_balance);
             setAdvanceAmtDisplay(data.advance_amt);
+            syncOldBalancePaymentAmount(true);
             invoiceRows = Array.isArray(data.invoices) ? data.invoices : [];
             renderInvoices(invoiceRows);
         } catch (error) {
@@ -577,15 +602,16 @@
         }
     }
 
-    if (paidOldBalance) {
-        paidOldBalance.addEventListener('change', syncOldBalanceDisplay);
-    }
-    if (receivedAmount) {
-        receivedAmount.addEventListener('input', syncOldBalanceDisplay);
-    }
-
     if (useAdvance) {
-        useAdvance.addEventListener('change', syncUseAdvanceIntoPaymentAmount);
+        useAdvance.addEventListener('change', () => {
+            if (useAdvance.checked) {
+                autoOldBalancePaymentAmount = null;
+            }
+            syncUseAdvanceIntoPaymentAmount();
+            if (!useAdvance.checked) {
+                syncOldBalancePaymentAmount();
+            }
+        });
         if (useAdvance.checked) {
             syncUseAdvanceIntoPaymentAmount();
         }
@@ -635,7 +661,7 @@
     const mainForm = document.getElementById('cpay-main-form');
     const passwordWizard = document.getElementById('cpay-form-password-wizard');
     const passwordForm = document.getElementById('cpay-form-password-form');
-    const passwordInput = passwordWizard ? (passwordWizard.querySelector('input[data-password-field]') || passwordWizard.querySelector('input[type="password"]')) : null;
+    const passwordInput = passwordWizard ? passwordWizard.querySelector('input[type="password"]') : null;
     const afterActionInput = document.getElementById('cpay-after-action');
     const staffPasswordHidden = document.getElementById('cpay-staff-password');
 
@@ -722,7 +748,7 @@
             el.addEventListener('click', function () {
                 wizard.hidden = false;
                 wizard.setAttribute('aria-hidden', 'false');
-                var input = wizard.querySelector('input[data-password-field]') || wizard.querySelector('input[type="password"]');
+                var input = wizard.querySelector('input[type="password"]');
                 if (input) { input.value = ''; input.focus(); }
             });
         });

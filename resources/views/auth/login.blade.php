@@ -8,7 +8,6 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('css/pharmacy/login.css') }}">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
 </head>
 <body class="o-homeo-login">
 <div class="login-shell">
@@ -37,7 +36,6 @@
                 <input
                     id="email"
                     type="email"
-                    class="form-input"
                     name="email"
                     value="{{ old('email') }}"
                     placeholder="Email"
@@ -46,26 +44,20 @@
                     autocomplete="username"
                 >
             </div>
-            <div class="field password-field-wrap">
+            <div class="field">
                 <label for="password">Password</label>
-                <div class="password-field">
-                    <input
-                        id="password"
-                        type="password"
-                        class="form-input"
-                        name="password"
-                        placeholder="Password"
-                        required
-                        autocomplete="current-password"
-                        data-password-field="1"
-                    >
-                    <button type="button" class="password-toggle" aria-label="Show password" tabindex="-1"><i class="fa fa-eye"></i></button>
-                </div>
+                <input
+                    id="password"
+                    type="password"
+                    name="password"
+                    placeholder="Password"
+                    required
+                    autocomplete="current-password"
+                >
             </div>
             <button type="submit" class="login-submit">Log in</button>
         </form>
     </div>
 </div>
-<script src="{{ asset('js/pharmacy/password-toggle.js') }}?v={{ @filemtime(public_path('js/pharmacy/password-toggle.js')) ?: time() }}" defer></script>
 </body>
 </html>

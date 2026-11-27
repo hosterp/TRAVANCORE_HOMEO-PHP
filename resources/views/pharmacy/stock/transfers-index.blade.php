@@ -1,16 +1,16 @@
 @extends('layouts.pharmacy')
 
-@section('title', 'Stock Transfers')
+@section('title', 'Rack Stock Transfers')
 
 @section('content')
 @php $rows = $items ?? $transfers ?? collect(); @endphp
 <div class="list-page stock-page">
     <div class="list-page-header">
         <div>
-            <h1 class="list-page-title">Medicine Location Transfers</h1>
-            <p class="list-page-subtitle">Odoo-style rack transfers · Draft → Ready → Done</p>
+            <h1 class="list-page-title">Rack Stock Transfers</h1>
+            <p class="list-page-subtitle">Move stock between racks in the same office · Draft → Ready → Done</p>
         </div>
-        <a class="btn-new" href="{{ route('stock.transfers.create') }}"><i class="fa fa-plus"></i> New Transfer</a>
+        <a class="btn-new" href="{{ route('stock.transfers.create', ['mode' => 'rack']) }}"><i class="fa fa-plus"></i> New Rack Transfer</a>
     </div>
 
     @if (session('status') || session('success'))

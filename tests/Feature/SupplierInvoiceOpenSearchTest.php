@@ -85,10 +85,8 @@ class SupplierInvoiceOpenSearchTest extends TestCase
         $response->assertSee(number_format((float) $match->fresh()->total, 2), false);
         $response->assertSee('View Invoice');
         $response->assertSee('js-open-bill-view', false);
-        // View Invoice opens the invoice form in the wizard overlay, not a preview.
-        $response->assertSee(route('supplier-invoices.edit', $match), false);
+        $response->assertSee(route('supplier-invoices.preview', $match), false);
         $response->assertSee('si-bill-view-modal', false);
-        $response->assertSee('si-bill-view-frame', false);
         $response->assertSee('Add All Invoice Line');
         $response->assertDontSee('Choose filters and click Get Invoice Details.');
     }
@@ -246,101 +244,5 @@ class SupplierInvoiceOpenSearchTest extends TestCase
         $edit->assertOk();
         $edit->assertSee($medicine->name);
         $edit->assertSee('SRC-1');
-    }
-
-    public function test_open_search_defaults_supplier_from_the_current_invoice_form(): void
-    {
-        $user = User::where('email', 'admin@homeo.local')->first()
-            ?? User::factory()->create(['email' => 'admin@homeo.local']);
-
-        $this->actingAs($user);
-
-        $supplier = PharmacySupplier::query()->create(['name' => 'Default Supplier '.uniqid()]);
-
-        $invoice = SupplierInvoice::query()->create([
-            'pharmacy_supplier_id' => $supplier->id,
-            'invoice_date' => now()->toDateString(),
-            'state' => 'draft',
-        ]);
-
-        // Arriving from the form without a supplier param must pre-select its supplier.
-        $response = $this->get(route('supplier-invoices.open-search', ['from' => $invoice->id]));
-
-        $response->assertOk();
-        $response->assertSee('invoice-master-combobox', false);
-        $response->assertSee('js-master-combobox-search', false);
-        $response->assertSee('value="'.$supplier->name.'"', false);
-        $response->assertSee('value="'.$supplier->id.'"', false);
-    }
-
-    public function test_form_open_search_link_carries_the_selected_supplier(): void
-    {
-        $user = User::where('email', 'admin@homeo.local')->first()
-            ?? User::factory()->create(['email' => 'admin@homeo.local']);
-
-        $this->actingAs($user);
-
-        $supplier = PharmacySupplier::query()->create(['name' => 'Link Supplier '.uniqid()]);
-
-        $invoice = SupplierInvoice::query()->create([
-            'pharmacy_supplier_id' => $supplier->id,
-            'invoice_date' => now()->toDateString(),
-            'state' => 'draft',
-        ]);
-
-        $response = $this->get(route('supplier-invoices.edit', $invoice));
-
-        $response->assertOk();
-        $response->assertSee('si-open-search-link', false);
-        $response->assertSee('pharmacy_supplier_id='.$supplier->id, false);
-    }
-
-    public function test_add_all_invoice_line_copies_expiry_date(): void
-    {
-        $user = User::where('email', 'admin@homeo.local')->first()
-            ?? User::factory()->create(['email' => 'admin@homeo.local']);
-
-        $this->actingAs($user);
-
-        $supplierId = PharmacySupplier::query()->value('id')
-            ?? PharmacySupplier::query()->create(['name' => 'Expiry Supplier '.uniqid()])->id;
-
-        $source = SupplierInvoice::query()->create([
-            'pharmacy_supplier_id' => $supplierId,
-            'invoice_date' => now()->toDateString(),
-            'state' => 'posted',
-            'total' => 105,
-        ]);
-        SupplierInvoiceLine::query()->create([
-            'supplier_invoice_id' => $source->id,
-            'batch' => 'EXP-1',
-            'mfd' => '01/2029',
-            'exp' => '2029-12-31',
-            'received_qty' => 5,
-            'qty' => 5,
-            'mrp' => 100,
-            'u_price' => 100,
-            'tax_percent' => 5,
-            'grand_total' => 525,
-            'line_uid' => (string) Str::uuid(),
-        ]);
-
-        $draft = SupplierInvoice::query()->create([
-            'pharmacy_supplier_id' => $supplierId,
-            'invoice_date' => now()->toDateString(),
-            'state' => 'draft',
-        ]);
-
-        $this->post(route('supplier-invoices.add-lines-from', [
-            'supplier_invoice' => $draft,
-            'source' => $source,
-        ]))->assertRedirect(route('supplier-invoices.edit', $draft))->assertSessionHasNoErrors();
-
-        $draft->refresh()->load('lines');
-
-        $this->assertCount(1, $draft->lines);
-        $this->assertSame('EXP-1', $draft->lines->first()->batch);
-        $this->assertSame('2029-12-31', $draft->lines->first()->exp->toDateString());
-        $this->assertSame('01/2029', $draft->lines->first()->mfd);
     }
 }

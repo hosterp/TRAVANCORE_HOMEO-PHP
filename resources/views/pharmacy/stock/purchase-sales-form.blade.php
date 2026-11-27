@@ -102,6 +102,89 @@
         width: 100%;
         box-sizing: border-box;
     }
+    .psd-supplier-picker {
+        position: relative;
+        min-width: 0;
+    }
+    .psd-supplier-picker input {
+        padding-right: 2.15rem;
+        border-color: #86cda5;
+        box-shadow: 0 0 0 2px rgb(34 197 94 / 8%);
+    }
+    .psd-supplier-picker input:focus {
+        outline: none;
+        border-color: #16a34a;
+        box-shadow: 0 0 0 3px rgb(34 197 94 / 16%);
+    }
+    .psd-supplier-toggle {
+        position: absolute;
+        top: 1px;
+        right: 1px;
+        display: grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        border: 0;
+        border-radius: 0 7px 7px 0;
+        background: transparent;
+        color: #64748b;
+        cursor: pointer;
+    }
+    .psd-supplier-toggle:hover {
+        background: #f0fdf4;
+        color: #15803d;
+    }
+    .psd-supplier-toggle svg {
+        width: 15px;
+        height: 15px;
+        transition: transform 150ms ease;
+    }
+    .psd-supplier-picker.is-open .psd-supplier-toggle svg {
+        transform: rotate(180deg);
+    }
+    .psd-supplier-options {
+        position: absolute;
+        z-index: 30;
+        top: calc(100% + 5px);
+        left: 0;
+        right: 0;
+        max-height: 280px;
+        overflow-y: auto;
+        padding: 5px;
+        border: 1px solid #dbe4ee;
+        border-radius: 10px;
+        background: #fff;
+        box-shadow: 0 14px 30px rgb(15 23 42 / 16%), 0 3px 8px rgb(15 23 42 / 8%);
+    }
+    .psd-supplier-options[hidden] { display: none; }
+    .psd-supplier-option {
+        display: block;
+        width: 100%;
+        padding: 0.58rem 0.7rem;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: #1e293b;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+    }
+    .psd-supplier-option:hover,
+    .psd-supplier-option.is-active {
+        background: #ecfdf3;
+        color: #166534;
+    }
+    .psd-supplier-option.is-clear {
+        margin-bottom: 4px;
+        border-bottom: 1px solid #edf1f5;
+        border-radius: 5px 5px 0 0;
+        color: #64748b;
+    }
+    .psd-supplier-empty {
+        padding: 0.7rem;
+        color: #64748b;
+        font-size: 0.84rem;
+    }
     .psd-field-accent select,
     .psd-field-accent input {
         background: #f3e8ff;
@@ -197,12 +280,37 @@
         <div class="psd-col">
             <div class="psd-field">
                 <label for="psd-supplier">Supplier</label>
-                <select id="psd-supplier" name="pharmacy_supplier_id">
-                    <option value="">—</option>
-                    @foreach ($suppliers as $supplier)
-                        <option value="{{ $supplier->id }}" @selected((int) ($f['pharmacy_supplier_id'] ?? 0) === (int) $supplier->id)>{{ $supplier->name }}</option>
-                    @endforeach
-                </select>
+                <div class="psd-supplier-picker" data-psd-supplier-picker>
+                    <select id="psd-supplier-id" name="pharmacy_supplier_id" hidden>
+                        <option value="">—</option>
+                        @foreach ($suppliers as $supplier)
+                            <option value="{{ $supplier->id }}" @selected((int) ($f['pharmacy_supplier_id'] ?? 0) === (int) $supplier->id)>{{ $supplier->name }}</option>
+                        @endforeach
+                    </select>
+                    <input
+                        id="psd-supplier"
+                        type="text"
+                        value="{{ $suppliers->firstWhere('id', (int) ($f['pharmacy_supplier_id'] ?? 0))?->name ?? '' }}"
+                        placeholder="Type to search suppliers…"
+                        autocomplete="off"
+                        role="combobox"
+                        aria-autocomplete="list"
+                        aria-expanded="false"
+                        aria-controls="psd-supplier-options"
+                    >
+                    <button type="button" class="psd-supplier-toggle" aria-label="Show supplier options" aria-controls="psd-supplier-options" tabindex="-1">
+                        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                            <path d="m5.5 7.5 4.5 4.5 4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path>
+                        </svg>
+                    </button>
+                    <div class="psd-supplier-options" id="psd-supplier-options" role="listbox" hidden>
+                        <button type="button" class="psd-supplier-option is-clear" data-supplier-id="">All suppliers</button>
+                        @foreach ($suppliers as $supplier)
+                            <button type="button" class="psd-supplier-option" role="option" data-supplier-id="{{ $supplier->id }}">{{ $supplier->name }}</button>
+                        @endforeach
+                        <div class="psd-supplier-empty" hidden>No suppliers match your search.</div>
+                    </div>
+                </div>
             </div>
             <div class="psd-field">
                 <label for="psd-product">Product</label>
@@ -315,4 +423,96 @@
         </div>
     </div>
 </div>
+@push('scripts')
+<script>
+(() => {
+    const picker = document.querySelector('[data-psd-supplier-picker]');
+    if (!picker) {
+        return;
+    }
+
+    const input = picker.querySelector('#psd-supplier');
+    const toggle = picker.querySelector('.psd-supplier-toggle');
+    const select = picker.querySelector('#psd-supplier-id');
+    const dropdown = picker.querySelector('#psd-supplier-options');
+    const options = Array.from(dropdown.querySelectorAll('.psd-supplier-option'));
+    const emptyState = dropdown.querySelector('.psd-supplier-empty');
+    let activeIndex = -1;
+
+    const visibleOptions = () => options.filter((option) => !option.hidden);
+    const open = () => {
+        picker.classList.add('is-open');
+        dropdown.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+    };
+    const close = () => {
+        picker.classList.remove('is-open');
+        dropdown.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+        activeIndex = -1;
+        options.forEach((option) => option.classList.remove('is-active'));
+    };
+    const filter = () => {
+        const query = input.value.trim().toLocaleLowerCase();
+        options.forEach((option) => {
+            const isClear = option.classList.contains('is-clear');
+            option.hidden = !isClear && !option.textContent.trim().toLocaleLowerCase().includes(query);
+        });
+        emptyState.hidden = visibleOptions().some((option) => !option.classList.contains('is-clear'));
+        activeIndex = -1;
+        options.forEach((option) => option.classList.remove('is-active'));
+    };
+    const choose = (option) => {
+        select.value = option.dataset.supplierId || '';
+        input.value = select.selectedOptions[0]?.textContent.trim() || '';
+        close();
+    };
+
+    input.addEventListener('focus', () => {
+        filter();
+        open();
+    });
+    toggle.addEventListener('click', () => {
+        if (dropdown.hidden) {
+            filter();
+            input.focus();
+            open();
+        } else {
+            close();
+            input.focus();
+        }
+    });
+    input.addEventListener('input', () => {
+        select.value = '';
+        filter();
+        open();
+    });
+    input.addEventListener('keydown', (event) => {
+        const available = visibleOptions();
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            open();
+            activeIndex = (activeIndex + (event.key === 'ArrowDown' ? 1 : -1) + available.length) % available.length;
+            options.forEach((option) => option.classList.remove('is-active'));
+            available[activeIndex]?.classList.add('is-active');
+            available[activeIndex]?.scrollIntoView({ block: 'nearest' });
+        } else if (event.key === 'Enter' && !dropdown.hidden) {
+            const activeOption = available[activeIndex];
+            if (activeOption) {
+                event.preventDefault();
+                choose(activeOption);
+            }
+        } else if (event.key === 'Escape') {
+            close();
+        }
+    });
+    options.forEach((option) => option.addEventListener('click', () => choose(option)));
+    document.addEventListener('click', (event) => {
+        if (!picker.contains(event.target)) {
+            close();
+        }
+    });
+})();
+</script>
+@endpush
 @endsection

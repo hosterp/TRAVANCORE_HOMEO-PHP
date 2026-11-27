@@ -246,7 +246,7 @@ class B2bInvoicePayModalTest extends TestCase
             ]],
         ]);
 
-        $response->assertRedirect(route('b2b-invoices.edit', $invoice));
+        $response->assertRedirect(route('b2b-invoices.create'));
         $response->assertSessionHas('status', 'Payment registered.');
         $response->assertSessionHas('print_after_pay_id', $invoice->id);
 
@@ -331,7 +331,7 @@ class B2bInvoicePayModalTest extends TestCase
             ]],
         ]);
 
-        $response->assertRedirect(route('b2b-invoices.edit', $invoice));
+        $response->assertRedirect(route('b2b-invoices.create'));
         $response->assertSessionHas('print_after_pay_id', $invoice->id);
 
         $invoice->refresh();

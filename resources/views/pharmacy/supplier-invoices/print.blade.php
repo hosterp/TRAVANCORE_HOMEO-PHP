@@ -59,8 +59,7 @@
     <meta charset="utf-8">
     <title>Supplier Invoice {{ $invoice->displayNumber() }}</title>
     <style>
-        /* Supplier invoice print — A4 portrait, 187 mm framed sheet, Odoo TAX INVOICE layout. */
-        @page { size: A4 portrait; margin: 0; }
+        @page { size: A4 portrait; margin: 5mm; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         html, body {
             background: #fff;
@@ -73,8 +72,6 @@
             print-color-adjust: exact !important;
             color-adjust: exact !important;
         }
-        body { padding: 0; }
-
         .toolbar { display: flex; gap: 8px; margin: 8px; }
         .toolbar a {
             border: 1px solid #1e3a5f;
@@ -89,8 +86,10 @@
         .toolbar a.secondary { background: #64748b; }
         .toolbar a.toolbar-pdf { background: #0f766e; }
 
-        /* One 1 px frame: 12 mm from the left edge, 11 mm from the right edge,
-           8 mm from the top. 187 mm wide, 1 mm inner padding on both sides. */
+        /*
+         * No flex/grid on the page shell — Firefox print stretches flex children
+         * and makes empty table rows look huge ("Fit to page width" makes it worse).
+         */
         .page {
             width: 100%;
             margin: 0 auto;
@@ -105,24 +104,20 @@
             font-weight: bold;
             margin-bottom: 2px;
         }
-        .top-dl span { display: table-cell; }
-        .top-dl span:last-child { text-align: right; }
 
         .header {
             position: relative;
             text-align: center;
-            padding: 0.5mm 0 1mm;
+            padding-bottom: 4px;
+            min-height: 78px;
         }
-        .header .hl { margin-left: 33mm; }
-        .header .logo {
+        .header img {
             position: absolute;
-            left: 2mm;
-            top: 0.5mm;
-            width: 29mm;
-            height: 29mm;
-            border: 1px solid #000;
+            left: 2px;
+            top: 0;
+            width: 58px;
+            height: 58px;
             border-radius: 50%;
-            background: #fff;
             object-fit: cover;
         }
         .header h1 {
@@ -171,6 +166,7 @@
 
         table.party {
             width: 100%;
+            border-collapse: collapse;
             table-layout: fixed;
             margin: 0;
             border-top: none;
@@ -219,7 +215,6 @@
             empty-cells: show;
             margin: 0;
         }
-        table.items thead { display: table-header-group; }
         table.items th {
             border-top: 1px solid #000;
             border-bottom: 1px solid #000;
@@ -268,95 +263,99 @@
         table.items .n { text-align: right; font-variant-numeric: tabular-nums; }
         table.items .l { text-align: left; }
 
+        /* Footer — 3 columns like Odoo */
         table.foot {
             width: 100%;
-            table-layout: fixed;
             border-collapse: collapse;
+            table-layout: fixed;
+            border-top: 1px solid #000;
+            margin-top: 0;
         }
         table.foot > tbody > tr > td {
             vertical-align: top;
-            padding: 1mm 0 0;
+            padding: 4px 3px 2px;
         }
-        .f-left { width: 96mm; }
-        .f-mid { width: 25mm; }
-        .f-right { width: 64mm; }
+        .f-left { width: 46%; }
+        .f-mid { width: 16%; text-align: center; }
+        .f-right { width: 38%; }
 
         .bank-h {
-            font-size: 9pt;
+            font-size: 11px;
             font-weight: 700;
             text-transform: uppercase;
+            margin-bottom: 2px;
         }
-        .bank-b {
-            font-size: 8pt;
-            font-weight: 400;
-            line-height: 4mm;
-        }
+        .bank-b { font-size: 10px; line-height: 1.35; }
+        .bank-b p { margin: 1px 0; }
         .words {
-            font-size: 9pt;
+            margin: 6px 0 5px;
+            font-size: 11px;
             font-weight: 700;
-            margin: 1mm 0;
-            line-height: 1.2;
         }
 
         table.tax {
-            width: 96mm;
+            width: 100%;
             border-collapse: collapse;
-            font-size: 7.5pt;
-            font-weight: 400;
+            font-size: 9px;
+            margin-top: 2px;
         }
-        table.tax th,
-        table.tax td {
-            height: 4.6mm;
+        table.tax th, table.tax td {
             border: 1px solid #000;
-            padding: 0 1mm;
-            text-align: center;
-            vertical-align: middle;
+            padding: 2px 3px;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
         }
-        table.tax th { font-weight: 400; }
-        table.tax th:first-child,
-        table.tax td:first-child { text-align: left; }
+        table.tax th { text-align: center; font-weight: 700; }
+        table.tax td:first-child, table.tax th:first-child { text-align: left; }
 
         .qr {
+            width: 90px;
+            height: 90px;
             display: block;
-            width: 20mm;
-            height: 20mm;
-            margin-left: 5mm;
-            background: transparent;
+            margin: 12px auto 0;
         }
         .qr-fallback {
-            display: none;
-            width: 20mm;
-            height: 20mm;
-            margin-left: 5mm;
+            width: 90px;
+            height: 90px;
             border: 1px solid #000;
+            margin: 12px auto 0;
+            display: none;
             align-items: center;
             justify-content: center;
-            font-size: 6pt;
-            padding: 1mm;
+            font-size: 8px;
+            padding: 3px;
             word-break: break-all;
         }
 
         table.totals {
-            width: 61mm;
-            margin-left: auto;
+            width: 100%;
             border-collapse: collapse;
+            font-size: 11px;
+            margin-top: 2px;
         }
         table.totals td {
-            height: 4.6mm;
-            font-size: 8.5pt;
-            font-weight: 400;
+            padding: 3px 0;
             vertical-align: middle;
         }
+        table.totals td.lbl { font-weight: 700; white-space: nowrap; }
         table.totals td.val {
             text-align: right;
-            font-size: 9pt;
+            font-variant-numeric: tabular-nums;
+            border-bottom: 1px solid #000;
+            min-width: 78px;
+            padding-left: 10px;
+        }
+        table.totals tr.grand td.lbl,
+        table.totals tr.grand td.val {
             font-weight: 700;
+            font-size: 12px;
+            border-top: 1px solid #000;
+            padding-top: 5px;
         }
         table.totals tr.grand td.val { border-bottom: 2px solid #000; }
 
         table.bottom {
             width: 100%;
-            table-layout: fixed;
             border-collapse: collapse;
             margin-top: 6px;
             border-top: 1px solid #000;
@@ -378,10 +377,11 @@
                 margin: 0;
                 border-width: 2px;
             }
+            table.items th { background-color: #e8e8e8 !important; }
         }
     </style>
 </head>
-<body class="{{ $pdfMode ? 'pdf-mode' : '' }}">
+<body>
 @unless ($pdfMode)
 <div class="toolbar no-print">
     <a class="toolbar-pdf" href="{{ route('supplier-invoices.print', $invoice) }}">Open PDF</a>
@@ -391,24 +391,23 @@
 
 <div class="page">
     <div class="top-dl">
-        <span>DLNO:4-01/20 C/2007/ADC-SZ</span>
-        <span>4-02/20 D/2007/ADC-SZ</span>
+        <div>DLNO:4-01/20 C/2007/ADC-SZ</div>
+        <div>4-02/20 D/2007/ADC-SZ</div>
     </div>
 
     <div class="header">
-        <img class="logo" src="{{ $logoSrc }}" alt="Logo">
-        <div class="hl">
-            <h1>ATHURASRAMAM HOMOEO MEDICALS</h1>
-            <div class="line">SACHIVOTHAMAPURAM PO ,KERALA-32</div>
-            <div class="line line-email">KOTTAYAM - 686532 , EMAIL : athurasramammedicals@gmail.com</div>
-            <div class="line">MOB : 9446201433,9446570243,8086304533</div>
-            <div class="line">GSTNO :32AGKPJ1493Q1ZX , DLNO:4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ</div>
-            <div class="doc-title">SUPPLIER INVOICE ({{ $fyShort }})</div>
-            <div class="doc-sub">(Goods and services tax invoice rule)</div>
-        </div>
+        <img src="{{ $logoSrc }}" alt="Logo">
+        <h1>ATHURASRAMAM HOMOEO MEDICALS</h1>
+        <div class="line">SACHIVOTHAMAPURAM PO ,KERALA-32</div>
+        <div class="line">KOTTAYAM - 686532 , EMAIL : athurasramammedicals@gmail.com</div>
+        <div class="line">MOB : 9446201433,9446570243,8086304533</div>
+        <div class="gst">GSTNO :32AGKPJ1493Q1ZX , DLNO:4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ</div>
     </div>
 
-    <div class="rule"></div>
+    <div class="title">
+        <strong>SUPPLIER INVOICE ({{ $fyShort }})</strong>
+        <span>(Goods and services tax invoice rule)</span>
+    </div>
 
     <table class="party">
         <tr>
@@ -506,10 +505,10 @@
             <td class="f-left">
                 <div class="bank-h">BANK DETAILS</div>
                 <div class="bank-b">
-                    <div>Federal Bank 19520200000244 IFSC FDRL0001952</div>
-                    <div>HDFC 14988620000025 IFSC HDFC0001498</div>
-                    <div>FEDERAL BANK 19520100030820 IFSC FDRL0001952</div>
-                    <div>Google Pay No: 8086304533</div>
+                    <p>Federal Bank 19520200000244 IFSC FDRL0001952</p>
+                    <p>HDFC 14988620000025 IFSC HDFC0001498</p>
+                    <p>FEDERAL BANK 19520100030820 IFSC FDRL0001952</p>
+                    <p>Google Pay No: 8086304533</p>
                 </div>
                 <div class="words">{{ $amountWords }}</div>
                 <table class="tax">
@@ -576,22 +575,14 @@
         </tr>
     </table>
 
-    <table class="bottom-line">
+    <table class="bottom">
         <tr>
             <td class="left">Declaration:Certified that the particulars given above are true and correct</td>
             <td class="mid">This is a Computer Generated Invoice</td>
             <td class="right">Authorised Signatory</td>
         </tr>
     </table>
-    <div class="generated">This is a Computer Generated Invoice</div>
 </div>
 
-@if (request()->boolean('autoprint'))
-<script>
-    window.addEventListener('load', function () {
-        window.setTimeout(function () { window.print(); }, 250);
-    });
-</script>
-@endif
 </body>
 </html>

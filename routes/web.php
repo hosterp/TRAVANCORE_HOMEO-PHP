@@ -165,6 +165,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/customer-invoices/{customer_invoice}/e-way-report', [CustomerInvoiceController::class, 'eWayReport'])
         ->name('customer-invoices.e-way-report');
 
+    Route::get('/holding-invoices/options', [HoldingInvoiceController::class, 'options'])
+        ->name('holding-invoices.options');
     Route::resource('holding-invoices', HoldingInvoiceController::class)->except(['destroy']);
     Route::post('/holding-invoices/{holding_invoice}/import-to-invoice', [HoldingInvoiceController::class, 'importToInvoice'])
         ->name('holding-invoices.import-to-invoice');

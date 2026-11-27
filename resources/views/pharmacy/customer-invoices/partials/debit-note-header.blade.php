@@ -139,6 +139,19 @@
             <input type="text" name="po_number" id="po-number" value="{{ old('po_number', $invoice->po_number) }}" autocomplete="off">
         </td>
     </tr>
+    <tr>
+        <td class="invoice-header-label">Remark</td>
+        <td class="invoice-header-value" colspan="7">
+            <textarea
+                name="expense_note"
+                id="invoice-expense-note"
+                class="debit-note-remark-box"
+                rows="2"
+                placeholder="Remark"
+                autocomplete="off"
+            >{{ old('expense_note', old('remarks', $invoice->expense_note ?? '')) }}</textarea>
+        </td>
+    </tr>
     </tbody>
 </table>
 <input type="hidden" name="gst_type" value="{{ old('gst_type', $invoice->gst_type ?: 'minus') }}">

@@ -78,7 +78,6 @@ class DebitNoteFormTest extends TestCase
             ->assertSee('data-create-url="'.route('masters.medicines.quick-store').'"', false)
             ->assertDontSee('Select Hold Bill')
             ->assertDontSee('id="select-hold-bill-search"', false)
-            ->assertDontSee('id="hold-bill-picker"', false)
             ->assertSee('Search Stock (F3)')
             ->assertSee('js-open-stock-wizard', false)
             ->assertSee('Open Search')

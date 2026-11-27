@@ -32,32 +32,6 @@
     @yield('content')
 </main>
 <script src="{{ asset('js/pharmacy/force-uppercase.js') }}" defer></script>
-<script>
-(function () {
-    var customerInvoiceCreateUrl = @json(route('customer-invoices.create'), JSON_UNESCAPED_SLASHES);
-    var packingSlipCreateUrl = @json(route('packing-slips.create'), JSON_UNESCAPED_SLASHES);
-    var holdingInvoiceCreateUrl = @json(route('holding-invoices.create'), JSON_UNESCAPED_SLASHES);
-    document.addEventListener('keydown', function (e) {
-        if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
-            return;
-        }
-        if (e.key === 'F2') {
-            e.preventDefault();
-            window.open(customerInvoiceCreateUrl, '_blank', 'noopener');
-            return;
-        }
-        if (e.key === 'F5') {
-            e.preventDefault();
-            window.open(packingSlipCreateUrl, '_blank', 'noopener');
-            return;
-        }
-        if (e.key === 'F6') {
-            e.preventDefault();
-            window.open(holdingInvoiceCreateUrl, '_blank', 'noopener');
-        }
-    });
-})();
-</script>
 @stack('scripts')
 </body>
 </html>

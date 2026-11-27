@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
 use App\Models\CustomerDiscount;
+use App\Models\CustomerInvoice;
 use App\Models\PharmacyCustomer;
 use App\Support\IndianGst;
 use App\Support\IndianStates;
@@ -90,15 +91,27 @@ class CustomerController extends Controller
     /**
      * Live customer catalog for open invoice forms (refresh without full page reload).
      */
-    public function options(): JsonResponse
+    public function options(Request $request): JsonResponse
     {
-        $customers = PharmacyMasterOptions::customers()->map(function (PharmacyCustomer $customer): array {
-            $optionUsed = round((float) ($customer->credit_used_amount ?? 0), 2);
-            $optionRemaining = round(
-                (float) ($customer->credit_remaining_amount
-                    ?? max(0, $customer->creditLimitValue() - $optionUsed)),
-                2
-            );
+        $exceptInvoiceId = $request->filled('except_invoice')
+            ? (int) $request->input('except_invoice')
+            : null;
+        $exceptCustomerId = $exceptInvoiceId
+            ? (int) (CustomerInvoice::query()->whereKey($exceptInvoiceId)->value('pharmacy_customer_id') ?? 0)
+            : 0;
+
+        $customers = PharmacyMasterOptions::customers()->map(function (PharmacyCustomer $customer) use ($exceptInvoiceId, $exceptCustomerId): array {
+            if ($exceptInvoiceId && $exceptCustomerId > 0 && (int) $customer->id === $exceptCustomerId) {
+                $optionUsed = $customer->effectiveCreditUsed($exceptInvoiceId);
+                $optionRemaining = max(0.0, round($customer->creditLimitValue() - $optionUsed, 2));
+            } else {
+                $optionUsed = round((float) ($customer->credit_used_amount ?? 0), 2);
+                $optionRemaining = round(
+                    (float) ($customer->credit_remaining_amount
+                        ?? max(0, $customer->creditLimitValue() - $optionUsed)),
+                    2
+                );
+            }
 
             return [
                 'id' => $customer->id,

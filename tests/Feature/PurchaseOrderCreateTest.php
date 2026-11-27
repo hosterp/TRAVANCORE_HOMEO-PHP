@@ -351,13 +351,13 @@ class PurchaseOrderCreateTest extends TestCase
         $response->assertSee('invoice-master-combobox', false);
         $response->assertSee('js-master-combobox-search', false);
         $response->assertSee('invoice-master-combobox.js', false);
-        // Filter block: each field sits in a bordered label / value cell pair.
-        $response->assertSee('<label for="po-supplier-search">Supplier</label>', false);
-        $response->assertSee('<label for="po-medicine-search">Medicine</label>', false);
-        $response->assertSee('<label for="po-date-from">Date From</label>', false);
-        $response->assertSee('po-filter-label', false);
-        $response->assertSee('po-filter-value', false);
+        // Filter toolbar: no side labels — placeholders / aria-label name each field.
+        $response->assertDontSee('<label for="po-supplier-search">', false);
+        $response->assertDontSee('<label for="po-medicine-search">', false);
+        $response->assertDontSee('<label for="po-date-from">', false);
+        $response->assertSee('placeholder="Supplier"', false);
         $response->assertSee('aria-label="Supplier"', false);
+        $response->assertSee('placeholder="Medicine"', false);
         $response->assertSee('aria-label="Date From"', false);
         $response->assertSee('id="po-supplier-search"', false);
         $response->assertSee('id="po-medicine-search"', false);

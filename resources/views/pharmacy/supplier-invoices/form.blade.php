@@ -1,4 +1,4 @@
-@extends(request()->boolean('wizard') ? 'layouts.pharmacy-wizard' : 'layouts.pharmacy')
+@extends('layouts.pharmacy')
 
 @section('title', 'Supplier Invoice Form')
 
@@ -383,16 +383,10 @@
     .invoice-form-page .js-master-combobox-search:focus {
         outline: none !important;
         border-color: var(--si-green) !important;
-        background: #fef3c7 !important;
-        box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
+        background: #f0fdf4 !important;
+        box-shadow: 0 0 0 3px rgba(26, 138, 52, 0.22) !important;
         position: relative;
         z-index: 2;
-    }
-    .invoice-form-page #invoice-supplier:focus,
-    .invoice-form-page #supplier-invoice-no:focus {
-        background: #fef3c7 !important;
-        border-color: #fcd34d !important;
-        box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
     }
     .invoice-form-page input:focus-visible,
     .invoice-form-page select:focus-visible,
@@ -406,17 +400,6 @@
     .invoice-form-page #invoice-supplier-search {
         background-color: var(--si-mint-2) !important;
         border-color: #86efac;
-    }
-    .invoice-form-page #invoice-supplier-search:focus,
-    .invoice-form-page #invoice-supplier-search:focus-visible {
-        background-color: #fef3c7 !important;
-        border-color: #fcd34d !important;
-        box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
-    }
-    /* Supplier field has no icon, so drop the icon padding. */
-    .invoice-form-page .si-supplier-card .si-input-icon.has-right-icon .js-master-combobox-search {
-        padding-left: 0.75rem !important;
-        padding-right: 0.75rem !important;
     }
     .si-items-card { margin-bottom: 0.9rem; }
     .si-items-tools {
@@ -467,9 +450,9 @@
     .invoice-form-page .invoice-lines-table .js-line-required:focus,
     .invoice-form-page .invoice-lines-table input.js-line-required:focus,
     .invoice-form-page .invoice-lines-table .invoice-master-combobox:has(select.js-line-required) .js-master-combobox-search:focus {
-        background-color: #fef3c7 !important;
-        border-color: #fcd34d !important;
-        box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
+        background-color: #bbf7d0 !important;
+        border-color: #22c55e !important;
+        box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.45) !important;
     }
     .invoice-form-page .invoice-lines-table th,
     .invoice-form-page .invoice-lines-table td {
@@ -504,9 +487,9 @@
     }
     .invoice-form-page .invoice-lines-table input:focus,
     .invoice-form-page .invoice-lines-table select:focus {
-        background: #fef3c7 !important;
-        border-color: #fcd34d !important;
-        box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
+        background: #f0fdf4 !important;
+        border-color: var(--si-green) !important;
+        box-shadow: 0 0 0 2px rgba(26, 138, 52, 0.28) !important;
     }
     .invoice-form-page .invoice-lines-table input[type="number"] {
         -moz-appearance: textfield;
@@ -909,124 +892,19 @@
         .si-page-head { flex-direction: column; }
         .si-head-actions { justify-content: flex-start; }
     }
-
-    /* Notification popups for Save / Discard / Back / Cancel */
-    .si-notification {
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        z-index: 9999;
-        display: flex;
-        align-items: flex-start;
-        gap: 0.75rem;
-        min-width: 260px;
-        max-width: 360px;
-        background: #fff;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-        padding: 0.9rem 1rem;
-        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.15);
-        animation: siNotificationIn 0.3s ease-out;
-        font-size: 0.9rem;
-        color: #1e293b;
-    }
-    .si-notification-success { border-left: 4px solid #22c55e; }
-    .si-notification-warning { border-left: 4px solid #f6e05e; }
-    .si-notification-info { border-left: 4px solid #3182ce; }
-    .si-notification-icon { font-size: 1.15rem; line-height: 1.2; }
-    .si-notification-success .si-notification-icon { color: #22c55e; }
-    .si-notification-warning .si-notification-icon { color: #b45309; }
-    .si-notification-info .si-notification-icon { color: #3182ce; }
-    .si-notification-content { display: flex; flex-direction: column; gap: 0.15rem; }
-    .si-notification-content strong { color: #0f172a; }
-    .si-notification-content span { color: #475569; }
-    @keyframes siNotificationIn {
-        from { transform: translateX(100%); opacity: 0; }
-        to { transform: translateX(0); opacity: 1; }
-    }
-
-    /* Warning popup shown when the Back button is clicked */
-    .si-warning-backdrop {
-        position: fixed;
-        inset: 0;
-        z-index: 9998;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 1rem;
-        background: rgba(15, 23, 42, 0.45);
-    }
-    .si-warning-backdrop[hidden] { display: none; }
-    .si-warning-dialog {
-        display: grid;
-        grid-template-columns: auto 1fr;
-        gap: 0.35rem 0.85rem;
-        width: min(26rem, 100%);
-        background: #fff;
-        border-top: 4px solid #f6ad55;
-        border-radius: 10px;
-        padding: 1.1rem 1.15rem;
-        box-shadow: 0 18px 40px rgba(15, 23, 42, 0.25);
-        animation: siNotificationIn 0.2s ease-out;
-    }
-    .si-warning-icon {
-        grid-row: 1;
-        font-size: 1.35rem;
-        line-height: 1.2;
-        color: #b45309;
-    }
-    .si-warning-body strong { display: block; color: #0f172a; font-size: 1rem; }
-    .si-warning-body p { margin: 0.3rem 0 0; color: #475569; font-size: 0.9rem; }
-    .si-warning-actions {
-        grid-column: 1 / -1;
-        display: flex;
-        justify-content: flex-end;
-        gap: 0.5rem;
-        margin-top: 0.85rem;
-    }
-
-    /* Paid invoices open in read-only mode */
-    .si-readonly-note {
-        display: flex;
-        align-items: center;
-        gap: 0.6rem;
-        margin-bottom: 0.75rem;
-        padding: 0.7rem 0.9rem;
-        border: 1px solid #fde68a;
-        border-left: 4px solid #f59e0b;
-        border-radius: 8px;
-        background: #fffbeb;
-        color: #78350f;
-        font-size: 0.9rem;
-    }
-    .si-readonly-note i { color: #b45309; }
-    .invoice-form-page.is-readonly .invoice-form input,
-    .invoice-form-page.is-readonly .invoice-form select,
-    .invoice-form-page.is-readonly .invoice-form textarea {
-        background: #f1f5f9;
-        color: #475569;
-        cursor: not-allowed;
-    }
-    .invoice-form-page.is-readonly .invoice-form .cci-add-line,
-    .invoice-form-page.is-readonly .invoice-form .js-remove-line {
-        display: none;
-    }
 </style>
 @endpush
 
 @section('content')
 @php
     $invoiceState = strtolower((string) ($invoice->state ?? 'draft'));
-    $isReadOnly = $invoiceState === 'paid';
-    // Opened from Open Search inside the wizard overlay: no page-navigation actions.
-    $isWizard = request()->boolean('wizard');
     $invoiceDateValue = old('invoice_date', optional($invoice->invoice_date)->toDateString() ?? now()->toDateString());
     $deliveryDateValue = old('delivery_date', optional($invoice->delivery_date)->toDateString() ?? now()->toDateString());
     $selectedSupplierId = old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id);
     $selectedSupplier = $suppliers->firstWhere('id', (int) $selectedSupplierId);
     $addressValue = old('address', $invoice->address ?: ($selectedSupplier->address ?? ''));
 @endphp
-<div class="list-page invoice-page invoice-form-page {{ $isReadOnly ? 'is-readonly' : '' }}">
+<div class="list-page invoice-page invoice-form-page">
     @if (session('status') || session('success'))
         <div class="flash flash-success">{{ session('status') ?? session('success') }}</div>
     @endif
@@ -1036,19 +914,9 @@
         </div>
     @endif
 
-    @if ($isReadOnly)
-        <div class="si-readonly-note">
-            <i class="fa fa-lock" aria-hidden="true"></i>
-            <span>This invoice is <strong>Paid</strong>, so it is read-only and can no longer be edited.</span>
-        </div>
-    @endif
-
-    <form method="post" action="{{ $invoice->exists ? route('supplier-invoices.update', $invoice) : route('supplier-invoices.store') }}" id="invoice-form" class="invoice-form" data-saved="{{ session('saved') ? '1' : '0' }}" data-readonly="{{ $isReadOnly ? '1' : '0' }}">
+    <form method="post" action="{{ $invoice->exists ? route('supplier-invoices.update', $invoice) : route('supplier-invoices.store') }}" id="invoice-form" class="invoice-form">
         @csrf
         @if ($invoice->exists) @method('PUT') @endif
-        @if ($isWizard)
-            <input type="hidden" name="wizard" value="1">
-        @endif
 
         <div class="list-panel form-panel cash-credit-invoice">
             <div class="si-page-head">
@@ -1067,30 +935,21 @@
                     </div>
                 </div>
                 <div class="si-head-actions cci-actions">
-                    @if (! $isWizard)
-                        <a class="si-btn si-btn-primary" href="{{ route('supplier-invoices.create') }}" id="btn-new-invoice">
-                            <i class="fa fa-plus" aria-hidden="true"></i> New
-                        </a>
-                        @if ($invoice->exists && in_array($invoiceState, ['draft', 'posted'], true))
-                            <button type="button" name="open_pay" value="1" class="si-btn si-btn-primary" id="btn-pay-invoice" title="Open payment password, then print after pay">Pay</button>
-                            <button form="cancel-form" class="si-btn si-btn-danger" type="submit">Cancel Invoice</button>
-                        @endif
+                    @if ($invoice->exists && in_array($invoiceState, ['draft', 'posted'], true))
+                        <button type="button" name="open_pay" value="1" class="si-btn si-btn-primary" id="btn-pay-invoice" title="Open payment password, then print after pay">Pay</button>
+                        <button form="cancel-form" class="si-btn si-btn-danger" type="submit">Cancel Invoice</button>
                     @endif
                     @if ($invoice->exists)
                         <a class="si-btn si-btn-outline" id="btn-print-invoice" href="{{ route('supplier-invoices.print', $invoice) }}" data-print-overlay="1">Print Invoice (F10)</a>
                     @endif
-                    @if (! $isWizard)
-                        <a class="si-btn si-btn-ghost" href="{{ route('supplier-invoices.index') }}" id="btn-back-invoice">Back</a>
+                    <a class="si-btn si-btn-ghost" href="{{ route('supplier-invoices.index') }}">Back</a>
+                    @if ($invoice->exists && $invoiceState === 'draft')
+                        <button form="discard-form" class="si-btn si-btn-ghost" type="submit">Discard</button>
                     @endif
-                    @if (! $isReadOnly)
-                        @if (! $isWizard && $invoice->exists && $invoiceState === 'draft')
-                            <button form="discard-form" class="si-btn si-btn-ghost" type="submit" id="btn-discard-invoice">Discard</button>
-                        @endif
-                        <button class="si-btn si-btn-primary" type="submit" id="btn-save-continue">
-                            <i class="fa fa-check" aria-hidden="true"></i> Save &amp; Continue
-                            <i class="fa fa-arrow-right" aria-hidden="true"></i>
-                        </button>
-                    @endif
+                    <button class="si-btn si-btn-primary" type="submit">
+                        <i class="fa fa-check" aria-hidden="true"></i> Save &amp; Continue
+                        <i class="fa fa-arrow-right" aria-hidden="true"></i>
+                    </button>
                 </div>
             </div>
 
@@ -1103,6 +962,7 @@
                         <div class="si-odoo-field si-field">
                             <label for="invoice-supplier-search">Supplier *</label>
                             <div class="si-input-icon has-right-icon">
+                                <i class="fa fa-search si-icon-left" aria-hidden="true"></i>
                                 <div class="invoice-master-combobox" data-create-url="{{ route('masters.suppliers.quick-store') }}">
                                     <select name="pharmacy_supplier_id" id="invoice-supplier" class="js-invoice-supplier invoice-master-select-sr" required tabindex="-1" aria-hidden="true">
                                         <option value="">—</option>
@@ -1127,6 +987,7 @@
                                     >
                                     <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
                                 </div>
+                                <i class="fa fa-search si-icon-right" aria-hidden="true"></i>
                             </div>
                         </div>
                         <div class="si-odoo-field si-field si-odoo-address">
@@ -1319,9 +1180,7 @@
                         </tbody>
                     </table>
                 </div>
-                @if (! $isReadOnly)
-                    <button type="button" class="cci-add-line" id="add-invoice-line"><i class="fa fa-plus" aria-hidden="true"></i> Add a line</button>
-                @endif
+                <button type="button" class="cci-add-line" id="add-invoice-line"><i class="fa fa-plus" aria-hidden="true"></i> Add a line</button>
             </section>
 
             <div class="si-footer-row">
@@ -1340,12 +1199,25 @@
                                 <td><input name="validated_by" value="{{ old('validated_by', $invoice->validated_by) }}"></td>
                             </tr>
                         </table>
+                        <div class="si-toggle-row">
+                            <span class="si-toggle-label">Apply Discount <i class="fa fa-info-circle text-muted" aria-hidden="true"></i></span>
+                            <label class="si-switch">
+                                <input type="checkbox" id="si-apply-discount" checked>
+                                <span></span>
+                            </label>
+                        </div>
+                        <div class="si-toggle-row">
+                            <span class="si-toggle-label">Round Off <i class="fa fa-info-circle text-muted" aria-hidden="true"></i></span>
+                            <label class="si-switch">
+                                <input type="checkbox" id="si-round-off">
+                                <span></span>
+                            </label>
+                        </div>
                         <div class="si-footer-actions">
                             <a
                                 class="si-btn si-btn-primary"
-                                id="si-open-search-link"
                                 href="{{ route('supplier-invoices.open-search', array_filter([
-                                    'pharmacy_supplier_id' => $selectedSupplierId,
+                                    'pharmacy_supplier_id' => $invoice->pharmacy_supplier_id,
                                     'date_from' => optional($invoice->invoice_date)->toDateString() ?? now()->toDateString(),
                                     'date_to' => optional($invoice->invoice_date)->toDateString() ?? now()->toDateString(),
                                     'from' => $invoice->id,
@@ -1414,20 +1286,6 @@
         </div>
     </form>
 
-    <div class="si-warning-backdrop" id="si-back-warning" hidden>
-        <div class="si-warning-dialog" role="alertdialog" aria-modal="true" aria-labelledby="si-back-warning-title" aria-describedby="si-back-warning-text">
-            <div class="si-warning-icon" aria-hidden="true"><i class="fa fa-exclamation-triangle"></i></div>
-            <div class="si-warning-body">
-                <strong id="si-back-warning-title">Leave this page?</strong>
-                <p id="si-back-warning-text">You have unsaved changes. Going back now will discard them.</p>
-            </div>
-            <div class="si-warning-actions">
-                <button type="button" class="si-btn si-btn-ghost" id="si-back-warning-stay">Stay on page</button>
-                <a class="si-btn si-btn-danger" href="{{ route('supplier-invoices.index') }}" id="si-back-warning-leave">Leave</a>
-            </div>
-        </div>
-    </div>
-
     @if ($invoice->exists && in_array($invoiceState, ['draft', 'posted'], true))
         <form id="cancel-form" method="post" action="{{ route('supplier-invoices.cancel', $invoice) }}" style="display:none">@csrf</form>
         @include('pharmacy.supplier-invoices.partials.pay-modal', ['invoice' => $invoice])
@@ -1438,6 +1296,7 @@
             method="post"
             action="{{ route('supplier-invoices.discard', $invoice) }}"
             style="display:none"
+            onsubmit="return confirm('Discard this draft invoice and all changes?')"
         >@csrf</form>
         <form id="group-discount-form" method="post" action="{{ route('supplier-invoices.group-discount', $invoice) }}" style="display:none">@csrf</form>
     @endif
@@ -1699,13 +1558,6 @@
 <script>
 (function () {
     var form = document.getElementById('invoice-form');
-    // Paid invoices are read-only: lock every control so nothing can be changed.
-    if (form && form.getAttribute('data-readonly') === '1') {
-        form.querySelectorAll('input, select, textarea, button').forEach(function (el) {
-            el.disabled = true;
-        });
-        form.classList.add('is-locked');
-    }
     var groupProductLinks = @json($groupProductLinks ?? []);
     var groupPotencyLinks = @json($groupPotencyLinks ?? []);
     var groupHsns = @json($groupHsns ?? []);
@@ -2130,28 +1982,9 @@
         }
     }
 
-    var openSearchLink = document.getElementById('si-open-search-link');
-
-    /** Keep Open Search pointed at the supplier selected in this form, saved or not. */
-    function syncOpenSearchSupplier() {
-        if (!openSearchLink || !supplierField) {
-            return;
-        }
-        var url = new URL(openSearchLink.getAttribute('href'), window.location.origin);
-        if (supplierField.value) {
-            url.searchParams.set('pharmacy_supplier_id', supplierField.value);
-        } else {
-            url.searchParams.delete('pharmacy_supplier_id');
-        }
-        openSearchLink.setAttribute('href', url.toString());
-    }
-
-    syncOpenSearchSupplier();
-
     if (supplierField) {
         supplierField.addEventListener('change', function () {
             applySupplierOptionDetails(supplierField.options[supplierField.selectedIndex]);
-            syncOpenSearchSupplier();
             refreshPreviousInvoices('');
             refreshPurchaseOrders(poNumberField ? poNumberField.value : '');
         });
@@ -2286,10 +2119,10 @@
         setFieldValue(row.querySelector('.js-line-mfd'), line.mfd || '');
         setFieldValue(row.querySelector('.js-line-exp'), line.exp || '');
         setFieldValue(row.querySelector('.js-line-mrp'), line.mrp != null ? line.mrp : '');
-        setFieldValue(row.querySelector('.js-line-ordered'), line.ordered_qty != null ? line.ordered_qty : '');
+        setFieldValue(row.querySelector('.js-line-ordered'), line.ordered_qty != null ? line.ordered_qty : '0');
         setFieldValue(row.querySelector('.js-line-received'), line.received_qty != null ? line.received_qty : '');
-        setFieldValue(row.querySelector('.js-line-free'), line.free_qty != null ? line.free_qty : '');
-        setFieldValue(row.querySelector('.js-line-disc'), line.discount_percent != null ? line.discount_percent : '');
+        setFieldValue(row.querySelector('.js-line-free'), line.free_qty != null ? line.free_qty : '0');
+        setFieldValue(row.querySelector('.js-line-disc'), line.discount_percent != null ? line.discount_percent : '0');
         setFieldValue(row.querySelector('.js-line-uprice'), line.u_price != null ? line.u_price : '');
         setFieldValue(row.querySelector('.js-line-tax'), line.tax_percent != null ? line.tax_percent : '');
         setFieldValue(row.querySelector('.js-line-total'), line.grand_total != null ? line.grand_total : '');
@@ -2355,9 +2188,10 @@
 
         var qty = num(qtyEl);
         if (qty <= 0) {
-            // Ord is only a maths fallback — never write it into Received, so the
-            // user can clear that box and type their own quantity.
             qty = num(orderedEl);
+            if (qty > 0 && qtyEl && String(qtyEl.value || '').trim() === '') {
+                qtyEl.value = String(qty);
+            }
         }
 
         var mrp = num(mrpEl);
@@ -2839,20 +2673,6 @@
         return focusPrevLineRack(row);
     }
 
-    // Tab is blocked inside the invoice line grid so it cannot shift focus
-    // between cells; Enter, the arrow keys and clicking move through the grid.
-    // Capture phase keeps the combobox/line handlers from also acting on Tab.
-    form.addEventListener('keydown', function (e) {
-        if (e.key !== 'Tab') {
-            return;
-        }
-        var tabTarget = e.target;
-        if (tabTarget && tabTarget.closest && tabTarget.closest('.invoice-line-row')) {
-            e.preventDefault();
-            e.stopPropagation();
-        }
-    }, true);
-
     form.addEventListener('keydown', function (e) {
         var target = e.target;
         if (!target) {
@@ -2876,51 +2696,6 @@
             if (leftIndex > 0) {
                 e.preventDefault();
                 focusField(fieldsLeft[leftIndex - 1]);
-            }
-            return;
-        }
-
-        if (e.key === 'ArrowDown') {
-            if (target.closest('.invoice-line-row')) {
-                e.preventDefault();
-                var row = target.closest('.invoice-line-row');
-                var next = row ? row.nextElementSibling : null;
-                if (!next || !next.classList.contains('invoice-line-row')) {
-                    next = document.getElementById('invoice-lines-body') ? document.getElementById('invoice-lines-body').querySelector('.invoice-line-row:first-child') : null;
-                }
-                if (next) {
-                    focusField(next.querySelector('.js-line-medicine'));
-                }
-                return;
-            }
-            var fieldsDown = focusables();
-            var downIndex = fieldsDown.indexOf(target);
-            if (downIndex > -1 && downIndex < fieldsDown.length - 1) {
-                e.preventDefault();
-                focusField(fieldsDown[downIndex + 1]);
-            }
-            return;
-        }
-
-        if (e.key === 'ArrowUp') {
-            if (target.closest('.invoice-line-row')) {
-                e.preventDefault();
-                var row = target.closest('.invoice-line-row');
-                var prev = row ? row.previousElementSibling : null;
-                if (!prev || !prev.classList.contains('invoice-line-row')) {
-                    var rows = document.querySelectorAll('#invoice-lines-body .invoice-line-row');
-                    prev = rows.length > 0 ? rows[rows.length - 1] : null;
-                }
-                if (prev) {
-                    focusField(prev.querySelector('.js-line-medicine'));
-                }
-                return;
-            }
-            var fieldsUp = focusables();
-            var upIndex = fieldsUp.indexOf(target);
-            if (upIndex > 0) {
-                e.preventDefault();
-                focusField(fieldsUp[upIndex - 1]);
             }
             return;
         }
@@ -3832,156 +3607,6 @@
     }
 
     recalcInvoice();
-
-    // Save & Continue is no longer needed once this invoice has been saved;
-    // Discard is only useful while the user is editing the current invoice.
-    (function () {
-        var form = document.getElementById('invoice-form');
-        var saveContinue = document.getElementById('btn-save-continue');
-        var discard = document.getElementById('btn-discard-invoice');
-        var backLink = document.getElementById('btn-back-invoice');
-        if (!form) {
-            return;
-        }
-        var dirty = false;
-        function update() {
-            var saved = form.getAttribute('data-saved') === '1';
-            if (saveContinue) {
-                saveContinue.style.display = (!saved || dirty) ? '' : 'none';
-            }
-            if (discard) {
-                discard.style.display = dirty ? '' : 'none';
-            }
-        }
-        form.addEventListener('input', function () { dirty = true; update(); }, true);
-        form.addEventListener('change', function () { dirty = true; update(); }, true);
-        form.addEventListener('click', function (e) {
-            var target = e.target;
-            if (!target || !target.closest) {
-                return;
-            }
-            if (target.closest('#add-invoice-line, #add-invoice-line-top, .js-remove-line')) {
-                dirty = true;
-                update();
-            }
-        }, true);
-
-        // Save & Continue notification
-        if (saveContinue) {
-            saveContinue.onclick = function () {
-                // Save will show native Laravel validation errors
-                // We'll show a notification after form submission completes via the response handler
-                return true;
-            };
-        }
-
-        // Cancel with confirmation
-        var cancelBtn = document.querySelector('button[form="cancel-form"]');
-        if (cancelBtn) {
-            cancelBtn.onclick = function () {
-                if (!window.confirm('Are you sure you want to cancel the invoice?')) {
-                    return false;
-                }
-                // Show notification after cancel
-                showNotification('Invoice cancelled', 'The invoice has been cancelled.', 'info');
-                return true;
-            };
-        }
-
-        // Discard with confirmation
-        if (discard) {
-            discard.onclick = function () {
-                if (!window.confirm('Are you sure you want to discard changes? Your unsaved work will be lost.')) {
-                    return false;
-                }
-                // Show notification after discard
-                showNotification('Changes discarded', 'Your unsaved changes have been discarded.', 'success');
-                return true;
-            };
-        }
-
-        // Back button opens a warning popup instead of leaving straight away.
-        var backWarning = document.getElementById('si-back-warning');
-        var backWarningText = document.getElementById('si-back-warning-text');
-        var backWarningStay = document.getElementById('si-back-warning-stay');
-        var backWarningLeave = document.getElementById('si-back-warning-leave');
-
-        function closeBackWarning() {
-            if (!backWarning) {
-                return;
-            }
-            backWarning.hidden = true;
-            if (backLink) {
-                backLink.focus();
-            }
-        }
-
-        if (backLink && backWarning) {
-            if (backWarningLeave) {
-                backWarningLeave.href = backLink.href;
-            }
-            backLink.addEventListener('click', function (e) {
-                e.preventDefault();
-                if (backWarningText) {
-                    backWarningText.textContent = dirty
-                        ? 'You have unsaved changes. Going back now will discard them.'
-                        : 'You are leaving the supplier invoice page.';
-                }
-                backWarning.hidden = false;
-                if (backWarningStay) {
-                    backWarningStay.focus();
-                }
-            });
-            if (backWarningStay) {
-                backWarningStay.addEventListener('click', closeBackWarning);
-            }
-            backWarning.addEventListener('click', function (e) {
-                if (e.target === backWarning) {
-                    closeBackWarning();
-                }
-            });
-            document.addEventListener('keydown', function (e) {
-                if (e.key === 'Escape' && !backWarning.hidden) {
-                    closeBackWarning();
-                }
-            });
-        }
-
-        function showNotification(title, message, type) {
-            // Create notification element
-            var notification = document.createElement('div');
-            notification.className = 'si-notification si-notification-' + type;
-            notification.innerHTML =
-                '<div class="si-notification-icon">' +
-                    '<i class="fa ' + (type === 'success' ? 'fa-check-circle' : type === 'warning' ? 'fa-exclamation-triangle' : 'fa-info-circle') + '"></i>' +
-                '</div>' +
-                '<div class="si-notification-content">' +
-                    '<strong>' + title + '</strong>' +
-                    '<span>' + message + '</span>' +
-                '</div>';
-            document.body.appendChild(notification);
-
-            // Auto-remove after 5 seconds
-            setTimeout(function () {
-                if (notification.parentNode) {
-                    notification.parentNode.removeChild(notification);
-                }
-            }, 5000);
-        }
-
-        // Surface server-side flash messages (Save / Cancel / Discard results) as popups.
-        document.querySelectorAll('.alert-success, .alert-error').forEach(function (alertEl) {
-            var isError = alertEl.classList.contains('alert-error');
-            showNotification(
-                isError ? 'Action failed' : 'Saved',
-                String(alertEl.textContent || '').trim(),
-                isError ? 'warning' : 'success'
-            );
-            alertEl.style.display = 'none';
-        });
-
-        update();
-    })();
 
     // Open staff-password wizard only after form/combobox init so supplier autofocus cannot win.
     if (

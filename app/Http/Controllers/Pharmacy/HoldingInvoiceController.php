@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Pharmacy;
 
 use App\Models\CustomerInvoice;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -10,6 +12,48 @@ use Illuminate\View\View;
 
 class HoldingInvoiceController extends CustomerInvoiceController
 {
+    public function options(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:120'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+        $search = trim((string) ($filters['search'] ?? ''));
+        $limit = (int) ($filters['limit'] ?? 8);
+
+        $query = CustomerInvoice::query()
+            ->with('customer:id,name')
+            ->where('is_holding_invoice', true)
+            ->when($search !== '', function (Builder $query) use ($search): void {
+                $like = '%'.$search.'%';
+                $query->where(function (Builder $matching) use ($like): void {
+                    $matching->where('invoice_number', 'like', $like)
+                        ->orWhere('sequence_name', 'like', $like)
+                        ->orWhereHas('customer', fn (Builder $customer) => $customer->where('name', 'like', $like));
+                });
+            })
+            ->orderByDesc('id');
+
+        $records = $query
+            ->limit($limit + 1)
+            ->get(['id', 'invoice_number', 'sequence_name', 'invoice_date', 'pharmacy_customer_id']);
+
+        return response()->json([
+            'items' => $records->take($limit)->map(function (CustomerInvoice $invoice): array {
+                $number = $invoice->displayNumber();
+                $customer = $invoice->customer?->name ?: 'Walk-in';
+                $date = optional($invoice->invoice_date)->format('d/m/Y') ?: '—';
+
+                return [
+                    'id' => $invoice->id,
+                    'number' => $number,
+                    'label' => $number.' - '.$customer.' - '.$date,
+                ];
+            })->values(),
+            'has_more' => $records->count() > $limit,
+        ]);
+    }
+
     public function index(): View
     {
         return view('pharmacy.customer-invoices.index', [
@@ -115,7 +159,6 @@ class HoldingInvoiceController extends CustomerInvoiceController
             $previousCustomerId
         );
         $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
-        $this->markSaved($customerInvoice);
 
         $navAfterSave = $this->safeInternalRedirect($request->input('nav_after_save'));
         if ($navAfterSave) {

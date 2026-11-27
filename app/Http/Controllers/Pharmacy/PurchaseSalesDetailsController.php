@@ -166,7 +166,7 @@ class PurchaseSalesDetailsController extends Controller
                 'company',
             ])
             ->whereHas('invoice', function (Builder $invoice) use ($filters): void {
-                $invoice->whereNotIn('state', ['cancelled', 'draft'])
+                $invoice->where('state', '!=', 'cancelled')
                     ->when(
                         ! empty($filters['pharmacy_supplier_id']),
                         fn (Builder $q) => $q->where('pharmacy_supplier_id', $filters['pharmacy_supplier_id'])
@@ -265,7 +265,7 @@ class PurchaseSalesDetailsController extends Controller
                 $invoice->where('is_holding_invoice', false)
                     ->where('is_packing_invoice', false)
                     ->where('is_quotation_invoice', false)
-                    ->whereNotIn('state', ['cancelled', 'draft'])
+                    ->where('state', '!=', 'cancelled')
                     ->when(
                         ! empty($filters['date_from']),
                         fn (Builder $q) => $q->whereDate('invoice_date', '>=', $filters['date_from'])

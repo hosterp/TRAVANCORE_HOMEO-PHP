@@ -48,20 +48,6 @@
         if (!search || search.disabled) {
             return;
         }
-        // Toggle: when the suggestion list is already open, close it instead of
-        // reopening, so repeated clicks on the caret flip open/closed.
-        if (search.getAttribute('aria-expanded') === 'true') {
-            try {
-                search.dispatchEvent(new KeyboardEvent('keydown', {
-                    key: 'Escape',
-                    bubbles: true,
-                    cancelable: true,
-                }));
-            } catch (err) {
-                search.dispatchEvent(new Event('keydown', { bubbles: true }));
-            }
-            return;
-        }
         var hadListAll = wrap.getAttribute('data-list-all-on-focus');
         wrap.setAttribute('data-list-all-on-focus', '1');
         search.focus();

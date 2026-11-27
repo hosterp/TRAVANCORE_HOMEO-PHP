@@ -10,6 +10,7 @@ use App\Support\PharmacyOffice;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -29,6 +30,7 @@ class StockTransferController extends Controller
     public function create(Request $request): View
     {
         $user = $request->user();
+        $transferMode = $request->query('mode') === 'rack' ? 'rack' : 'office';
         $fromOfficeKey = (string) $request->input('from_office_key', PharmacyOffice::userOfficeKey($user));
         if (! PharmacyOffice::accessibleFor($user)->firstWhere('key', $fromOfficeKey)) {
             $fromOfficeKey = PharmacyOffice::userOfficeKey($user);
@@ -40,10 +42,15 @@ class StockTransferController extends Controller
             $sourceStocks = $this->sourceStocksForOfficeRack($fromOfficeKey, (int) $fromRackId);
         }
 
-        $toOfficeKey = (string) $request->input(
-            'to_office_key',
-            PharmacyOffice::transferTargetsFor($user, $fromOfficeKey)->first()['key'] ?? $fromOfficeKey
-        );
+        $transferTargets = $transferMode === 'office'
+            ? PharmacyOffice::transferTargetsFor($user, $fromOfficeKey)
+            : collect();
+        $requestedToOfficeKey = (string) $request->input('to_office_key', '');
+        $toOfficeKey = $transferMode === 'rack'
+            ? $fromOfficeKey
+            : ($transferTargets->firstWhere('key', $requestedToOfficeKey)['key']
+                ?? $transferTargets->first()['key']
+                ?? '');
 
         return view('pharmacy.stock.transfer-form', [
             'transfer' => new PharmacyStockTransfer([
@@ -53,15 +60,16 @@ class StockTransferController extends Controller
                 'to_office_key' => $toOfficeKey,
             ]),
             'offices' => PharmacyOffice::accessibleFor($user),
-            'transferTargets' => PharmacyOffice::transferTargetsFor($user, $fromOfficeKey),
+            'transferTargets' => $transferTargets,
             'racks' => $this->officeStock->racksForOffice($fromOfficeKey),
-            'targetRacks' => $toOfficeKey !== $fromOfficeKey
+            'targetRacks' => $toOfficeKey !== ''
                 ? $this->officeStock->racksForOffice($toOfficeKey)
-                : $this->officeStock->racksForOffice($fromOfficeKey),
+                : collect(),
             'sourceStocks' => $sourceStocks,
             'fromRackId' => $fromRackId,
             'fromOfficeKey' => $fromOfficeKey,
             'toOfficeKey' => $toOfficeKey,
+            'transferMode' => $transferMode,
             'editing' => false,
         ]);
     }
@@ -124,6 +132,7 @@ class StockTransferController extends Controller
             'fromRackId' => $transfer->from_rack_id,
             'fromOfficeKey' => $fromOfficeKey,
             'toOfficeKey' => $toOfficeKey,
+            'transferMode' => $transfer->isCrossOffice() ? 'office' : 'rack',
             'editing' => true,
         ]);
     }
@@ -213,15 +222,19 @@ class StockTransferController extends Controller
             'from_office_key' => strtolower(trim((string) ($request->input('from_office_key') ?: PharmacyOffice::userOfficeKey($user)))),
             'to_office_key' => strtolower(trim((string) ($request->input('to_office_key') ?: ''))),
         ]);
-        if ($request->input('to_office_key') === '') {
-            $request->merge(['to_office_key' => $request->input('from_office_key')]);
-        }
 
-        $allowed = implode(',', $officeKeys ?: ['main']);
+        $transferMode = (string) $request->input('transfer_mode', '');
+        $fromOfficeKey = (string) $request->input('from_office_key');
+        $allowedTargetOfficeKeys = $requireMatchingFromRack !== null
+            ? $officeKeys
+            : ($transferMode === 'rack'
+                ? [$fromOfficeKey]
+                : PharmacyOffice::transferTargetsFor($user, $fromOfficeKey)->pluck('key')->all());
         $data = $request->validate([
+            'transfer_mode' => ['required', 'string', Rule::in(['rack', 'office'])],
             'date' => ['nullable', 'date'],
-            'from_office_key' => ['nullable', 'string', 'in:'.$allowed],
-            'to_office_key' => ['nullable', 'string', 'in:'.$allowed],
+            'from_office_key' => ['required', 'string', Rule::in($officeKeys)],
+            'to_office_key' => ['required', 'string', Rule::in($allowedTargetOfficeKeys)],
             'from_rack_id' => ['required', 'integer'],
             'to_rack_id' => ['nullable', 'integer'],
             'to_office_rack_name' => ['nullable', 'string', 'max:255'],
@@ -233,9 +246,6 @@ class StockTransferController extends Controller
             'lines.*.is_select' => ['nullable'],
         ]);
 
-        $data['from_office_key'] = $data['from_office_key'] ?? PharmacyOffice::userOfficeKey($user);
-        $data['to_office_key'] = $data['to_office_key'] ?? $data['from_office_key'];
-
         if ($requireMatchingFromRack !== null && (int) $data['from_rack_id'] !== $requireMatchingFromRack) {
             throw ValidationException::withMessages([
                 'from_rack_id' => 'Source rack cannot be changed while editing a transfer.',
@@ -243,6 +253,13 @@ class StockTransferController extends Controller
         }
 
         $sameOffice = $data['from_office_key'] === $data['to_office_key'];
+        if (($data['transfer_mode'] === 'office' && $sameOffice)
+            || ($data['transfer_mode'] === 'rack' && ! $sameOffice)) {
+            throw ValidationException::withMessages([
+                'to_office_key' => 'Choose a different office for an office transfer, or the same office for a rack transfer.',
+            ]);
+        }
+
         if ($sameOffice) {
             if (empty($data['to_rack_id'])) {
                 throw ValidationException::withMessages([

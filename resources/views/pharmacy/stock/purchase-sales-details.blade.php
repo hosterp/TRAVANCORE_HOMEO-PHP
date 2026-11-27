@@ -102,6 +102,17 @@
         width: 100%;
         box-sizing: border-box;
     }
+    .psd-field input[list^="psd-"] {
+        padding-right: 2rem;
+        background-image:
+            linear-gradient(45deg, transparent 50%, #64748b 50%),
+            linear-gradient(135deg, #64748b 50%, transparent 50%);
+        background-position:
+            calc(100% - 13px) 15px,
+            calc(100% - 8px) 15px;
+        background-size: 5px 5px;
+        background-repeat: no-repeat;
+    }
     .psd-field-accent select,
     .psd-field-accent input {
         background: #f3e8ff;
