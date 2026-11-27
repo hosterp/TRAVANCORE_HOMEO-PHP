@@ -6848,27 +6848,8 @@
         return !!(box && box.checked);
     }
 
-    // Persist Product Search for this invoice as soon as the user toggles it,
-    // so a later stock/product pick save cannot drop an unsaved checkbox click.
-    (function bindProductSearchPersist() {
-        var box = document.getElementById('product-search-enabled')
-            || form.querySelector('input[name="product_search_enabled"]');
-        if (!box || !form.getAttribute('data-invoice-id')) {
-            return;
-        }
-        box.addEventListener('change', function () {
-            var saveBtn = document.getElementById('btn-save-invoice');
-            if (!saveBtn || saveBtn.disabled) {
-                return;
-            }
-            form.setAttribute('novalidate', 'novalidate');
-            if (typeof form.requestSubmit === 'function') {
-                form.requestSubmit(saveBtn);
-            } else {
-                form.submit();
-            }
-        });
-    })();
+    // Product Search is a client-side toggle only: turning it on must not save the
+    // invoice. The checkbox is persisted whenever the user saves the bill normally.
 
     // Expiry shade legend: hover or focus shows it, a click pins it open. Bound on
     // both the invoice toolbar icon and the one in the product search header.
