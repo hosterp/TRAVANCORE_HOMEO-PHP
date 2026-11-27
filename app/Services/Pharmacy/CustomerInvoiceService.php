@@ -90,6 +90,50 @@ class CustomerInvoiceService
     }
 
     /**
+     * Credit bill Credit Pay: staff password confirmation opens the bill
+     * (draft → Open, still unpaid) and the caller opens the print preview.
+     */
+    public function registerCreditPayment(CustomerInvoice $invoice, User $user): CustomerInvoice
+    {
+        if ($invoice->is_packing_invoice || $invoice->is_quotation_invoice) {
+            throw ValidationException::withMessages([
+                'state' => 'This document type cannot be paid.',
+            ]);
+        }
+
+        $invoice = $invoice->fresh(['lines', 'customer']) ?? $invoice;
+        $invoiceState = strtolower((string) $invoice->state);
+
+        if ($invoiceState === 'cancelled') {
+            throw ValidationException::withMessages([
+                'state' => 'Cancelled bills cannot be paid.',
+            ]);
+        }
+
+        if ($invoiceState === 'paid' || strtolower((string) ($invoice->payment_state ?? '')) === 'paid') {
+            return $invoice;
+        }
+
+        return DB::transaction(function () use ($invoice, $user) {
+            if (in_array(strtolower((string) $invoice->state), ['draft', 'holding', 'moved_to_holding'], true)) {
+                // post() runs the bill as Open/posted and keeps it unpaid.
+                return $this->post($invoice, $user);
+            }
+
+            $invoice->verified_by = $user->id;
+            $invoice->staff_verified_at = $invoice->staff_verified_at ?? now();
+            $invoice->save();
+
+            if ($invoice->pharmacy_customer_id) {
+                $customer = PharmacyCustomer::query()->lockForUpdate()->find($invoice->pharmacy_customer_id);
+                $customer?->syncCreditCountersFromInvoices();
+            }
+
+            return $invoice->fresh(['lines', 'customer']) ?? $invoice;
+        });
+    }
+
+    /**
      * Replace stock reservations when invoice lines are rewritten on save.
      *
      * @param  array<int, float>  $previousAllocations

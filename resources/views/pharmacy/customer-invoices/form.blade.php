@@ -144,6 +144,10 @@
         border-color: #94a3b8 !important;
         color: #1e3a5f !important;
     }
+    /* .btn-primary sets display:inline-flex, which would defeat the hidden attribute. */
+    .invoice-form-page .cci-actions [hidden] {
+        display: none !important;
+    }
     .invoice-form-page .cci-actions .btn-primary {
         background: linear-gradient(180deg, #2ea043 0%, var(--si-green) 100%) !important;
         border-color: #178a2f !important;
@@ -1158,6 +1162,9 @@
         && ! $isHoldingForm
         && ! $isPackingForm;
     $isReturnNoteForm = $isCreditNoteForm || $isDebitNoteForm;
+    // Credit bills use Credit Pay → staff password → print (no Pay/F12 flow).
+    $isCreditBill = ! $isReturnNoteForm
+        && strtolower((string) ($invoice->payment_mode ?? '')) === 'credit';
     $selectedCustomerId = old('pharmacy_customer_id', $invoice->pharmacy_customer_id);
     $selectedSupplierId = old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id);
     $selectedSourceSupplierInvoiceId = old('source_supplier_invoice_id', $invoice->source_supplier_invoice_id);
@@ -1391,7 +1398,11 @@
                         title="Create a new invoice"
                     >New</a>
                     @if ($canPayInvoice)
-                        <button type="button" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Open payment password (F12), then print after pay">Pay (F12)</button>
+                        {{-- Credit vs cash is also toggled live when the customer/payment mode changes. --}}
+                        @unless ($isReturnNoteForm)
+                            <button type="button" class="btn-primary js-open-paid-wizard" id="btn-credit-pay" title="Confirm staff password to open this credit bill and print it" @if (! $isCreditBill) hidden style="display:none" @endif>Credit Pay</button>
+                        @endunless
+                        <button type="button" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Open payment password (F12), then print after pay" @if ($isCreditBill) hidden disabled style="display:none" @endif>Pay (F12)</button>
                     @endif
                     @if ($invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
                         <button class="btn-primary" type="submit" id="btn-save-invoice" @if ($isHoldingForm) title="Save holding bill (F12 opens staff password)" @endif>Save</button>
@@ -2160,7 +2171,8 @@
         && in_array($invoiceState, ['draft', 'holding', 'posted', 'open'], true)
         && ($invoice->payment_state ?? '') !== 'paid'
     )
-        {{-- Cash/credit, debit notes, and credit notes: F12 → password → pay_after_save. --}}
+        {{-- Both are rendered: the header buttons switch live with the payment mode. --}}
+        @include('pharmacy.customer-invoices.partials.paid-wizard', ['invoice' => $invoice])
         @include('pharmacy.customer-invoices.partials.pay-modal', ['invoice' => $invoice])
     @endif
 
@@ -2212,6 +2224,9 @@
             var printTimer = null;
             var closingToNew = false;
             var frameAfterPrintBound = false;
+            var frameLoadedPath = false;
+            var systemPrintWatch = null;
+            var systemPrintBlurred = false;
 
             function withHtmlPrintParam(path) {
                 if (!path || path === 'about:blank') {
@@ -2288,6 +2303,43 @@
                 }, 350);
             }
 
+            // Chrome sometimes skips the iframe afterprint when the system print
+            // preview is cancelled. In auto-print mode, close the overlay once the
+            // window regains focus after the preview was open.
+            function watchSystemPrintClose() {
+                systemPrintBlurred = false;
+                if (systemPrintWatch) {
+                    window.clearInterval(systemPrintWatch);
+                }
+                window.addEventListener('blur', function () {
+                    systemPrintBlurred = true;
+                }, { once: true });
+                var started = Date.now();
+                systemPrintWatch = window.setInterval(function () {
+                    if (!overlay || overlay.hidden || Date.now() - started > 60000) {
+                        window.clearInterval(systemPrintWatch);
+                        systemPrintWatch = null;
+                        return;
+                    }
+                    if (systemPrintBlurred && document.hasFocus()) {
+                        window.clearInterval(systemPrintWatch);
+                        systemPrintWatch = null;
+                        window.setTimeout(function () {
+                            if (overlay && !overlay.hidden) {
+                                closePayPrintOverlay();
+                            }
+                        }, 200);
+                    }
+                }, 400);
+            }
+
+            // Fallback for browsers that fire afterprint on the top document only.
+            window.addEventListener('afterprint', function () {
+                if (overlay && !overlay.hidden) {
+                    closePayPrintOverlay();
+                }
+            });
+
             function closePayPrintOverlay() {
                 printPending = false;
                 if (printTimer) {
@@ -2301,9 +2353,13 @@
                 overlay.setAttribute('aria-hidden', 'true');
                 overlay.style.display = 'none';
                 if (frame) {
+                    // Detach first: the auto-print onload handler would otherwise
+                    // re-open the print preview when the iframe is blanked.
+                    frame.onload = null;
                     frame.src = 'about:blank';
                 }
                 frameAfterPrintBound = false;
+                frameLoadedPath = false;
             }
 
             function closePrintOverlayAndOpenNewInvoice() {
@@ -2412,6 +2468,18 @@
                 return normalizePrintPath(raw) === normalizePrintPath(path);
             }
 
+            function frameHasLoadedPath(path) {
+                if (!frameShowsPath(path)) {
+                    return false;
+                }
+                try {
+                    var doc = frame.contentDocument;
+                    return !!doc && doc.readyState === 'complete';
+                } catch (err) {
+                    return false;
+                }
+            }
+
             function openPharmacyPrintOverlay(path, options) {
                 options = options || {};
                 if (!overlay || !frame || !path) {
@@ -2427,24 +2495,32 @@
                 overlay.setAttribute('aria-hidden', 'false');
                 overlay.style.display = 'flex';
                 printPending = autoPrint;
+                if (autoPrint) {
+                    watchSystemPrintClose();
+                }
 
+                frameLoadedPath = frameHasLoadedPath(path);
                 frame.onload = function () {
+                    frameLoadedPath = true;
                     bindFrameAfterPrint();
-                    if (autoPrint) {
+                    if (autoPrint && overlay && !overlay.hidden) {
                         scheduleFramePrint();
                     }
                 };
 
                 // After-pay / F10: if preview is already loaded, do not blank the iframe
-                // (that previously left the print screen empty).
+                // (that previously left the print screen empty). Never print before the
+                // preview document is ready: that printed the invoice form behind it and
+                // the second print re-opened after Cancel.
                 if (frameShowsPath(path)) {
                     bindFrameAfterPrint();
-                    if (autoPrint) {
+                    if (autoPrint && frameLoadedPath) {
                         scheduleFramePrint();
                     }
                     return true;
                 }
 
+                frameLoadedPath = false;
                 frame.src = path;
                 return true;
             }
@@ -2734,6 +2810,19 @@
                 packingSave.click();
             }
             return;
+        }
+
+        // Credit mode: F12 opens the Credit Pay popup, never the old Pay flow.
+        var f12PaymentSelect = form.querySelector('select[name="payment_mode"]');
+        if (f12PaymentSelect && f12PaymentSelect.value === 'credit') {
+            var creditPayBtn = document.getElementById('btn-credit-pay');
+            if (creditPayBtn && !creditPayBtn.hidden && !creditPayBtn.disabled) {
+                if (typeof window.pharmacyAllowUnload === 'function') {
+                    window.pharmacyAllowUnload();
+                }
+                creditPayBtn.click();
+                return;
+            }
         }
 
         if (window.pharmacyPayFlow && typeof window.pharmacyPayFlow.handleF12 === 'function') {
@@ -5423,14 +5512,30 @@
     // Pay / F12 (separate script) must reuse the same credit responsible gate.
     window.pharmacyValidateResponsibleForCredit = validateResponsibleForCredit;
 
+    function syncCreditPayButtons() {
+        var creditBtn = document.getElementById('btn-credit-pay');
+        var payBtn = document.getElementById('btn-pay-invoice');
+        if (!creditBtn || !payBtn) {
+            return;
+        }
+        var isCredit = paymentMode() === 'credit';
+        creditBtn.hidden = !isCredit;
+        creditBtn.style.display = isCredit ? '' : 'none';
+        payBtn.hidden = isCredit;
+        payBtn.style.display = isCredit ? 'none' : '';
+        payBtn.disabled = isCredit;
+    }
+
     if (paymentSelect) {
         paymentSelect.addEventListener('change', function () {
+            syncCreditPayButtons();
+            syncResponsibleRequired();
             recalcInvoice();
             syncCreditBanner();
-            syncResponsibleRequired();
         });
     }
     syncResponsibleRequired();
+    syncCreditPayButtons();
 
     var customerSuggestions = document.getElementById('invoice-customer-suggestions');
     var customerHint = document.getElementById('invoice-customer-hint');
@@ -5474,6 +5579,9 @@
             select.dispatchEvent(new Event('change', { bubbles: true }));
         } else {
             syncResponsibleRequired();
+            if (typeof syncCreditPayButtons === 'function') {
+                syncCreditPayButtons();
+            }
             if (typeof recalcInvoice === 'function') {
                 recalcInvoice();
             }

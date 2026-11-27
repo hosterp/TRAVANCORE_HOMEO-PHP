@@ -154,7 +154,11 @@ class B2bInvoiceController extends CustomerInvoiceController
             return back()->withInput()->withErrors(['credit' => $e->getMessage()]);
         }
 
-        $this->markSaved($b2b_invoice);
+        // Credit bills: staff password marks the saved bill paid.
+        if ($request->boolean('credit_pay_after_save')) {
+            return $this->registerCreditPayment($request, $b2b_invoice->fresh('lines') ?? $b2b_invoice);
+        }
+
         $this->rememberWorkTimerState($request, (int) $b2b_invoice->id);
 
         // Same F12 / Pay flow as cash/credit: save lines, then pay + print.

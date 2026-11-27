@@ -238,7 +238,11 @@ class CustomerInvoiceController extends Controller
             return back()->withInput()->withErrors(['credit' => $e->getMessage()]);
         }
 
-        $this->markSaved($customerInvoice);
+        // Credit bills: staff password opens the saved bill and starts the next invoice.
+        if ($request->boolean('credit_pay_after_save')) {
+            return $this->registerCreditPayment($request, $customerInvoice->fresh('lines') ?? $customerInvoice);
+        }
+
         $this->rememberWorkTimerState($request, (int) $customerInvoice->id);
 
         // F12 / Pay password submit: save lines first, then register payment and open print.
@@ -621,6 +625,40 @@ class CustomerInvoiceController extends Controller
         return redirect()
             ->route($this->editRouteFor($paid), $paid)
             ->with('status', 'Payment registered.')
+            ->with('print_after_pay_id', $paid->id);
+    }
+
+    /**
+     * Credit bill Credit Pay action: staff password opens the bill (draft → Open,
+     * still unpaid), then the print preview opens on the next invoice.
+     */
+    protected function registerCreditPayment(Request $request, CustomerInvoice $invoice): RedirectResponse
+    {
+        $data = $request->validate([
+            'staff_password' => ['required', 'string'],
+        ], [
+            'staff_password.required' => 'Staff password is required.',
+        ]);
+
+        // Password identifies the staff member; the owner is saved as Verified By.
+        $verifier = User::findByStaffPassword($data['staff_password']);
+
+        if (! $verifier) {
+            return back()
+                ->withInput()
+                ->withErrors(['staff_password' => 'Invalid Staff Password.']);
+        }
+
+        try {
+            $paid = $this->service->registerCreditPayment($invoice, $verifier);
+        } catch (ValidationException $e) {
+            return back()->withInput($request->except('staff_password'))->withErrors($e->errors());
+        }
+
+        // New invoice form + print overlay of the credit bill, same as the Pay flow.
+        return redirect()
+            ->route($this->createRouteFor($paid))
+            ->with('status', 'Credit payment registered.')
             ->with('print_after_pay_id', $paid->id);
     }
 
