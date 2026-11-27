@@ -30,6 +30,8 @@ class PaymentBookService
             ->where('is_holding_invoice', false)
             ->where('is_packing_invoice', false)
             ->where('is_quotation_invoice', false)
+            ->where('is_credit_note', false)
+            ->where('is_debit_note', false)
             ->count();
 
         $invoiceList = $invoices->map(fn (CustomerInvoice $inv) => $this->serializeRow($inv))->values()->all();
@@ -90,7 +92,10 @@ class PaymentBookService
     ): Builder {
         $query->where('is_holding_invoice', false)
             ->where('is_packing_invoice', false)
-            ->where('is_quotation_invoice', false);
+            ->where('is_quotation_invoice', false)
+            // Notes are not bills: keep them out of the payment book.
+            ->where('is_credit_note', false)
+            ->where('is_debit_note', false);
 
         if ($dateFrom) {
             $query->whereDate('invoice_date', '>=', $dateFrom);

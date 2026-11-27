@@ -180,6 +180,28 @@ class DashboardDrilldownUiTest extends TestCase
         $search->assertDontSee('hidden disabled', false);
     }
 
+    public function test_payment_book_excludes_credit_and_debit_notes(): void
+    {
+        $this->signIn();
+
+        // The model assigns the real document number on create.
+        $billNumber = $this->makeInvoice()->fresh()->invoice_number;
+        $creditNumber = $this->makeInvoice(['is_credit_note' => true])->fresh()->invoice_number;
+        $debitNumber = $this->makeInvoice(['is_debit_note' => true])->fresh()->invoice_number;
+
+        $response = $this->post(route('payment-book.search'), [
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+            'customer_type' => 'all',
+        ]);
+
+        $response->assertOk();
+        $numbers = collect($response->viewData('data')['invoices'] ?? [])->pluck('invoice_number');
+        $this->assertTrue($numbers->contains($billNumber));
+        $this->assertFalse($numbers->contains($creditNumber));
+        $this->assertFalse($numbers->contains($debitNumber));
+    }
+
     public function test_customer_invoice_payment_history_has_search_and_status_reference(): void
     {
         $this->signIn();
