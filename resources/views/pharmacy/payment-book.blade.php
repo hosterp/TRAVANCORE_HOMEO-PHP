@@ -22,17 +22,49 @@
         <label>From <input type="date" name="date_from" value="{{ $filters['date_from'] }}"></label>
         <label>To <input type="date" name="date_to" value="{{ $filters['date_to'] }}"></label>
         <input type="hidden" name="customer_type" id="payment-book-customer-type" value="all">
+        @php
+            $selectedCustomerName = '';
+            foreach ($customers as $c) {
+                if ((string) ($filters['pharmacy_customer_id'] ?? '') === (string) $c->id) {
+                    $selectedCustomerName = $c->name;
+                    break;
+                }
+            }
+        @endphp
         <label>Customer
-            <select name="pharmacy_customer_id" id="payment-book-customer">
-                <option value="">All</option>
-                @foreach ($customers as $c)
-                    <option
-                        value="{{ $c->id }}"
-                        data-credit="{{ $c->is_credit_customer ? '1' : '0' }}"
-                        @selected($filters['pharmacy_customer_id'] == $c->id)
-                    >{{ $c->name }}</option>
-                @endforeach
-            </select>
+            {{-- Search only: no quick create/rename — filtering must never write data. --}}
+            <div
+                class="invoice-master-combobox"
+                data-options-url="{{ route('masters.customers.options') }}"
+            >
+                <select
+                    name="pharmacy_customer_id"
+                    id="payment-book-customer"
+                    class="invoice-master-select-sr"
+                    tabindex="-1"
+                    aria-hidden="true"
+                >
+                    <option value="">All</option>
+                    @foreach ($customers as $c)
+                        <option
+                            value="{{ $c->id }}"
+                            data-credit="{{ $c->is_credit_customer ? '1' : '0' }}"
+                            @selected((string) ($filters['pharmacy_customer_id'] ?? '') === (string) $c->id)
+                        >{{ $c->name }}</option>
+                    @endforeach
+                </select>
+                <input
+                    type="text"
+                    id="payment-book-customer-search"
+                    class="js-master-combobox-search"
+                    value="{{ $selectedCustomerName }}"
+                    autocomplete="off"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                >
+                <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+            </div>
         </label>
         <label>Mode
             <select name="payment_mode">
@@ -93,4 +125,14 @@
         </div>
     </div>
 </div>
+
+<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}?v={{ @filemtime(public_path('js/pharmacy/invoice-master-combobox.js')) ?: time() }}"></script>
+<script>
+(function () {
+    if (window.PharmacyInvoiceMasterCombobox) {
+        window.PharmacyInvoiceMasterCombobox.bindAll(document);
+        window.PharmacyInvoiceMasterCombobox.refreshAllOptions(false);
+    }
+})();
+</script>
 @endsection
