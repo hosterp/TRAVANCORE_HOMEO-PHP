@@ -1334,6 +1334,16 @@
                         && ! $isPackingForm
                         && ! $isReturnNoteForm
                         && ! $isQuotationForm;
+                    // Only unsaved draft bills are thrown away; posted/paid bills keep Cancel.
+                    $canDiscardInvoice = $invoice->exists
+                        && ! $hideMutatingHeaderActions
+                        && $invoiceState === 'draft'
+                        && in_array(strtolower((string) ($invoice->status ?? 'draft')), ['draft', ''], true)
+                        && ($invoice->payment_state ?? '') !== 'paid'
+                        && ! $isReturnNoteForm
+                        && ! $isPackingForm
+                        && ! $isHoldingForm
+                        && ! $isQuotationForm;
                 @endphp
                 <div class="cci-topbar-right">
                     <div class="cci-status">
@@ -1403,6 +1413,12 @@
                             <button type="button" class="btn-primary js-open-paid-wizard" id="btn-credit-pay" title="Confirm staff password to open this credit bill and print it" @if (! $isCreditBill) hidden style="display:none" @endif>Credit Pay</button>
                         @endunless
                         <button type="button" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Open payment password (F12), then print after pay" @if ($isCreditBill) hidden disabled style="display:none" @endif>Pay (F12)</button>
+                    @endif
+                    @if ($canDiscardInvoice)
+                        <button type="button" class="btn-danger" id="btn-discard-invoice" title="Delete this draft invoice and release its stock">Discard</button>
+                    @endif
+                    @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
+                        <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
                     @endif
                     @if ($invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
                         <button class="btn-primary" type="submit" id="btn-save-invoice" @if ($isHoldingForm) title="Save holding bill (F12 opens staff password)" @endif>Save</button>
@@ -9081,6 +9097,61 @@
 
 })();
 </script>
+@if ($canDiscardInvoice)
+{{-- Header Discard: delete the draft bill, release stock, go to the list. --}}
+<script>
+(function setupDiscardInvoiceButton() {
+    var btn = document.getElementById('btn-discard-invoice');
+    if (!btn) {
+        return;
+    }
+    var discardUrl = @json(route('customer-invoices.discard', $invoice));
+    var indexUrl = @json(route($prefix.'.index'));
+    var busy = false;
+
+    btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (busy || btn.disabled) {
+            return;
+        }
+        if (!window.confirm('Discard this draft invoice? It will be deleted and its stock released.')) {
+            return;
+        }
+        var form = document.getElementById('invoice-form');
+        var tokenEl = form ? form.querySelector('input[name="_token"]') : null;
+        busy = true;
+        btn.disabled = true;
+        if (typeof window.pharmacyAllowUnload === 'function') {
+            window.pharmacyAllowUnload();
+        }
+        fetch(discardUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': tokenEl ? tokenEl.value : ''
+            },
+            body: JSON.stringify({ redirect_to: indexUrl })
+        })
+            .then(function (res) {
+                return res.json();
+            })
+            .then(function (data) {
+                window.location.assign((data && data.redirect) || indexUrl);
+            })
+            .catch(function () {
+                busy = false;
+                btn.disabled = false;
+                window.alert('Could not discard this invoice. Please try again.');
+            });
+    });
+})();
+</script>
+@endif
+
 {{-- Standalone so Prev/Next confirm still works if the main invoice script errors. --}}
 <script>
 (function setupPrevNextSavePrompt() {
