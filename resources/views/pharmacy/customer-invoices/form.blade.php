@@ -2130,7 +2130,7 @@
                 </table>
             </div>
 
-            @unless ($isQuotationForm)
+            @unless ($isQuotationForm || $isCreditNoteForm || $isDebitNoteForm)
                 <div class="cci-footer-actions">
                     @if ($invoice->exists)
                         <a
