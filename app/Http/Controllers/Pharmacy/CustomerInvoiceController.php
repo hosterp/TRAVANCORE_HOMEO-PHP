@@ -758,6 +758,7 @@ class CustomerInvoiceController extends Controller
     {
         $filters = $request->validate([
             'pharmacy_customer_id' => ['nullable', 'exists:pharmacy_customers,id'],
+            'type' => ['nullable', 'in:customer,holding,packing'],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date'],
             'from' => ['nullable', 'integer', 'exists:customer_invoices,id'],
@@ -767,10 +768,30 @@ class CustomerInvoiceController extends Controller
         $runSearch = $request->has('search');
         $invoices = collect();
 
+        $fromInvoice = ! empty($filters['from'])
+            ? CustomerInvoice::query()->find((int) $filters['from'])
+            : null;
+
+        // Type defaults from the bill Open Search was launched from.
+        $type = $filters['type'] ?? match (true) {
+            (bool) ($fromInvoice?->is_packing_invoice) => 'packing',
+            (bool) ($fromInvoice?->is_holding_invoice) => 'holding',
+            default => 'customer',
+        };
+
         if ($runSearch) {
             $invoices = CustomerInvoice::query()
                 ->with('customer')
-                ->regularCustomerBills()
+                // customer = merged B2C + B2B sales bills.
+                ->when(
+                    $type === 'packing',
+                    fn ($query) => $query->where('is_packing_invoice', true),
+                    fn ($query) => $query->when(
+                        $type === 'holding',
+                        fn ($holdingQuery) => $holdingQuery->where('is_holding_invoice', true),
+                        fn ($salesQuery) => $salesQuery->salesBills()
+                    )
+                )
                 ->when(
                     ! empty($filters['pharmacy_customer_id']),
                     fn ($query) => $query->where('pharmacy_customer_id', (int) $filters['pharmacy_customer_id'])
@@ -790,14 +811,12 @@ class CustomerInvoiceController extends Controller
                 ->get();
         }
 
-        $fromInvoice = ! empty($filters['from'])
-            ? CustomerInvoice::query()->find((int) $filters['from'])
-            : null;
-
         return view('pharmacy.customer-invoices.open-search', [
             'customers' => PharmacyCustomer::query()->orderBy('name')->get(['id', 'name']),
+            'type' => $type,
             'filters' => [
                 'pharmacy_customer_id' => $filters['pharmacy_customer_id'] ?? null,
+                'type' => $type,
                 'date_from' => $filters['date_from'] ?? now()->toDateString(),
                 'date_to' => $filters['date_to'] ?? now()->toDateString(),
                 'from' => $filters['from'] ?? null,

@@ -36,7 +36,15 @@ class PackingSlipController extends CustomerInvoiceController
             'is_quotation_invoice' => false,
         ]);
 
-        return redirect()->route('packing-slips.edit', $invoice);
+        // Keep post-confirm flash (print the saved slip) across this redirect.
+        $redirect = redirect()->route('packing-slips.edit', $invoice);
+        foreach (['status', 'success', 'print_after_pay_id'] as $flashKey) {
+            if (session()->has($flashKey)) {
+                $redirect->with($flashKey, session($flashKey));
+            }
+        }
+
+        return $redirect;
     }
 
     public function store(Request $request): RedirectResponse
@@ -102,6 +110,21 @@ class PackingSlipController extends CustomerInvoiceController
             return $holdRedirect;
         }
 
+        // F12 Save & Print: the password wizard submits the slip with its password.
+        if ($request->boolean('confirm_packing_after_save')) {
+            $password = (string) $request->input('password', '');
+            if (! $request->user() || ! $request->user()->verifyStaffPassword($password)) {
+                return back()
+                    ->withInput($request->except('password'))
+                    ->withErrors(['password' => 'Invalid Staff Password.'])
+                    ->with('open_packing_f12', true);
+            }
+
+            return redirect()->route('packing-slips.create')
+                ->with('status', 'Packing slip confirmed.')
+                ->with('print_after_pay_id', $packing_slip->id);
+        }
+
         $redirect = redirect()->route('packing-slips.edit', $packing_slip)->with('status', 'Packing slip saved.');
 
         // F12: save then open print (not save-as-hold).
@@ -114,5 +137,25 @@ class PackingSlipController extends CustomerInvoiceController
         }
 
         return $redirect;
+    }
+
+    /**
+     * Confirm staff password on a locked packing slip, print it and start the next one.
+     */
+    public function confirmSave(Request $request, CustomerInvoice $packing_slip): RedirectResponse
+    {
+        if (! $packing_slip->is_packing_invoice) {
+            return back()->withErrors(['state' => 'Not a packing slip.']);
+        }
+
+        $data = $request->validate(['password' => ['required', 'string']]);
+
+        if (! $request->user() || ! $request->user()->verifyStaffPassword($data['password'])) {
+            return back()->withErrors(['password' => 'Invalid Staff Password.']);
+        }
+
+        return redirect()->route('packing-slips.create')
+            ->with('status', 'Packing slip confirmed.')
+            ->with('print_after_pay_id', $packing_slip->id);
     }
 }

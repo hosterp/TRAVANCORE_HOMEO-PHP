@@ -20,6 +20,9 @@
         @if (! empty($showBackToHome))
             <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
         @endif
+        @if ($isHoldingList)
+            <a class="btn-ghost" href="{{ route('customer-invoices.open-search', ['type' => 'holding', 'search' => 1]) }}">Open Search</a>
+        @endif
         <a class="btn-primary btn-new" href="{{ route($createRoute) }}">
             <i class="fa fa-plus"></i>
             @if ($isCreditNoteList)

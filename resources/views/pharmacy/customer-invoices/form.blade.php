@@ -1861,16 +1861,54 @@
                         }
                     @endphp
                     @if ($isPackingForm)
-                        @include('pharmacy.customer-invoices.partials.bill-picker', [
-                            'pickerId' => 'packing-slip-picker',
-                            'caption' => 'Select Packing Slip',
-                            'rows' => $packingSlipPickerRows,
-                        ])
-                        @include('pharmacy.customer-invoices.partials.bill-picker', [
-                            'pickerId' => 'packing-customer-invoice-picker',
-                            'caption' => 'Select Customer Invoice',
-                            'rows' => $invoicePickerRows,
-                        ])
+                        @php
+                            // A freshly created (New) slip has no lines yet: keep the
+                            // lookup empty instead of auto-selecting its own number.
+                            $hasPackingLines = $invoice->exists && $invoice->lines->isNotEmpty();
+                            $currentPackingLabel = $hasPackingLines
+                                ? ($invoice->sequence_name ?: ($invoice->invoice_number ?: '#'.$invoice->id))
+                                : '';
+                        @endphp
+                        <label class="cci-lookup-label">Select Packing Slip
+                            <div class="cci-invoice-lookup" data-edit-base="{{ url('/packing-slips') }}">
+                                <input type="hidden" id="select-packing-slip" value="{{ $hasPackingLines ? $invoice->id : '' }}">
+                                <input
+                                    type="text"
+                                    id="select-packing-slip-search"
+                                    class="cci-lookup-search"
+                                    list="packing-slip-options"
+                                    value="{{ $currentPackingLabel }}"
+                                    placeholder="Type packing slip number…"
+                                    autocomplete="off"
+                                >
+                                <datalist id="packing-slip-options">
+                                    @foreach (($packingSlips ?? []) as $slip)
+                                        @php $slipLabel = $slip->sequence_name ?: ($slip->invoice_number ?: '#'.$slip->id); @endphp
+                                        <option value="{{ $slipLabel }}" data-id="{{ $slip->id }}"></option>
+                                    @endforeach
+                                </datalist>
+                            </div>
+                        </label>
+                        <label class="cci-lookup-label">Select Customer Invoice
+                            <div class="cci-invoice-lookup" data-edit-base="{{ url('/customer-invoices') }}">
+                                <input type="hidden" id="select-customer-invoice" value="">
+                                <input
+                                    type="text"
+                                    id="select-customer-invoice-search"
+                                    class="cci-lookup-search"
+                                    list="customer-invoice-options"
+                                    value=""
+                                    placeholder="Type customer invoice number…"
+                                    autocomplete="off"
+                                >
+                                <datalist id="customer-invoice-options">
+                                    @foreach (($lookupInvoices ?? []) as $lookupInv)
+                                        @php $lookupLabel = $lookupInv->sequence_name ?: ($lookupInv->invoice_number ?: '#'.$lookupInv->id); @endphp
+                                        <option value="{{ $lookupLabel }}" data-id="{{ $lookupInv->id }}"></option>
+                                    @endforeach
+                                </datalist>
+                            </div>
+                        </label>
                     @elseif ($isCreditNoteForm || $isDebitNoteForm || $isQuotationForm || ! $isHoldingForm)
                         @unless ($isDebitNoteForm)
                             @include('pharmacy.customer-invoices.partials.bill-picker', [
@@ -2158,6 +2196,16 @@
             'submitLabel' => 'Save & Print',
         ])
         <button type="button" class="js-open-holding-f12-wizard" id="btn-holding-f12-wizard" hidden aria-hidden="true" tabindex="-1"></button>
+    @endif
+    @if ($isPackingForm && $invoice->exists && $invoiceState !== 'cancelled' && $invoiceState !== 'moved')
+        @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
+            'wizardId' => 'packing-f12-password-wizard',
+            'title' => 'Confirm Packing Slip Save',
+            'formId' => 'packing-f12-password-form',
+            'action' => route('packing-slips.confirm-save', $invoice),
+            'submitLabel' => 'Save & Print',
+        ])
+        <button type="button" class="js-open-packing-f12-wizard" id="btn-packing-f12-wizard" hidden aria-hidden="true" tabindex="-1"></button>
     @endif
     @if ($isCreditNoteForm && $invoice->exists && ! $isMovedToHolding && $invoiceState !== 'cancelled')
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
@@ -2787,12 +2835,17 @@
             return;
         }
         if (form.getAttribute('data-paid-readonly') === '1') {
-            // Read-only holding bills: F12 opens the password wizard directly
-            // (Save & Print lives in that popup).
+            // Read-only holding / packing bills: F12 opens the password wizard
+            // directly (Save & Print lives in that popup).
             if (form.getAttribute('data-is-holding') === '1') {
                 var lockedWizard = document.getElementById('btn-holding-f12-wizard');
                 if (lockedWizard) {
                     lockedWizard.click();
+                }
+            } else if (form.getAttribute('data-is-packing') === '1') {
+                var lockedPackingWizard = document.getElementById('btn-packing-f12-wizard');
+                if (lockedPackingWizard) {
+                    lockedPackingWizard.click();
                 }
             }
             return;
@@ -2818,22 +2871,11 @@
             return;
         }
 
-        // Packing: F12 = Save then print popup.
+        // Packing: F12 = staff password → save → print → new packing slip.
         if (form.getAttribute('data-is-packing') === '1') {
-            var packingSave = document.getElementById('btn-save-invoice');
-            if (packingSave && !packingSave.disabled) {
-                var printFlag = form.querySelector('input[name="open_print"]');
-                if (!printFlag) {
-                    printFlag = document.createElement('input');
-                    printFlag.type = 'hidden';
-                    printFlag.name = 'open_print';
-                    form.appendChild(printFlag);
-                }
-                printFlag.value = '1';
-                if (typeof window.pharmacyAllowUnload === 'function') {
-                    window.pharmacyAllowUnload();
-                }
-                packingSave.click();
+            var packingTrigger = document.getElementById('btn-packing-f12-wizard');
+            if (packingTrigger) {
+                packingTrigger.click();
             }
             return;
         }
@@ -8518,6 +8560,7 @@
     bindPasswordWizard('.js-open-holding-import-wizard', 'holding-import-password-wizard');
     bindPasswordWizard('.js-open-credit-import-wizard', 'credit-import-password-wizard');
     bindPasswordWizard('.js-open-holding-f12-wizard', 'holding-f12-password-wizard');
+    bindPasswordWizard('.js-open-packing-f12-wizard', 'packing-f12-password-wizard');
 
     // Hold wizard → save invoice with hold_after_save (same pattern as Pay / pay_after_save).
     (function setupHoldAfterSaveSubmit() {
@@ -8631,6 +8674,61 @@
         });
     })();
 
+    // Packing F12 wizard: save the slip with the password, then print + next slip.
+    (function setupPackingConfirmSave() {
+        var confirmForm = document.getElementById('packing-f12-password-form');
+        var invoiceForm = document.getElementById('invoice-form');
+        if (!confirmForm || !invoiceForm) {
+            return;
+        }
+
+        function ensureHidden(name, value) {
+            var el = invoiceForm.querySelector('input[name="' + name + '"]');
+            if (!el) {
+                el = document.createElement('input');
+                el.type = 'hidden';
+                el.name = name;
+                invoiceForm.appendChild(el);
+            }
+            el.value = value == null ? '' : String(value);
+        }
+
+        confirmForm.addEventListener('submit', function (e) {
+            // Locked packing slips keep their saved lines: use the wizard's own POST.
+            if (invoiceForm.getAttribute('data-paid-readonly') === '1') {
+                return;
+            }
+
+            e.preventDefault();
+            e.stopPropagation();
+
+            var passwordInput = document.getElementById('packing-f12-password-wizard-password');
+            var password = passwordInput ? String(passwordInput.value || '').trim() : '';
+            if (!password) {
+                if (passwordInput) {
+                    passwordInput.focus();
+                    if (typeof passwordInput.reportValidity === 'function') {
+                        passwordInput.setCustomValidity('Staff password is required.');
+                        passwordInput.reportValidity();
+                        passwordInput.setCustomValidity('');
+                    }
+                }
+                return;
+            }
+
+            ensureHidden('confirm_packing_after_save', '1');
+            ensureHidden('password', password);
+            if (typeof window.pharmacyAllowUnload === 'function') {
+                window.pharmacyAllowUnload();
+            }
+            if (typeof invoiceForm.requestSubmit === 'function') {
+                invoiceForm.requestSubmit();
+            } else {
+                invoiceForm.submit();
+            }
+        });
+    })();
+
     // Re-open hold wizard after a failed hold_after_save / legacy open_hold redirect.
     if (@json((bool) session('open_hold', false))) {
         var holdWizardTrigger = document.getElementById('btn-hold-invoice')
@@ -8647,6 +8745,14 @@
         if (holdingF12Trigger) {
             window.setTimeout(function () {
                 holdingF12Trigger.click();
+            }, 30);
+        }
+    }
+    if (@json((bool) session('open_packing_f12', false))) {
+        var packingF12Trigger = document.querySelector('.js-open-packing-f12-wizard');
+        if (packingF12Trigger) {
+            window.setTimeout(function () {
+                packingF12Trigger.click();
             }, 30);
         }
     }

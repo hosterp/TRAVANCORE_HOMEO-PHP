@@ -181,6 +181,8 @@ Route::middleware('auth')->group(function () {
     Route::resource('packing-slips', PackingSlipController::class)->except(['destroy']);
     Route::post('/packing-slips/{packing_slip}/lines/restock', [PackingSlipController::class, 'restockLines'])
         ->name('packing-slips.lines.restock');
+    Route::post('/packing-slips/{packing_slip}/confirm-save', [PackingSlipController::class, 'confirmSave'])
+        ->name('packing-slips.confirm-save');
     Route::resource('quotations', QuotationController::class)->except(['destroy']);
     Route::post('/quotations/{quotation}/lines/restock', [QuotationController::class, 'restockLines'])
         ->name('quotations.lines.restock');

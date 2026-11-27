@@ -45,6 +45,59 @@
         align-items: flex-end;
         margin-left: auto;
     }
+    .cci-invoice-wizard {
+        position: fixed;
+        inset: 0;
+        z-index: 100000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.25rem;
+        background: rgba(15, 23, 42, 0.45);
+    }
+    .cci-invoice-wizard[hidden] {
+        display: none !important;
+    }
+    .cci-invoice-wizard-dialog {
+        display: flex;
+        flex-direction: column;
+        width: min(1100px, 94vw);
+        height: min(85vh, 900px);
+        border-radius: 14px;
+        overflow: hidden;
+        background: #fff;
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+    }
+    .cci-invoice-wizard-head {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.55rem 0.85rem;
+        background: #0f172a;
+        color: #fff;
+    }
+    .cci-invoice-wizard-head h2 {
+        margin: 0;
+        font-size: 0.95rem;
+        font-weight: 700;
+    }
+    .cci-invoice-wizard-close {
+        border: none;
+        border-radius: 8px;
+        padding: 0.4rem 0.9rem;
+        background: #e2e8f0;
+        color: #0f172a;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .cci-invoice-wizard iframe {
+        flex: 1 1 auto;
+        width: 100%;
+        border: 0;
+        background: #fff;
+    }
 </style>
 @endpush
 
@@ -54,7 +107,9 @@
         <div>
             <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.35rem">
                 <a class="btn-ghost btn-sm" href="{{ $backUrl }}">Back</a>
-                <p class="list-page-subtitle" style="margin:0">Customer Invoices</p>
+                <p class="list-page-subtitle" style="margin:0">
+                    {{ $type === 'packing' ? 'Packing Slips' : ($type === 'holding' ? 'Holding Invoices' : 'Customer Invoices') }}
+                </p>
             </div>
             <h1 class="list-page-title">Open Search</h1>
         </div>
@@ -66,15 +121,58 @@
         @endif
 
         <div class="cci-open-search-field">
-            <label for="open-search-customer">Customer</label>
-            <select id="open-search-customer" name="pharmacy_customer_id">
-                <option value="">—</option>
-                @foreach ($customers as $customer)
-                    <option value="{{ $customer->id }}" @selected((string) ($filters['pharmacy_customer_id'] ?? '') === (string) $customer->id)>
-                        {{ $customer->name }}
-                    </option>
-                @endforeach
+            <label for="open-search-type">Type</label>
+            <select id="open-search-type" name="type">
+                <option value="customer" @selected($type === 'customer')>Customer Invoice</option>
+                <option value="holding" @selected($type === 'holding')>Holding Invoice</option>
+                <option value="packing" @selected($type === 'packing')>Packing Slip</option>
             </select>
+        </div>
+
+        @php
+            $selectedCustomerName = '';
+            foreach ($customers as $customerOption) {
+                if ((string) ($filters['pharmacy_customer_id'] ?? '') === (string) $customerOption->id) {
+                    $selectedCustomerName = $customerOption->name;
+                    break;
+                }
+            }
+        @endphp
+        <div class="cci-open-search-field">
+            <label for="open-search-customer-search">Customer</label>
+            <div
+                class="invoice-master-combobox"
+                data-options-url="{{ route('masters.customers.options') }}"
+                data-create-url="{{ route('masters.customers.quick-store') }}"
+                data-edit-url="{{ route('masters.customers.quick-update', ['customer' => '__ID__']) }}"
+            >
+                <select
+                    id="open-search-customer"
+                    name="pharmacy_customer_id"
+                    class="invoice-master-select-sr"
+                    tabindex="-1"
+                    aria-hidden="true"
+                >
+                    <option value="">—</option>
+                    @foreach ($customers as $customer)
+                        <option value="{{ $customer->id }}" @selected((string) ($filters['pharmacy_customer_id'] ?? '') === (string) $customer->id)>
+                            {{ $customer->name }}
+                        </option>
+                    @endforeach
+                </select>
+                <input
+                    type="text"
+                    id="open-search-customer-search"
+                    class="js-master-combobox-search"
+                    value="{{ $selectedCustomerName }}"
+                    placeholder="Type to filter or add…"
+                    autocomplete="off"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                >
+                <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
+            </div>
         </div>
 
         <div class="cci-open-search-field">
@@ -99,7 +197,7 @@
             <table class="pro-table">
                 <thead>
                 <tr>
-                    <th>Invoice Number</th>
+                    <th>{{ $type === 'packing' ? 'Packing Slip' : 'Invoice Number' }}</th>
                     <th>Customer</th>
                     <th>Invoice Date</th>
                     <th class="num">Balance</th>
@@ -117,7 +215,17 @@
                         <td class="num">{{ number_format((float) $invoice->outstandingBalance(), 2) }}</td>
                         <td class="num">{{ number_format((float) ($invoice->total ?? 0), 2) }}</td>
                         <td>
-                            <a class="btn-ghost btn-sm" href="{{ route('customer-invoices.edit', $invoice) }}">Open Invoice</a>
+                            @php
+                                $openInvoiceRoute = $type === 'packing'
+                                    ? 'packing-slips.edit'
+                                    : ($type === 'holding' ? 'holding-invoices.edit' : ($invoice->isB2bBill() ? 'b2b-invoices.edit' : 'customer-invoices.edit'));
+                                $openInvoiceUrl = route($openInvoiceRoute, $invoice);
+                            @endphp
+                            <a
+                                class="btn-ghost btn-sm js-open-invoice-wizard"
+                                href="{{ $openInvoiceUrl }}"
+                                data-invoice-url="{{ $openInvoiceUrl }}"
+                            >Open Invoice</a>
                         </td>
                         <td>
                             @if (! empty($filters['from']) && (int) $filters['from'] !== (int) $invoice->id)
@@ -132,7 +240,11 @@
                             @elseif (! empty($filters['from']))
                                 <span class="text-muted">—</span>
                             @else
-                                <a class="btn-ghost btn-sm" href="{{ route('customer-invoices.edit', $invoice) }}">Open Invoice</a>
+                                <a
+                                    class="btn-ghost btn-sm js-open-invoice-wizard"
+                                    href="{{ route($openInvoiceRoute, $invoice) }}"
+                                    data-invoice-url="{{ route($openInvoiceRoute, $invoice) }}"
+                                >Open Invoice</a>
                             @endif
                         </td>
                     </tr>
@@ -152,4 +264,75 @@
         </div>
     </div>
 </div>
+
+<div class="cci-invoice-wizard" id="cci-invoice-wizard" hidden aria-hidden="true">
+    <div class="cci-invoice-wizard-dialog" role="dialog" aria-modal="true" aria-label="Invoice preview">
+        <div class="cci-invoice-wizard-head">
+            <h2>Invoice</h2>
+            <button type="button" class="cci-invoice-wizard-close" id="cci-invoice-wizard-close">Close</button>
+        </div>
+        <iframe id="cci-invoice-wizard-frame" title="Invoice" src="about:blank"></iframe>
+    </div>
+</div>
+
+<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}?v={{ @filemtime(public_path('js/pharmacy/invoice-master-combobox.js')) ?: time() }}"></script>
+<script>
+(function () {
+    if (window.PharmacyInvoiceMasterCombobox) {
+        window.PharmacyInvoiceMasterCombobox.bindAll(document);
+        window.PharmacyInvoiceMasterCombobox.refreshAllOptions(false);
+    }
+})();
+</script>
+
+<script>
+(function () {
+    var wizard = document.getElementById('cci-invoice-wizard');
+    var frame = document.getElementById('cci-invoice-wizard-frame');
+    var closeBtn = document.getElementById('cci-invoice-wizard-close');
+    if (!wizard || !frame) {
+        return;
+    }
+
+    function closeWizard() {
+        wizard.hidden = true;
+        wizard.setAttribute('aria-hidden', 'true');
+        frame.src = 'about:blank';
+        document.body.classList.remove('pay-modal-open');
+    }
+
+    function openWizard(url) {
+        if (!url) {
+            return;
+        }
+        // Load the invoice form inside a small popup: no full-page reload/buffering.
+        frame.src = url;
+        wizard.hidden = false;
+        wizard.removeAttribute('hidden');
+        wizard.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('pay-modal-open');
+    }
+
+    document.querySelectorAll('.js-open-invoice-wizard').forEach(function (link) {
+        link.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            openWizard(link.getAttribute('data-invoice-url') || link.getAttribute('href'));
+        });
+    });
+
+    if (closeBtn) {
+        closeBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            closeWizard();
+        });
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && wizard && !wizard.hidden) {
+            closeWizard();
+        }
+    });
+})();
+</script>
 @endsection
