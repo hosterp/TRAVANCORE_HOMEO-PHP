@@ -897,8 +897,34 @@
         });
 
         search.addEventListener('keydown', function (e) {
+            if (e.key === ' ') {
+                // Typed a multi-word product ("ars iod") and changed your mind: Space
+                // closes the list, drops the product from the line and keeps the caret
+                // in the Product field. A single-word name still gets its space.
+                var spaceListOpen = !list.hidden && !!wrap._masterFiltered && wrap._masterFiltered.length > 0;
+                var spaceTyped = String(search.value || '');
+                if (spaceListOpen && spaceTyped.indexOf(' ') !== -1 && select.classList.contains('js-line-medicine')) {
+                    e.preventDefault();
+                    hideSuggestions(wrap);
+                    search.value = '';
+                    if (select.value !== '') {
+                        select.value = '';
+                        select.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                    syncSearchFromSelect(wrap);
+                    search.focus();
+                    return;
+                }
+            }
             if (e.key === 'ArrowDown') {
-                if (select.classList.contains('js-line-medicine') && typeof wrap._onMedicineArrowDown === 'function') {
+                // While the suggestion list is showing, the arrow keys belong to that list,
+                // otherwise typing a letter and pressing Down never reaches the match.
+                var hasOpenList = !list.hidden && !!wrap._masterFiltered && wrap._masterFiltered.length > 0;
+                if (
+                    !hasOpenList
+                    && select.classList.contains('js-line-medicine')
+                    && typeof wrap._onMedicineArrowDown === 'function'
+                ) {
                     if (wrap._onMedicineArrowDown(e)) {
                         return;
                     }

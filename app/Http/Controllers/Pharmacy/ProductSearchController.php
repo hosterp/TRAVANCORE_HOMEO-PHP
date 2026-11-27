@@ -32,6 +32,7 @@ class ProductSearchController extends Controller
             ->with(['medicine', 'potency', 'packing', 'company', 'group', 'rack'])
             ->where('medicine_id', $medicine->id)
             ->whereNotNull('potency_id')
+            // Only batches with something left to sell; empty ones stay out of the grid.
             ->whereRaw('(stock - COALESCE(hold_qty, 0)) > 0')
             ->orderBy('exp_date')
             ->orderBy('id')
