@@ -51,6 +51,50 @@ class CustomerInvoiceNavConfirmTest extends TestCase
         $response->assertSee('showNoRecordsNotice', false);
     }
 
+    public function test_new_button_asks_to_save_or_discard_current_invoice(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $draft = $this->makeDraftInvoice($user);
+
+        $response = $this->get(route('customer-invoices.edit', $draft));
+
+        $response->assertOk();
+        $response->assertSee('js-cci-nav-link', false);
+        $response->assertSee('id="btn-new-invoice"', false);
+        $response->assertSee('data-cci-nav-always-prompt="1"', false);
+        $response->assertSee('href="'.route('customer-invoices.create').'"', false);
+        $response->assertSee('Do you want to save this record, or discard this record', false);
+        $response->assertSee('>Save this record</button>', false);
+        $response->assertSee('>Discard this record</button>', false);
+    }
+
+    public function test_new_button_still_prompts_after_the_invoice_was_auto_saved(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        // Auto-save after a stock pick updates the row, so created_at !== updated_at
+        // and the record no longer looks like a brand-new draft.
+        $saved = $this->makeDraftInvoice($user);
+        CustomerInvoice::query()->whereKey($saved->id)->update([
+            'updated_at' => $saved->created_at->copy()->addMinutes(5),
+        ]);
+        $this->makeDraftInvoice($user);
+
+        $this->get(route('customer-invoices.edit', $saved->fresh()))
+            ->assertOk()
+            ->assertSee('isNewCreatedNavInvoice = false', false)
+            // Keep prompting for New regardless of the clean-record shortcut.
+            ->assertSee('data-cci-nav-always-prompt="1"', false)
+            ->assertSee("var forcePrompt = link.getAttribute('data-cci-nav-always-prompt') === '1';", false);
+    }
+
     public function test_save_with_nav_after_save_redirects_to_previous_invoice(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
