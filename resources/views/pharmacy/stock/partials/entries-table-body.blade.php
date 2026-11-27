@@ -2,6 +2,11 @@
     $isWizard = (bool) ($wizard ?? false);
     $showOfficeColumn = (bool) ($showOfficeColumn ?? false);
     $colspan = ($isWizard ? 19 : 18) + ($showOfficeColumn ? 1 : 0);
+    // The Search Stock wizard leads with the product identity, then Qty, and ends
+    // with the stock number/date; the full stock list keeps its admin order.
+    $columns = $isWizard
+        ? ['medicine', 'potency', 'packing', 'company', 'group', 'qty', 'stock', 'mrp', 'batch', 'item_qty', 'mfd', 'exp', 'rack', 'location', 'office', 'hsn', 'gst', 'id', 'stock_date', 'add']
+        : ['id', 'stock_date', 'medicine', 'potency', 'packing', 'company', 'group', 'item_qty', 'stock', 'mrp', 'batch', 'mfd', 'exp', 'rack', 'location', 'office', 'hsn', 'gst', 'edit'];
 @endphp
 @forelse ($items as $s)
     @php
@@ -49,57 +54,104 @@
             data-available="{{ e((string) $available) }}"
         @endif
     >
-        <td class="num cell-strong">{{ number_format($s->id) }}</td>
-        <td>{{ optional($s->stock_date)->format('d/m/Y') ?: '—' }}</td>
-        <td class="cell-strong">{{ $s->medicine?->name ?? '—' }}</td>
-        <td>{{ $s->potency?->name ?? '—' }}</td>
-        <td>{{ $s->packing?->name ?? '—' }}</td>
-        <td>{{ $s->company?->name ?? '—' }}</td>
-        <td>{{ $s->group?->name ?? '—' }}</td>
-        @if ($isWizard)
-            <td class="num stock-entry-qty-cell">
-                <input
-                    type="number"
-                    class="js-stock-pick-qty stock-entry-qty-input"
-                    min="0.01"
-                    step="0.01"
-                    max="{{ $available > 0 ? $available : '' }}"
-                    value=""
-                    placeholder="0"
-                    @disabled($available <= 0)
-                    aria-label="Qty for {{ e($s->medicine?->name ?? 'stock') }}"
-                >
-            </td>
-        @endif
-        <td class="num">{{ number_format((float) $s->item_qty, 2) }}</td>
-        <td class="num stock-qty-{{ $state }}">{{ number_format((float) $s->stock, 2) }}</td>
-        <td class="num">{{ number_format((float) $s->mrp, 2) }}</td>
-        <td>{{ $s->batch ?: '—' }}</td>
-        <td>{{ $s->mfd_date ?: '—' }}</td>
-        <td>{{ optional($s->exp_date)->format('d/m/Y') ?: '—' }}</td>
-        <td>{{ $s->rack?->name ?? '—' }}</td>
-        <td>{{ $location }}</td>
-        @if ($showOfficeColumn)
-            <td class="cell-strong">{{ $s->getAttribute('office_name') ?: '—' }}</td>
-        @endif
-        <td>{{ $s->hsn_code ?: '—' }}</td>
-        <td class="num">{{ number_format((float) $s->gst_percent, 2) }}</td>
-        @if ($isWizard)
-            <td class="stock-entry-add-cell">
-                <button
-                    type="button"
-                    class="btn-primary btn-sm js-stock-pick-add"
-                    @disabled($available <= 0)
-                    title="{{ $available > 0 ? 'Add to invoice (Space)' : 'No stock available' }}"
-                >
-                    Add
-                </button>
-            </td>
-        @else
-            <td class="actions-col">
-                <a class="btn-ghost" href="{{ route('stock.entries.edit', $s) }}">Edit</a>
-            </td>
-        @endif
+        @foreach ($columns as $column)
+            @switch($column)
+                @case('id')
+                    <td class="num cell-strong">{{ number_format($s->id) }}</td>
+                    @break
+                @case('stock_date')
+                    <td>{{ optional($s->stock_date)->format('d/m/Y') ?: '—' }}</td>
+                    @break
+                @case('medicine')
+                    <td class="cell-strong">{{ $s->medicine?->name ?? '—' }}</td>
+                    @break
+                @case('potency')
+                    <td>{{ $s->potency?->name ?? '—' }}</td>
+                    @break
+                @case('packing')
+                    <td>{{ $s->packing?->name ?? '—' }}</td>
+                    @break
+                @case('company')
+                    <td>{{ $s->company?->name ?? '—' }}</td>
+                    @break
+                @case('group')
+                    <td>{{ $s->group?->name ?? '—' }}</td>
+                    @break
+                @case('qty')
+                    @if ($isWizard)
+                        <td class="num stock-entry-qty-cell">
+                            <input
+                                type="number"
+                                class="js-stock-pick-qty stock-entry-qty-input"
+                                min="0.01"
+                                step="0.01"
+                                max="{{ $available > 0 ? $available : '' }}"
+                                value=""
+                                placeholder="0"
+                                @disabled($available <= 0)
+                                aria-label="Qty for {{ e($s->medicine?->name ?? 'stock') }}"
+                            >
+                        </td>
+                    @endif
+                    @break
+                @case('item_qty')
+                    <td class="num">{{ number_format((float) $s->item_qty, 2) }}</td>
+                    @break
+                @case('stock')
+                    <td class="num stock-qty-{{ $state }}">{{ number_format((float) $s->stock, 2) }}</td>
+                    @break
+                @case('mrp')
+                    <td class="num">{{ number_format((float) $s->mrp, 2) }}</td>
+                    @break
+                @case('batch')
+                    <td>{{ $s->batch ?: '—' }}</td>
+                    @break
+                @case('mfd')
+                    <td>{{ $s->mfd_date ?: '—' }}</td>
+                    @break
+                @case('exp')
+                    <td>{{ optional($s->exp_date)->format('d/m/Y') ?: '—' }}</td>
+                    @break
+                @case('rack')
+                    <td>{{ $s->rack?->name ?? '—' }}</td>
+                    @break
+                @case('location')
+                    <td>{{ $location }}</td>
+                    @break
+                @case('office')
+                    @if ($showOfficeColumn)
+                        <td class="cell-strong">{{ $s->getAttribute('office_name') ?: '—' }}</td>
+                    @endif
+                    @break
+                @case('hsn')
+                    <td>{{ $s->hsn_code ?: '—' }}</td>
+                    @break
+                @case('gst')
+                    <td class="num">{{ number_format((float) $s->gst_percent, 2) }}</td>
+                    @break
+                @case('add')
+                    @if ($isWizard)
+                        <td class="stock-entry-add-cell">
+                            <button
+                                type="button"
+                                class="btn-primary btn-sm js-stock-pick-add"
+                                @disabled($available <= 0)
+                                title="{{ $available > 0 ? 'Add to invoice (Space)' : 'No stock available' }}"
+                            >
+                                Add
+                            </button>
+                        </td>
+                    @endif
+                    @break
+                @case('edit')
+                    @unless ($isWizard)
+                        <td class="actions-col">
+                            <a class="btn-ghost" href="{{ route('stock.entries.edit', $s) }}">Edit</a>
+                        </td>
+                    @endunless
+                    @break
+            @endswitch
+        @endforeach
     </tr>
 @empty
     <tr id="stock-entry-empty">

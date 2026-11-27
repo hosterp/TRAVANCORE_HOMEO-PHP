@@ -138,32 +138,51 @@
             <table class="pro-table stock-entry-table" id="stock-entry-table">
                 <thead>
                 <tr>
-                    <th class="num">Stock No</th>
-                    <th>Stock Date</th>
-                    <th>Medicine</th>
-                    <th>Potency</th>
-                    <th>Packing</th>
-                    <th>Company</th>
-                    <th>Group</th>
                     @if ($isWizard)
+                        {{-- Search Stock wizard: product first, Qty right after Group, ids last. --}}
+                        <th>Medicine</th>
+                        <th>Potency</th>
+                        <th>Packing</th>
+                        <th>Company</th>
+                        <th>Group</th>
                         <th class="num">Qty</th>
-                    @endif
-                    <th class="num">Item Qty</th>
-                    <th class="num">Stock</th>
-                    <th class="num">MRP</th>
-                    <th>Batch</th>
-                    <th>Mfd</th>
-                    <th>Exp</th>
-                    <th>Rack</th>
-                    <th>Location</th>
-                    @if ($showOfficeColumn)
-                        <th>Office / DB</th>
-                    @endif
-                    <th>HSN</th>
-                    <th class="num">GST %</th>
-                    @if ($isWizard)
+                        <th class="num">Stock</th>
+                        <th class="num">MRP</th>
+                        <th>Batch</th>
+                        <th class="num">Item Qty</th>
+                        <th>Mfd</th>
+                        <th>Exp</th>
+                        <th>Rack</th>
+                        <th>Location</th>
+                        @if ($showOfficeColumn)
+                            <th>Office / DB</th>
+                        @endif
+                        <th>HSN</th>
+                        <th class="num">GST %</th>
+                        <th class="num">Stock No</th>
+                        <th>Stock Date</th>
                         <th></th>
                     @else
+                        <th class="num">Stock No</th>
+                        <th>Stock Date</th>
+                        <th>Medicine</th>
+                        <th>Potency</th>
+                        <th>Packing</th>
+                        <th>Company</th>
+                        <th>Group</th>
+                        <th class="num">Item Qty</th>
+                        <th class="num">Stock</th>
+                        <th class="num">MRP</th>
+                        <th>Batch</th>
+                        <th>Mfd</th>
+                        <th>Exp</th>
+                        <th>Rack</th>
+                        <th>Location</th>
+                        @if ($showOfficeColumn)
+                            <th>Office / DB</th>
+                        @endif
+                        <th>HSN</th>
+                        <th class="num">GST %</th>
                         <th class="actions-col">Edit</th>
                     @endif
                 </tr>
