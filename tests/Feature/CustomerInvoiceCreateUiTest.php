@@ -137,6 +137,24 @@ class CustomerInvoiceCreateUiTest extends TestCase
         // Picking a bill asks save-or-discard before redirecting, even on a clean form.
         $response->assertSee('confirmNavigateToBill(href)', false);
         $response->assertSee('pharmacyConfirmNavigate(href, true)', false);
+        // Product search shades expiring rows per the stock expiry bucket.
+        $response->assertSee("tr.classList.add('ps-expiry-' + expiryState)", false);
+        $response->assertSee('.ps-expiry-expired', false);
+        // Expired batches get a light red row, read from a manually split DD/MM/YYYY.
+        $response->assertSee('isExpiredBatch(stock.expiry)', false);
+        $response->assertSee("tr.classList.add('row-expired')", false);
+        $response->assertSee('tr.row-expired td {', false);
+        $response->assertSee('#fde2e2', false);
+        $response->assertSee('#991b1b', false);
+        $response->assertSee('#fbcfcf', false);
+        // The icon next to the Product Search checkbox explains those shades on
+        // hover or click; the product search header carries the same legend.
+        $response->assertSee('id="invoice-expiry-info"', false);
+        $response->assertSee('id="invoice-expiry-legend"', false);
+        $response->assertSee('id="product-search-expiry-info"', false);
+        $response->assertSee('id="product-search-expiry-legend"', false);
+        $response->assertSee('Expiry row colours');
+        $response->assertSee('bindExpiryLegends', false);
         $response->assertDontSee('id="select-hold-bill-search"', false);
         $response->assertDontSee('id="select-customer-invoice-search"', false);
         $response->assertSee('Discount Type');

@@ -676,6 +676,94 @@
         letter-spacing: 0.02em;
         text-transform: uppercase;
     }
+    .product-search-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+    }
+    /* Info icon explaining the expiry row shades. */
+    .ps-expiry-info {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        cursor: help;
+        outline: none;
+    }
+    .ps-expiry-info-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        height: 16px;
+        border: 1px solid #9ca3af;
+        border-radius: 50%;
+        background: #f3f4f6;
+        color: #1f2937;
+        font-size: 11px;
+        font-style: italic;
+        font-weight: 800;
+        line-height: 1;
+    }
+    .ps-expiry-info:hover .ps-expiry-info-icon,
+    .ps-expiry-info:focus .ps-expiry-info-icon {
+        border-color: #2563eb;
+        background: #dbeafe;
+        color: #1d4ed8;
+    }
+    .ps-expiry-legend {
+        position: absolute;
+        top: calc(100% + 6px);
+        left: 0;
+        z-index: 60;
+        min-width: 15rem;
+        padding: 0.5rem 0.65rem;
+        border: 1px solid #9ca3af;
+        border-radius: 4px;
+        background: #ffffff;
+        box-shadow: 0 8px 18px rgba(15, 23, 42, 0.28);
+        color: #1f2937;
+        font-size: 0.75rem;
+        font-weight: 500;
+        letter-spacing: 0;
+        text-transform: none;
+        cursor: default;
+    }
+    .ps-expiry-legend[hidden] {
+        display: none;
+    }
+    .ps-expiry-legend-title {
+        display: block;
+        margin-bottom: 0.3rem;
+        font-weight: 800;
+        color: #111827;
+    }
+    .ps-expiry-legend-row {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.08rem 0;
+        white-space: nowrap;
+    }
+    .ps-expiry-swatch {
+        display: inline-block;
+        width: 22px;
+        height: 11px;
+        border: 1px solid #cbd5e1;
+    }
+    /* Swatches read a step darker than the row tint so the legend is legible. */
+    .ps-expiry-swatch.ps-expiry-expired { background: #fecaca; }
+    .ps-expiry-swatch.ps-expiry-expiring_30 { background: #fecdd3; }
+    .ps-expiry-swatch.ps-expiry-expiring_60 { background: #fdd8dc; }
+    .ps-expiry-swatch.ps-expiry-expiring_90 { background: #fed7aa; }
+    .ps-expiry-swatch.ps-expiry-expiring_120 { background: #bfdbfe; }
+    .ps-expiry-swatch.ps-expiry-safe { background: #bbf7d0; }
+    .ps-expiry-swatch.ps-expiry-no_expiry { background: #e2e8f0; }
+    .ps-expiry-legend-note {
+        display: block;
+        margin-top: 0.3rem;
+        color: #6b7280;
+        font-style: italic;
+    }
     .product-search-close {
         width: 28px;
         height: 28px;
@@ -784,6 +872,33 @@
     }
     .product-search-table tbody tr {
         cursor: pointer;
+    }
+    /* Expiry rows keep a light shade, so an expiring batch is visible at a glance. */
+    .product-search-table tbody tr.ps-expiry-expired:not(.is-selected) td { background: #fef2f2; }
+    .product-search-table tbody tr.ps-expiry-expiring_30:not(.is-selected) td { background: #ffe4e6; }
+    .product-search-table tbody tr.ps-expiry-expiring_60:not(.is-selected) td { background: #ffe9ea; }
+    .product-search-table tbody tr.ps-expiry-expiring_90:not(.is-selected) td { background: #fff7ed; }
+    .product-search-table tbody tr.ps-expiry-expiring_120:not(.is-selected) td { background: #eff6ff; }
+    .product-search-table tbody tr.ps-expiry-expiring_150:not(.is-selected) td { background: #ecfeff; }
+    .product-search-table tbody tr.ps-expiry-expiring_180:not(.is-selected) td { background: #f5f3ff; }
+    .product-search-table tbody tr.ps-expiry-expiring_210:not(.is-selected) td { background: #fdf2f8; }
+    .product-search-table tbody tr.ps-expiry-safe:not(.is-selected) td { background: #f0fdf4; }
+    .product-search-table tbody tr.ps-expiry-no_expiry:not(.is-selected) td { background: #f8fafc; }
+    /* Expired batch: light red row with dark red text; the expiry cell goes bold. */
+    .product-search-table tbody tr.row-expired td {
+        background: #fde2e2 !important;
+        color: #991b1b !important;
+    }
+    .product-search-table tbody tr.row-expired td[data-col="6"] {
+        font-weight: 700;
+    }
+    /* Still the active row: red stays, only the cell keeps its blue focus ring. */
+    .product-search-table tbody tr.row-expired.is-selected td {
+        background: #fbcfcf !important;
+    }
+    .product-search-table tbody tr.row-expired td.ps-cell-focus {
+        background: #fbcfcf !important;
+        box-shadow: inset 0 0 0 2px #1d4ed8;
     }
     .product-search-table td.ps-cell {
         outline: none;
@@ -1481,6 +1596,10 @@
                             Product Search
                             <input type="checkbox" name="product_search_enabled" id="product-search-enabled" value="1" @checked(old('product_search_enabled', $invoice->product_search_enabled ?? false))>
                         </label>
+                        @include('pharmacy.customer-invoices.partials.expiry-legend', [
+                            'infoId' => 'invoice-expiry-info',
+                            'legendId' => 'invoice-expiry-legend',
+                        ])
                         <span class="cci-tool-sep"></span>
                         <label class="cci-tool-label cci-tool-check">
                             Start
@@ -2362,7 +2481,10 @@
         <div class="product-search-backdrop js-close-product-search"></div>
         <div class="product-search-dialog" role="dialog" aria-modal="true" aria-labelledby="product-search-title">
             <div class="product-search-header">
-                <h2 id="product-search-title">Product Search</h2>
+                <div class="product-search-title-wrap">
+                    <h2 id="product-search-title">Product Search</h2>
+                    @include('pharmacy.customer-invoices.partials.expiry-legend')
+                </div>
                 <button type="button" class="product-search-close js-close-product-search" aria-label="Close">&times;</button>
             </div>
             <div class="product-search-meta">
@@ -6425,6 +6547,56 @@
         });
     })();
 
+    // Expiry shade legend: hover or focus shows it, a click pins it open. Bound on
+    // both the invoice toolbar icon and the one in the product search header.
+    (function bindExpiryLegends() {
+        var infos = document.querySelectorAll('.ps-expiry-info');
+
+        Array.prototype.forEach.call(infos, function (info) {
+            var legend = info.querySelector('.ps-expiry-legend');
+            if (!legend) {
+                return;
+            }
+            var pinned = false;
+
+            function showLegend() {
+                legend.hidden = false;
+            }
+
+            function hideLegend() {
+                if (!pinned) {
+                    legend.hidden = true;
+                }
+            }
+
+            info.addEventListener('mouseenter', showLegend);
+            info.addEventListener('mouseleave', hideLegend);
+            info.addEventListener('focus', showLegend);
+            info.addEventListener('blur', function () {
+                pinned = false;
+                hideLegend();
+            });
+            info.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                pinned = !pinned;
+                legend.hidden = !pinned;
+            });
+            document.addEventListener('click', function (e) {
+                if (!info.contains(e.target)) {
+                    pinned = false;
+                    legend.hidden = true;
+                }
+            });
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && !legend.hidden) {
+                    pinned = false;
+                    legend.hidden = true;
+                }
+            });
+        });
+    })();
+
     function closeProductSearch() {
         if (!productSearchWizard) {
             return;
@@ -6646,6 +6818,24 @@
         });
     }
 
+    // Expiry arrives as DD/MM/YYYY, which new Date() cannot parse reliably, so split it.
+    function isExpiredBatch(expiryText) {
+        var parts = String(expiryText || '').trim().split('/');
+        if (parts.length !== 3) {
+            return false;
+        }
+        var day = parseInt(parts[0], 10);
+        var month = parseInt(parts[1], 10);
+        var year = parseInt(parts[2], 10);
+        if (!day || !month || !year) {
+            return false;
+        }
+        var expiryDate = new Date(year, month - 1, day);
+        var today = new Date();
+        today.setHours(0, 0, 0, 0);
+        return expiryDate.getTime() < today.getTime();
+    }
+
     function renderProductSearchRows() {
         var tbody = document.getElementById('product-search-tbody');
         var emptyEl = document.getElementById('product-search-empty');
@@ -6672,6 +6862,17 @@
             tr.dataset.entryStockId = String(stock.entry_stock_id || '');
             if (String(productSearchState.selectedStockId || '') === String(stock.entry_stock_id || '')) {
                 tr.classList.add('is-selected');
+            }
+            // Expiring batches carry their bucket so the row gets its light shade.
+            var expiryState = String(stock.expiry_state || '');
+            if (expiryState) {
+                tr.dataset.expiryState = expiryState;
+                tr.classList.add('ps-expiry-' + expiryState);
+            }
+            // Expired batches get their own red row; picking and qty entry still work.
+            if (isExpiredBatch(stock.expiry)) {
+                tr.classList.add('row-expired');
+                tr.title = 'Expired batch';
             }
 
             var cellValues = [
