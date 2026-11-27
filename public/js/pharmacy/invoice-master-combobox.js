@@ -891,18 +891,27 @@
                 if (document.activeElement !== search) {
                     return;
                 }
+                // The caret/ArrowDown already opened the list synchronously; this late
+                // fetch must not hide it again (first caret click used to open then close).
+                if (list && !list.hidden) {
+                    return;
+                }
                 var typed = String(search.value || '').trim();
                 var currentOpt = selectedOption(select);
                 var currentLabel = currentOpt && currentOpt.value ? optionLabel(currentOpt) : '';
                 // Selection-only field: focusing a field that already shows its picked value
                 // (e.g. the options fetch resolving just after Enter) must not re-open it.
+                // But when the caret/ArrowDown already opened the list, this late async
+                // fetch must not close it again (that made the first caret click a no-op).
                 if (
                     wrap.getAttribute('data-select-only') === '1'
                     && typed
                     && currentLabel
                     && typed.toLowerCase() === currentLabel.toLowerCase()
                 ) {
-                    hideSuggestions(wrap);
+                    if (list.hidden) {
+                        hideSuggestions(wrap);
+                    }
                     return;
                 }
                 if (typed || wrap.getAttribute('data-list-all-on-focus') === '1') {
