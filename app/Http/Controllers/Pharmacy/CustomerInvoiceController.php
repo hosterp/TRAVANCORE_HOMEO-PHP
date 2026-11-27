@@ -868,17 +868,19 @@ class CustomerInvoiceController extends Controller
                 ->limit(50)
                 ->get(['id', 'invoice_number', 'sequence_name', 'invoice_date', 'pharmacy_customer_id']),
             'packingSlips' => CustomerInvoice::query()
+                ->with(['customer:id,name'])
                 ->where('is_packing_invoice', true)
                 ->orderByDesc('id')
                 ->limit(50)
-                ->get(['id', 'invoice_number', 'sequence_name']),
+                ->get(['id', 'invoice_number', 'sequence_name', 'invoice_date', 'pharmacy_customer_id']),
             'lookupInvoices' => CustomerInvoice::query()
+                ->with(['customer:id,name'])
                 ->where('is_holding_invoice', false)
                 ->where('is_packing_invoice', false)
                 ->where('is_quotation_invoice', false)
                 ->orderByDesc('id')
                 ->limit(50)
-                ->get(['id', 'invoice_number']),
+                ->get(['id', 'invoice_number', 'sequence_name', 'invoice_date', 'pharmacy_customer_id']),
             'routePrefix' => 'customer-invoices',
             'workTimerState' => $invoice->id
                 ? session('cci_work_timer_'.$invoice->id)

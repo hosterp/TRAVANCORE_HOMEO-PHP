@@ -841,6 +841,109 @@
         pointer-events: auto !important;
         opacity: 1 !important;
     }
+    /* Bill picker: one dropdown per bill type (hold bills, customer invoices, packing slips). */
+    .cci-bill-picker {
+        position: relative;
+        display: inline-block;
+        min-width: 15rem;
+        vertical-align: top;
+    }
+    .cci-bill-picker-trigger {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        width: 100%;
+        padding: 0.35rem 0.6rem;
+        border: 1px solid #7fd47f;
+        border-radius: 2px;
+        background: #c6f7c6;
+        color: #1f2937;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        text-align: left;
+        cursor: pointer;
+    }
+    .cci-bill-picker-trigger:hover,
+    .cci-bill-picker-trigger:focus-visible {
+        background: #b3f2b3;
+        outline: none;
+        box-shadow: 0 0 0 2px #4b9b4b55;
+    }
+    .cci-bill-picker.is-open .cci-bill-picker-trigger {
+        background: #b3f2b3;
+    }
+    .cci-bill-picker-caret {
+        flex: 0 0 auto;
+        width: 0;
+        height: 0;
+        border-left: 4px solid transparent;
+        border-right: 4px solid transparent;
+        border-top: 5px solid #374151;
+    }
+    .cci-bill-picker-panel {
+        position: absolute;
+        bottom: calc(100% + 2px);
+        left: 0;
+        z-index: 40;
+        display: flex;
+        flex-direction: column;
+        min-width: 22rem;
+        border: 1px solid #9ca3af;
+        border-radius: 2px;
+        background: #ffffff;
+        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.22);
+    }
+    .cci-bill-picker-list {
+        margin: 0;
+        padding: 0;
+        max-height: 16rem;
+        overflow-y: auto;
+        list-style: none;
+    }
+    .cci-bill-picker-footer {
+        border-top: 1px solid #e5e7eb;
+        padding-bottom: 0.15rem;
+    }
+    .cci-bill-picker-option {
+        padding: 0.2rem 0.55rem;
+        font-size: 0.82rem;
+        color: #1f2937;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+    .cci-bill-picker-option:hover {
+        background: #e8eef5;
+    }
+    .cci-bill-picker-option.is-active {
+        background: #1f4e79;
+        color: #ffffff;
+    }
+    .cci-bill-picker-panel[hidden],
+    .cci-bill-picker-option[hidden],
+    .cci-bill-picker-more[hidden],
+    .cci-bill-picker-hint[hidden],
+    .cci-bill-picker-empty[hidden] {
+        display: none;
+    }
+    .cci-bill-picker-more {
+        padding: 0.2rem 0.55rem 0.2rem 1.5rem;
+        font-size: 0.82rem;
+        color: #374151;
+        cursor: pointer;
+    }
+    .cci-bill-picker-more:hover {
+        background: #e8eef5;
+    }
+    .cci-bill-picker-hint,
+    .cci-bill-picker-empty {
+        padding: 0.2rem 0.55rem 0.35rem 1.5rem;
+        font-size: 0.82rem;
+        font-style: italic;
+        color: #6b7280;
+    }
 </style>
 @endpush
 
@@ -1497,105 +1600,71 @@
 
             <div class="cci-mid-nav">
                 <div>
+                    @php
+                        // Dropdown rows: "number - name - date", shared by every bill lookup.
+                        $billPickerLabel = function (string $number, $bill): string {
+                            return $number
+                                .($bill->customer?->name ? ' - '.$bill->customer->name : '')
+                                .' - '.(optional($bill->invoice_date)->format('Y-m-d') ?: '—');
+                        };
+
+                        $holdBillPickerRows = [];
+                        foreach (($holdBills ?? []) as $holdBill) {
+                            $holdBillNumber = $holdBill->displayNumber();
+                            $holdBillPickerRows[] = [
+                                'url' => url('/holding-invoices/'.$holdBill->id.'/edit'),
+                                'number' => $holdBillNumber,
+                                'label' => $billPickerLabel($holdBillNumber, $holdBill),
+                            ];
+                        }
+
+                        $invoicePickerRows = [];
+                        foreach (($lookupInvoices ?? []) as $lookupInvoice) {
+                            $lookupInvoiceNumber = $lookupInvoice->invoice_number
+                                ?: ($lookupInvoice->sequence_name ?: '#'.$lookupInvoice->id);
+                            $invoicePickerRows[] = [
+                                'url' => url('/customer-invoices/'.$lookupInvoice->id.'/edit'),
+                                'number' => $lookupInvoiceNumber,
+                                'label' => $billPickerLabel($lookupInvoiceNumber, $lookupInvoice),
+                            ];
+                        }
+
+                        $packingSlipPickerRows = [];
+                        foreach (($packingSlips ?? []) as $packingSlip) {
+                            $packingSlipNumber = $packingSlip->sequence_name
+                                ?: ($packingSlip->invoice_number ?: '#'.$packingSlip->id);
+                            $packingSlipPickerRows[] = [
+                                'url' => url('/packing-slips/'.$packingSlip->id.'/edit'),
+                                'number' => $packingSlipNumber,
+                                'label' => $billPickerLabel($packingSlipNumber, $packingSlip),
+                            ];
+                        }
+                    @endphp
                     @if ($isPackingForm)
-                        @php
-                            $currentPackingLabel = $invoice->exists
-                                ? ($invoice->sequence_name ?: ($invoice->invoice_number ?: '#'.$invoice->id))
-                                : '';
-                        @endphp
-                        <label class="cci-lookup-label">Select Packing Slip
-                            <div class="cci-invoice-lookup" data-edit-base="{{ url('/packing-slips') }}">
-                                <input type="hidden" id="select-packing-slip" value="{{ $invoice->exists ? $invoice->id : '' }}">
-                                <input
-                                    type="text"
-                                    id="select-packing-slip-search"
-                                    class="cci-lookup-search"
-                                    list="packing-slip-options"
-                                    value="{{ $currentPackingLabel }}"
-                                    placeholder="Type packing slip number…"
-                                    autocomplete="off"
-                                >
-                                <datalist id="packing-slip-options">
-                                    @foreach (($packingSlips ?? []) as $slip)
-                                        @php $slipLabel = $slip->sequence_name ?: ($slip->invoice_number ?: '#'.$slip->id); @endphp
-                                        <option value="{{ $slipLabel }}" data-id="{{ $slip->id }}"></option>
-                                    @endforeach
-                                </datalist>
-                            </div>
-                        </label>
-                        <label class="cci-lookup-label">Select Customer Invoice
-                            <div class="cci-invoice-lookup" data-edit-base="{{ url('/customer-invoices') }}">
-                                <input type="hidden" id="select-customer-invoice" value="">
-                                <input
-                                    type="text"
-                                    id="select-customer-invoice-search"
-                                    class="cci-lookup-search"
-                                    list="customer-invoice-options"
-                                    value=""
-                                    placeholder="Type customer invoice number…"
-                                    autocomplete="off"
-                                >
-                                <datalist id="customer-invoice-options">
-                                    @foreach (($lookupInvoices ?? []) as $lookupInv)
-                                        @php $lookupLabel = $lookupInv->sequence_name ?: ($lookupInv->invoice_number ?: '#'.$lookupInv->id); @endphp
-                                        <option value="{{ $lookupLabel }}" data-id="{{ $lookupInv->id }}"></option>
-                                    @endforeach
-                                </datalist>
-                            </div>
-                        </label>
+                        @include('pharmacy.customer-invoices.partials.bill-picker', [
+                            'pickerId' => 'packing-slip-picker',
+                            'caption' => 'Select Packing Slip',
+                            'rows' => $packingSlipPickerRows,
+                        ])
+                        @include('pharmacy.customer-invoices.partials.bill-picker', [
+                            'pickerId' => 'packing-customer-invoice-picker',
+                            'caption' => 'Select Customer Invoice',
+                            'rows' => $invoicePickerRows,
+                        ])
                     @elseif ($isCreditNoteForm || $isDebitNoteForm || $isQuotationForm || ! $isHoldingForm)
                         @unless ($isDebitNoteForm)
-                        <label class="cci-lookup-label">Select Hold Bill
-                            <div class="cci-invoice-lookup" data-edit-base="{{ url('/holding-invoices') }}">
-                                <input type="hidden" id="select-hold-bill" value="">
-                                <input
-                                    type="text"
-                                    id="select-hold-bill-search"
-                                    class="cci-lookup-search"
-                                    list="hold-bill-options"
-                                    value=""
-                                    placeholder="Type number / name / date…"
-                                    autocomplete="off"
-                                >
-                                <datalist id="hold-bill-options" data-format="number-name-date">
-                                    @foreach (($holdBills ?? []) as $hold)
-                                        @php
-                                            $holdNumber = $hold->displayNumber();
-                                            $holdName = $hold->customer?->name ?: 'Walk-in';
-                                            $holdDate = optional($hold->invoice_date)->format('d/m/Y') ?: '—';
-                                            $holdLabel = $holdNumber.' - '.$holdName.' - '.$holdDate;
-                                        @endphp
-                                        <option
-                                            value="{{ $holdLabel }}"
-                                            data-id="{{ $hold->id }}"
-                                            data-number="{{ $holdNumber }}"
-                                        ></option>
-                                    @endforeach
-                                </datalist>
-                            </div>
-                        </label>
-                        @endunless
-                        @unless ($isCreditNoteForm || $isDebitNoteForm)
-                            <label class="cci-lookup-label">Select Customer Invoice
-                                <div class="cci-invoice-lookup" data-edit-base="{{ url('/customer-invoices') }}">
-                                    <input type="hidden" id="select-customer-invoice" value="">
-                                    <input
-                                        type="text"
-                                        id="select-customer-invoice-search"
-                                        class="cci-lookup-search"
-                                        list="customer-invoice-options"
-                                        value=""
-                                        placeholder="Type customer invoice number…"
-                                        autocomplete="off"
-                                    >
-                                    <datalist id="customer-invoice-options">
-                                        @foreach (($lookupInvoices ?? []) as $lookupInv)
-                                            @php $lookupLabel = $lookupInv->sequence_name ?: ($lookupInv->invoice_number ?: '#'.$lookupInv->id); @endphp
-                                            <option value="{{ $lookupLabel }}" data-id="{{ $lookupInv->id }}"></option>
-                                        @endforeach
-                                    </datalist>
-                                </div>
-                            </label>
+                            @include('pharmacy.customer-invoices.partials.bill-picker', [
+                                'pickerId' => 'hold-bill-picker',
+                                'caption' => 'Select Hold Bill',
+                                'rows' => $holdBillPickerRows,
+                            ])
+                            @unless ($isCreditNoteForm)
+                                @include('pharmacy.customer-invoices.partials.bill-picker', [
+                                    'pickerId' => 'customer-invoice-picker',
+                                    'caption' => 'Select Customer Invoice',
+                                    'rows' => $invoicePickerRows,
+                                ])
+                            @endunless
                         @endunless
                     @endif
                 </div>
@@ -3862,18 +3931,6 @@
         moveFocusBackward(target);
     });
 
-    function openHoldBillFromSelect() {
-        var holdSelect = document.getElementById('select-hold-bill');
-        var holdSearch = document.getElementById('select-hold-bill-search');
-        var id = holdSearch
-            ? resolveLookupId(holdSearch, 'hold-bill-options', holdSelect)
-            : (holdSelect ? String(holdSelect.value || '').trim() : '');
-        if (!id) {
-            return false;
-        }
-        return confirmNavigateToInvoice(@json(url('/holding-invoices')) + '/' + id + '/edit');
-    }
-
     function resolveLookupId(searchEl, listId, hiddenEl) {
         if (!searchEl) {
             return '';
@@ -3924,28 +3981,17 @@
         return true;
     }
 
-    function openPackingSlipFromSelect() {
-        var packingSelect = document.getElementById('select-packing-slip');
-        var packingSearch = document.getElementById('select-packing-slip-search');
-        var id = resolveLookupId(packingSearch, 'packing-slip-options', packingSelect);
-        if (!id) {
+    // Picking a bill from a dropdown always asks save-or-discard before redirecting.
+    function confirmNavigateToBill(href) {
+        if (!href) {
             return false;
         }
-        // Stay on the same bill — no navigation prompt.
-        if (String(form.getAttribute('data-invoice-id') || '') === String(id)) {
-            return false;
+        if (typeof window.pharmacyConfirmNavigate === 'function') {
+            window.pharmacyConfirmNavigate(href, true);
+            return true;
         }
-        return confirmNavigateToInvoice(@json(url('/packing-slips')) + '/' + id + '/edit');
-    }
-
-    function openCustomerInvoiceFromSelect() {
-        var invoiceSelect = document.getElementById('select-customer-invoice');
-        var invoiceSearch = document.getElementById('select-customer-invoice-search');
-        var id = resolveLookupId(invoiceSearch, 'customer-invoice-options', invoiceSelect);
-        if (!id) {
-            return false;
-        }
-        return confirmNavigateToInvoice(@json(url('/customer-invoices')) + '/' + id + '/edit');
+        window.location.href = href;
+        return true;
     }
 
     form.addEventListener('keydown', function (e) {
@@ -3979,23 +4025,6 @@
             return;
         }
         if (target.tagName === 'BUTTON' || (target.tagName === 'INPUT' && target.type === 'submit')) {
-            return;
-        }
-
-        // Select Hold / Packing / Customer Invoice: Enter/Tab opens the chosen bill (with save/discard).
-        if (target.id === 'select-hold-bill' || target.id === 'select-hold-bill-search') {
-            e.preventDefault();
-            openHoldBillFromSelect();
-            return;
-        }
-        if (target.id === 'select-packing-slip' || target.id === 'select-packing-slip-search') {
-            e.preventDefault();
-            openPackingSlipFromSelect();
-            return;
-        }
-        if (target.id === 'select-customer-invoice' || target.id === 'select-customer-invoice-search') {
-            e.preventDefault();
-            openCustomerInvoiceFromSelect();
             return;
         }
 
@@ -6096,38 +6125,236 @@
             }
         });
     }
-    var holdSearch = document.getElementById('select-hold-bill-search');
-    if (holdSearch) {
-        holdSearch.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
-                e.preventDefault();
-                e.stopPropagation();
-                openHoldBillFromSelect();
-            }
-        });
-    }
+    // Bill picker: each dropdown (hold bills, customer invoices) shows number - name - date
+    // rows. Typing over the button filters the list, arrows move the highlight, and
+    // Enter/Tab opens the chosen bill through the usual save/discard prompt.
+    (function bindBillPickers() {
+        var pickers = document.querySelectorAll('.cci-bill-picker');
 
-    var packingSearch = document.getElementById('select-packing-slip-search');
-    if (packingSearch) {
-        packingSearch.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
-                e.preventDefault();
-                e.stopPropagation();
-                openPackingSlipFromSelect();
+        Array.prototype.forEach.call(pickers, function (picker) {
+            var trigger = picker.querySelector('.cci-bill-picker-trigger');
+            var captionEl = picker.querySelector('.cci-bill-picker-caption');
+            var panel = picker.querySelector('.cci-bill-picker-panel');
+            var list = picker.querySelector('.cci-bill-picker-list');
+            var moreRow = picker.querySelector('.cci-bill-picker-more');
+            var hintRow = picker.querySelector('.cci-bill-picker-hint');
+            var emptyRow = picker.querySelector('.cci-bill-picker-empty');
+            var config = picker.querySelector('.cci-bill-picker-config');
+            var hiddenId = picker.querySelector('input[type="hidden"]');
+            if (!trigger || !panel || !list || !config) {
+                return;
             }
-        });
-    }
 
-    var customerInvoiceSearch = document.getElementById('select-customer-invoice-search');
-    if (customerInvoiceSearch) {
-        customerInvoiceSearch.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
-                e.preventDefault();
-                e.stopPropagation();
-                openCustomerInvoiceFromSelect();
+            var options = Array.prototype.slice.call(list.querySelectorAll('.cci-bill-picker-option'));
+            var chunk = Number(config.getAttribute('data-chunk')) || 8;
+            var caption = config.getAttribute('data-caption') || 'Select Bill';
+            var typed = '';
+            var limit = chunk;
+            var activeIndex = -1;
+            var visible = [];
+
+            function matches(option) {
+                if (!typed) {
+                    return true;
+                }
+                var label = String(option.getAttribute('data-label') || option.textContent || '').toLowerCase();
+                var number = String(option.getAttribute('data-number') || '').toLowerCase();
+                return label.indexOf(typed) !== -1 || (number !== '' && number.indexOf(typed) !== -1);
             }
+
+            function setActive(index) {
+                activeIndex = index;
+                visible.forEach(function (option, i) {
+                    option.classList.toggle('is-active', i === index);
+                });
+                var active = visible[index];
+                if (active && typeof active.scrollIntoView === 'function') {
+                    active.scrollIntoView({ block: 'nearest' });
+                }
+            }
+
+            function applyFilter() {
+                visible = [];
+                options.forEach(function (option) {
+                    if (matches(option)) {
+                        visible.push(option);
+                    }
+                });
+                options.forEach(function (option) {
+                    option.hidden = true;
+                });
+                visible.slice(0, limit).forEach(function (option) {
+                    option.hidden = false;
+                });
+                if (moreRow) {
+                    moreRow.hidden = visible.length <= limit;
+                }
+                if (hintRow) {
+                    hintRow.hidden = typed !== '';
+                }
+                if (emptyRow) {
+                    emptyRow.hidden = visible.length !== 0;
+                }
+                if (activeIndex >= visible.length) {
+                    activeIndex = visible.length ? 0 : -1;
+                }
+                setActive(visible.length ? Math.max(activeIndex, 0) : -1);
+                if (captionEl) {
+                    captionEl.textContent = typed || caption;
+                    captionEl.classList.toggle('is-typed', typed !== '');
+                }
+            }
+
+            function openPicker() {
+                panel.hidden = false;
+                picker.classList.add('is-open');
+                picker.setAttribute('aria-expanded', 'true');
+                trigger.setAttribute('aria-expanded', 'true');
+                typed = '';
+                limit = chunk;
+                activeIndex = 0;
+                applyFilter();
+            }
+
+            function closePicker() {
+                panel.hidden = true;
+                picker.classList.remove('is-open');
+                picker.setAttribute('aria-expanded', 'false');
+                trigger.setAttribute('aria-expanded', 'false');
+                typed = '';
+                options.forEach(function (option) {
+                    option.classList.remove('is-active');
+                });
+                if (captionEl) {
+                    captionEl.textContent = caption;
+                    captionEl.classList.remove('is-typed');
+                }
+            }
+
+            function choose(option) {
+                if (!option) {
+                    return;
+                }
+                var href = String(option.getAttribute('data-url') || '').trim();
+                if (!href) {
+                    return;
+                }
+                if (hiddenId) {
+                    hiddenId.value = String(option.getAttribute('data-number') || '');
+                }
+                closePicker();
+                // Already on this bill - no prompt and no reload.
+                if (href.split('?')[0] === window.location.pathname) {
+                    return;
+                }
+                confirmNavigateToBill(href);
+            }
+
+            trigger.addEventListener('click', function (e) {
+                e.preventDefault();
+                if (panel.hidden) {
+                    openPicker();
+                } else {
+                    closePicker();
+                }
+            });
+
+            trigger.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') {
+                    closePicker();
+                    return;
+                }
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (panel.hidden) {
+                        openPicker();
+                        return;
+                    }
+                    if (!visible.length) {
+                        return;
+                    }
+                    var step = e.key === 'ArrowDown' ? 1 : -1;
+                    var next = activeIndex + step;
+                    if (next < 0) {
+                        next = 0;
+                    }
+                    if (next > visible.length - 1) {
+                        next = visible.length - 1;
+                    }
+                    setActive(next);
+                    return;
+                }
+                if (e.key === 'Backspace') {
+                    if (!panel.hidden && typed !== '') {
+                        e.preventDefault();
+                        typed = typed.slice(0, -1);
+                        limit = chunk;
+                        applyFilter();
+                    }
+                    return;
+                }
+                if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
+                    if (!panel.hidden && visible.length) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        choose(visible[Math.max(activeIndex, 0)]);
+                    }
+                    return;
+                }
+                if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                    if (!/[a-zA-Z0-9\/\-\. ]/.test(e.key)) {
+                        return;
+                    }
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (panel.hidden) {
+                        openPicker();
+                    }
+                    typed = (typed + e.key).toLowerCase();
+                    limit = chunk;
+                    applyFilter();
+                }
+            });
+
+            if (moreRow) {
+                moreRow.addEventListener('click', function () {
+                    limit += chunk;
+                    applyFilter();
+                });
+            }
+
+            list.addEventListener('mousemove', function (e) {
+                var option = e.target.closest ? e.target.closest('.cci-bill-picker-option') : null;
+                if (!option || option.hidden) {
+                    return;
+                }
+                var index = visible.indexOf(option);
+                if (index !== -1 && index !== activeIndex) {
+                    setActive(index);
+                }
+            });
+
+            list.addEventListener('click', function (e) {
+                var option = e.target.closest ? e.target.closest('.cci-bill-picker-option') : null;
+                if (!option || option.hidden) {
+                    return;
+                }
+                choose(option);
+            });
+
+            document.addEventListener('click', function (e) {
+                if (!panel.hidden && !picker.contains(e.target)) {
+                    closePicker();
+                }
+            });
+
+            picker.addEventListener('focusout', function (e) {
+                if (!panel.hidden && e.relatedTarget && !picker.contains(e.relatedTarget)) {
+                    closePicker();
+                }
+            });
         });
-    }
+    })();
 
     var expenseAmt = document.getElementById('invoice-expense-amt');
     var expenseNote = document.getElementById('invoice-expense-note');

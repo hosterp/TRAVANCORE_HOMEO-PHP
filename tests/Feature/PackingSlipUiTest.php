@@ -28,10 +28,12 @@ class PackingSlipUiTest extends TestCase
         $response->assertSee('Print Invoice(F10)');
         $response->assertSee('Cancel Invoice');
         $response->assertSee('Search Stock (F3)');
-        $response->assertSee('Select Packing Slip');
-        $response->assertSee('Select Customer Invoice');
-        $response->assertSee('id="select-packing-slip-search"', false);
-        $response->assertSee('id="select-customer-invoice-search"', false);
+        $response->assertSee('id="packing-slip-picker"', false);
+        $response->assertSee('id="packing-customer-invoice-picker"', false);
+        $response->assertSee('data-caption="Select Packing Slip"', false);
+        $response->assertSee('data-caption="Select Customer Invoice"', false);
+        $response->assertDontSee('id="select-packing-slip-search"', false);
+        $response->assertDontSee('id="select-customer-invoice-search"', false);
         $response->assertSee('Add a line');
         $response->assertSee('>Product</th>', false);
         $response->assertSee('>Potency</th>', false);
