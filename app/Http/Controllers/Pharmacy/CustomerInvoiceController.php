@@ -608,8 +608,10 @@ class CustomerInvoiceController extends Controller
         $paid = $customerInvoice->fresh() ?? $customerInvoice;
 
         if ($paid->is_debit_note) {
+            // Keep the debit note form visible (read-only) after Pay instead of
+            // sending the user to the read-only show page.
             return redirect()
-                ->route('debit-notes.show', $paid)
+                ->route('debit-notes.edit', $paid)
                 ->with('status', 'Debit note payment registered. Status is Paid.');
         }
 

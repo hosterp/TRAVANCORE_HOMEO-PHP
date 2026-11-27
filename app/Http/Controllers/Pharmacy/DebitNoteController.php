@@ -97,14 +97,7 @@ class DebitNoteController extends CustomerInvoiceController
             return redirect()->route('customer-invoices.edit', $debit_note);
         }
 
-        // Posted + paid debit notes are read-only; unpaid posted notes stay editable for Pay.
-        if (
-            $debit_note->state === 'posted'
-            && strtolower((string) ($debit_note->payment_state ?? '')) === 'paid'
-        ) {
-            return redirect()->route('debit-notes.show', $debit_note);
-        }
-
+        // Posted + paid debit notes stay openable as a read-only form (Post/Pay hidden).
         $debit_note->load(['lines', 'supplier', 'sourceSupplierInvoice']);
 
         $suppliers = PharmacySupplier::query()->orderBy('name')->get(['id', 'name', 'address', 'mobile']);
@@ -220,8 +213,9 @@ class DebitNoteController extends CustomerInvoiceController
         ]);
 
         if ($settledNow) {
+            // Keep the form visible (read-only) instead of jumping to the show page.
             return redirect()
-                ->route('debit-notes.show', $debit_note)
+                ->route('debit-notes.edit', $debit_note)
                 ->with('status', 'Debit note posted. Status is Paid.');
         }
 

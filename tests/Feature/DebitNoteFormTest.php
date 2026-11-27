@@ -346,7 +346,7 @@ class DebitNoteFormTest extends TestCase
             'cash_given' => 100,
             'payment_date' => now()->toDateString(),
             'staff_password' => 'staff123',
-        ])->assertRedirect(route('debit-notes.show', $invoice));
+        ])->assertRedirect(route('debit-notes.edit', $invoice));
 
         $paid = $invoice->fresh();
         $this->assertSame('posted', $paid->state);
@@ -354,9 +354,9 @@ class DebitNoteFormTest extends TestCase
         $this->assertSame('paid', $paid->status);
         $this->assertSame(0.0, (float) $paid->balance);
 
-        $this->get(route('debit-notes.show', $invoice))
+        $this->get(route('debit-notes.edit', $invoice))
             ->assertOk()
-            ->assertSee('data-status-badge="paid"', false)
+            ->assertSee('invoice-form', false)
             ->assertSee('Status is Paid', false);
 
         $this->get(route('debit-notes.index'))
@@ -401,16 +401,16 @@ class DebitNoteFormTest extends TestCase
             'payment_mode' => 'cash',
             'payment_date' => now()->toDateString(),
             'staff_password' => 'staff123',
-        ])->assertRedirect(route('debit-notes.show', $invoice));
+        ])->assertRedirect(route('debit-notes.edit', $invoice));
 
         $paid = $invoice->fresh();
         $this->assertSame('paid', $paid->payment_state);
         $this->assertSame('paid', $paid->status);
         $this->assertSame(0.0, (float) $paid->balance);
 
-        $this->get(route('debit-notes.show', $invoice))
+        $this->get(route('debit-notes.edit', $invoice))
             ->assertOk()
-            ->assertSee('data-status-badge="paid"', false)
+            ->assertSee('invoice-form', false)
             ->assertSee('Status is Paid', false);
 
         $this->get(route('debit-notes.index'))
@@ -480,7 +480,7 @@ class DebitNoteFormTest extends TestCase
                 'discount_percent' => 0,
                 'tax_percent' => 5,
             ]],
-        ])->assertRedirect(route('debit-notes.show', $invoice));
+        ])->assertRedirect(route('debit-notes.edit', $invoice));
 
         $paid = $invoice->fresh();
         $this->assertSame('posted', $paid->state);
@@ -488,9 +488,9 @@ class DebitNoteFormTest extends TestCase
         $this->assertSame('paid', $paid->status);
         $this->assertEqualsWithDelta(0.0, (float) $paid->balance, 0.01);
 
-        $this->get(route('debit-notes.show', $invoice))
+        $this->get(route('debit-notes.edit', $invoice))
             ->assertOk()
-            ->assertSee('data-status-badge="paid"', false);
+            ->assertSee('invoice-form', false);
     }
 
     public function test_debit_note_posted_pay_after_save_sets_paid_status(): void
@@ -525,7 +525,7 @@ class DebitNoteFormTest extends TestCase
             'payment_mode' => 'cash',
             'cash_given' => 150,
             'payment_date' => now()->toDateString(),
-        ])->assertRedirect(route('debit-notes.show', $invoice));
+        ])->assertRedirect(route('debit-notes.edit', $invoice));
 
         $paid = $invoice->fresh();
         $this->assertSame('paid', $paid->payment_state);
