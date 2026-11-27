@@ -107,14 +107,7 @@ class CreditNoteController extends CustomerInvoiceController
             return redirect()->route('customer-invoices.edit', $credit_note);
         }
 
-        // Posted + paid credit notes are read-only; unpaid posted notes stay editable for Pay.
-        if (
-            $credit_note->state === 'posted'
-            && strtolower((string) ($credit_note->payment_state ?? '')) === 'paid'
-        ) {
-            return redirect()->route('credit-notes.show', $credit_note);
-        }
-
+        // Posted + paid credit notes stay openable as a read-only form (Post/Pay hidden).
         $credit_note->load(['lines', 'customer', 'sourceSupplierInvoice']);
 
         return $this->form($credit_note)->with([

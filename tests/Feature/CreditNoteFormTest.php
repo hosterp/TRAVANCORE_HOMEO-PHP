@@ -374,12 +374,17 @@ class CreditNoteFormTest extends TestCase
             'cash_given' => 100,
             'payment_date' => now()->toDateString(),
             'staff_password' => 'staff123',
-        ])->assertRedirect(route('credit-notes.show', $invoice));
+        ])->assertRedirect(route('credit-notes.edit', $invoice));
 
         $paid = $invoice->fresh();
         $this->assertSame('paid', $paid->payment_state);
         $this->assertSame('paid', $paid->status);
         $this->assertSame(0.0, (float) $paid->balance);
+
+        // Paid credit note keeps showing the form (read-only) instead of the show page.
+        $this->get(route('credit-notes.edit', $paid))
+            ->assertOk()
+            ->assertSee('invoice-form', false);
     }
 
     public function test_credit_note_posted_pay_after_save_sets_paid_status(): void
@@ -415,7 +420,7 @@ class CreditNoteFormTest extends TestCase
             'payment_mode' => 'cash',
             'cash_given' => 150,
             'payment_date' => now()->toDateString(),
-        ])->assertRedirect(route('credit-notes.show', $invoice));
+        ])->assertRedirect(route('credit-notes.edit', $invoice));
 
         $paid = $invoice->fresh();
         $this->assertSame('paid', $paid->payment_state);

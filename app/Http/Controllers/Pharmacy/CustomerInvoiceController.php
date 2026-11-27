@@ -614,10 +614,11 @@ class CustomerInvoiceController extends Controller
         }
 
         if ($paid->is_credit_note) {
+            // Keep the credit note form visible (read-only) after Pay instead of
+            // sending the user to the read-only show page.
             return redirect()
-                ->route('credit-notes.show', $paid)
-                ->with('status', 'Credit note payment registered. Status is Paid.')
-                ->with('print_after_pay_id', $paid->id);
+                ->route('credit-notes.edit', $paid)
+                ->with('status', 'Credit note payment registered. Status is Paid.');
         }
 
         // Stay on the paid bill (read-only) with its print overlay. Cancelling the
