@@ -129,6 +129,45 @@ class ProductSearchPageTest extends TestCase
         $this->assertSame('safe', $states[$safe->id]['expiry_state']);
     }
 
+    public function test_product_search_hides_zero_stock_batches(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $this->actingAs($user);
+
+        $group = PharmacyGroup::query()->create([
+            'name' => 'PS Zero Group '.uniqid(),
+            'tax' => 5,
+            'type' => 'mrp',
+        ]);
+        $potency = PharmacyPotency::query()->firstOrCreate(['name' => 'TDS']);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'PS ZERO STOCK '.uniqid(),
+            'pharmacy_group_id' => $group->id,
+            'can_be_sold' => true,
+        ]);
+
+        $empty = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'potency_id' => $potency->id,
+            'group_id' => $group->id,
+            'stock' => 0,
+            'item_qty' => 5,
+            'hold_qty' => 0,
+            'mrp' => 50,
+            'unit_price' => 40,
+            'batch' => 'PS-EMPTY',
+        ]);
+
+        $response = $this->getJson(route('product-search.show', ['medicine_id' => $medicine->id]));
+        $response->assertOk();
+
+        $stockIds = collect($response->json('stocks'))->pluck('entry_stock_id');
+
+        // Batches with nothing left to sell are not offered in the picker.
+        $this->assertFalse($stockIds->contains($empty->id));
+    }
+
     public function test_product_search_requires_medicine_id(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()

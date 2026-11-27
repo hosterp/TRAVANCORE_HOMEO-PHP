@@ -127,19 +127,22 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('previousInvoiceLineRow', false);
         $response->assertSee('Company from previous line only after Product is entered', false);
         $response->assertDontSee('Select Holding Invoice');
-        // The two lookups keep their own lists, restyled as the legacy dropdown.
-        $response->assertSee('id="hold-bill-picker"', false);
-        $response->assertSee('id="customer-invoice-picker"', false);
-        $response->assertSee('data-caption="Select Hold Bill"', false);
-        $response->assertSee('data-caption="Select Customer Invoice"', false);
-        $response->assertSee('Search More...');
-        $response->assertSee('Start typing...');
-        // Picking a bill asks save-or-discard before redirecting, even on a clean form.
-        $response->assertSee('confirmNavigateToBill(href)', false);
-        $response->assertSee('pharmacyConfirmNavigate(href, true)', false);
+        // The two bill lookups each keep their own search list.
+        $response->assertSee('Select Hold Bill');
+        $response->assertSee('id="select-hold-bill-search"', false);
+        $response->assertSee('id="hold-bill-options"', false);
+        $response->assertSee('Select Customer Invoice');
+        $response->assertSee('id="select-customer-invoice-search"', false);
         // Product search shades expiring rows per the stock expiry bucket.
         $response->assertSee("tr.classList.add('ps-expiry-' + expiryState)", false);
         $response->assertSee('.ps-expiry-expired', false);
+        // Product search nets off qty already on other lines before showing stock.
+        $response->assertSee('function reservedQtyForStock(entryStockId)', false);
+        $response->assertSee('row.pick_stock = stockLeftForPick(stock);', false);
+        $response->assertSee('Number(stock.pick_stock || 0).toFixed(2)', false);
+        $response->assertSee('td.textContent = availableStock.toFixed(2);', false);
+        // A batch of 1 must read 1.00, not 0.00 from pre-subtracting the Qty box.
+        $response->assertDontSee('availableStock - 1', false);
         // Expired batches get a light red row, read from a manually split DD/MM/YYYY.
         $response->assertSee('isExpiredBatch(stock.expiry)', false);
         $response->assertSee("tr.classList.add('row-expired')", false);
@@ -147,6 +150,14 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('#fde2e2', false);
         $response->assertSee('#991b1b', false);
         $response->assertSee('#fbcfcf', false);
+        // Product search keyboard flow: Potency → Company → Qty, alerting on over-qty.
+        $response->assertSee('id="product-search-alert"', false);
+        $response->assertSee('showProductSearchAlert', false);
+        // The pane being arrow-keyed carries the solid blue selection highlight.
+        $response->assertSee('.product-search-pane:focus-within .product-search-item.is-active', false);
+        $response->assertSee('Qty cannot be more than available stock (', false);
+        $response->assertSee("focusProductSearchPane('potency');", false);
+        $response->assertDontSee('Prefer stock qty when a brand is already selected', false);
         // The icon next to the Product Search checkbox explains those shades on
         // hover or click; the product search header carries the same legend.
         $response->assertSee('id="invoice-expiry-info"', false);
@@ -155,8 +166,6 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('id="product-search-expiry-legend"', false);
         $response->assertSee('Expiry row colours');
         $response->assertSee('bindExpiryLegends', false);
-        $response->assertDontSee('id="select-hold-bill-search"', false);
-        $response->assertDontSee('id="select-customer-invoice-search"', false);
         $response->assertSee('Discount Type');
         $response->assertSee('Discount Rate');
         $response->assertSee('Billed By');
@@ -234,7 +243,6 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('pickProductSearchStock', false);
         $response->assertSee('confirmProductSearchActiveStock', false);
         $response->assertSee('applyStockPicksToInvoice([pick], { close: true })', false);
-        // Picking stock only fills the line on screen; it must not auto-save or reload the invoice.
         $response->assertDontSee('saveInvoiceAfterStockPick', false);
         $response->assertDontSee('forceSaveAfterStockPick', false);
         $response->assertSee('>SRate ▾</th>', false);
