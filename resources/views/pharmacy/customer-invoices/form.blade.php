@@ -2149,13 +2149,13 @@
             'submitLabel' => 'Import',
         ])
     @endif
-    @if ($isHoldingForm && $invoice->exists && ! $isFormReadonly && $invoiceState !== 'cancelled' && $invoiceState !== 'moved')
+    @if ($isHoldingForm && $invoice->exists && $invoiceState !== 'cancelled' && $invoiceState !== 'moved')
         @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
             'wizardId' => 'holding-f12-password-wizard',
             'title' => 'Confirm Holding Save',
             'formId' => 'holding-f12-password-form',
             'action' => route('holding-invoices.confirm-save', $invoice),
-            'submitLabel' => 'Confirm',
+            'submitLabel' => 'Save & Print',
         ])
         <button type="button" class="js-open-holding-f12-wizard" id="btn-holding-f12-wizard" hidden aria-hidden="true" tabindex="-1"></button>
     @endif
@@ -2783,7 +2783,18 @@
         window.setTimeout(function () { f12Busy = false; }, 400);
 
         var form = document.getElementById('invoice-form');
-        if (!form || form.getAttribute('data-paid-readonly') === '1') {
+        if (!form) {
+            return;
+        }
+        if (form.getAttribute('data-paid-readonly') === '1') {
+            // Read-only holding bills: F12 opens the password wizard directly
+            // (Save & Print lives in that popup).
+            if (form.getAttribute('data-is-holding') === '1') {
+                var lockedWizard = document.getElementById('btn-holding-f12-wizard');
+                if (lockedWizard) {
+                    lockedWizard.click();
+                }
+            }
             return;
         }
 
@@ -8553,6 +8564,62 @@
 
             ensureHiddenOnInvoiceForm('hold_after_save', '1');
             ensureHiddenOnInvoiceForm('password', password);
+            if (typeof window.pharmacyAllowUnload === 'function') {
+                window.pharmacyAllowUnload();
+            }
+            if (typeof invoiceForm.requestSubmit === 'function') {
+                invoiceForm.requestSubmit();
+            } else {
+                invoiceForm.submit();
+            }
+        });
+    })();
+
+    // Holding F12 wizard: save the bill with the password, then print + next invoice.
+    (function setupHoldingConfirmSave() {
+        var confirmForm = document.getElementById('holding-f12-password-form');
+        var invoiceForm = document.getElementById('invoice-form');
+        if (!confirmForm || !invoiceForm) {
+            return;
+        }
+
+        function ensureHidden(name, value) {
+            var el = invoiceForm.querySelector('input[name="' + name + '"]');
+            if (!el) {
+                el = document.createElement('input');
+                el.type = 'hidden';
+                el.name = name;
+                invoiceForm.appendChild(el);
+            }
+            el.value = value == null ? '' : String(value);
+        }
+
+        confirmForm.addEventListener('submit', function (e) {
+            // Locked (already-open) holding bills cannot resubmit lines: let the
+            // wizard's own confirm-save POST verify the password and print.
+            if (invoiceForm.getAttribute('data-paid-readonly') === '1') {
+                return;
+            }
+
+            e.preventDefault();
+            e.stopPropagation();
+
+            var passwordInput = document.getElementById('holding-f12-password-wizard-password');
+            var password = passwordInput ? String(passwordInput.value || '').trim() : '';
+            if (!password) {
+                if (passwordInput) {
+                    passwordInput.focus();
+                    if (typeof passwordInput.reportValidity === 'function') {
+                        passwordInput.setCustomValidity('Staff password is required.');
+                        passwordInput.reportValidity();
+                        passwordInput.setCustomValidity('');
+                    }
+                }
+                return;
+            }
+
+            ensureHidden('confirm_holding_after_save', '1');
+            ensureHidden('password', password);
             if (typeof window.pharmacyAllowUnload === 'function') {
                 window.pharmacyAllowUnload();
             }

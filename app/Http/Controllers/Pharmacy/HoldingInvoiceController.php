@@ -86,7 +86,15 @@ class HoldingInvoiceController extends CustomerInvoiceController
             'billed_by' => $request->user()?->id,
         ]);
 
-        return redirect()->route('holding-invoices.edit', $invoice);
+        // Keep post-confirm flash (print the just-held bill) across this redirect.
+        $redirect = redirect()->route('holding-invoices.edit', $invoice);
+        foreach (['status', 'success', 'print_after_pay_id'] as $flashKey) {
+            if (session()->has($flashKey)) {
+                $redirect->with($flashKey, session($flashKey));
+            }
+        }
+
+        return $redirect;
     }
 
     public function store(Request $request): RedirectResponse
@@ -160,6 +168,21 @@ class HoldingInvoiceController extends CustomerInvoiceController
         );
         $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
         $this->markSaved($customerInvoice);
+
+        // F12 Save & Print: the wizard submits the invoice form with the staff password.
+        if ($request->boolean('confirm_holding_after_save')) {
+            $password = (string) $request->input('password', '');
+            if (! $request->user() || ! $request->user()->verifyStaffPassword($password)) {
+                return back()
+                    ->withInput($request->except('password'))
+                    ->withErrors(['password' => 'Invalid Staff Password.'])
+                    ->with('open_holding_f12', true);
+            }
+
+            return redirect()->route('holding-invoices.create')
+                ->with('status', 'Holding invoice confirmed.')
+                ->with('print_after_pay_id', $customerInvoice->id);
+        }
 
         $navAfterSave = $this->safeInternalRedirect($request->input('nav_after_save'));
         if ($navAfterSave) {
@@ -237,8 +260,10 @@ class HoldingInvoiceController extends CustomerInvoiceController
             return back()->withErrors(['password' => 'Invalid Staff Password.']);
         }
 
-        return redirect()->route('holding-invoices.edit', $holding_invoice)
-            ->with('status', 'Holding invoice confirmed.');
+        // Password confirmed: print this holding bill, then start a new holding invoice.
+        return redirect()->route('holding-invoices.create')
+            ->with('status', 'Holding invoice confirmed.')
+            ->with('print_after_pay_id', $holding_invoice->id);
     }
 
     /**
