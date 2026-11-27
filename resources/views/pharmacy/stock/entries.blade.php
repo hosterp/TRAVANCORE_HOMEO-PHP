@@ -210,6 +210,48 @@
     var timer = null;
     var lastQuery = input.value || '';
     var abortController = null;
+    // Products already given a Qty, keyed by entry_stock_id. Every search keystroke
+    // rebuilds the table, so the payload is kept here to survive the re-render and to
+    // be picked even after the search moves on to another product.
+    var pendingPicks = {};
+
+    function rememberPick(row) {
+        if (!row) {
+            return;
+        }
+        var stockId = row.getAttribute('data-entry-stock-id') || '';
+        var qtyInput = row.querySelector('.js-stock-pick-qty');
+        if (!stockId || !qtyInput) {
+            return;
+        }
+        var qty = Number(qtyInput.value || 0);
+        if (qty > 0) {
+            pendingPicks[stockId] = stockPayloadFromRow(row, qty);
+        } else {
+            delete pendingPicks[stockId];
+        }
+    }
+
+    function restorePickQty() {
+        if (!Object.keys(pendingPicks).length) {
+            return;
+        }
+        tbody.querySelectorAll('tr.stock-entry-row').forEach(function (row) {
+            var stockId = row.getAttribute('data-entry-stock-id') || '';
+            var qtyInput = row.querySelector('.js-stock-pick-qty');
+            if (!stockId || !qtyInput || qtyInput.disabled || !pendingPicks[stockId]) {
+                return;
+            }
+            var available = Number(row.getAttribute('data-available') || 0);
+            var qty = Number(pendingPicks[stockId].qty || 0);
+            if (available > 0 && qty > available) {
+                qty = available;
+                pendingPicks[stockId].qty = String(qty);
+            }
+            qtyInput.value = String(qty);
+            previewStockQty(row);
+        });
+    }
 
     function setTyping(on) {
         if (typingEl) {
@@ -249,6 +291,7 @@
     }
 
     function resetPickQtyInputs() {
+        pendingPicks = {};
         tbody.querySelectorAll('tr.stock-entry-row').forEach(function (row) {
             var qtyInput = row.querySelector('.js-stock-pick-qty');
             if (!qtyInput || qtyInput.disabled) {
@@ -275,8 +318,7 @@
     }
 
     function applyLocalStockDeduction(row, qty) {
-        var available = Number(row.getAttribute('data-available') || 0);
-        var nextAvailable = Math.max(0, available - qty);
+        var available = Number(row.getAttribute('data-available') || 0);        var nextAvailable = Math.max(0, available - qty);
         row.setAttribute('data-available', String(nextAvailable));
 
         var stockCell = row.querySelector('[class*="stock-qty-"]');
@@ -286,6 +328,8 @@
 
         var qtyInput = row.querySelector('.js-stock-pick-qty');
         var addBtn = row.querySelector('.js-stock-pick-add');
+        // Qty was committed into the invoice, so forget the pending value.
+        delete pendingPicks[row.getAttribute('data-entry-stock-id') || ''];
         if (qtyInput) {
             qtyInput.value = '';
             if (nextAvailable > 0) {
@@ -343,11 +387,13 @@
         }
 
         var rows = rowsWithEnteredQty();
-        if (!rows.length) {
+        var queuedIds = Object.keys(pendingPicks);
+        if (!rows.length && !queuedIds.length) {
             return false;
         }
 
         var stocks = [];
+        var seenIds = {};
         for (var i = 0; i < rows.length; i += 1) {
             var row = rows[i];
             var qtyInput = row.querySelector('.js-stock-pick-qty');
@@ -363,12 +409,21 @@
                 return false;
             }
 
+            seenIds[row.getAttribute('data-entry-stock-id') || ''] = true;
             stocks.push(stockPayloadFromRow(row, qty));
+            applyLocalStockDeduction(row, qty);
         }
 
-        stocks.forEach(function (stock, index) {
-            applyLocalStockDeduction(rows[index], Number(stock.qty || 0));
+        // Products picked under an earlier search term: their rows are already gone
+        // from the table, but the pick is still queued.
+        queuedIds.forEach(function (stockId) {
+            if (seenIds[stockId]) {
+                return;
+            }
+            stocks.push(pendingPicks[stockId]);
         });
+
+        pendingPicks = {};
 
         window.parent.postMessage({
             type: 'pharmacy-stock-pick-batch',
@@ -433,7 +488,9 @@
         if (!qtyInput) {
             return;
         }
-        previewStockQty(qtyInput.closest('tr.stock-entry-row'));
+        var inputRow = qtyInput.closest('tr.stock-entry-row');
+        previewStockQty(inputRow);
+        rememberPick(inputRow);
     });
     tbody.addEventListener('change', function (e) {
         var qtyInput = e.target && e.target.classList && e.target.classList.contains('js-stock-pick-qty')
@@ -442,7 +499,9 @@
         if (!qtyInput) {
             return;
         }
-        previewStockQty(qtyInput.closest('tr.stock-entry-row'));
+        var changeRow = qtyInput.closest('tr.stock-entry-row');
+        previewStockQty(changeRow);
+        rememberPick(changeRow);
     });
 
     tbody.addEventListener('click', function (e) {
@@ -594,6 +653,9 @@
             })
             .then(function (payload) {
                 tbody.innerHTML = payload.html || '';
+                // Keep quantities already typed on other rows so a multi-item pick
+                // is not lost when the search box re-renders the table.
+                restorePickQty();
                 if (pagination) {
                     pagination.innerHTML = payload.pagination || '';
                 }

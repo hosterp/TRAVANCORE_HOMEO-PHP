@@ -1159,7 +1159,14 @@
                         @endif
                     </div>
                     <div class="cci-actions">
-                    <a class="btn-primary" href="{{ route($prefix.'.create') }}">New</a>
+                    {{-- New always asks save-or-discard: the invoice may already be auto-saved after a stock pick. --}}
+                    <a
+                        class="btn-primary js-cci-nav-link"
+                        id="btn-new-invoice"
+                        href="{{ route($prefix.'.create') }}"
+                        data-cci-nav-always-prompt="1"
+                        title="Create a new invoice"
+                    >New</a>
                     @if ($canPayInvoice)
                         <button type="button" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Open payment password (F12), then print after pay">Pay (F12)</button>
                     @endif
@@ -6197,13 +6204,8 @@
         }
     });
 
-    var forceSaveAfterStockPick = false;
-
     form.addEventListener('submit', function (e) {
-        if (forceSaveAfterStockPick) {
-            forceSaveAfterStockPick = false;
-            form.removeAttribute('novalidate');
-        } else if (!validateRequiredLineFields() || !validateResponsibleForCredit()) {
+        if (!validateRequiredLineFields() || !validateResponsibleForCredit()) {
             e.preventDefault();
             e.stopPropagation();
             return;
@@ -7461,65 +7463,6 @@
         return row;
     }
 
-    function saveInvoiceAfterStockPick() {
-        // Persist once so stock qty is reduced for every picked line.
-        var saveBtn = document.getElementById('btn-save-invoice');
-        if (!saveBtn || saveBtn.disabled) {
-            return false;
-        }
-        // Stock-picked rows must still have Group (and other required masters) before save.
-        // Submitting without them fails server validation and the form reloads without old()
-        // lines — which looks like every stock product was wiped.
-        var incompleteStockRow = null;
-        var incompleteStockField = null;
-        form.querySelectorAll('#invoice-lines-body .invoice-line-row').forEach(function (row) {
-            if (!lineHasStockAllocation(row)) {
-                return;
-            }
-            var missing = firstIncompleteRequiredInRow(row);
-            if (missing && !incompleteStockRow) {
-                incompleteStockRow = row;
-                incompleteStockField = missing;
-            }
-        });
-        if (incompleteStockRow) {
-            window.alert((incompleteStockField.getAttribute('data-required-label') || 'Required field')
-                + ' is required on stock lines before saving.');
-            focusField(incompleteStockField);
-            return false;
-        }
-        // Avoid HTML5/required blocks from half-filled other lines after a stock pick.
-        forceSaveAfterStockPick = true;
-        form.setAttribute('novalidate', 'novalidate');
-        form.querySelectorAll('#invoice-lines-body .invoice-line-row').forEach(function (row) {
-            if (!lineRowHasAnyValue(row)) {
-                syncLineRequiredFlags(row);
-                return;
-            }
-            if (firstIncompleteRequiredInRow(row) && !lineHasStockAllocation(row)) {
-                row.querySelectorAll('input:not([type="checkbox"]), select').forEach(function (el) {
-                    if (el.type === 'hidden') {
-                        el.value = '';
-                        return;
-                    }
-                    if (el.tagName === 'SELECT') {
-                        el.selectedIndex = 0;
-                    } else if (el.type === 'number') {
-                        el.value = '';
-                    } else {
-                        el.value = '';
-                    }
-                });
-                syncLineRequiredFlags(row);
-            }
-        });
-        if (typeof form.requestSubmit === 'function') {
-            form.requestSubmit(saveBtn);
-        } else {
-            form.submit();
-        }
-        return true;
-    }
 
     function applyStockPicksToInvoice(stocks, options) {
         options = options || {};
@@ -7546,19 +7489,10 @@
                     customerSearchField.value = keptCustomer.name || '';
                 }
             }
-            try {
-                // Survives the post-pick save reload so cursor lands on the line, not Customer.
-                sessionStorage.setItem(focusAfterStockPickKey, '1');
-            } catch (err) {}
-            if (saveInvoiceAfterStockPick()) {
-                return;
-            }
-            try {
-                sessionStorage.removeItem(focusAfterStockPickKey);
-            } catch (err2) {}
         }
 
-        // Next action: Add a line and put the cursor on Product.
+        // Picking stock only fills in the line on screen. The invoice is persisted when
+        // the user presses Save, so a stock pick never auto-saves or reloads the page.
         addLineAndFocusProduct();
     }
 
@@ -8671,20 +8605,24 @@
         window.location.assign(href);
     }
 
-    function shouldPromptBeforeLeave() {
+    function shouldPromptBeforeLeave(forcePrompt) {
         if (isFormReadonlyNav) {
             return false;
+        }
+        // New: always ask save-or-discard, even when the bill was auto-saved after a stock pick.
+        if (forcePrompt) {
+            return true;
         }
         // New create → warn. Saved + unchanged → skip. Saved + edits → warn.
         return formDirtyForNav;
     }
 
-    function openNavModal(href) {
+    function openNavModal(href, forcePrompt) {
         pendingHref = href || '';
         if (!pendingHref) {
             return;
         }
-        if (!shouldPromptBeforeLeave()) {
+        if (!shouldPromptBeforeLeave(!!forcePrompt)) {
             allowUnloadAndGo(pendingHref);
             return;
         }
@@ -8782,11 +8720,12 @@
             }
             e.preventDefault();
             e.stopImmediatePropagation();
-            if (!shouldPromptBeforeLeave()) {
+            var forcePrompt = link.getAttribute('data-cci-nav-always-prompt') === '1';
+            if (!shouldPromptBeforeLeave(forcePrompt)) {
                 allowUnloadAndGo(href);
                 return;
             }
-            openNavModal(href);
+            openNavModal(href, forcePrompt);
         }, true);
     });
 

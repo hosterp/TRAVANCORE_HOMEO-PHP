@@ -210,8 +210,9 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('pickProductSearchStock', false);
         $response->assertSee('confirmProductSearchActiveStock', false);
         $response->assertSee('applyStockPicksToInvoice([pick], { close: true })', false);
-        $response->assertSee('saveInvoiceAfterStockPick', false);
-        $response->assertSee('forceSaveAfterStockPick', false);
+        // Picking stock only fills the line on screen; it must not auto-save or reload the invoice.
+        $response->assertDontSee('saveInvoiceAfterStockPick', false);
+        $response->assertDontSee('forceSaveAfterStockPick', false);
         $response->assertSee('>SRate ▾</th>', false);
         $response->assertSee('/product-search', false);
         $response->assertDontSee('target="_blank">Search Stock', false);
