@@ -138,7 +138,11 @@ class CustomerInvoice extends Model
     {
         return DB::transaction(function (): string {
             $existing = static::query()
-                ->regularCustomerBills()
+                ->where('is_packing_invoice', false)
+                ->where('is_quotation_invoice', false)
+                ->where('is_credit_note', false)
+                ->where('is_debit_note', false)
+                ->where('is_b2b_invoice', false)
                 ->whereNotNull('invoice_number')
                 ->lockForUpdate()
                 ->get(['invoice_number']);
@@ -161,7 +165,10 @@ class CustomerInvoice extends Model
     {
         return DB::transaction(function (): string {
             $existing = static::query()
-                ->b2bBills()
+                ->where('is_packing_invoice', false)
+                ->where('is_quotation_invoice', false)
+                ->where('is_credit_note', false)
+                ->where('is_debit_note', false)
                 ->whereNotNull('invoice_number')
                 ->lockForUpdate()
                 ->get(['invoice_number']);
@@ -253,7 +260,7 @@ class CustomerInvoice extends Model
         return DB::transaction(function () use ($suffix, $packing, $holding): string {
             $existing = static::query()
                 ->when($packing, fn ($q) => $q->where('is_packing_invoice', true))
-                ->when($holding, fn ($q) => $q->where('is_holding_invoice', true))
+                ->when($holding, fn ($q) => $q->where('is_holding_invoice', true)->where('is_packing_invoice', false))
                 ->where(function ($query) use ($suffix) {
                     $query->where('invoice_number', 'like', '%'.$suffix)
                         ->orWhere('sequence_name', 'like', '%'.$suffix);

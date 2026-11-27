@@ -269,11 +269,12 @@ class CustomerInvoiceService
             if ($invoice->is_packing_invoice) {
                 $invoice->packing_is_open = false;
             }
-            $number = CustomerInvoice::nextHoldingInvoiceNumber(
-                $invoice->invoice_date?->toDateString() ?? now()->toDateString()
-            );
-            $invoice->sequence_name = $number;
-            $invoice->invoice_number = $number;
+            if (! filled($invoice->invoice_number)) {
+                // Keep the customer invoice R-series number; never change to holding format.
+                $number = CustomerInvoice::nextRegularInvoiceNumber();
+                $invoice->invoice_number = $number;
+                $invoice->sequence_name = $number;
+            }
             $invoice->state = 'moved_to_holding';
             $invoice->status = 'moved_to_holding';
             $invoice->save();

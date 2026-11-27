@@ -299,6 +299,7 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
             'state' => 'draft',
             'status' => 'draft',
         ]);
+        $originalNumber = $invoice->invoice_number;
         CustomerInvoiceLine::query()->create([
             'customer_invoice_id' => $invoice->id,
             'medicine_id' => $medicine->id,
@@ -337,11 +338,11 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $invoice->refresh();
         $this->assertTrue((bool) $invoice->is_holding_invoice);
         $this->assertSame('moved_to_holding', $invoice->state);
-        $this->assertMatchesRegularExpression('/^\d{4}\/\d{4}-\d{2}$/', (string) $invoice->invoice_number);
+        $this->assertSame($originalNumber, $invoice->invoice_number);
         $this->assertSame(17.0, (float) $stock->fresh()->stock);
         $this->assertSame(0.0, (float) $stock->fresh()->hold_qty);
         $this->assertSame(1, $invoice->lines()->count());
-        $ok->assertSessionHas('status', 'Bill moved to holding invoice as '.$invoice->displayNumber().'.');
+        $ok->assertSessionHas('status', 'Bill moved to holding invoice as '.$originalNumber.'.');
 
         $tree = $this->get(route('customer-invoices.index'));
         $tree->assertOk();
@@ -374,6 +375,7 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
             'total' => 50,
             'balance' => 50,
         ]);
+        $originalNumber = $invoice->invoice_number;
 
         $form = $this->get(route('customer-invoices.edit', $invoice));
         $form->assertOk();
@@ -398,11 +400,11 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $invoice->refresh();
         $this->assertTrue((bool) $invoice->is_holding_invoice);
         $this->assertSame('moved_to_holding', $invoice->state);
-        $this->assertMatchesRegularExpression('/^\d{4}\/\d{4}-\d{2}$/', (string) $invoice->invoice_number);
+        $this->assertSame($originalNumber, $invoice->invoice_number);
 
         $holdingIndex = $this->get(route('holding-invoices.index'));
         $holdingIndex->assertOk();
-        $holdingIndex->assertSee($invoice->displayNumber(), false);
+        $holdingIndex->assertSee($originalNumber, false);
     }
 
     public function test_print_invoice_renders_printable_template(): void

@@ -6,6 +6,7 @@ use App\Models\CustomerInvoice;
 use App\Models\PharmacyCustomer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class CustomerInvoiceNumberTest extends TestCase
@@ -181,6 +182,62 @@ class CustomerInvoiceNumberTest extends TestCase
         $this->assertNotFalse($posNewer);
         $this->assertNotFalse($posOlder);
         $this->assertLessThan($posOlder, $posNewer);
+    }
+
+    public function test_moving_customer_invoice_to_holding_preserves_number_and_advances_next_r_number(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['staff_password' => Hash::make('staff123')])->save();
+
+        $this->actingAs($user);
+
+        $first = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_b2b_invoice' => false,
+        ]);
+        $originalNumber = (string) $first->invoice_number;
+        $this->assertMatchesRegularExpression('/^R\d{4,}$/', $originalNumber);
+
+        $this->post(route('customer-invoices.hold', $first), [
+            'password' => 'staff123',
+        ])->assertRedirect(route('holding-invoices.index'));
+
+        $first->refresh();
+        $this->assertTrue((bool) $first->is_holding_invoice);
+        $this->assertSame('moved_to_holding', $first->state);
+        $this->assertSame($originalNumber, $first->invoice_number);
+        $this->assertSame($originalNumber, $first->displayNumber());
+
+        $this->get(route('customer-invoices.index'))
+            ->assertOk()
+            ->assertSee($originalNumber, false)
+            ->assertSee('Move to Holding Invoice');
+
+        $this->get(route('holding-invoices.index'))
+            ->assertOk()
+            ->assertSee($originalNumber, false)
+            ->assertSee('Imported from Customer Invoice');
+
+        $second = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_b2b_invoice' => false,
+        ]);
+
+        preg_match('/^R(\d+)$/', $originalNumber, $firstMatch);
+        preg_match('/^R(\d+)$/', (string) $second->fresh()->invoice_number, $secondMatch);
+
+        $this->assertNotEmpty($firstMatch);
+        $this->assertNotEmpty($secondMatch);
+        $this->assertSame(((int) $firstMatch[1]) + 1, (int) $secondMatch[1]);
     }
 
     protected function invoiceFromCreateRedirect($response): CustomerInvoice

@@ -100,6 +100,7 @@ class PackingSlipFormUiTest extends TestCase
             'is_packing_invoice' => true,
             'packing_is_open' => true,
         ]);
+        $originalNumber = $invoice->invoice_number;
 
         $this->post(route('customer-invoices.hold', $invoice), [
             'password' => 'staff123',
@@ -110,6 +111,7 @@ class PackingSlipFormUiTest extends TestCase
         $this->assertTrue((bool) $invoice->is_holding_invoice);
         $this->assertFalse((bool) $invoice->packing_is_open);
         $this->assertSame('moved_to_holding', $invoice->state);
+        $this->assertSame($originalNumber, $invoice->invoice_number);
 
         $tree = $this->get(route('packing-slips.index'));
         $tree->assertOk();
