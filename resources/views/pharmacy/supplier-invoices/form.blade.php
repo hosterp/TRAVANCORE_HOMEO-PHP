@@ -367,11 +367,30 @@
         box-sizing: border-box;
     }
     .invoice-form-page .si-id-field,
-    .invoice-form-page #supplier-invoice-no {
-        background: var(--si-mint) !important;
-        border-color: #a7f3d0 !important;
-        font-weight: 700;
-        color: #14532d;
+    .invoice-form-page #supplier-invoice-no,
+    .si-details-card .si-field-grid input#supplier-invoice-no.si-id-field {
+        background: #dcfce7 !important;
+        border: 2px solid #16a34a !important;
+        min-height: 54px !important;
+        padding: 0.55rem 0.85rem !important;
+        font-size: 1.55rem !important;
+        font-weight: 800 !important;
+        letter-spacing: 0.04em;
+        color: #14532d !important;
+        line-height: 1.15 !important;
+    }
+    .invoice-form-page #supplier-invoice-no::placeholder {
+        font-size: 1.05rem !important;
+        font-weight: 700 !important;
+        color: #4ade80 !important;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        opacity: 1;
+    }
+    .si-details-card .si-field-grid > .si-odoo-field:has(#supplier-invoice-no),
+    .si-details-card .si-field-grid > .si-field:has(#supplier-invoice-no) {
+        grid-column: span 2;
+        min-width: 12rem;
     }
     .invoice-form-page textarea#invoice-address {
         min-height: 6.5rem;
