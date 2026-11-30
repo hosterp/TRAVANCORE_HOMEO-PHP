@@ -162,6 +162,52 @@ class NetAmountReportUiTest extends TestCase
         $got->assertDontSee($supplierBill->displayNumber(), false);
     }
 
+    public function test_you_got_excludes_credit_and_debit_notes(): void
+    {
+        $this->signIn();
+        $yesterday = Carbon::yesterday()->toDateString();
+        $before = app(DashboardCardService::class)->netAmountYesterdayBreakdown($yesterday)['you_got'];
+
+        $pendingCustomer = $this->makeCustomerInvoice([
+            'invoice_number' => 'NA-GOT-'.uniqid(),
+            'invoice_date' => $yesterday,
+            'total' => 700,
+            'balance' => 700,
+            'payment_mode' => 'credit',
+            'payment_state' => 'not_paid',
+        ]);
+        $creditNote = $this->makeCustomerInvoice([
+            'invoice_number' => 'NA-CN-'.uniqid(),
+            'invoice_date' => $yesterday,
+            'total' => 150,
+            'balance' => 150,
+            'payment_mode' => 'credit',
+            'payment_state' => 'not_paid',
+            'is_credit_note' => true,
+        ]);
+        $debitNote = $this->makeCustomerInvoice([
+            'invoice_number' => 'NA-DN-'.uniqid(),
+            'invoice_date' => $yesterday,
+            'total' => 90,
+            'balance' => 90,
+            'payment_mode' => 'credit',
+            'payment_state' => 'not_paid',
+            'is_debit_note' => true,
+        ]);
+
+        $after = app(DashboardCardService::class)->netAmountYesterdayBreakdown($yesterday)['you_got'];
+        $this->assertEqualsWithDelta(700.0, $after - $before, 0.001);
+
+        $got = $this->get(route('reports.net-amount.details', [
+            'bucket' => 'you_got',
+            'date' => $yesterday,
+        ]));
+        $got->assertOk();
+        $got->assertSee($pendingCustomer->invoice_number, false);
+        $got->assertDontSee($creditNote->invoice_number, false);
+        $got->assertDontSee($debitNote->invoice_number, false);
+    }
+
     public function test_invalid_bucket_returns_not_found(): void
     {
         $this->signIn();

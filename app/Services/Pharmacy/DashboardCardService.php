@@ -166,6 +166,8 @@ class DashboardCardService
                 ->sum('balance');
 
             $youGot = $this->baseCustomerInvoices()
+                ->where('is_credit_note', false)
+                ->where('is_debit_note', false)
                 ->whereDate('invoice_date', $date)
                 ->where(function ($q) {
                     $q->whereNull('payment_state')

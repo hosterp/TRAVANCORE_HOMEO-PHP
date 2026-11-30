@@ -84,6 +84,8 @@ class NetAmountReportController extends Controller
             ->where('is_holding_invoice', false)
             ->where('is_packing_invoice', false)
             ->where('is_quotation_invoice', false)
+            ->where('is_credit_note', false)
+            ->where('is_debit_note', false)
             ->whereDate('invoice_date', $date)
             ->where(function ($query) {
                 $query->whereNull('payment_state')
