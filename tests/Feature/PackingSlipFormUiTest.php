@@ -31,6 +31,9 @@ class PackingSlipFormUiTest extends TestCase
 
         $response = $this->get(route('packing-slips.edit', $invoice));
         $response->assertOk();
+        $response->assertSee('PACKING SLIP');
+        $response->assertSee('cci-invoice-number-chip', false);
+        $response->assertSee($invoice->displayNumber(), false);
         $response->assertDontSee('Expiry Medicine');
         $response->assertDontSee('id="expiry-medicine"', false);
         $response->assertSee('id="packing-slip-picker"', false);

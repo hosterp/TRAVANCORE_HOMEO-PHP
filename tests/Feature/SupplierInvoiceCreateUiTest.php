@@ -87,6 +87,9 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('min-height: 54px !important', false);
         $response->assertSee('grid-column: span 2', false);
         $response->assertSee('#supplier-invoice-no::placeholder', false);
+        $response->assertSee('si-invoice-number-chip', false);
+        $response->assertSee('.si-chip.si-invoice-number-chip', false);
+        $response->assertSee('font-size: 1.35rem', false);
         // PO Number lists purchase orders on focus (typeable combobox, not locked <select>).
         $response->assertSee('PO Number');
         $response->assertSee('id="po-number"', false);

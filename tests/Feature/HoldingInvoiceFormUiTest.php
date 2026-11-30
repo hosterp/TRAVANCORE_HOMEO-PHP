@@ -32,6 +32,9 @@ class HoldingInvoiceFormUiTest extends TestCase
 
         $response = $this->get(route('holding-invoices.edit', $invoice));
         $response->assertOk();
+        $response->assertSee('HOLDING INVOICE');
+        $response->assertSee('cci-invoice-number-chip', false);
+        $response->assertSee($invoice->displayNumber(), false);
         $response->assertDontSee('Expiry Medicine');
         $response->assertDontSee('id="expiry-medicine"', false);
         $response->assertDontSee('Select Holding Invoice');

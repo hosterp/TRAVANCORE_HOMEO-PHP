@@ -22,6 +22,9 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response = $this->followingRedirects()->get(route('customer-invoices.create'));
         $response->assertOk();
         $response->assertSee('CASH/CREDIT TAX INVOICE');
+        $response->assertSee('cci-invoice-number-chip', false);
+        $response->assertSee('.cci-chip.cci-invoice-number-chip', false);
+        $response->assertSee('font-size: 1.35rem !important', false);
         $response->assertSee('credit-limit-banner', false);
         $response->assertSee('updateCreditWarning', false);
         $this->assertMatchesRegularExpression('/R\d{4,}/', $response->getContent());

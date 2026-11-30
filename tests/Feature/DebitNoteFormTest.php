@@ -44,6 +44,7 @@ class DebitNoteFormTest extends TestCase
         $this->get(route('debit-notes.edit', $invoice))
             ->assertOk()
             ->assertSee('DEBIT NOTE')
+            ->assertSee('cci-invoice-number-chip', false)
             ->assertSee($invoice->invoice_number)
             ->assertSee('Draft')
             ->assertSee('Posted')

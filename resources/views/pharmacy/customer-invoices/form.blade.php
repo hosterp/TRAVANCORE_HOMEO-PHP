@@ -130,6 +130,18 @@
         background: #fff !important;
         color: #14532d !important;
     }
+    .invoice-form-page .cci-chip.cci-invoice-number-chip {
+        min-height: 2.35rem !important;
+        padding: 0.35rem 0.9rem !important;
+        border-radius: 12px !important;
+        border: 2px solid #16a34a !important;
+        background: #dcfce7 !important;
+        color: #14532d !important;
+        font-size: 1.35rem !important;
+        font-weight: 800 !important;
+        letter-spacing: 0.03em;
+        line-height: 1.2;
+    }
     .invoice-form-page .cci-back-btn {
         background: #fff !important;
         color: #1e3a5f !important;
@@ -1309,7 +1321,7 @@
                             @endif
                         </div>
                         <div class="cci-meta-chips">
-                            <span class="cci-chip">{{ $invoice->exists ? $invoice->displayNumber() : 'NEW' }}</span>
+                            <span class="cci-chip cci-invoice-number-chip" title="Invoice number">{{ $invoice->exists ? $invoice->displayNumber() : 'NEW' }}</span>
                             @unless ($isDebitNoteForm)
                                 <label class="cci-chip cci-chip-date">
                                     <input type="date" name="invoice_date" value="{{ $invoiceDateValue }}">

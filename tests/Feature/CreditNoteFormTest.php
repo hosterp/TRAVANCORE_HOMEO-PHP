@@ -41,6 +41,7 @@ class CreditNoteFormTest extends TestCase
         $this->get(route('credit-notes.edit', $invoice))
             ->assertOk()
             ->assertSee('CREDIT NOTE')
+            ->assertSee('cci-invoice-number-chip', false)
             ->assertSee($invoice->invoice_number)
             ->assertSee('Draft')
             ->assertSee('Posted')

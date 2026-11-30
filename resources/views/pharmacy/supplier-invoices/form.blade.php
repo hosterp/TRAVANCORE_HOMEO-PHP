@@ -82,6 +82,19 @@
         font-weight: 700;
         color: #334155;
     }
+    /* System invoice series badge (e.g. 0002/2026-27) under the page title. */
+    .si-chip.si-invoice-number-chip {
+        min-height: 2.35rem;
+        padding: 0.35rem 0.9rem;
+        border-radius: 12px;
+        border: 2px solid #16a34a;
+        background: #dcfce7;
+        color: #14532d;
+        font-size: 1.35rem;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+        line-height: 1.2;
+    }
     .cci-status { display: inline-flex; gap: 0.3rem; flex-wrap: wrap; }
     .cci-status-pill {
         display: inline-flex;
@@ -1081,7 +1094,7 @@
                                 <span class="cci-status-pill {{ in_array($invoiceState, ['posted', 'paid'], true) ? 'is-active' : '' }}">Paid</span>
                                 <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
                             </div>
-                            <span class="si-chip cci-chip">{{ $invoice->exists ? $invoice->displayNumber() : 'NEW' }}</span>
+                            <span class="si-chip cci-chip si-invoice-number-chip" title="Invoice number">{{ $invoice->exists ? $invoice->displayNumber() : 'NEW' }}</span>
                         </div>
                     </div>
                 </div>

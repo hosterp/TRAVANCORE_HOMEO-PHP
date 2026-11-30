@@ -46,6 +46,9 @@ class B2bInvoicePayModalTest extends TestCase
 
         $response = $this->get(route('b2b-invoices.edit', $invoice));
         $response->assertOk();
+        $response->assertSee('B2B TAX INVOICE');
+        $response->assertSee('cci-invoice-number-chip', false);
+        $response->assertSee($invoice->displayNumber(), false);
         $response->assertSee('Pay (F12)');
         $response->assertSee('id="btn-pay-invoice"', false);
         $response->assertSee('Invoice Password Wizard');
