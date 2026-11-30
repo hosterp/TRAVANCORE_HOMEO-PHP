@@ -320,8 +320,11 @@ class CustomerInvoiceService
 
     public function saveAsHolding(CustomerInvoice $invoice, User $user, string $password): CustomerInvoice
     {
-        // Same as Pay / Verify: any staff password may authorize Hold.
-        $this->resolveStaffByPassword($password);
+        // Prefer the signed-in user's staff/login password; any other staff password
+        // may still authorize Hold (shared counter workflow), same as Pay / Verify.
+        if (! $user->verifyStaffPassword($password)) {
+            $this->resolveStaffByPassword($password);
+        }
 
         $invoice = $invoice->fresh('lines') ?? $invoice;
         if (in_array($invoice->state, ['posted', 'cancelled'], true)) {

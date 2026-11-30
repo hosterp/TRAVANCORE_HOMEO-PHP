@@ -20,17 +20,46 @@
 
         var tag = (el.tagName || '').toLowerCase();
         if (tag === 'textarea') {
-            return !isEmailField(el);
+            return !isEmailField(el) && !isPasswordField(el);
         }
         if (tag !== 'input') {
             return false;
         }
 
         var type = (el.getAttribute('type') || 'text').toLowerCase();
-        if (type === 'email' || isEmailField(el) || isSkippedNameField(el)) {
+        // Password managers sometimes rewrite type="password" to type="text".
+        // Skip by type AND by name so staff/login secrets keep their casing.
+        if (
+            type === 'password'
+            || type === 'email'
+            || isEmailField(el)
+            || isPasswordField(el)
+            || isSkippedNameField(el)
+        ) {
             return false;
         }
         return !!UPPER_TYPES[type];
+    }
+
+    function isPasswordField(el) {
+        if (!el || typeof el.getAttribute !== 'function') {
+            return false;
+        }
+        var type = (el.getAttribute('type') || '').toLowerCase();
+        if (type === 'password') {
+            return true;
+        }
+        var raw = String(el.getAttribute('name') || el.id || '').toLowerCase();
+        if (!raw) {
+            return false;
+        }
+        var bracket = raw.match(/\[([^\[\]]+)\]$/);
+        var key = bracket ? bracket[1] : raw;
+        return key === 'password'
+            || key === 'password_confirmation'
+            || key === 'current_password'
+            || key === 'staff_password'
+            || key.slice(-9) === '_password';
     }
 
     function isEmailField(el) {

@@ -72,4 +72,15 @@ class ForceUppercaseInputTest extends TestCase
             ->assertOk()
             ->assertSee('js/pharmacy/force-uppercase.js', false);
     }
+
+    public function test_force_uppercase_script_skips_password_fields_by_name(): void
+    {
+        $script = file_get_contents(public_path('js/pharmacy/force-uppercase.js'));
+
+        $this->assertNotFalse($script);
+        $this->assertStringContainsString('function isPasswordField', $script);
+        $this->assertStringContainsString("key === 'staff_password'", $script);
+        $this->assertStringContainsString("key.slice(-9) === '_password'", $script);
+        $this->assertStringContainsString('Password managers sometimes rewrite type="password"', $script);
+    }
 }

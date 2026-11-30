@@ -8750,7 +8750,9 @@
             }
 
             ensureHiddenOnInvoiceForm('hold_after_save', '1');
+            // Same secret under both names — Pay uses staff_password; hold endpoints accept password.
             ensureHiddenOnInvoiceForm('password', password);
+            ensureHiddenOnInvoiceForm('staff_password', password);
             if (typeof window.pharmacyAllowUnload === 'function') {
                 window.pharmacyAllowUnload();
             }
@@ -8807,6 +8809,7 @@
 
             ensureHidden('confirm_holding_after_save', '1');
             ensureHidden('password', password);
+            ensureHidden('staff_password', password);
             if (typeof window.pharmacyAllowUnload === 'function') {
                 window.pharmacyAllowUnload();
             }
@@ -8862,6 +8865,7 @@
 
             ensureHidden('confirm_packing_after_save', '1');
             ensureHidden('password', password);
+            ensureHidden('staff_password', password);
             if (typeof window.pharmacyAllowUnload === 'function') {
                 window.pharmacyAllowUnload();
             }

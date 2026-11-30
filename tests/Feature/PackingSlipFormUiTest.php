@@ -119,4 +119,94 @@ class PackingSlipFormUiTest extends TestCase
         $tree->assertSee($invoice->displayNumber(), false);
         $tree->assertSee('ci-row-moved-to-holding', false);
     }
+
+    public function test_save_as_hold_bill_after_save_accepts_staff_password_and_login_password(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill([
+            'staff_password' => Hash::make('HoldPin99'),
+            'password' => Hash::make('LoginPass99'),
+        ])->save();
+
+        $this->actingAs($user);
+
+        $staffHold = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_packing_invoice' => true,
+            'packing_is_open' => true,
+        ]);
+
+        $this->put(route('packing-slips.update', $staffHold), [
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'discount_total' => 0,
+            'hold_after_save' => '1',
+            'password' => 'HoldPin99',
+            'staff_password' => 'HoldPin99',
+            'lines' => [],
+        ])->assertRedirect(route('holding-invoices.index'));
+
+        $staffHold->refresh();
+        $this->assertTrue((bool) $staffHold->is_holding_invoice);
+        $this->assertSame('moved_to_holding', $staffHold->state);
+
+        $loginHold = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_packing_invoice' => true,
+            'packing_is_open' => true,
+        ]);
+
+        $this->put(route('packing-slips.update', $loginHold), [
+            'gst_type' => 'minus',
+            'payment_mode' => 'cash',
+            'invoice_date' => now()->toDateString(),
+            'discount_type' => 'percentage',
+            'discount_rate' => 0,
+            'discount_total' => 0,
+            'hold_after_save' => '1',
+            'password' => 'LoginPass99',
+            'lines' => [],
+        ])->assertRedirect(route('holding-invoices.index'));
+
+        $loginHold->refresh();
+        $this->assertTrue((bool) $loginHold->is_holding_invoice);
+        $this->assertSame('moved_to_holding', $loginHold->state);
+    }
+
+    public function test_save_as_hold_bill_wizard_marks_password_field_to_skip_uppercase(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_packing_invoice' => true,
+            'packing_is_open' => true,
+        ]);
+
+        $this->get(route('packing-slips.edit', $invoice))
+            ->assertOk()
+            ->assertSee('id="hold-password-wizard-password"', false)
+            ->assertSee('data-no-uppercase', false)
+            ->assertSee('autocomplete="new-password"', false)
+            ->assertSee('ensureHiddenOnInvoiceForm(\'staff_password\'', false);
+    }
 }

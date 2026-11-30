@@ -37,6 +37,11 @@ class User extends Authenticatable
 
     public function verifyStaffPassword(string $plain): bool
     {
+        $plain = trim($plain);
+        if ($plain === '') {
+            return false;
+        }
+
         if ($this->matchesPassword($plain, $this->getRawOriginal('staff_password'))) {
             return true;
         }
