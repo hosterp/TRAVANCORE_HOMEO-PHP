@@ -32,7 +32,7 @@ class DebitNoteController extends CustomerInvoiceController
     {
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
-            'gst_type' => 'minus',
+            'gst_type' => 'plus',
             'payment_mode' => 'cash',
             'state' => 'draft',
             'status' => 'draft',
@@ -333,7 +333,10 @@ class DebitNoteController extends CustomerInvoiceController
         $header['discount_type'] = $header['discount_type'] ?? 'percentage';
         $header['discount_rate'] = $header['discount_rate'] ?? 0;
         $header['discount_total'] = $header['discount_total'] ?? 0;
+        // Debit notes always use GST plus (supplier invoice maths).
+        $header['gst_type'] = 'plus';
         $header['expense_amt'] = $header['expense_amt'] ?? ($header['expense'] ?? 0);
+        $header['expense'] = $header['expense_amt'];
         $remark = $header['expense_note'] ?? ($header['remarks'] ?? null);
         unset($header['remarks']);
         $header['expense_note'] = isset($remark) ? trim((string) $remark) : null;

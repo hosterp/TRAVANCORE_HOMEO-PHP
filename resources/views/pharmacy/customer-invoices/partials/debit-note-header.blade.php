@@ -154,5 +154,5 @@
     </tr>
     </tbody>
 </table>
-<input type="hidden" name="gst_type" value="{{ old('gst_type', $invoice->gst_type ?: 'minus') }}">
+<input type="hidden" name="gst_type" value="{{ old('gst_type', $invoice->gst_type ?: 'plus') }}">
 <input type="hidden" name="expiry_medicine" value="0">

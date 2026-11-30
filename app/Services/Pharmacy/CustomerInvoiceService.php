@@ -148,6 +148,10 @@ class CustomerInvoiceService
 
     public function recalculate(CustomerInvoice $invoice): CustomerInvoice
     {
+        if ($invoice->is_debit_note) {
+            return $this->recalculateDebitNote($invoice);
+        }
+
         $subtotal = 0.0;
         $taxTotal = 0.0;
         // Always query DB — callers often delete()+syncLines while a stale
@@ -191,6 +195,77 @@ class CustomerInvoiceService
             // Credit notes keep the signed (negative) total as balance.
             $invoice->balance = $invoice->total;
         }
+        $invoice->save();
+
+        return $invoice->fresh('lines');
+    }
+
+    /**
+     * Debit notes mirror supplier invoice maths: U Price = MRP × (1 − Dis%),
+     * tax exclusive (GST plus), bill discount via expense_amt.
+     */
+    private function recalculateDebitNote(CustomerInvoice $invoice): CustomerInvoice
+    {
+        $subtotal = 0.0;
+        $taxTotal = 0.0;
+        $discountTotal = 0.0;
+        $inclusiveTotal = 0.0;
+
+        $lines = $invoice->lines()->get();
+        foreach ($lines as $line) {
+            // Free is folded into received_qty on the form when Free is entered.
+            $qty = (float) ($line->received_qty ?: $line->ordered_qty ?: $line->qty);
+            $line->qty = $qty;
+            if ((float) $line->received_qty <= 0 && $qty > 0) {
+                $line->received_qty = $qty;
+            }
+
+            $mrp = (float) $line->mrp;
+            $discountPercent = (float) $line->discount_percent;
+
+            if ($mrp > 0) {
+                $line->unit_p = round($mrp * (1 - ($discountPercent / 100)), 2);
+            }
+
+            $unit = (float) ($line->unit_p ?: 0);
+            $gross = $mrp > 0 ? $mrp * $qty : ($unit * $qty);
+            // Discount already baked into unit_p — pass 0% into GstCalculator.
+            $calc = $this->gst->lineTotals($unit, $qty, 0.0, (float) $line->tax_percent, 'plus');
+            $discountAmount = $gross - $calc['base'];
+
+            $line->unit_tp = $qty > 0 ? round($calc['base'] / $qty, 2) : 0;
+            $line->tax_amt = $calc['tax'];
+            $line->total = $calc['total'];
+            $line->save();
+
+            $subtotal += $calc['base'];
+            $taxTotal += $calc['tax'];
+            $discountTotal += $discountAmount;
+            $inclusiveTotal += $calc['total'];
+        }
+
+        $billDiscount = (float) ($invoice->expense_amt ?: $invoice->expense ?: 0);
+        $invoice->gst_type = 'plus';
+        $invoice->expense = $billDiscount;
+        $invoice->expense_amt = $billDiscount;
+        $invoice->subtotal = round($subtotal, 2);
+        $invoice->tax_total = round($taxTotal, 2);
+        $invoice->discount_total = round($discountTotal, 2);
+        $cgstAbs = round($taxTotal / 2, 2);
+        $sgstAbs = round($taxTotal - $cgstAbs, 2);
+        $invoice->cgst = $cgstAbs;
+        $invoice->sgst = $sgstAbs;
+        $invoice->total = (float) round($inclusiveTotal - $billDiscount, 2);
+
+        $paymentState = (string) ($invoice->payment_state ?? '');
+        if ($paymentState === 'paid') {
+            $invoice->balance = 0;
+        } elseif (in_array($paymentState, ['partially_paid', 'partial'], true)) {
+            $invoice->balance = max(0.0, min((float) $invoice->balance, (float) $invoice->total));
+        } else {
+            $invoice->balance = $invoice->total;
+        }
+        $invoice->invoice_amount = $invoice->total;
         $invoice->save();
 
         return $invoice->fresh('lines');

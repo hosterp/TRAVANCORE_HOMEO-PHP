@@ -2043,15 +2043,31 @@
                         @else
                             <input type="hidden" name="discount_type" value="{{ old('discount_type', $invoice->discount_type ?: 'percentage') }}">
                             <input type="hidden" name="discount_rate" value="{{ old('discount_rate', $invoice->discount_rate ?? 0) }}">
+                            <tr>
+                                <td class="cci-summary-label">Bill Discount</td>
+                                <td class="num">
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        id="bill-discount"
+                                        name="expense_amt"
+                                        value="{{ number_format((float) old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0), 2, '.', '') }}"
+                                    >
+                                </td>
+                            </tr>
+                            <input type="hidden" name="expense" value="{{ old('expense', $invoice->expense ?? 0) }}">
                         @endunless
                         <tr>
-                            <td class="cci-summary-label">Billed By</td>
+                            <td class="cci-summary-label">{{ $isDebitNoteForm ? 'Validated By' : 'Billed By' }}</td>
                             <td><input type="text" value="{{ $invoice->billedByUser?->name ?? auth()->user()?->name }}" readonly></td>
                         </tr>
-                        <tr>
-                            <td class="cci-summary-label">Verified By</td>
-                            <td><input type="text" value="{{ $invoice->verifiedByUser?->name }}" readonly></td>
-                        </tr>
+                        @unless ($isDebitNoteForm)
+                            <tr>
+                                <td class="cci-summary-label">Verified By</td>
+                                <td><input type="text" value="{{ $invoice->verifiedByUser?->name }}" readonly></td>
+                            </tr>
+                        @endunless
                     @else
                         <input type="hidden" name="discount_type" value="{{ old('discount_type', $invoice->discount_type ?: 'percentage') }}">
                         <input type="hidden" name="discount_rate" value="{{ old('discount_rate', $invoice->discount_rate ?? 0) }}">
@@ -2066,7 +2082,16 @@
                     @unless ($isQuotationForm)
                         <tr>
                             <td class="cci-summary-label">Discount Total</td>
-                            <td class="num"><input type="number" step="0.01" name="discount_total" id="summary-discount-total" value="{{ old('discount_total', $invoice->discount_total ?? 0) }}"></td>
+                            <td class="num">
+                                <input
+                                    type="number"
+                                    step="0.01"
+                                    name="discount_total"
+                                    id="summary-discount-total"
+                                    value="{{ number_format((float) old('discount_total', $invoice->discount_total ?? 0), 2, '.', '') }}"
+                                    @if ($isDebitNoteForm) readonly @endif
+                                >
+                            </td>
                         </tr>
                         <tr>
                             <td class="cci-summary-label">Tax</td>
@@ -2080,7 +2105,19 @@
 
                 <table class="cci-summary-table">
                     @if ($isDebitNoteForm)
-                        <input type="hidden" name="expense_amt" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}">
+                        <tr>
+                            <td class="cci-summary-label">Remark</td>
+                            <td>
+                                <textarea
+                                    name="expense_note"
+                                    id="invoice-expense-note"
+                                    rows="3"
+                                    placeholder="Remark"
+                                    autocomplete="off"
+                                >{{ old('expense_note', old('remarks', $invoice->expense_note ?? '')) }}</textarea>
+                            </td>
+                        </tr>
+                        <input type="hidden" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}">
                     @elseif (! $isCreditNoteForm)
                         <tr>
                             <td class="cci-summary-label">Expense Note</td>
@@ -4557,7 +4594,14 @@
 
     function gstType() {
         var select = form.querySelector('select[name="gst_type"]');
-        return select && select.value ? select.value : 'minus';
+        if (select && select.value) {
+            return select.value;
+        }
+        var hidden = form.querySelector('input[name="gst_type"]');
+        if (hidden && hidden.value) {
+            return hidden.value;
+        }
+        return isDebitNoteForm ? 'plus' : 'minus';
     }
 
     function paymentMode() {
@@ -4592,6 +4636,7 @@
         }
 
         var receivedEl = row.querySelector('.js-line-received');
+        var orderedEl = row.querySelector('.js-line-ordered');
         var qtyEl = row.querySelector('.js-line-qty');
         var qtySyncEl = row.querySelector('.js-line-qty-sync');
         var mrpEl = row.querySelector('.js-line-mrp');
@@ -4602,7 +4647,55 @@
         var taxAmtEl = row.querySelector('.js-line-tax-amt');
         var totalEl = row.querySelector('.js-line-total');
 
-        // Debit notes: received qty drives the bill qty.
+        // Debit notes: supplier-style GST plus (match supplier invoice form).
+        if (isDebitNoteForm) {
+            var dnQty = num(receivedEl);
+            if (dnQty <= 0) {
+                // Ord is only a maths fallback — never write it into Received.
+                dnQty = num(orderedEl);
+            }
+            if (receivedEl && qtySyncEl) {
+                qtySyncEl.value = receivedEl.value || (dnQty > 0 ? String(dnQty) : '');
+            }
+
+            var dnMrp = num(mrpEl);
+            var dnDisc = num(discEl);
+            var dnTaxPercent = num(taxEl);
+            var dnPrice = num(unitPEl);
+
+            if (dnMrp > 0) {
+                dnPrice = round2(dnMrp * (1 - (dnDisc / 100)));
+                setVal(unitPEl, dnPrice);
+            } else if (dnPrice <= 0) {
+                dnPrice = 0;
+            }
+
+            if (dnQty <= 0) {
+                setVal(unitTpEl, 0);
+                setVal(taxAmtEl, 0);
+                setVal(totalEl, 0);
+                return { base: 0, tax: 0, total: 0, discountAmount: 0 };
+            }
+
+            var dnGross = round2(dnMrp > 0 ? dnMrp * dnQty : dnPrice * dnQty);
+            var dnBase = round2(dnPrice * dnQty);
+            var dnTax = round2(dnBase * (dnTaxPercent / 100));
+            var dnTotal = round2(dnBase + dnTax);
+            var dnDiscountAmount = round2(dnGross - dnBase);
+
+            setVal(unitTpEl, round2(dnBase / dnQty));
+            setVal(taxAmtEl, dnTax);
+            setVal(totalEl, dnTotal);
+
+            return {
+                base: dnBase,
+                tax: dnTax,
+                total: dnTotal,
+                discountAmount: dnDiscountAmount
+            };
+        }
+
+        // Customer / credit notes: received qty drives the bill qty when present.
         if (receivedEl && qtySyncEl) {
             qtySyncEl.value = receivedEl.value || '';
         }
@@ -4614,26 +4707,20 @@
         var mrp = num(mrpEl);
         var disc = num(discEl);
         var taxPercent = num(taxEl);
-        var unitPrice = num(unitPEl);
 
         if (qty <= 0 || mrp <= 0) {
-            if (!isDebitNoteForm) {
-                setVal(unitPEl, mrp > 0 ? mrp : 0);
-            }
+            setVal(unitPEl, mrp > 0 ? mrp : 0);
             setVal(unitTpEl, 0);
             setVal(taxAmtEl, 0);
             setVal(totalEl, 0);
             return { base: 0, tax: 0, total: 0, discountAmount: 0 };
         }
 
-        var amount = isDebitNoteForm && unitPrice > 0 ? unitPrice : mrp;
-        var calc = lineTotals(amount, qty, disc, taxPercent, gstType());
+        var calc = lineTotals(mrp, qty, disc, taxPercent, gstType());
         var unitTp = round2(calc.base / qty);
-        var discountAmount = round2((amount * qty) - ((amount * qty) * (1 - (disc / 100))));
+        var discountAmount = round2((mrp * qty) - ((mrp * qty) * (1 - (disc / 100))));
 
-        if (!isDebitNoteForm) {
-            setVal(unitPEl, mrp);
-        }
+        setVal(unitPEl, mrp);
         setVal(unitTpEl, unitTp);
         setVal(taxAmtEl, calc.tax);
         setVal(totalEl, calc.total);
@@ -4650,16 +4737,35 @@
         var subtotal = 0;
         var taxTotal = 0;
         var discountTotal = 0;
+        var linesTotal = 0;
 
         form.querySelectorAll('.invoice-line-row').forEach(function (row) {
             var line = calcLineRow(row);
             subtotal += line.base;
             taxTotal += line.tax;
             discountTotal += line.discountAmount;
+            linesTotal += line.total;
         });
 
-        var expense = num(document.getElementById('invoice-expense-amt'));
-        var total = round2(subtotal + taxTotal + expense);
+        subtotal = round2(subtotal);
+        taxTotal = round2(taxTotal);
+        discountTotal = round2(discountTotal);
+        linesTotal = round2(linesTotal);
+
+        var expense = 0;
+        var total;
+        if (isDebitNoteForm) {
+            var billDiscountEl = document.getElementById('bill-discount') || document.getElementById('invoice-expense-amt');
+            expense = num(billDiscountEl);
+            total = round2(linesTotal - expense);
+            var expenseSync = document.getElementById('invoice-expense-amt');
+            if (expenseSync && expenseSync !== billDiscountEl) {
+                expenseSync.value = expense.toFixed(2);
+            }
+        } else {
+            expense = num(document.getElementById('invoice-expense-amt'));
+            total = round2(subtotal + taxTotal + expense);
+        }
         // Credit notes reduce sales: show header amounts as negative.
         if (isCreditNoteForm) {
             subtotal = round2(-Math.abs(subtotal));
@@ -4689,11 +4795,30 @@
         setVal(document.getElementById('debit-invoice-amount'), total);
 
         var expenseAmt = document.getElementById('invoice-expense-amt');
-        if (expenseAmt && document.activeElement !== expenseAmt) {
+        if (!isDebitNoteForm && expenseAmt && document.activeElement !== expenseAmt) {
             setVal(expenseAmt, expense);
         }
 
         syncCreditBanner();
+    }
+
+    function applyFreeQtyToReceived(row) {
+        if (!isDebitNoteForm || !row) {
+            return;
+        }
+        var freeEl = row.querySelector('.js-line-free');
+        var receivedEl = row.querySelector('.js-line-received');
+        if (!freeEl || !receivedEl) {
+            return;
+        }
+        var nextFree = Math.max(0, num(freeEl));
+        var prevFree = num({ value: row.getAttribute('data-prev-free') || '0' });
+        var delta = nextFree - prevFree;
+        if (delta !== 0) {
+            var nextReceived = Math.max(0, num(receivedEl) + delta);
+            receivedEl.value = String(nextReceived);
+        }
+        row.setAttribute('data-prev-free', String(nextFree));
     }
 
     function ensureOneEmptyLine(tbody) {
@@ -5436,9 +5561,23 @@
         bindGroupTaxResolvers(row);
         bindMonthYearFields(row);
         syncLineRequiredFlags(row);
-        row.querySelectorAll('.js-line-qty, .js-line-mrp, .js-line-disc, .js-line-tax').forEach(function (el) {
-            el.addEventListener('input', recalcInvoice);
-            el.addEventListener('change', recalcInvoice);
+        if (isDebitNoteForm) {
+            var freeEl = row.querySelector('.js-line-free');
+            row.setAttribute('data-prev-free', String(Math.max(0, num(freeEl))));
+        }
+        row.querySelectorAll('.js-line-qty, .js-line-received, .js-line-ordered, .js-line-free, .js-line-mrp, .js-line-disc, .js-line-unit-p, .js-line-tax').forEach(function (el) {
+            el.addEventListener('input', function (e) {
+                if (isDebitNoteForm && e.target && e.target.classList.contains('js-line-free')) {
+                    applyFreeQtyToReceived(row);
+                }
+                recalcInvoice();
+            });
+            el.addEventListener('change', function (e) {
+                if (isDebitNoteForm && e.target && e.target.classList.contains('js-line-free')) {
+                    applyFreeQtyToReceived(row);
+                }
+                recalcInvoice();
+            });
         });
         var medicineSelect = row.querySelector('.js-line-medicine');
         if (medicineSelect) {
@@ -6854,10 +6993,15 @@
     })();
 
     var expenseAmt = document.getElementById('invoice-expense-amt');
+    var billDiscount = document.getElementById('bill-discount');
     var expenseNote = document.getElementById('invoice-expense-note');
     if (expenseAmt) {
         expenseAmt.addEventListener('input', recalcInvoice);
         expenseAmt.addEventListener('change', recalcInvoice);
+    }
+    if (billDiscount) {
+        billDiscount.addEventListener('input', recalcInvoice);
+        billDiscount.addEventListener('change', recalcInvoice);
     }
     // Numeric text in Expense Note → copy into Expense Amt so F10 print includes it.
     if (expenseNote && expenseAmt && expenseNote.tagName === 'INPUT') {

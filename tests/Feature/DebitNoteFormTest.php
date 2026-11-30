@@ -37,6 +37,7 @@ class DebitNoteFormTest extends TestCase
         $invoice = CustomerInvoice::query()->where('is_debit_note', true)->latest('id')->first();
 
         $this->assertNotNull($invoice);
+        $this->assertSame('plus', (string) $invoice->gst_type);
         $this->assertMatchesRegularExpression('/^DR\/\d+\/\d{4}-\d{2}$/', (string) $invoice->invoice_number);
         $response->assertRedirect(route('debit-notes.edit', $invoice));
 
@@ -96,6 +97,9 @@ class DebitNoteFormTest extends TestCase
             ->assertSee('name="expense_note"', false)
             ->assertDontSee('>Discount Category</td>', false)
             ->assertDontSee('>Expense Amt</td>', false)
+            ->assertSee('>Bill Discount</td>', false)
+            ->assertSee('id="bill-discount"', false)
+            ->assertSee('name="gst_type" value="plus"', false)
             ->assertDontSee('>Old Balance</td>', false)
             ->assertSee('name="product_search_enabled"', false)
             ->assertSee('cci-nav-confirm-modal', false)
@@ -110,21 +114,25 @@ class DebitNoteFormTest extends TestCase
             ->assertSee('summary-total', false);
     }
 
-    public function test_debit_note_gst_minus_calculations_match_credit_note(): void
+    public function test_debit_note_gst_plus_calculations_match_supplier_invoice(): void
     {
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
-            'gst_type' => 'minus',
+            'gst_type' => 'plus',
             'payment_mode' => 'cash',
             'state' => 'draft',
             'status' => 'draft',
             'is_debit_note' => true,
             'expense' => 0,
+            'expense_amt' => 0,
         ]);
 
         CustomerInvoiceLine::query()->create([
             'customer_invoice_id' => $invoice->id,
-            'qty' => 12,
+            'qty' => 1,
+            'received_qty' => 1,
+            'ordered_qty' => 0,
+            'free_qty' => 0,
             'mrp' => 100,
             'discount_percent' => 0,
             'tax_percent' => 5,
@@ -137,11 +145,57 @@ class DebitNoteFormTest extends TestCase
         $recalculated = app(CustomerInvoiceService::class)->recalculate($invoice->fresh('lines'));
         $line = $recalculated->lines->first();
 
-        $this->assertSame(1200.0, (float) $line->total);
-        $this->assertSame(1142.86, (float) $recalculated->subtotal);
-        $this->assertSame(57.14, (float) $recalculated->tax_total);
-        $this->assertSame(1200.0, (float) $recalculated->total);
-        $this->assertSame(1200.0, (float) $recalculated->balance);
+        // MRP 100 × qty 1 → U Price 100; Subtotal 100; Tax 5%; Total 105
+        $this->assertSame(100.0, (float) $line->unit_p);
+        $this->assertSame(5.0, (float) $line->tax_amt);
+        $this->assertSame(105.0, (float) $line->total);
+        $this->assertSame(100.0, (float) $recalculated->subtotal);
+        $this->assertSame(0.0, (float) $recalculated->discount_total);
+        $this->assertSame(5.0, (float) $recalculated->tax_total);
+        $this->assertSame(105.0, (float) $recalculated->total);
+        $this->assertSame(105.0, (float) $recalculated->balance);
+        $this->assertSame(105.0, (float) $recalculated->invoice_amount);
+        $this->assertSame('plus', (string) $recalculated->gst_type);
+    }
+
+    public function test_debit_note_discount_percent_updates_unit_price_and_bill_discount_reduces_total(): void
+    {
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'gst_type' => 'plus',
+            'payment_mode' => 'cash',
+            'state' => 'draft',
+            'status' => 'draft',
+            'is_debit_note' => true,
+            'expense' => 5,
+            'expense_amt' => 5,
+        ]);
+
+        CustomerInvoiceLine::query()->create([
+            'customer_invoice_id' => $invoice->id,
+            'qty' => 10,
+            'received_qty' => 10,
+            'mrp' => 100,
+            'discount_percent' => 10,
+            'tax_percent' => 5,
+            'unit_p' => 1,
+            'unit_tp' => 0,
+            'tax_amt' => 0,
+            'total' => 0,
+        ]);
+
+        $recalculated = app(CustomerInvoiceService::class)->recalculate($invoice->fresh('lines'));
+        $line = $recalculated->lines->first();
+
+        // U Price = 90; Subtotal = 900; Tax = 45; line total = 945; bill discount 5 → 940
+        $this->assertSame(90.0, (float) $line->unit_p);
+        $this->assertSame(45.0, (float) $line->tax_amt);
+        $this->assertSame(945.0, (float) $line->total);
+        $this->assertSame(900.0, (float) $recalculated->subtotal);
+        $this->assertSame(100.0, (float) $recalculated->discount_total);
+        $this->assertSame(45.0, (float) $recalculated->tax_total);
+        $this->assertSame(940.0, (float) $recalculated->total);
+        $this->assertSame(940.0, (float) $recalculated->invoice_amount);
     }
 
     public function test_debit_note_save_persists_supplier_return_lines_and_totals(): void
@@ -176,7 +230,7 @@ class DebitNoteFormTest extends TestCase
 
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
-            'gst_type' => 'minus',
+            'gst_type' => 'plus',
             'payment_mode' => 'cash',
             'state' => 'draft',
             'is_debit_note' => true,
@@ -185,12 +239,13 @@ class DebitNoteFormTest extends TestCase
         $this->put(route('debit-notes.update', $invoice), [
             'pharmacy_supplier_id' => $supplier->id,
             'source_supplier_invoice_id' => $sourceInvoice->id,
-            'gst_type' => 'minus',
+            'gst_type' => 'plus',
             'payment_mode' => 'cash',
             'invoice_date' => now()->toDateString(),
             'discount_type' => 'percentage',
             'discount_rate' => 0,
             'expense' => 0,
+            'expense_amt' => 0,
             'lines' => [
                 [
                     'medicine_id' => $medicine->id,
@@ -198,7 +253,8 @@ class DebitNoteFormTest extends TestCase
                     'company_id' => $company->id,
                     'packing_id' => $packing->id,
                     'group_id' => $group->id,
-                    'qty' => 12,
+                    'qty' => 1,
+                    'received_qty' => 1,
                     'mrp' => 100,
                     'discount_percent' => 0,
                     'tax_percent' => 5,
@@ -213,10 +269,13 @@ class DebitNoteFormTest extends TestCase
         $this->assertTrue((bool) $invoice->is_debit_note);
         $this->assertFalse((bool) $invoice->is_credit_note);
         $this->assertSame(1, $invoice->lines()->count());
-        $this->assertSame(1200.0, (float) $invoice->total);
-        $this->assertSame(1142.86, (float) $invoice->subtotal);
-        $this->assertSame(57.14, (float) $invoice->tax_total);
-        $this->assertSame(1200.0, (float) $invoice->balance);
+        $this->assertSame('plus', (string) $invoice->gst_type);
+        $this->assertSame(100.0, (float) $invoice->lines->first()->unit_p);
+        $this->assertSame(105.0, (float) $invoice->total);
+        $this->assertSame(100.0, (float) $invoice->subtotal);
+        $this->assertSame(5.0, (float) $invoice->tax_total);
+        $this->assertSame(105.0, (float) $invoice->balance);
+        $this->assertSame(105.0, (float) $invoice->invoice_amount);
     }
 
     public function test_debit_note_loads_return_lines_from_supplier_invoice(): void
