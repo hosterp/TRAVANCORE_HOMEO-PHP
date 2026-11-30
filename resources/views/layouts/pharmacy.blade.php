@@ -15,7 +15,7 @@
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
     </noscript>
     <link rel="stylesheet" href="{{ asset('css/pharmacy/dashboard.css') }}?v={{ @filemtime(public_path('css/pharmacy/dashboard.css')) ?: time() }}">
-    <link rel="stylesheet" href="{{ asset('css/pharmacy/app.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/pharmacy/app.css') }}?v={{ @filemtime(public_path('css/pharmacy/app.css')) ?: time() }}">
     <link rel="stylesheet" href="{{ asset('css/pharmacy/billing-ui.css') }}">
     <link rel="stylesheet" href="{{ asset('css/pharmacy/responsive.css') }}">
     <link rel="stylesheet" href="{{ asset('css/pharmacy/sidebar.css') }}?v={{ @filemtime(public_path('css/pharmacy/sidebar.css')) ?: time() }}">

@@ -24,9 +24,9 @@
                         class="pay-modal-input"
                         placeholder="Enter staff password"
                         autocomplete="current-password"
+                        data-password-field="1"
                         required
                         autofocus
-                        data-password-field="1"
                     >
                     <button type="button" class="password-toggle" aria-label="Show password" tabindex="-1"><i class="fa fa-eye"></i></button>
                 </div>

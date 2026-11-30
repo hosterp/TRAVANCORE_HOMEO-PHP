@@ -24,9 +24,10 @@
                         id="{{ $wizardId }}-password"
                         class="pay-modal-input"
                         placeholder="Enter password"
-                        autocomplete="current-password"
-                        required
+                        autocomplete="new-password"
+                        data-no-uppercase
                         data-password-field="1"
+                        required
                     >
                     <button type="button" class="password-toggle" aria-label="Show password" tabindex="-1"><i class="fa fa-eye"></i></button>
                 </div>

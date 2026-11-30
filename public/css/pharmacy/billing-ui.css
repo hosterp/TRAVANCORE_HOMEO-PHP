@@ -1270,6 +1270,7 @@ body.pharmacy-app {
 .invoice-lines-table input,
 .invoice-lines-table select,
 .inline-action input[type="password"],
+.inline-action input[data-password-field],
 .form-grid input,
 .form-grid select,
 .form-grid textarea {
