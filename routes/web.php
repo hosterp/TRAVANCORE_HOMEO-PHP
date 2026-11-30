@@ -31,6 +31,7 @@ use App\Http\Controllers\Pharmacy\B2bInvoiceController;
 use App\Http\Controllers\Pharmacy\CashCreditTimerLogController;
 use App\Http\Controllers\Pharmacy\CreditNoteController;
 use App\Http\Controllers\Pharmacy\CustomerInvoiceController;
+use App\Http\Controllers\Pharmacy\DashboardCardExportController;
 use App\Http\Controllers\Pharmacy\DebitNoteController;
 use App\Http\Controllers\Pharmacy\EmployeeController;
 use App\Http\Controllers\Pharmacy\EmployeePerformanceController;
@@ -67,6 +68,12 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
     Route::get('/home', [DashboardController::class, 'index'])->name('pharmacy.home');
+    Route::get('/home/cards/{card}/excel', [DashboardCardExportController::class, 'excel'])
+        ->where('card', '[a-z0-9\-]+')
+        ->name('pharmacy.home.card.excel');
+    Route::get('/home/cards/{card}/pdf', [DashboardCardExportController::class, 'pdf'])
+        ->where('card', '[a-z0-9\-]+')
+        ->name('pharmacy.home.card.pdf');
     Route::get('/payment-book', [PaymentBookController::class, 'index'])->name('payment-book.index');
     Route::post('/payment-book/search', [PaymentBookController::class, 'search'])->name('payment-book.search');
 

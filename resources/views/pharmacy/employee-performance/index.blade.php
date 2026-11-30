@@ -9,7 +9,8 @@
             <h1 class="list-page-title">Employee Performance</h1>
             <p class="list-page-subtitle">{{ $workers->count() }} employee{{ $workers->count() === 1 ? '' : 's' }}</p>
         </div>
-        <div class="list-page-header-actions" style="display:flex;gap:0.5rem;align-items:center;">
+        <div class="list-page-header-actions" style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+            @include('pharmacy.partials.tree-export-actions', ['exportKey' => 'employee-performance'])
             <a class="btn-primary" href="{{ route('employee-performance.kpi') }}">KPI Dashboard</a>
             <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
         </div>

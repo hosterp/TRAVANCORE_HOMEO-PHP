@@ -16,8 +16,9 @@
             <h1 class="list-page-title">{{ $title }}</h1>
             <p class="list-page-subtitle">{{ $invoices->total() }} record{{ $invoices->total() === 1 ? '' : 's' }}</p>
         </div>
-        <div class="list-page-header-actions" style="display:flex;gap:0.5rem;align-items:center;">
+        <div class="list-page-header-actions" style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
         @if (! empty($showBackToHome))
+            @include('pharmacy.partials.tree-export-actions', ['exportKey' => 'payment-history'])
             <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
         @endif
         @if ($isHoldingList)

@@ -16,7 +16,12 @@
                 · {{ $invoices->total() }} record{{ $invoices->total() === 1 ? '' : 's' }}
             </p>
         </div>
-        <div style="display:flex;gap:0.5rem;align-items:center;">
+        <div class="list-page-header-actions" style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+            @include('pharmacy.partials.tree-export-actions', [
+                'exportKey' => $bucket === 'you_gave' ? 'net-amount-you-gave' : 'net-amount-you-got',
+                'showPdf' => false,
+                'showPrint' => true,
+            ])
             <a class="btn-ghost" href="{{ $summaryUrl }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
             <a class="btn-ghost" href="{{ route('pharmacy.home') }}">Home</a>
         </div>

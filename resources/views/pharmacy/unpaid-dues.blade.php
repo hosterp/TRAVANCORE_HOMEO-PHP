@@ -9,7 +9,10 @@
             <h1 class="list-page-title">Unpaid Dues</h1>
             <p class="list-page-subtitle">Outstanding customer balances</p>
         </div>
-        <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
+        <div class="list-page-header-actions" style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+            @include('pharmacy.partials.tree-export-actions', ['exportKey' => 'unpaid-dues'])
+            <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
+        </div>
     </div>
 
     <div class="list-panel">

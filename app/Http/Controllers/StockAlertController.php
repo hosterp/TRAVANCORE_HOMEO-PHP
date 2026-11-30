@@ -23,6 +23,7 @@ class StockAlertController extends Controller
         return view('pharmacy.stock-alerts.index', [
             'title' => 'Count Of Expiring Items',
             'items' => $items,
+            'exportKey' => 'expiring',
         ]);
     }
 
@@ -46,6 +47,7 @@ class StockAlertController extends Controller
             'showExpiryRange' => true,
             'expiryDays' => $expiryDays,
             'expiryDayBuckets' => EntryStock::expiringDayBuckets(),
+            'exportKey' => 'nearest-expiry',
         ]);
     }
 
@@ -72,6 +74,7 @@ class StockAlertController extends Controller
         return view('pharmacy.stock-alerts.index', [
             'title' => 'Item To Expire (60–120 days)',
             'items' => $items,
+            'exportKey' => 'item-to-expire',
         ]);
     }
 
@@ -104,6 +107,7 @@ class StockAlertController extends Controller
             'lowStockThreshold' => $maxStock,
             'lowStockFrom' => $from?->toDateString(),
             'lowStockTo' => $to?->toDateString(),
+            'exportKey' => 'low-stock',
         ]);
     }
 

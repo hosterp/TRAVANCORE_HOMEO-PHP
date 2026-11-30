@@ -19,6 +19,7 @@
     <div class="odoo-control-panel odoo-list-cp">
         <div class="odoo-cp-left">
             <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
+            @include('pharmacy.partials.tree-export-actions', ['exportKey' => 'credit-payment'])
             <a class="odoo-btn-new" href="{{ route('partner-payments.create') }}">New</a>
             <span class="odoo-list-title">Customer Payments</span>
         </div>

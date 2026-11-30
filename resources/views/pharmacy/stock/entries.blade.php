@@ -69,8 +69,15 @@
                 @endif
             </p>
         </div>
-        <div class="stock-entry-count" id="stock-entry-count" aria-live="polite">
-            {{ number_format($items->total()) }} records
+        <div class="list-page-header-actions" style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+            @if (! $isWizard && ($officeKey ?? '') === 'main')
+                @include('pharmacy.partials.tree-export-actions', ['exportKey' => 'store1'])
+            @elseif (! $isWizard && ($officeKey ?? '') === 'branch')
+                @include('pharmacy.partials.tree-export-actions', ['exportKey' => 'store2'])
+            @endif
+            <div class="stock-entry-count" id="stock-entry-count" aria-live="polite">
+                {{ number_format($items->total()) }} records
+            </div>
         </div>
     </div>
 

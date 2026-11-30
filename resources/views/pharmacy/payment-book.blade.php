@@ -14,7 +14,10 @@
             <h1 class="list-page-title">Payment Book</h1>
             <p class="list-page-subtitle">{{ $rows->count() }} invoices · Balance ₹ {{ number_format($totalBalance, 2) }}</p>
         </div>
-        <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
+        <div class="list-page-header-actions" style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+            @include('pharmacy.partials.tree-export-actions', ['exportKey' => 'payment-book'])
+            <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
+        </div>
     </div>
 
     <form method="post" action="{{ route('payment-book.search') }}" class="toolbar">

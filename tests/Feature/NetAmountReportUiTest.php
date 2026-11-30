@@ -109,6 +109,81 @@ class NetAmountReportUiTest extends TestCase
         $response->assertSee(route('reports.net-amount.details', ['bucket' => 'you_gave', 'date' => $yesterday]), false);
         $response->assertSee(route('reports.net-amount.details', ['bucket' => 'you_got', 'date' => $yesterday]), false);
         $response->assertSee(route('pharmacy.home'), false);
+        $response->assertDontSee(route('pharmacy.home.card.excel', ['card' => 'net-amount-you-gave']), false);
+        $response->assertDontSee(route('pharmacy.home.card.excel', ['card' => 'net-amount-you-got']), false);
+        $response->assertDontSee('tree-export-actions', false);
+    }
+
+    public function test_net_amount_detail_tree_has_excel_and_print(): void
+    {
+        $this->signIn();
+        $yesterday = Carbon::yesterday()->toDateString();
+
+        $gave = $this->get(route('reports.net-amount.details', [
+            'bucket' => 'you_gave',
+            'date' => $yesterday,
+        ]));
+        $gave->assertOk();
+        $gave->assertSee(route('pharmacy.home.card.excel', ['card' => 'net-amount-you-gave']), false);
+        $gave->assertSee(route('pharmacy.home.card.pdf', ['card' => 'net-amount-you-gave', 'print' => 1]), false);
+
+        $got = $this->get(route('reports.net-amount.details', [
+            'bucket' => 'you_got',
+            'date' => $yesterday,
+        ]));
+        $got->assertOk();
+        $got->assertSee(route('pharmacy.home.card.excel', ['card' => 'net-amount-you-got']), false);
+        $got->assertSee(route('pharmacy.home.card.pdf', ['card' => 'net-amount-you-got', 'print' => 1]), false);
+    }
+
+    public function test_net_amount_bucket_excel_exports(): void
+    {
+        $this->signIn();
+        $yesterday = Carbon::yesterday()->toDateString();
+
+        $supplierBill = $this->makeSupplierInvoice([
+            'supplier_invoice_no' => 'NA-XLS-'.uniqid(),
+            'invoice_date' => $yesterday,
+            'total' => 500,
+            'balance' => 500,
+            'state' => 'posted',
+        ]);
+        $pendingCustomer = $this->makeCustomerInvoice([
+            'invoice_number' => 'NA-XLC-'.uniqid(),
+            'invoice_date' => $yesterday,
+            'total' => 1220,
+            'balance' => 1220,
+            'payment_mode' => 'credit',
+            'payment_state' => 'not_paid',
+        ]);
+
+        $gaveExcel = $this->get(route('pharmacy.home.card.excel', ['card' => 'net-amount-you-gave']));
+        $gaveExcel->assertOk();
+        $tmp = tempnam(sys_get_temp_dir(), 'na_gave_');
+        $this->assertNotFalse($tmp);
+        file_put_contents($tmp, $gaveExcel->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($tmp) === true);
+        $sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+        @unlink($tmp);
+        $this->assertIsString($sheet);
+        $this->assertStringContainsString('You Gave (Not Paid)', $sheet);
+        $this->assertStringContainsString($supplierBill->displayNumber(), $sheet);
+
+        $gotExcel = $this->get(route('pharmacy.home.card.excel', ['card' => 'net-amount-you-got']));
+        $gotExcel->assertOk();
+        $tmp = tempnam(sys_get_temp_dir(), 'na_got_');
+        $this->assertNotFalse($tmp);
+        file_put_contents($tmp, $gotExcel->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($tmp) === true);
+        $sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+        @unlink($tmp);
+        $this->assertIsString($sheet);
+        $this->assertStringContainsString('You Got (Pending)', $sheet);
+        $this->assertStringContainsString($pendingCustomer->invoice_number, $sheet);
     }
 
     public function test_you_gave_lists_supplier_bills_and_you_got_lists_pending_customer_payments(): void
