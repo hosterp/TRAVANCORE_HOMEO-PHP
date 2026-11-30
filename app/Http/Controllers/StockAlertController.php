@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\CustomerInvoice;
 use App\Models\EntryStock;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\View\View;
+use Throwable;
 
 class StockAlertController extends Controller
 {
@@ -73,18 +75,74 @@ class StockAlertController extends Controller
         ]);
     }
 
-    public function lowStock(): View
+    public function lowStock(Request $request): View
     {
+        $sort = $request->string('sort')->lower()->toString() === 'desc' ? 'desc' : 'asc';
+        $maxStock = $this->lowStockThreshold($request->input('stock_qty'));
+        $from = $this->filterDate($request->input('from'));
+        $to = $this->filterDate($request->input('to'));
+
+        if ($from && $to && $from->gt($to)) {
+            [$from, $to] = [$to, $from];
+        }
+
         $items = EntryStock::query()
             ->with('medicine')
-            ->where('stock', '<', 50)
-            ->orderBy('stock')
-            ->paginate(50);
+            ->where('stock', '<', $maxStock)
+            ->when($from, fn ($query) => $query->whereDate('exp_date', '>=', $from->toDateString()))
+            ->when($to, fn ($query) => $query->whereDate('exp_date', '<=', $to->toDateString()))
+            ->orderBy('stock', $sort)
+            ->orderBy('id')
+            ->paginate(50)
+            ->withQueryString();
 
         return view('pharmacy.stock-alerts.index', [
-            'title' => 'Count Of Low Stock (< 50)',
+            'title' => 'Count Of Low Stock (< '.(float) $maxStock.')',
             'items' => $items,
+            'showLowStockFilters' => true,
+            'lowStockSort' => $sort,
+            'lowStockThreshold' => $maxStock,
+            'lowStockFrom' => $from?->toDateString(),
+            'lowStockTo' => $to?->toDateString(),
         ]);
+    }
+
+    /**
+     * User-entered stock quantity to search below; defaults to the dashboard's 50.
+     */
+    private function lowStockThreshold(mixed $value): float
+    {
+        if (! is_numeric($value) || (float) $value <= 0) {
+            return 50.0;
+        }
+
+        return (float) $value;
+    }
+
+    /**
+     * Accepts the report-style DD/MM/YYYY fields and ISO dates from older links.
+     */
+    private function filterDate(mixed $value): ?Carbon
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        $value = trim($value);
+
+        foreach (['d/m/Y', 'Y-m-d'] as $format) {
+            try {
+                $date = Carbon::createFromFormat('!'.$format, $value);
+            } catch (Throwable) {
+                continue;
+            }
+
+            if ($date && $date->format($format) === $value) {
+                return $date;
+            }
+        }
+
+        return null;
     }
 
     public function unpaidDues(): View

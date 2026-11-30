@@ -3,14 +3,17 @@
 namespace Tests\Feature;
 
 use App\Models\CustomerInvoice;
+use App\Models\EntryStock;
 use App\Models\PharmacyCustomer;
 use App\Models\PharmacyHomeCard;
+use App\Models\PharmacyMedicine;
 use App\Models\PharmacyResponsible;
 use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoice;
 use App\Models\User;
 use App\Services\Pharmacy\DashboardCardService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class DashboardDrilldownUiTest extends TestCase
@@ -97,6 +100,55 @@ class DashboardDrilldownUiTest extends TestCase
         $response->assertSee('₹ '.number_format($after['paid_total'], 2));
         $response->assertSee('₹ '.number_format($after['you_got'], 2));
         $response->assertSee('₹ '.number_format($after['you_gave'], 2));
+    }
+
+    public function test_low_stock_page_sorts_by_stock_and_filters_by_expiry_date(): void
+    {
+        $this->signIn();
+
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Low Stock Filter Med '.uniqid(),
+            'can_be_purchased' => true,
+        ]);
+
+        $makeBatch = fn (string $batch, float $stock, string $expDate) => EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'stock' => $stock,
+            'item_qty' => $stock,
+            'hold_qty' => 0,
+            'mrp' => 10,
+            'batch' => $batch,
+            'stock_date' => now()->toDateString(),
+            'exp_date' => $expDate,
+            'line_uid' => (string) Str::uuid(),
+        ]);
+
+        $makeBatch('LS-EARLY', 5, '2035-01-10');
+        $makeBatch('LS-LATE', 45, '2035-06-10');
+        $makeBatch('LS-OUTSIDE', 1, '2036-01-10');
+
+        $range = ['from' => '01/01/2035', 'to' => '31/12/2035'];
+
+        $asc = $this->get(route('stock-alerts.low-stock', $range));
+        $asc->assertOk();
+        $asc->assertSee('Stock Qty Below');
+        $asc->assertSee('Sort By');
+        $asc->assertSee('Expiry From');
+        $asc->assertSee('Expiry To');
+        $asc->assertSee('value="01/01/2035"', false);
+        $asc->assertSeeInOrder(['LS-EARLY', 'LS-LATE']);
+        $asc->assertDontSee('LS-OUTSIDE');
+
+        $desc = $this->get(route('stock-alerts.low-stock', $range + ['sort' => 'desc']));
+        $desc->assertOk();
+        $desc->assertSeeInOrder(['LS-LATE', 'LS-EARLY']);
+        $desc->assertDontSee('LS-OUTSIDE');
+
+        $belowTen = $this->get(route('stock-alerts.low-stock', $range + ['stock_qty' => 10]));
+        $belowTen->assertOk();
+        $belowTen->assertSee('Count Of Low Stock (< 10)');
+        $belowTen->assertSee('LS-EARLY');
+        $belowTen->assertDontSee('LS-LATE');
     }
 
     public function test_dashboard_detail_pages_have_back_to_home_button(): void

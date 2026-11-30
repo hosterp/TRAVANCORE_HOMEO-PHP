@@ -12,6 +12,61 @@
         <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
     </div>
 
+    @if (! empty($showLowStockFilters))
+        @php
+            $lowStockSort = $lowStockSort ?? 'asc';
+            $lowStockThreshold = $lowStockThreshold ?? 50;
+            $lowStockFrom = $lowStockFrom ?? null;
+            $lowStockTo = $lowStockTo ?? null;
+        @endphp
+        <form method="get" action="{{ route('stock-alerts.low-stock') }}" class="toolbar">
+            <label>Stock Qty Below
+                <input
+                    id="low_stock_qty"
+                    type="number"
+                    name="stock_qty"
+                    min="1"
+                    step="0.01"
+                    value="{{ (float) $lowStockThreshold }}"
+                    placeholder="50"
+                >
+            </label>
+            <label>Sort By
+                <select name="sort">
+                    <option value="asc" @selected($lowStockSort === 'asc')>Stock: Low to High</option>
+                    <option value="desc" @selected($lowStockSort === 'desc')>Stock: High to Low</option>
+                </select>
+            </label>
+            <label>Expiry From
+                <input
+                    id="low_stock_from"
+                    class="rpt-date-input"
+                    type="text"
+                    name="from"
+                    value="{{ $lowStockFrom ? \Illuminate\Support\Carbon::parse($lowStockFrom)->format('d/m/Y') : '' }}"
+                    placeholder="DD/MM/YYYY"
+                    autocomplete="off"
+                >
+            </label>
+            <label>Expiry To
+                <input
+                    id="low_stock_to"
+                    class="rpt-date-input"
+                    type="text"
+                    name="to"
+                    value="{{ $lowStockTo ? \Illuminate\Support\Carbon::parse($lowStockTo)->format('d/m/Y') : '' }}"
+                    placeholder="DD/MM/YYYY"
+                    autocomplete="off"
+                >
+            </label>
+            <button class="btn-primary" type="submit"><i class="fa fa-filter" aria-hidden="true"></i> Filter</button>
+            @if ($lowStockSort === 'desc' || (float) $lowStockThreshold !== 50.0 || $lowStockFrom || $lowStockTo)
+                <a class="btn-ghost" href="{{ route('stock-alerts.low-stock') }}">Reset</a>
+            @endif
+        </form>
+        @include('pharmacy.reports.partials.report-datalist-sync')
+    @endif
+
     @if (! empty($showExpiryRange))
         @php
             $expiryDays = $expiryDays ?? null;
