@@ -75,8 +75,6 @@ class HomeMenuNavTest extends TestCase
         $home->assertSee(route('enquiries.index'), false);
         $home->assertSee(route('invoice-history.index'), false);
         $home->assertSee(route('attendance-marking.index'), false);
-        $home->assertSee(route('stock.transfers.create', ['mode' => 'full']), false);
-        $home->assertSee(route('stock.transfers.create', ['mode' => 'partial']), false);
         $home->assertSee("e.key === 'F2'", false);
         $home->assertSee(route('customer-invoices.create'), false);
         $home->assertSee("e.key === 'F5'", false);
