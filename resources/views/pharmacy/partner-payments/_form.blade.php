@@ -26,7 +26,6 @@
             <div class="cpay-actions cpay-action-bar">
                 <a class="odoo-btn-new" href="{{ route('partner-payments.create') }}">New</a>
                 <button type="button" class="btn-pay-bill js-cpay-submit" data-after-action="pay_bill">Pay Bill</button>
-                <button type="button" class="btn-confirm-pay js-cpay-submit" data-after-action="confirm">Confirm</button>
                 <span id="cpay-cheque-actions" class="cpay-cheque-actions" @if(! $isChequeMode) hidden @endif>
                     @if ($isEdit && $payment->isCheque())
                         <button type="button" class="btn-bounce-cheque js-open-cpay-bounce-wizard">Bounce Cheque</button>
@@ -199,7 +198,7 @@
                     <label>
                         <span>Payment Mode</span>
                         <select name="payment_mode" id="cpay-payment-mode" required class="cpay-mode-select">
-                            @foreach (['cash', 'credit', 'upi', 'card', 'cheque'] as $mode)
+                            @foreach (['cash', 'credit', 'advance', 'upi', 'card', 'cheque'] as $mode)
                                 <option value="{{ $mode }}" @selected($paymentMode === $mode)>{{ ucfirst($mode) }}</option>
                             @endforeach
                         </select>
@@ -362,7 +361,6 @@
     const scan = document.getElementById('cpay-invoice-scan');
     const invoicesUrlTemplate = @json(route('partner-payments.customer-invoices', ['pharmacy_customer' => '__ID__']));
     let invoiceRows = [];
-    let advanceAddedToPayment = 0;
     let autoOldBalancePaymentAmount = null;
 
     const findDatalistOption = (listEl, typed) => {
@@ -424,40 +422,19 @@
         syncOldBalanceDisplay();
     };
 
-    const syncUseAdvanceIntoPaymentAmount = () => {
-        if (!receivedAmount || !advanceAmt || !useAdvance) {
-            return;
+    payOldBalance?.addEventListener('change', () => syncOldBalancePaymentAmount());
+    receivedAmount?.addEventListener('input', () => {
+        if (autoOldBalancePaymentAmount !== null
+            && Math.abs(parseMoneyInput(receivedAmount.value) - autoOldBalancePaymentAmount) >= 0.005) {
+            autoOldBalancePaymentAmount = null;
         }
-        const advance = parseMoneyInput(advanceAmt.value);
-        let current = parseMoneyInput(receivedAmount.value);
-
-        if (useAdvance.checked) {
-            if (advanceAddedToPayment > 0) {
-                current = Math.max(0, current - advanceAddedToPayment);
-            }
-            advanceAddedToPayment = advance;
-            const next = Math.round((current + advance) * 100) / 100;
-            receivedAmount.value = next > 0 ? next.toFixed(2) : '';
-            syncOldBalanceDisplay();
-            return;
-        }
-
-        if (advanceAddedToPayment > 0) {
-            const next = Math.round(Math.max(0, current - advanceAddedToPayment) * 100) / 100;
-            receivedAmount.value = next > 0 ? next.toFixed(2) : '';
-            advanceAddedToPayment = 0;
-        }
-        syncOldBalanceDisplay();
-    };
+    });
 
     const setAdvanceAmtDisplay = (amount) => {
         if (!advanceAmt) {
             return;
         }
         advanceAmt.value = moneyPlain(amount);
-        if (useAdvance?.checked) {
-            syncUseAdvanceIntoPaymentAmount();
-        }
     };
 
     const renderEmpty = (message) => {
@@ -554,12 +531,6 @@
         syncCustomerFromSearch();
         if (useAdvance?.checked) {
             useAdvance.checked = false;
-            syncUseAdvanceIntoPaymentAmount();
-        } else if (advanceAddedToPayment > 0 && receivedAmount) {
-            const current = parseMoneyInput(receivedAmount.value);
-            const next = Math.round(Math.max(0, current - advanceAddedToPayment) * 100) / 100;
-            receivedAmount.value = next > 0 ? next.toFixed(2) : '';
-            advanceAddedToPayment = 0;
         }
         loadCustomerInvoices(customer?.value || '');
     };
@@ -580,26 +551,48 @@
         }
     }
 
-    if (paidOldBalance) {
-        paidOldBalance.addEventListener('change', syncOldBalanceDisplay);
-    }
-    if (receivedAmount) {
-        receivedAmount.addEventListener('input', syncOldBalanceDisplay);
-    }
+    const syncAdvancePaymentMode = () => {
+        const mode = document.getElementById('cpay-payment-mode');
+        if (!mode) {
+            return;
+        }
+        if (useAdvance.checked) {
+            mode.value = 'advance';
+        } else if (mode.value === 'advance') {
+            mode.value = 'cash';
+        }
+        mode.dispatchEvent(new Event('change', { bubbles: true }));
+    };
 
     if (useAdvance) {
         useAdvance.addEventListener('change', () => {
             if (useAdvance.checked) {
                 autoOldBalancePaymentAmount = null;
             }
-            syncUseAdvanceIntoPaymentAmount();
+            syncAdvancePaymentMode();
             if (!useAdvance.checked) {
                 syncOldBalancePaymentAmount();
             }
         });
         if (useAdvance.checked) {
-            syncUseAdvanceIntoPaymentAmount();
+            syncAdvancePaymentMode();
         }
+    }
+
+    // Keep the checkbox and Advance mode in sync when the mode is changed manually.
+    const advanceModeField = document.getElementById('cpay-payment-mode');
+    if (advanceModeField && useAdvance) {
+        advanceModeField.addEventListener('change', () => {
+            if (advanceModeField.value === 'advance') {
+                if (!useAdvance.checked) {
+                    useAdvance.checked = true;
+                    autoOldBalancePaymentAmount = null;
+                }
+            } else if (useAdvance.checked) {
+                useAdvance.checked = false;
+                syncOldBalancePaymentAmount();
+            }
+        });
     }
 
     if (scan) {

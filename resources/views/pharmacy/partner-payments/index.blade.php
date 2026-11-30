@@ -98,7 +98,8 @@
                             'bounced' => 'Bounced',
                             default => $state,
                         };
-                        $canConfirm = in_array($state, ['draft', 'paid'], true);
+                        // Confirm is only available after the payment has been submitted (paid).
+                        $canConfirm = $state === 'paid';
                         $canCancel = $state !== 'cancelled';
                         $openRoute = $state === 'draft'
                             ? route('partner-payments.edit', $p)

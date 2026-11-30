@@ -153,21 +153,21 @@
             text-align: right;
             padding-right: 3mm;
         }
-        /* Full-width 14-column layout. */
+        /* Full-width 15-column layout. */
         col.c-sl { width: 3.5%; }
-        col.c-date { width: 6.5%; }
-        col.c-receipt { width: 7.5%; }
-        col.c-user { width: 8%; }
-        col.c-customer { width: 13%; }
-        col.c-responsible { width: 10%; }
-        col.c-bill { width: 7%; }
-        col.c-credit { width: 5.5%; }
-        col.c-cash { width: 5.5%; }
-        col.c-upi { width: 5%; }
-        col.c-cheque { width: 5.5%; }
-        col.c-card { width: 5%; }
-        col.c-bill-amt { width: 9.5%; }
-        col.c-paid { width: 8.5%; }
+        col.c-date { width: 6%; }
+        col.c-receipt { width: 7%; }
+        col.c-user { width: 7.5%; }
+        col.c-customer { width: 12.5%; }
+        col.c-responsible { width: 9.5%; }
+        col.c-bill { width: 6.5%; }
+        col.c-credit { width: 5%; }
+        col.c-cash { width: 5%; }
+        col.c-upi { width: 4.5%; }
+        col.c-cheque { width: 5%; }
+        col.c-card { width: 4.5%; }
+        col.c-bill-amt { width: 9%; }
+        col.c-paid { width: 8%; }
         @media print {
             .toolbar { display: none !important; }
             body { padding: 0 !important; }
@@ -229,6 +229,7 @@
                 <col class="c-bill">
                 <col class="c-credit">
                 <col class="c-cash">
+                <col class="c-cash">
                 <col class="c-upi">
                 <col class="c-cheque">
                 <col class="c-card">
@@ -246,6 +247,7 @@
                 <th>Bill Number</th>
                 <th class="num">Credit</th>
                 <th class="num">Cash</th>
+                <th class="num">Advance</th>
                 <th class="num">UPI</th>
                 <th class="num">Cheque</th>
                 <th class="num">Card</th>
@@ -265,6 +267,7 @@
                     <td class="text">{{ $row['bill_number'] }}</td>
                     <td class="num">{{ $fmtAmt($row['credit']) }}</td>
                     <td class="num">{{ $fmtAmt($row['cash']) }}</td>
+                    <td class="num">{{ $fmtAmt($row['advance']) }}</td>
                     <td class="num">{{ $fmtAmt($row['upi']) }}</td>
                     <td class="num">{{ $fmtAmt($row['cheque']) }}</td>
                     <td class="num">{{ $fmtAmt($row['card']) }}</td>
@@ -273,7 +276,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="14" style="text-align:center;padding:1rem;">No customer payments for the selected filters.</td>
+                    <td colspan="15" style="text-align:center;padding:1rem;">No customer payments for the selected filters.</td>
                 </tr>
             @endforelse
             </tbody>
@@ -282,6 +285,7 @@
                 <td colspan="7" class="total-label">Total</td>
                 <td class="num">{{ $fmtAmt($totals['credit']) }}</td>
                 <td class="num">{{ $fmtAmt($totals['cash']) }}</td>
+                <td class="num">{{ $fmtAmt($totals['advance']) }}</td>
                 <td class="num">{{ $fmtAmt($totals['upi']) }}</td>
                 <td class="num">{{ $fmtAmt($totals['cheque']) }}</td>
                 <td class="num">{{ $fmtAmt($totals['card']) }}</td>

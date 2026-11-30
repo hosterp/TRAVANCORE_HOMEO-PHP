@@ -153,6 +153,7 @@
             $reportTotals = $printTotals ?? [
                 'credit' => 0,
                 'cash' => 0,
+                'advance' => 0,
                 'upi' => 0,
                 'cheque' => 0,
                 'card' => 0,
@@ -176,6 +177,7 @@
                         <th>Bill Number</th>
                         <th class="num">Credit</th>
                         <th class="num">Cash</th>
+                        <th class="num">Advance</th>
                         <th class="num">UPI</th>
                         <th class="num">Cheque</th>
                         <th class="num">Card</th>
@@ -195,6 +197,7 @@
                             <td>{{ $row['bill_number'] }}</td>
                             <td class="num">{{ $fmtAmt($row['credit']) }}</td>
                             <td class="num">{{ $fmtAmt($row['cash']) }}</td>
+                            <td class="num">{{ $fmtAmt($row['advance']) }}</td>
                             <td class="num">{{ $fmtAmt($row['upi']) }}</td>
                             <td class="num">{{ $fmtAmt($row['cheque']) }}</td>
                             <td class="num">{{ $fmtAmt($row['card']) }}</td>
@@ -203,7 +206,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="14" class="empty-row">No customer payments for the selected filters.</td>
+                            <td colspan="15" class="empty-row">No customer payments for the selected filters.</td>
                         </tr>
                     @endforelse
                     </tbody>
@@ -212,6 +215,7 @@
                         <td colspan="7" class="cpr-total-label">Total</td>
                         <td class="num">{{ $fmtAmt($reportTotals['credit']) }}</td>
                         <td class="num">{{ $fmtAmt($reportTotals['cash']) }}</td>
+                        <td class="num">{{ $fmtAmt($reportTotals['advance']) }}</td>
                         <td class="num">{{ $fmtAmt($reportTotals['upi']) }}</td>
                         <td class="num">{{ $fmtAmt($reportTotals['cheque']) }}</td>
                         <td class="num">{{ $fmtAmt($reportTotals['card']) }}</td>
@@ -245,7 +249,7 @@
 }
 
 .customer-payment-report-sheet .cpr-complete-table {
-    min-width: 1100px;
+    min-width: 1200px;
 }
 
 .customer-payment-report-sheet .cpr-complete-table th,

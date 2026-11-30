@@ -43,6 +43,7 @@ class PaymentBookController extends Controller
             'pharmacy_customer_id' => $request->input('pharmacy_customer_id'),
             'payment_mode' => $request->input('payment_mode'),
             'customer_type' => $customerType,
+            'status' => $request->input('status'),
             'search' => $request->input('search'),
         ];
     }

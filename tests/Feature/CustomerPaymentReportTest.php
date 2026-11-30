@@ -191,6 +191,7 @@ class CustomerPaymentReportTest extends TestCase
         $response->assertSee('Bill Number');
         $response->assertSee('Credit');
         $response->assertSee('Cash');
+        $response->assertSee('Advance');
         $response->assertSee('UPI');
         $response->assertSee('Cheque');
         $response->assertSee('Card');

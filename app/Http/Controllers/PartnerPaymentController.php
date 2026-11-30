@@ -364,7 +364,7 @@ class PartnerPaymentController extends Controller
                 },
             ],
             'responsible_person_id' => ['nullable', 'exists:pharmacy_responsibles,id'],
-            'payment_mode' => ['required', 'in:cash,credit,upi,card,cheque'],
+            'payment_mode' => ['required', 'in:cash,credit,advance,upi,card,cheque'],
             'received_amount' => ['required', 'numeric', 'min:0.01'],
             'paid_old_balance' => ['sometimes', 'boolean'],
             'use_advance' => ['sometimes', 'boolean'],
@@ -383,7 +383,10 @@ class PartnerPaymentController extends Controller
         ]);
 
         $data['paid_old_balance'] = $request->boolean('paid_old_balance');
-        $data['use_advance'] = $request->boolean('use_advance');
+        $data['use_advance'] = $request->boolean('use_advance') || $data['payment_mode'] === 'advance';
+        if ($data['use_advance']) {
+            $data['payment_mode'] = 'advance';
+        }
         $customer = PharmacyCustomer::query()->find($data['pharmacy_customer_id']);
         $data['old_balance'] = round((float) ($customer?->old_balance ?? 0), 2);
         $data['advance_amt'] = 0;

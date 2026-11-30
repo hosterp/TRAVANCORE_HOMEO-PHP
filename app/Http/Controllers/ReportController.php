@@ -932,6 +932,7 @@ class ReportController extends Controller
         $printTotals = [
             'credit' => round((float) collect($printRows)->sum('credit'), 2),
             'cash' => round((float) collect($printRows)->sum('cash'), 2),
+            'advance' => round((float) collect($printRows)->sum('advance'), 2),
             'upi' => round((float) collect($printRows)->sum('upi'), 2),
             'cheque' => round((float) collect($printRows)->sum('cheque'), 2),
             'card' => round((float) collect($printRows)->sum('card'), 2),
@@ -961,7 +962,7 @@ class ReportController extends Controller
         $rows = [];
 
         foreach ($payments as $payment) {
-            $mode = strtolower((string) ($payment->payment_mode ?? ''));
+            $mode = $payment->use_advance ? 'advance' : strtolower((string) ($payment->payment_mode ?? ''));
             $customerName = trim(($payment->customer?->name ?? '—').($payment->customer?->place ? ', '.$payment->customer->place : ''));
             $responsible = $payment->responsiblePerson?->name ?: '—';
             $user = $payment->validated_by ?: '—';
@@ -1027,6 +1028,7 @@ class ReportController extends Controller
         $modes = [
             'credit' => 0.0,
             'cash' => 0.0,
+            'advance' => 0.0,
             'upi' => 0.0,
             'cheque' => 0.0,
             'card' => 0.0,
@@ -1044,6 +1046,7 @@ class ReportController extends Controller
             'bill_number' => $billNumber,
             'credit' => $modes['credit'],
             'cash' => $modes['cash'],
+            'advance' => $modes['advance'],
             'upi' => $modes['upi'],
             'cheque' => $modes['cheque'],
             'card' => $modes['card'],

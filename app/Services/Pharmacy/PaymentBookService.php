@@ -44,6 +44,7 @@ class PaymentBookService
             'date_to' => $dateTo,
             'customer_type' => $customerType,
             'payment_mode' => $filters['payment_mode'] ?? null,
+            'status' => $filters['status'] ?? null,
             'home_count' => $homeCount,
             'count' => count($invoiceList),
             'total_count' => (clone $query)->count(),
@@ -114,6 +115,60 @@ class PaymentBookService
         } elseif ($customerType === 'credit') {
             $query->where('is_credit_customer', true);
         }
+
+        $status = strtolower(trim((string) ($filters['status'] ?? '')));
+        if ($status !== '' && $status !== 'all') {
+            if ($status === 'draft') {
+                $query->where(function (Builder $q) {
+                    $q->where(function (Builder $inner) {
+                        $inner->whereNull('payment_state')->orWhere('payment_state', '');
+                    })->where(function (Builder $inner) {
+                        $inner->where('state', 'draft')->orWhere('status', 'draft');
+                    });
+                });
+            } elseif ($status === 'paid') {
+                $query->where(function (Builder $q) {
+                    $q->where('payment_state', 'paid')
+                        ->orWhere('state', 'paid')
+                        ->orWhere('status', 'paid');
+                });
+            } elseif ($status === 'cancelled') {
+                $query->where(function (Builder $q) {
+                    $q->where('payment_state', 'cancelled')
+                        ->orWhere('state', 'cancelled')
+                        ->orWhere('status', 'cancelled');
+                });
+            } elseif ($status === 'partial' || $status === 'partially_paid') {
+                $query->where(function (Builder $q) {
+                    $q->whereIn('payment_state', ['partial', 'partially_paid'])
+                        ->orWhere(function (Builder $inner) {
+                            $inner->whereIn('state', ['partial', 'partially_paid'])
+                                ->orWhereIn('status', ['partial', 'partially_paid']);
+                        });
+                })->where(function (Builder $q) {
+                    $q->whereNull('payment_state')
+                        ->orWhereNotIn('payment_state', ['not_paid', 'unpaid', 'paid', 'cancelled']);
+                });
+            } elseif ($status === 'not_paid' || $status === 'unpaid') {
+                $query->where(function (Builder $q) {
+                    $q->whereIn('payment_state', ['not_paid', 'unpaid'])
+                        ->orWhere(function (Builder $inner) {
+                            $inner->whereIn('state', ['posted', 'open'])
+                                ->where(function (Builder $sub) {
+                                    $sub->whereNull('payment_state')
+                                        ->orWhereNotIn('payment_state', ['paid', 'cancelled', 'partial', 'partially_paid']);
+                                });
+                        });
+                });
+            } else {
+                $query->where(function (Builder $q) use ($status) {
+                    $q->where('payment_state', $status)
+                        ->orWhere('state', $status)
+                        ->orWhere('status', $status);
+                });
+            }
+        }
+
         $search = trim($filters['search'] ?? '');
         if ($search !== '') {
             $like = '%'.$search.'%';

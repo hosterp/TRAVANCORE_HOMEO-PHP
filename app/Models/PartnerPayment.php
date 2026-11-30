@@ -19,6 +19,7 @@ class PartnerPayment extends Model
         'advance_amt',
         'use_advance',
         'advance_used',
+        'advance_applied',
         'paid_old_balance',
         'old_balance_paid',
         'validated_by',
@@ -44,6 +45,7 @@ class PartnerPayment extends Model
             'advance_amt' => 'float',
             'use_advance' => 'boolean',
             'advance_used' => 'float',
+            'advance_applied' => 'boolean',
             'paid_old_balance' => 'boolean',
             'old_balance_paid' => 'float',
         ];

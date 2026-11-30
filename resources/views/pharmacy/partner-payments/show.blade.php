@@ -10,9 +10,12 @@
     $totalAmount = (float) $payment->lines->sum('total'); // Grand total = all customer bills
     $balanceAmount = (float) $payment->lines->sum(fn ($line) => $line->selected ? $line->balance_after : $line->balance_due);
     $payAmount = (float) $payment->lines->sum('amount_to_pay');
-    $advanceAmount = (float) ($payment->advance_amt ?? max(0, round((float) $payment->received_amount - $payAmount, 2)));
-    //"Old Balance" = what is still owed after this payment settled its part of it.
-    $oldBalance = max(0, round((float) ($payment->old_balance ?? $payment->customer?->old_balance ?? 0) - (float) ($payment->old_balance_paid ?? 0), 2));
+    // Advance balance is the customer's remaining advance; used is this payment's advance portion.
+    $advanceBalance = (float) ($payment->customer?->advance_amount ?? 0);
+    $advanceUsed = in_array($state, ['cancelled', 'bounced'], true)
+        ? 0.0
+        : (float) ($payment->advance_used ?? 0);
+    $oldBalance = (float) ($payment->old_balance ?? $payment->customer?->old_balance ?? 0);
     $validatedBy = $payment->validated_by ?: ($payment->isConfirmed() ? (auth()->user()?->name ?? 'Administrator') : '—');
     $clearanceDate = optional($payment->deposit_date)->format('d/m/Y');
     $position = $nav['position'] ?? null;
@@ -31,7 +34,7 @@
                 @if ($payment->isDraft())
                     <button type="button" class="btn-pay-bill js-open-cpay-pay-wizard">Pay Bill</button>
                 @endif
-                @if ($payment->canConfirm())
+                @if ($payment->isPaid())
                     <button type="button" class="btn-confirm-pay js-open-cpay-confirm-wizard">Confirm</button>
                 @endif
                 <a class="btn-primary" href="{{ route('partner-payments.print', ['partner_payment' => $payment, 'html' => 1, 'autoprint' => 1]) }}" target="_blank" rel="noopener">
@@ -141,7 +144,11 @@
                 </div>
                 <div>
                     <dt>Advance Amt</dt>
-                    <dd>{{ number_format($advanceAmount, 2) }}</dd>
+                    <dd>{{ number_format($advanceBalance, 2) }}</dd>
+                </div>
+                <div>
+                    <dt>Advance Used</dt>
+                    <dd>{{ number_format($advanceUsed, 2) }}</dd>
                 </div>
                 <div>
                     <dt>Use Advance</dt>
@@ -317,7 +324,7 @@
         'submitLabel' => 'Pay Bill',
     ])
 @endif
-@if ($payment->canConfirm())
+@if ($payment->isPaid())
     @include('pharmacy.customer-invoices.partials.staff-password-wizard', [
         'wizardId' => 'cpay-confirm-password-wizard',
         'title' => 'Staff Password — Confirm',

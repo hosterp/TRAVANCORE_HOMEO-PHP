@@ -153,15 +153,13 @@ class CustomerPaymentPageTest extends TestCase
         $response->assertSee('Clearance Date');
         $response->assertSee('PAY/TREE01');
         $response->assertSee('CHQ-9');
-        $response->assertSee('pay-tree-confirm', false);
         $response->assertSee('pay-tree-cancel', false);
-        $response->assertSee('>Confirm</span>', false);
         $response->assertSee('>Cancel</span>', false);
         $response->assertSee('pay-clickable-row', false);
         $response->assertSee('data-href="'.route('partner-payments.edit', $payment).'"', false);
         $response->assertSee('js-cpay-tree-action', false);
         $response->assertSee('cpay-tree-password-wizard', false);
-        $response->assertSee(route('partner-payments.confirm', $payment), false);
+        $response->assertDontSee(route('partner-payments.confirm', $payment), false);
         $response->assertSee(route('partner-payments.cancel', $payment), false);
     }
 
@@ -313,7 +311,7 @@ class CustomerPaymentPageTest extends TestCase
         $response->assertSee('Customer &amp; Payment Info', false);
         $response->assertSee('Financial Details');
         $response->assertSee('Pay Bill');
-        $response->assertSee('Confirm');
+        $response->assertDontSee('Confirm');
         $response->assertSee('Cancel');
         $response->assertSee('>New</a>', false);
         $response->assertSee(route('partner-payments.create'), false);

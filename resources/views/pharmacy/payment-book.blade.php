@@ -77,6 +77,23 @@
                 @endforeach
             </select>
         </label>
+        <label>Status
+            <select name="status">
+                <option value="">All</option>
+                @php
+                    $statusOptions = [
+                        'draft' => 'Draft',
+                        'paid' => 'Paid',
+                        'not_paid' => 'Not Paid',
+                        'partial' => 'Partially Paid',
+                        'cancelled' => 'Cancelled',
+                    ];
+                @endphp
+                @foreach ($statusOptions as $val => $label)
+                    <option value="{{ $val }}" @selected(($filters['status'] ?? '') === $val)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </label>
         <label>Search <input type="text" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Invoice / customer"></label>
         <button type="submit" class="btn-primary"><i class="fa fa-search"></i> Search</button>
     </form>
