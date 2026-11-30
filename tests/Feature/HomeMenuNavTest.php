@@ -23,7 +23,6 @@ class HomeMenuNavTest extends TestCase
         $home->assertSee('</i> Home', false);
         $home->assertSee('Supplier Invoices ▾', false);
         $home->assertSee('Invoices ▾', false);
-        $home->assertSee('Stock Entry ▾', false);
         $home->assertSee('Payments ▾', false);
         $home->assertSee('Master ▾', false);
         $home->assertSee('</i> Enquiry', false);
@@ -35,7 +34,6 @@ class HomeMenuNavTest extends TestCase
         $homePos = strpos($html, '</i> Home');
         $supplierPos = strpos($html, 'Supplier Invoices ▾');
         $invoicesPos = strpos($html, 'Invoices ▾');
-        $stockPos = strpos($html, 'Stock Entry ▾');
         $paymentsPos = strpos($html, 'Payments ▾');
         $masterPos = strpos($html, 'Master ▾');
         $enquiryPos = strpos($html, '</i> Enquiry');
@@ -46,7 +44,6 @@ class HomeMenuNavTest extends TestCase
         $this->assertNotFalse($homePos);
         $this->assertNotFalse($supplierPos);
         $this->assertNotFalse($invoicesPos);
-        $this->assertNotFalse($stockPos);
         $this->assertNotFalse($paymentsPos);
         $this->assertNotFalse($masterPos);
         $this->assertNotFalse($enquiryPos);
@@ -56,8 +53,7 @@ class HomeMenuNavTest extends TestCase
 
         $this->assertTrue($homePos < $supplierPos);
         $this->assertTrue($supplierPos < $invoicesPos);
-        $this->assertTrue($invoicesPos < $stockPos);
-        $this->assertTrue($stockPos < $paymentsPos);
+        $this->assertTrue($invoicesPos < $paymentsPos);
         $this->assertTrue($paymentsPos < $masterPos);
         $this->assertTrue($masterPos < $enquiryPos);
         $this->assertTrue($enquiryPos < $reportsPos);
@@ -69,14 +65,11 @@ class HomeMenuNavTest extends TestCase
         $home->assertSee(route('customer-invoices.index'), false);
         $home->assertSee(route('holding-invoices.index'), false);
         $home->assertSee(route('packing-slips.index'), false);
-        $home->assertSee(route('stock.entries.index'), false);
         $home->assertSee(route('partner-payments.index'), false);
         $home->assertSee(route('cheque-entries.index'), false);
         $home->assertSee(route('enquiries.index'), false);
         $home->assertSee(route('invoice-history.index'), false);
         $home->assertSee(route('attendance-marking.index'), false);
-        $home->assertSee(route('stock.transfers.create', ['mode' => 'full']), false);
-        $home->assertSee(route('stock.transfers.create', ['mode' => 'partial']), false);
         $home->assertSee("e.key === 'F2'", false);
         $home->assertSee(route('customer-invoices.create'), false);
         $home->assertSee("e.key === 'F5'", false);

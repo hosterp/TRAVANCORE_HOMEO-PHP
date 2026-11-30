@@ -152,16 +152,13 @@ body.pharmacy-app.pharmacy-shell.pharmacy-shell--topnav {
 }
 
 .topnav-link.is-active,
-.topnav-summary.is-active,
-.topnav-group[open] > .topnav-summary {
+.topnav-summary.is-active {
     background: #1a8a34 !important;
     color: #fff !important;
 }
 
 .topnav-link.is-active i,
-.topnav-summary.is-active i,
-.topnav-group[open] > .topnav-summary i,
-.topnav-group[open] > .topnav-summary .topnav-dropdown-icon {
+.topnav-summary.is-active i {
     color: #fff !important;
 }
 

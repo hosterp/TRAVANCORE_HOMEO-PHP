@@ -36,7 +36,6 @@
         || str_starts_with($routeName, 'quotations.')
         || str_starts_with($routeName, 'b2b-invoices.')
         || $routeName === 'employee-performance.index';
-    $isStockEntry = str_starts_with($routeName, 'stock.');
     $isPayments = str_starts_with($routeName, 'partner-payments.')
         || str_starts_with($routeName, 'cheque-entries.');
     $isMaster = str_starts_with($routeName, 'masters.');
@@ -74,7 +73,6 @@
                 <a href="{{ route('supplier-invoices.index') }}">Supplier Invoices</a>
                 <a href="{{ route('supplier-invoices.bill-details') }}">Supplier Bill Details</a>
                 <a href="{{ route('purchase-orders.index') }}">Purchase Order</a>
-                {{-- <a href="{{ route('masters.suppliers.index') }}">Suppliers</a> --}}
             </div>
         </details>
 
@@ -94,26 +92,6 @@
                 <a href="{{ route('invoices.quotation.index') }}">Quotation</a>
                 <a href="{{ route('invoices.timer-logs.index') }}">Cash/Credit Timer Logs</a>
                 <a href="{{ route('employee-performance.index') }}">Employee Performance</a>
-            </div>
-        </details>
-
-        <details class="topnav-group nav-dropdown">
-            <summary class="topnav-summary {{ $isStockEntry ? 'is-active' : '' }}">
-                <i class="fa fa-cube" aria-hidden="true"></i> Stock Entry
-                <span class="topnav-dropdown-icon" aria-hidden="true">▾</span>
-                <span class="sr-only">Stock Entry ▾</span>
-            </summary>
-            <div class="topnav-submenu nav-dropdown-menu">
-                <a href="{{ route('stock.entries.index') }}">Product Stock Entry</a>
-                <a href="{{ route('stock.rack-details') }}">Rack Stock Details</a>
-                <a href="{{ route('stock.transfers.index') }}">Rack Stock Transfer</a>
-                <a href="{{ route('stock.stock-ins.index') }}">Stock In</a>
-                <a href="{{ route('stock.medicine-details') }}">Medicine Stock Details</a>
-                <a href="{{ route('stock.transfers.create', ['mode' => 'office']) }}">Medicine Location Transfer</a>
-                <hr class="nav-menu-sep" role="separator">
-                <a href="{{ route('stock.purchase-sales') }}">Purchase &amp; Sales Details</a>
-                <a href="{{ route('stock.create-order') }}">Create Order</a>
-                <a href="{{ route('stock.search') }}">Stock Search</a>
             </div>
         </details>
 
@@ -275,17 +253,25 @@
     // Top-nav accordion: only one dropdown open at a time.
     var topNav = document.getElementById('pharmacy-top-nav');
     if (topNav) {
+        var closeOtherGroups = function (current) {
+            topNav.querySelectorAll('details.topnav-group[open]').forEach(function (other) {
+                if (other !== current) {
+                    other.open = false;
+                }
+            });
+        };
         topNav.querySelectorAll('details.topnav-group').forEach(function (details) {
             details.addEventListener('toggle', function () {
-                if (!details.open) {
-                    return;
+                if (details.open) {
+                    closeOtherGroups(details);
                 }
-                topNav.querySelectorAll('details.topnav-group[open]').forEach(function (other) {
-                    if (other !== details) {
-                        other.open = false;
-                    }
-                });
             });
+            var summary = details.querySelector('summary');
+            if (summary) {
+                summary.addEventListener('click', function () {
+                    closeOtherGroups(details);
+                });
+            }
         });
         document.addEventListener('click', function (e) {
             if (!topNav.contains(e.target)) {
