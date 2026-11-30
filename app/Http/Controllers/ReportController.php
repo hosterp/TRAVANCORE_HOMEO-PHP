@@ -915,7 +915,7 @@ class ReportController extends Controller
             ->with(['customer', 'responsiblePerson', 'lines'])
             ->whereDate('date', '>=', $dateFrom)
             ->whereDate('date', '<=', $dateTo)
-            ->where('state', '!=', 'cancelled');
+            ->whereNotIn('state', ['cancelled', 'bounced']);
 
         if ($customerId) {
             $query->where('pharmacy_customer_id', $customerId);

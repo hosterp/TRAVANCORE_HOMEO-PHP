@@ -87,6 +87,56 @@ class CustomerPaymentReportTest extends TestCase
         $viewReport->assertSee('class="cpr-detail"', false);
     }
 
+    public function test_customer_payment_report_excludes_bounced_payments(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local', 'name' => 'Report Admin']);
+
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'CPR Bounced Cust '.uniqid(),
+            'is_credit_customer' => true,
+        ]);
+
+        $paid = PartnerPayment::query()->create([
+            'name' => 'PAY/PAID-'.uniqid(),
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cheque',
+            'received_amount' => 420,
+            'state' => 'paid',
+            'validated_by' => $user->name,
+        ]);
+
+        $bounced = PartnerPayment::query()->create([
+            'name' => 'PAY/BOUNCED-'.uniqid(),
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cheque',
+            'received_amount' => 999,
+            'state' => 'bounced',
+            'validated_by' => $user->name,
+        ]);
+
+        $filters = [
+            'from' => now()->format('d/m/Y'),
+            'to' => now()->format('d/m/Y'),
+            'pharmacy_customer_id' => $customer->id,
+            'html' => 1,
+        ];
+
+        $response = $this->get(route('reports.customer-payments', $filters));
+        $response->assertOk();
+        $response->assertSee($paid->name);
+        $response->assertDontSee($bounced->name);
+
+        $print = $this->get(route('reports.customer-payments.print', $filters));
+        $print->assertOk();
+        $print->assertSee($paid->name);
+        $print->assertDontSee($bounced->name);
+    }
+
     public function test_customer_payment_print_matches_odoo_column_layout(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
