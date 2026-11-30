@@ -198,4 +198,12 @@ class B2bInvoiceController extends CustomerInvoiceController
 
         return $redirect;
     }
+
+    /**
+     * Rebill: reopen a paid B2B invoice as a draft so its items can be edited.
+     */
+    public function rebill(CustomerInvoice $b2b_invoice): RedirectResponse
+    {
+        return $this->rebillInvoice($b2b_invoice);
+    }
 }

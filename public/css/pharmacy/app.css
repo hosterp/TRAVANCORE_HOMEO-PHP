@@ -434,6 +434,24 @@
     white-space: nowrap;
 }
 
+/* Rebill action: yellow button, black uppercase label */
+.btn-rebill,
+.btn-secondary.btn-rebill {
+    background: #facc15 !important;
+    border-color: #facc15 !important;
+    color: #000 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+.btn-rebill:hover,
+.btn-rebill:focus,
+.btn-secondary.btn-rebill:hover,
+.btn-secondary.btn-rebill:focus {
+    background: #eab308 !important;
+    border-color: #eab308 !important;
+    color: #000 !important;
+}
+
 /* Password show/hide toggle */
 .password-field { position: relative; display: inline-block; width: 100%; }
 .password-field.password-field-inline { display: inline-flex; align-items: center; width: auto; }

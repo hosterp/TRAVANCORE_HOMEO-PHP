@@ -12,6 +12,13 @@
     $statusBadge = $isPaidInvoice ? 'paid' : ($invoice->state ?? 'draft');
     $canCancel = $invoiceState !== 'cancelled'
         && (in_array($invoiceState, ['draft', 'holding', 'posted', 'paid'], true) || $isPaidInvoice);
+    $canRebill = $isPaidInvoice
+        && $invoiceState !== 'cancelled'
+        && ! $invoice->is_holding_invoice
+        && ! $invoice->is_packing_invoice
+        && ! $invoice->is_quotation_invoice
+        && ! $invoice->is_credit_note
+        && ! $invoice->is_debit_note;
 @endphp
 <div class="list-page invoice-page">
     <div class="list-page-header">
@@ -32,7 +39,13 @@
             @if ($canCancel)
                 <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
             @endif
-            <a class="btn-secondary js-print-invoice" id="btn-print-invoice" href="{{ route('customer-invoices.print', $invoice) }}" data-print-overlay="1" title="Open tax invoice print preview (F10)">Print Invoice(F10)</a>
+            <a class="btn-secondary" id="btn-print-invoice" href="{{ route('customer-invoices.print', $invoice) }}" target="_blank">Print Invoice(F10)</a>
+            @if ($canRebill)
+                <form method="post" action="{{ route($prefix.'.rebill', $invoice) }}" class="inline-action">
+                    @csrf
+                    <button type="submit" class="btn-secondary btn-rebill" id="btn-rebill-invoice">Rebill</button>
+                </form>
+            @endif
             @if ($invoiceState !== 'cancelled')
                 <a class="btn-ghost" href="{{ route($prefix.'.edit', $invoice) }}">Edit</a>
             @endif
@@ -121,7 +134,13 @@
                 <button class="btn-primary" type="submit">Post</button>
             </form>
         @endif
-        <a class="btn-secondary js-print-invoice" href="{{ route('customer-invoices.print', $invoice) }}" data-print-overlay="1" title="Open tax invoice print preview (F10)">Print Invoice(F10)</a>
+        <a class="btn-secondary" href="{{ route('customer-invoices.print', $invoice) }}" target="_blank">Print Invoice(F10)</a>
+        @if ($canRebill)
+            <form method="post" action="{{ route($prefix.'.rebill', $invoice) }}" class="inline-action">
+                @csrf
+                <button type="submit" class="btn-secondary btn-rebill">Rebill</button>
+            </form>
+        @endif
     </div>
 
     @if ($canCancel)

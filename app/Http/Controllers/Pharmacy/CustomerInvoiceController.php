@@ -405,6 +405,27 @@ class CustomerInvoiceController extends Controller
     }
 
     /**
+     * Rebill: reopen a paid invoice as a draft so its existing items can be edited.
+     */
+    public function rebill(CustomerInvoice $customerInvoice): RedirectResponse
+    {
+        return $this->rebillInvoice($customerInvoice);
+    }
+
+    protected function rebillInvoice(CustomerInvoice $invoice): RedirectResponse
+    {
+        try {
+            $invoice = $this->service->rebill($invoice);
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return redirect()
+            ->route($this->editRouteFor($invoice), $invoice)
+            ->with('status', 'Invoice reopened as draft. Edit the items and pay again when ready.');
+    }
+
+    /**
      * Return the qty of deleted invoice lines to stock.
      *
      * Delete Line drops rows on screen without saving the form, so each deleted

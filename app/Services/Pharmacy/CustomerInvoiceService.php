@@ -523,6 +523,56 @@ class CustomerInvoiceService
         });
     }
 
+    /**
+     * Rebill: reopen a paid customer/B2B invoice as a draft, keeping its lines.
+     */
+    public function rebill(CustomerInvoice $invoice): CustomerInvoice
+    {
+        $invoice = $invoice->fresh('lines') ?? $invoice;
+        $state = strtolower((string) $invoice->state);
+        $paymentState = strtolower((string) ($invoice->payment_state ?? ''));
+        $isPaid = $paymentState === 'paid' || $state === 'paid';
+
+        if (! $isPaid) {
+            throw ValidationException::withMessages([
+                'rebill' => 'Only paid invoices can be rebilled.',
+            ]);
+        }
+
+        if (
+            $state === 'cancelled'
+            || (bool) $invoice->is_holding_invoice
+            || (bool) $invoice->is_packing_invoice
+            || (bool) $invoice->is_quotation_invoice
+            || (bool) $invoice->is_credit_note
+            || (bool) $invoice->is_debit_note
+        ) {
+            throw ValidationException::withMessages([
+                'rebill' => 'This invoice cannot be rebilled.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($invoice) {
+            $customerId = $invoice->pharmacy_customer_id;
+
+            $invoice->state = 'draft';
+            $invoice->status = 'draft';
+            $invoice->payment_state = 'not_paid';
+            // Full amount is due again; existing invoice lines and stock stay untouched.
+            $invoice->balance = (float) $invoice->total;
+            $invoice->verified_by = null;
+            $invoice->staff_verified_at = null;
+            $invoice->save();
+
+            if ($customerId) {
+                $customer = PharmacyCustomer::query()->lockForUpdate()->find($customerId);
+                $customer?->syncCreditCountersFromInvoices();
+            }
+
+            return $invoice->fresh('lines') ?? $invoice;
+        });
+    }
+
     /** @deprecated Use saveAsHolding() */
     public function holdBill(CustomerInvoice $invoice, User $user, string $password): CustomerInvoice
     {

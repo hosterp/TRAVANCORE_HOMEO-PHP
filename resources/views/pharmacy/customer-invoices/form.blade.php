@@ -180,6 +180,19 @@
         border: 1px solid #fecaca !important;
         color: #b91c1c !important;
     }
+    .invoice-form-page .cci-actions .btn-rebill,
+    .invoice-form-page .cci-actions .btn-secondary.btn-rebill {
+        background: #facc15 !important;
+        border-color: #facc15 !important;
+        color: #000 !important;
+        text-transform: uppercase;
+    }
+    .invoice-form-page .cci-actions .btn-rebill:hover,
+    .invoice-form-page .cci-actions .btn-secondary.btn-rebill:hover {
+        background: #eab308 !important;
+        border-color: #eab308 !important;
+        color: #000 !important;
+    }
     .invoice-form-page .cci-card {
         background: #fff;
         border: 1px solid #e8eee9;
@@ -1015,7 +1028,7 @@
     .invoice-form.is-paid-readonly .cash-credit-invoice input:not([type="hidden"]),
     .invoice-form.is-paid-readonly .cash-credit-invoice select,
     .invoice-form.is-paid-readonly .cash-credit-invoice textarea,
-    .invoice-form.is-paid-readonly .cash-credit-invoice button:not(.js-open-cancel-wizard):not(#btn-print-invoice):not(#btn-holding-import-to-invoice):not(.js-open-holding-import-wizard):not(.cci-back-btn),
+    .invoice-form.is-paid-readonly .cash-credit-invoice button:not(.js-open-cancel-wizard):not(#btn-print-invoice):not(#btn-rebill-invoice):not(#btn-holding-import-to-invoice):not(.js-open-holding-import-wizard):not(.cci-back-btn),
     .invoice-form.is-paid-readonly .cash-credit-invoice .cci-add-line,
     .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-stock-wizard,
     .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-qr-scan,
@@ -1027,6 +1040,7 @@
     .invoice-form.is-paid-readonly .cash-credit-invoice .cci-back-btn,
     .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-cancel-wizard,
     .invoice-form.is-paid-readonly .cash-credit-invoice #btn-print-invoice,
+    .invoice-form.is-paid-readonly .cash-credit-invoice #btn-rebill-invoice,
     .invoice-form.is-paid-readonly .cash-credit-invoice #btn-holding-import-to-invoice,
     .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-holding-import-wizard,
     .invoice-form.is-paid-readonly .cash-credit-invoice a.btn-primary[href] {
@@ -1210,6 +1224,14 @@
         && ! $isQuotationForm
         && $invoiceState !== 'cancelled'
         && ($isHoldingRoute || ! $isFormReadonly || $isPaidInvoice);
+    // Rebill: only a fully paid customer/B2B sales invoice can reopen as draft.
+    $canRebillInvoice = $invoice->exists
+        && $isPaidInvoice
+        && $invoiceState !== 'cancelled'
+        && ! $isReturnNoteForm
+        && ! $isHoldingForm
+        && ! $isPackingForm
+        && ! $isQuotationForm;
     // Use denormalized credit columns for the full catalog (avoids 2 SUM queries × every customer).
     // Live effectiveCreditUsed() only for the selected customer so the banner can exclude this invoice.
     $customersCatalog = ($customers ?? collect())
@@ -1491,6 +1513,15 @@
                             data-print-overlay="1"
                             title="Open tax invoice print preview (F10)"
                         >Print Invoice(F10)</a>
+                    @endif
+                    @if ($canRebillInvoice)
+                        <button
+                            type="submit"
+                            class="btn-secondary btn-rebill"
+                            id="btn-rebill-invoice"
+                            form="rebill-invoice-form"
+                            title="Reopen this paid invoice as a draft so its items can be edited"
+                        >Rebill</button>
                     @endif
                     @if ($canVerifyInvoice)
                         <button type="button" class="btn-primary js-open-verify-wizard" id="btn-verify-invoice">Verify</button>
@@ -2196,19 +2227,11 @@
         </div>
     </form>
 
-    @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
-        @php
-            $discardMessage = $invoice->saved_at === null
-                ? 'Discard this new invoice? The data you entered will be lost.'
-                : 'Discard changes? Your saved invoice will not be affected.';
-        @endphp
-        <form
-            id="discard-changes-form"
-            method="POST"
-            action="{{ route('customer-invoices.discard', $invoice) }}"
-            style="display:none"
-            data-discard-message="{{ $discardMessage }}"
-        >@csrf</form>
+    @if ($canRebillInvoice)
+        {{-- Standalone form: submitting the main invoice form would run its line/credit validation. --}}
+        <form id="rebill-invoice-form" method="post" action="{{ route($prefix.'.rebill', $invoice) }}" hidden>
+            @csrf
+        </form>
     @endif
 
     @if ($invoice->exists && in_array($invoiceState, ['draft', 'holding', 'moved_to_holding'], true) && ! $invoice->is_holding_invoice && ! $isQuotationForm && ! $isDebitNoteForm)

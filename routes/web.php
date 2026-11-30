@@ -164,6 +164,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/customer-invoices/{customer_invoice}/lines/restock', [CustomerInvoiceController::class, 'restockLines'])->name('customer-invoices.lines.restock');
     Route::post('/customer-invoices/{customer_invoice}/hold', [CustomerInvoiceController::class, 'hold'])->name('customer-invoices.hold');
     Route::post('/customer-invoices/{customer_invoice}/cancel', [CustomerInvoiceController::class, 'cancel'])->name('customer-invoices.cancel');
+    Route::post('/customer-invoices/{customer_invoice}/rebill', [CustomerInvoiceController::class, 'rebill'])->name('customer-invoices.rebill');
     Route::post('/customer-invoices/{customer_invoice}/discard', [CustomerInvoiceController::class, 'discard'])->name('customer-invoices.discard');
     Route::post('/customer-invoices/{customer_invoice}/post', [CustomerInvoiceController::class, 'post'])->name('customer-invoices.post');
     Route::post('/customer-invoices/{customer_invoice}/pay', [CustomerInvoiceController::class, 'pay'])->name('customer-invoices.pay');
@@ -185,6 +186,8 @@ Route::middleware('auth')->group(function () {
     Route::resource('b2b-invoices', B2bInvoiceController::class)->except(['destroy']);
     Route::post('/b2b-invoices/{b2b_invoice}/lines/restock', [B2bInvoiceController::class, 'restockLines'])
         ->name('b2b-invoices.lines.restock');
+    Route::post('/b2b-invoices/{b2b_invoice}/rebill', [B2bInvoiceController::class, 'rebill'])
+        ->name('b2b-invoices.rebill');
     Route::resource('packing-slips', PackingSlipController::class)->except(['destroy']);
     Route::post('/packing-slips/{packing_slip}/lines/restock', [PackingSlipController::class, 'restockLines'])
         ->name('packing-slips.lines.restock');
