@@ -122,6 +122,66 @@
 <script src="{{ asset('js/pharmacy/gst-input.js') }}"></script>
 <script>
 (function () {
+    var b2bEl = document.querySelector('#supplier-form input[name="is_b2b"]');
+    var b2cEl = document.querySelector('#supplier-form input[name="is_b2c"]');
+
+    // A supplier is B2B or B2C, never both.
+    function keepOneType(source, other) {
+        if (source.checked) {
+            other.checked = false;
+        }
+    }
+
+    if (b2bEl && b2cEl) {
+        b2bEl.addEventListener('change', function () { keepOneType(b2bEl, b2cEl); });
+        b2cEl.addEventListener('change', function () { keepOneType(b2cEl, b2bEl); });
+    }
+
+    // F12 saves the master form.
+    document.addEventListener('keydown', function (event) {
+        if (event.key !== 'F12' || event.defaultPrevented) {
+            return;
+        }
+        var form = document.getElementById('supplier-form');
+        if (!form) {
+            return;
+        }
+        event.preventDefault();
+        if (typeof form.reportValidity === 'function' && !form.reportValidity()) {
+            return;
+        }
+        if (typeof form.requestSubmit === 'function') {
+            form.requestSubmit();
+        } else {
+            form.submit();
+        }
+    });
+
+    // Enter in a field moves to the next field instead of submitting the form.
+    var supplierForm = document.getElementById('supplier-form');
+    if (supplierForm) {
+        supplierForm.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter' || event.defaultPrevented || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) {
+                return;
+            }
+            var field = event.target;
+            if (!field || field.tagName === 'TEXTAREA' || field.tagName === 'BUTTON' || field.type === 'submit') {
+                return;
+            }
+            var fields = Array.prototype.slice.call(
+                supplierForm.querySelectorAll('input, select, textarea, button[type="submit"]')
+            ).filter(function (el) {
+                return !el.disabled && !el.readOnly && el.type !== 'hidden' && el.offsetParent !== null;
+            });
+            var index = fields.indexOf(field);
+            if (index === -1 || index === fields.length - 1) {
+                return;
+            }
+            event.preventDefault();
+            fields[index + 1].focus();
+        });
+    }
+
     var stateEl = document.getElementById('state');
     var stateCodeEl = document.querySelector('[data-state-code]');
     if (!stateEl || !stateCodeEl) {

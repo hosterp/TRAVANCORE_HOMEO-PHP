@@ -134,6 +134,10 @@ class SupplierController extends Controller
 
         $data['is_b2b'] = $request->boolean('is_b2b');
         $data['is_b2c'] = $request->boolean('is_b2c');
+        // B2B and B2C are mutually exclusive; B2B wins if both are submitted.
+        if ($data['is_b2b']) {
+            $data['is_b2c'] = false;
+        }
         $data['is_interstate'] = $request->boolean('is_interstate');
         $data['state'] = IndianStates::normalize($data['state'] ?? null);
 

@@ -12,6 +12,7 @@ use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -236,6 +237,11 @@ class CustomerController extends Controller
 
     private function validated(Request $request, ?PharmacyCustomer $existing = null): array
     {
+        // The Credit End Date field is DD/MM/YYYY; store it as a date column.
+        $request->merge([
+            'credit_end_date' => $this->parseDisplayDate($request->input('credit_end_date')),
+        ]);
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:20'],
@@ -264,6 +270,10 @@ class CustomerController extends Controller
 
         $data['is_b2b'] = $request->boolean('is_b2b');
         $data['is_b2c'] = $request->boolean('is_b2c');
+        // B2B and B2C are mutually exclusive; B2B wins if both are submitted.
+        if ($data['is_b2b']) {
+            $data['is_b2c'] = false;
+        }
         $data['is_interstate'] = $request->boolean('is_interstate');
         $data['is_credit_customer'] = $request->boolean('is_credit_customer');
         $data['state'] = IndianStates::normalize($data['state'] ?? null);
@@ -320,5 +330,29 @@ class CustomerController extends Controller
         }
 
         return $data;
+    }
+
+    /**
+     * Accepts DD/MM/YYYY (form) or YYYY-MM-DD (legacy links) and returns ISO.
+     */
+    private function parseDisplayDate(mixed $value): ?string
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        $value = trim($value);
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            return $value;
+        }
+
+        try {
+            $date = Carbon::createFromFormat('!d/m/Y', $value);
+        } catch (\Throwable) {
+            return $value;
+        }
+
+        return $date && $date->format('d/m/Y') === $value ? $date->toDateString() : $value;
     }
 }

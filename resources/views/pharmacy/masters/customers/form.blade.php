@@ -7,6 +7,12 @@
         ? $item->effectiveCreditRemaining()
         : (float) ($item->credit_limit_amount ?? 0);
     $pageTitle = $item->exists ? 'Edit Customer' : 'New Customer';
+    $creditEndDate = old('credit_end_date');
+    $creditEndDate = $creditEndDate
+        ? (\Illuminate\Support\Carbon::hasFormat($creditEndDate, 'd/m/Y')
+            ? $creditEndDate
+            : \Illuminate\Support\Carbon::parse($creditEndDate)->format('d/m/Y'))
+        : optional($item->credit_end_date)->format('d/m/Y');
 @endphp
 <div class="list-page customer-master-page">
     @include('pharmacy.masters._flash')
@@ -177,7 +183,15 @@
                         </div>
                         <div class="form-row">
                             <label for="credit_end_date">Credit End Date</label>
-                            <input id="credit_end_date" type="date" name="credit_end_date" value="{{ old('credit_end_date', optional($item->credit_end_date)->format('Y-m-d')) }}">
+                            <input
+                                id="credit_end_date"
+                                class="rpt-date-input"
+                                type="text"
+                                name="credit_end_date"
+                                value="{{ $creditEndDate }}"
+                                placeholder="DD/MM/YYYY"
+                                autocomplete="off"
+                            >
                         </div>
                     </div>
                     <small class="form-hint">Days auto-fills End Date from today.</small>
@@ -196,6 +210,7 @@
         </div>
     </form>
 </div>
+@include('pharmacy.reports.partials.report-datalist-sync')
 @endsection
 
 @push('scripts')
@@ -210,6 +225,65 @@
     var endDateEl = document.getElementById('credit_end_date');
     var stateEl = document.getElementById('state');
     var stateCodeEl = document.querySelector('[data-state-code]');
+    var b2bEl = document.querySelector('#customer-form input[name="is_b2b"]');
+    var b2cEl = document.querySelector('#customer-form input[name="is_b2c"]');
+
+    // A customer is B2B or B2C, never both.
+    function keepOneType(source, other) {
+        if (source.checked) {
+            other.checked = false;
+        }
+    }
+
+    if (b2bEl && b2cEl) {
+        b2bEl.addEventListener('change', function () { keepOneType(b2bEl, b2cEl); });
+        b2cEl.addEventListener('change', function () { keepOneType(b2cEl, b2bEl); });
+    }
+
+    // F12 saves the master form.
+    document.addEventListener('keydown', function (event) {
+        if (event.key !== 'F12' || event.defaultPrevented) {
+            return;
+        }
+        var form = document.getElementById('customer-form');
+        if (!form) {
+            return;
+        }
+        event.preventDefault();
+        if (typeof form.reportValidity === 'function' && !form.reportValidity()) {
+            return;
+        }
+        if (typeof form.requestSubmit === 'function') {
+            form.requestSubmit();
+        } else {
+            form.submit();
+        }
+    });
+
+    // Enter in a field moves to the next field instead of submitting the form.
+    var customerForm = document.getElementById('customer-form');
+    if (customerForm) {
+        customerForm.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter' || event.defaultPrevented || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) {
+                return;
+            }
+            var field = event.target;
+            if (!field || field.tagName === 'TEXTAREA' || field.tagName === 'BUTTON' || field.type === 'submit') {
+                return;
+            }
+            var fields = Array.prototype.slice.call(
+                customerForm.querySelectorAll('input, select, textarea, button[type="submit"]')
+            ).filter(function (el) {
+                return !el.disabled && !el.readOnly && el.type !== 'hidden' && el.offsetParent !== null;
+            });
+            var index = fields.indexOf(field);
+            if (index === -1 || index === fields.length - 1) {
+                return;
+            }
+            event.preventDefault();
+            fields[index + 1].focus();
+        });
+    }
 
     function syncStateCode() {
         if (!stateEl || !stateCodeEl) {
@@ -241,7 +315,7 @@
     }
 
     function formatDateLocal(date) {
-        return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate());
+        return pad2(date.getDate()) + '/' + pad2(date.getMonth() + 1) + '/' + date.getFullYear();
     }
 
     function syncEndDateFromDays() {

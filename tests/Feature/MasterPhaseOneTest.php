@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\PharmacyCustomer;
 use App\Models\PharmacyPotency;
+use App\Models\PharmacySupplier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -79,6 +80,52 @@ class MasterPhaseOneTest extends TestCase
             'gst_no' => '32AAEPM1234C1Z5',
             'name' => 'ALPHA PHARMA DISTRIBUTORS, KOCHI',
         ]);
+    }
+
+    public function test_customer_and_supplier_are_either_b2b_or_b2c(): void
+    {
+        $this->actingAsUser();
+
+        $this->post(route('masters.customers.store'), [
+            'name' => 'Both Flags Customer',
+            'is_b2b' => '1',
+            'is_b2c' => '1',
+            'gst_no' => '32AAEPM1234C1Z5',
+        ])->assertRedirect(route('masters.customers.index'));
+
+        $customer = PharmacyCustomer::query()->where('name', 'Both Flags Customer')->firstOrFail();
+        $this->assertTrue($customer->is_b2b);
+        $this->assertFalse($customer->is_b2c);
+
+        $this->post(route('masters.suppliers.store'), [
+            'name' => 'Both Flags Supplier',
+            'place' => 'Kochi',
+            'is_b2b' => '1',
+            'is_b2c' => '1',
+            'gst_no' => '32AAEPM1234C1Z5',
+        ])->assertRedirect(route('masters.suppliers.index'));
+
+        $supplier = PharmacySupplier::query()
+            ->where('gst_no', '32AAEPM1234C1Z5')
+            ->where('name', 'like', 'BOTH FLAGS SUPPLIER%')
+            ->firstOrFail();
+        $this->assertTrue($supplier->is_b2b);
+        $this->assertFalse($supplier->is_b2c);
+    }
+
+    public function test_customer_credit_end_date_accepts_dd_mm_yyyy(): void
+    {
+        $this->actingAsUser();
+
+        $this->post(route('masters.customers.store'), [
+            'name' => 'Credit Date Customer',
+            'credit_limit_amount' => 1000,
+            'credit_limit_days' => 15,
+            'credit_end_date' => '31/12/2030',
+        ])->assertRedirect(route('masters.customers.index'));
+
+        $customer = PharmacyCustomer::query()->where('name', 'Credit Date Customer')->firstOrFail();
+        $this->assertSame('2030-12-31', $customer->credit_end_date?->toDateString());
     }
 
     public function test_customer_credit_remaining_initialized_on_create(): void
