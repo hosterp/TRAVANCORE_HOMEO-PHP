@@ -84,8 +84,8 @@
             </summary>
             <div class="topnav-submenu nav-dropdown-menu">
                 <a href="{{ route('invoices.customer.index') }}">Customer Invoices</a>
-                <a href="{{ route('invoices.holding.index') }}">Holding Invoices</a>
                 <a href="{{ route('invoices.b2b.index') }}">B2B Tax Invoices</a>
+                <a href="{{ route('invoices.holding.index') }}">Holding Invoices</a>
                 <a href="{{ route('invoices.packing.index') }}">Packing Slip</a>
                 <a href="{{ route('invoices.credit-notes.index') }}">Credit Note</a>
                 <a href="{{ route('invoices.debit-notes.index') }}">Debit Note</a>
