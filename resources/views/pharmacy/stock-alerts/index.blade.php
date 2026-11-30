@@ -12,6 +12,35 @@
         <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
     </div>
 
+    @if (! empty($showExpiryRange))
+        @php
+            $expiryDays = $expiryDays ?? null;
+            $expiryDots = [
+                30 => '#be123c',
+                60 => '#e11d48',
+                90 => '#f59e0b',
+                120 => '#2563eb',
+                150 => '#0891b2',
+                180 => '#7c3aed',
+                210 => '#db2777',
+            ];
+        @endphp
+        <div class="stock-expiry-legend" aria-label="Nearest expiry day range">
+            <span class="stock-expiry-legend-title">Expiring within</span>
+            @foreach ($expiryDayBuckets as $days)
+                @php $isActiveDays = $expiryDays === $days; @endphp
+                <a
+                    class="stock-expiry-legend-item{{ $isActiveDays ? ' is-active' : '' }}"
+                    href="{{ route('stock-alerts.nearest', $isActiveDays ? [] : ['days' => $days]) }}"
+                    title="{{ $isActiveDays ? 'Clear day range' : 'Show items expiring within '.$days.' days' }}"
+                >
+                    <span class="stock-expiry-dot" style="background: {{ $expiryDots[$days] ?? '#64748b' }}"></span>
+                    {{ $days }} Days
+                </a>
+            @endforeach
+        </div>
+    @endif
+
     <div class="list-panel">
         <div class="table-scroll">
             <table class="pro-table">
@@ -26,10 +55,11 @@
                 </thead>
                 <tbody>
                 @forelse ($items as $item)
-                    <tr>
+                    @php $state = $item->expiry_color_state ?: $item->computeExpiryColorState(); @endphp
+                    <tr class="expiry-{{ $state }}">
                         <td class="cell-strong">{{ $item->medicine?->name ?? ('#'.$item->id) }}</td>
                         <td>{{ $item->batch }}</td>
-                        <td class="num">{{ number_format($item->stock, 2) }}</td>
+                        <td class="num stock-qty-{{ $state }}">{{ number_format($item->stock, 2) }}</td>
                         <td>{{ optional($item->exp_date)->format('d M Y') }}</td>
                         <td class="num">₹ {{ number_format($item->mrp, 2) }}</td>
                     </tr>

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CustomerInvoice;
 use App\Models\EntryStock;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class StockAlertController extends Controller
@@ -23,20 +24,37 @@ class StockAlertController extends Controller
         ]);
     }
 
-    public function nearest(): View
+    public function nearest(Request $request): View
     {
+        $defaultDays = 40;
+        $expiryDays = $this->expiryWindowDays($request->input('days'));
+
         $items = EntryStock::query()
             ->with('medicine')
             ->whereNotNull('exp_date')
             ->whereDate('exp_date', '>=', now()->toDateString())
-            ->whereDate('exp_date', '<=', now()->addDays(40)->toDateString())
+            ->whereDate('exp_date', '<=', now()->addDays($expiryDays ?? $defaultDays)->toDateString())
             ->orderBy('exp_date')
-            ->paginate(50);
+            ->paginate(50)
+            ->withQueryString();
 
         return view('pharmacy.stock-alerts.index', [
-            'title' => 'Nearest Expiry (within 40 days)',
+            'title' => 'Nearest Expiry (within '.($expiryDays ?? $defaultDays).' days)',
             'items' => $items,
+            'showExpiryRange' => true,
+            'expiryDays' => $expiryDays,
+            'expiryDayBuckets' => EntryStock::expiringDayBuckets(),
         ]);
+    }
+
+    /**
+     * Only the stock page's known expiry day buckets are accepted.
+     */
+    private function expiryWindowDays(mixed $value): ?int
+    {
+        $days = (int) $value;
+
+        return in_array($days, EntryStock::expiringDayBuckets(), true) ? $days : null;
     }
 
     public function itemToExpire(): View

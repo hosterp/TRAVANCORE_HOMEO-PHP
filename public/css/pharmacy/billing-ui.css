@@ -1744,17 +1744,25 @@ body.pharmacy-app {
 /* Stock expiry tinting */
 .expiry-expired td { background: #fef2f2 !important; }
 .expiry-expiring_soon td,
+.expiry-expiring_30 td,
 .expiry-expiring_60 td { background: #ffe4e6 !important; }
 .expiry-expiring_90 td { background: #fff7ed !important; }
 .expiry-expiring_120 td { background: #eff6ff !important; }
+.expiry-expiring_150 td { background: #ecfeff !important; }
+.expiry-expiring_180 td { background: #f5f3ff !important; }
+.expiry-expiring_210 td { background: #fdf2f8 !important; }
 .expiry-valid td,
 .expiry-safe td { background: #f0fdf4 !important; }
 .expiry-no_expiry td { background: #f8fafc !important; }
 
 .stock-qty-expired { color: #dc2626; font-weight: 700; }
+.stock-qty-expiring_30 { color: #be123c; font-weight: 700; }
 .stock-qty-expiring_60 { color: #e11d48; font-weight: 700; }
 .stock-qty-expiring_90 { color: #ea580c; font-weight: 700; }
 .stock-qty-expiring_120 { color: #2563eb; font-weight: 700; }
+.stock-qty-expiring_150 { color: #0891b2; font-weight: 700; }
+.stock-qty-expiring_180 { color: #7c3aed; font-weight: 700; }
+.stock-qty-expiring_210 { color: #db2777; font-weight: 700; }
 .stock-qty-safe { color: #16a34a; font-weight: 700; }
 .stock-qty-no_expiry { color: #64748b; font-weight: 600; }
 
