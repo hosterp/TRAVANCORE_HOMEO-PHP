@@ -1182,6 +1182,15 @@
         });
     }
 
+    function closeAllOpenSuggestions() {
+        document.querySelectorAll('.invoice-master-combobox').forEach(function (wrap) {
+            var list = getSuggestionsList(wrap);
+            if (list && !list.hidden) {
+                hideSuggestions(wrap);
+            }
+        });
+    }
+
     if (!global.__pharmacyMasterComboboxPlacementBound) {
         global.__pharmacyMasterComboboxPlacementBound = true;
         window.addEventListener('resize', repositionOpenSuggestions);
@@ -1193,6 +1202,7 @@
         bindWrap: bindWrap,
         syncSearchFromSelect: syncSearchFromSelect,
         placeSuggestions: placeSuggestions,
+        closeAllOpenSuggestions: closeAllOpenSuggestions,
         filterOptions: filterOptions,
         nameMatchesQuery: nameMatchesQuery,
         syncRow: function (row) {

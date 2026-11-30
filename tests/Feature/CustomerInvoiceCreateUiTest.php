@@ -40,6 +40,9 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee("isCreditCustomer ? 'credit' : 'cash'", false);
         $response->assertSee('Keep an already-selected customer when focus left', false);
         $response->assertSee('Search Stock / invoice-line focus must not wipe', false);
+        $response->assertSee('closeOpenInvoiceLookups', false);
+        $response->assertSee('hideCustomerSuggestions()', false);
+        $response->assertSee('closeAllOpenSuggestions', false);
         $response->assertSee('armCustomerSuggestionClickGuard', false);
         $response->assertSee('customerPointerFocus', false);
         $response->assertSee('Keyboard/Tab focus: select all. Mouse click: keep caret', false);
@@ -270,6 +273,33 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('js-cci-nav-empty', false);
         $response->assertSee('No records found', false);
         $response->assertSee('showNoRecordsNotice', false);
+    }
+
+    public function test_search_stock_closes_open_customer_and_master_dropdowns(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $response = $this->get(route('customer-invoices.edit', $invoice));
+        $response->assertOk();
+        $response->assertSee('function openStockWizard', false);
+        $response->assertSee('closeOpenInvoiceLookups()', false);
+        $response->assertSee('hideCustomerSuggestions()', false);
+        $response->assertSee('closeAllOpenSuggestions', false);
+        $combobox = file_get_contents(public_path('js/pharmacy/invoice-master-combobox.js'));
+        $this->assertNotFalse($combobox);
+        $this->assertStringContainsString('function closeAllOpenSuggestions', $combobox);
+        $this->assertStringContainsString('closeAllOpenSuggestions: closeAllOpenSuggestions', $combobox);
     }
 
     public function test_product_search_checkbox_persists_on_invoice_save(): void

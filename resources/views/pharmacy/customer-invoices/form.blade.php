@@ -7980,12 +7980,30 @@
         }
     }
 
+    function closeOpenInvoiceLookups() {
+        // Customer suggestions are portaled to <body> with fixed placement — they stay
+        // visible over Search Stock unless closed here before the wizard opens.
+        if (typeof hideCustomerSuggestions === 'function') {
+            hideCustomerSuggestions();
+        }
+        if (window.PharmacyInvoiceMasterCombobox
+            && typeof window.PharmacyInvoiceMasterCombobox.closeAllOpenSuggestions === 'function') {
+            window.PharmacyInvoiceMasterCombobox.closeAllOpenSuggestions();
+        }
+        var holdBillOptions = document.getElementById('hold-bill-options');
+        if (holdBillOptions && !holdBillOptions.hidden) {
+            holdBillOptions.hidden = true;
+            holdBillOptions.innerHTML = '';
+        }
+    }
+
     function openStockWizard() {
         if (!stockWizard || !stockFrame) {
             return;
         }
         // Opening the wizard blurs the customer field — do not clear the selected customer.
         customerIgnoreBlur = true;
+        closeOpenInvoiceLookups();
         stockWizardOpenedAt = Date.now();
         var stockWizardDialog = document.getElementById('stock-wizard-dialog');
         if (stockWizardDialog) {
