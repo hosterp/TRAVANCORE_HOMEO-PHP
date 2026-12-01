@@ -44,7 +44,7 @@ class QuotationController extends CustomerInvoiceController
             'billed_by' => auth()->id(),
         ]);
 
-        return redirect()->route('quotations.edit', $invoice);
+        return redirect()->route('quotations.edit', $invoice)->with('fresh_bill', true);
     }
 
     public function store(Request $request): RedirectResponse

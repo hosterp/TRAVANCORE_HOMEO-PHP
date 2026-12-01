@@ -87,7 +87,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
         ]);
 
         // Keep post-confirm flash (print the just-held bill) across this redirect.
-        $redirect = redirect()->route('holding-invoices.edit', $invoice);
+        $redirect = redirect()->route('holding-invoices.edit', $invoice)->with('fresh_bill', true);
         foreach (['status', 'success', 'print_after_pay_id'] as $flashKey) {
             if (session()->has($flashKey)) {
                 $redirect->with($flashKey, session($flashKey));

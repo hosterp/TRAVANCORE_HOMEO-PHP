@@ -3084,12 +3084,51 @@
         if (supplierField) {
             supplierField.removeAttribute('autofocus');
         }
-    } else if (supplierField) {
-        supplierField.focus();
     } else if (customerSearchField) {
         customerSearchField.focus();
     } else if (customerField) {
         customerField.focus();
+    } else if (supplierField) {
+        supplierField.focus();
+    }
+
+    // New bills (F12 → pay → print → new invoice) must land on Customer even when the
+    // print overlay or an iframe grabbed focus during load, for every bill type.
+    var isNewBillForm = @json(! $invoice->exists || (bool) session('fresh_bill'));
+    function focusCustomerForNewBill() {
+        if (! isNewBillForm || focusLineAfterStockPick) {
+            return;
+        }
+        var target = customerSearchField || customerField;
+        if (! target || target.disabled) {
+            return;
+        }
+        if (document.activeElement === target) {
+            return;
+        }
+        var active = document.activeElement;
+        if (active && active !== document.body && active.matches && active.matches('input, textarea, select')) {
+            // Never pull the caret away from a field the user already typed in.
+            if (String(active.value || '').length > 0) {
+                return;
+            }
+            if (active.closest && active.closest('.invoice-line-row, .pay-modal, .stock-wizard')) {
+                return;
+            }
+        }
+        target.focus();
+        if (typeof target.select === 'function' && target.type !== 'date') {
+            try {
+                target.select();
+            } catch (err) {}
+        }
+    }
+    if (isNewBillForm) {
+        focusCustomerForNewBill();
+        window.addEventListener('load', function () {
+            focusCustomerForNewBill();
+            window.setTimeout(focusCustomerForNewBill, 250);
+        });
     }
 
     function fillCreditNoteLineRow(row, line) {
@@ -6421,16 +6460,12 @@
         });
 
         customerSearchField.addEventListener('focus', function () {
-            // List customer names on focus (no typing required) for CI / B2B / CN / Quotation.
+            // Focus alone keeps the customer list closed: it opens on the first typed
+            // character (or ArrowDown), never merely because the field was focused.
+            hideCustomerSuggestions();
+            setCustomerHint('');
             // Refetch so Master → Customers creates appear without a full page reload.
-            refreshCustomerCatalog(false).finally(function () {
-                if (document.activeElement !== customerSearchField) {
-                    return;
-                }
-                renderCustomerSuggestions(String(customerSearchField.value || '').trim()
-                    ? customerSearchField.value
-                    : '');
-            });
+            refreshCustomerCatalog(false);
             // Keyboard/Tab focus: select all. Mouse click: keep caret where the user clicked.
             if (!customerPointerFocus) {
                 try {
@@ -9825,3 +9860,68 @@
 @endpush
 
 @include('pharmacy.partials.highlight-invoice-line')
+
+@if (! $invoice->exists || session('fresh_bill'))
+{{-- Standalone: a new bill (incl. F12 → pay → print → new invoice) must open on Customer,
+     even if another script errors or the tab only gets focus after the print dialog closes. --}}
+@push('scripts')
+<script>
+(function setupNewBillCustomerFocus() {
+    var search = document.getElementById('invoice-customer-search');
+    if (!search) {
+        return;
+    }
+
+    var done = false;
+    var retryTimers = [0, 150, 400, 800, 1500];
+
+    function stopAutoFocus() {
+        done = true;
+    }
+
+    function nothingElseFocused() {
+        var active = document.activeElement;
+        return !active || active === document.body || active === document.documentElement || active === search;
+    }
+
+    function focusCustomer() {
+        if (done || document.activeElement === search) {
+            return;
+        }
+        if (!nothingElseFocused()) {
+            // Operator (or another widget) already moved on: never steal the caret.
+            done = true;
+            return;
+        }
+        try {
+            search.focus();
+        } catch (err) {
+            return;
+        }
+        if (document.hasFocus() && document.activeElement === search) {
+            done = true;
+        }
+    }
+
+    // Any real interaction wins over this focus helper.
+    document.addEventListener('mousedown', stopAutoFocus, true);
+    document.addEventListener('touchstart', stopAutoFocus, true);
+    document.addEventListener('keydown', stopAutoFocus, true);
+
+    focusCustomer();
+    window.addEventListener('load', focusCustomer);
+    window.addEventListener('pageshow', focusCustomer);
+    // The new bill can open in a background tab while the print tab keeps focus.
+    window.addEventListener('focus', focusCustomer);
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) {
+            focusCustomer();
+        }
+    });
+    retryTimers.forEach(function (ms) {
+        window.setTimeout(focusCustomer, ms);
+    });
+})();
+</script>
+@endpush
+@endif

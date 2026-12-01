@@ -49,7 +49,7 @@ class CreditNoteController extends CustomerInvoiceController
             'billed_by' => auth()->id(),
         ]);
 
-        return redirect()->route('credit-notes.edit', $invoice);
+        return redirect()->route('credit-notes.edit', $invoice)->with('fresh_bill', true);
     }
 
     public function store(Request $request): RedirectResponse

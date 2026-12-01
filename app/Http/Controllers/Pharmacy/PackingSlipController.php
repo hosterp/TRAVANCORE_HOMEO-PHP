@@ -37,7 +37,7 @@ class PackingSlipController extends CustomerInvoiceController
         ]);
 
         // Keep post-confirm flash (print the saved slip) across this redirect.
-        $redirect = redirect()->route('packing-slips.edit', $invoice);
+        $redirect = redirect()->route('packing-slips.edit', $invoice)->with('fresh_bill', true);
         foreach (['status', 'success', 'print_after_pay_id'] as $flashKey) {
             if (session()->has($flashKey)) {
                 $redirect->with($flashKey, session($flashKey));

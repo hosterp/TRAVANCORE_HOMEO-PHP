@@ -104,7 +104,7 @@ class CustomerInvoiceController extends Controller
             'is_quotation_invoice' => false,
         ]);
 
-        $redirect = redirect()->route('customer-invoices.edit', $invoice);
+        $redirect = redirect()->route('customer-invoices.edit', $invoice)->with('fresh_bill', true);
 
         // create() always redirects to edit — reflash so pay→create→edit keeps print overlay data.
         foreach (['status', 'success', 'print_after_pay_id'] as $flashKey) {

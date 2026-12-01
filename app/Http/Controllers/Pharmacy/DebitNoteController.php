@@ -49,7 +49,7 @@ class DebitNoteController extends CustomerInvoiceController
             'billed_by' => auth()->id(),
         ]);
 
-        return redirect()->route('debit-notes.edit', $invoice);
+        return redirect()->route('debit-notes.edit', $invoice)->with('fresh_bill', true);
     }
 
     public function store(Request $request): RedirectResponse
