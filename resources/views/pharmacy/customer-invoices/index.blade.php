@@ -18,11 +18,11 @@
         </div>
         <div class="list-page-header-actions" style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
         @if (! empty($showBackToHome))
-            @include('pharmacy.partials.tree-export-actions', ['exportKey' => 'payment-history'])
+            @if (! empty($includeB2b))
+                {{-- Payment History keeps its Excel/PDF exports; the Customer Invoices list does not. --}}
+                @include('pharmacy.partials.tree-export-actions', ['exportKey' => 'payment-history'])
+            @endif
             <a class="btn-ghost" href="{{ route('pharmacy.home') }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> Back</a>
-        @endif
-        @if ($isHoldingList)
-            <a class="btn-ghost" href="{{ route('customer-invoices.open-search', ['type' => 'holding', 'search' => 1]) }}">Open Search</a>
         @endif
         <a class="btn-primary btn-new" href="{{ route($createRoute) }}">
             <i class="fa fa-plus"></i>

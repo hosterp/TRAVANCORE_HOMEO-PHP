@@ -216,11 +216,25 @@
         </details>
     </nav>
 
-    <form method="post" action="{{ route('logout') }}" class="logout-form pharmacy-topnav-logout">
+    <form method="post" action="{{ route('logout') }}" class="logout-form pharmacy-topnav-logout" id="logout-form">
         @csrf
         <button type="submit">Logout</button>
     </form>
 </header>
+
+<div class="logout-confirm-overlay" id="logout-confirm" hidden>
+    <div class="logout-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="logout-confirm-title">
+        <div class="logout-confirm-icon" aria-hidden="true">
+            <i class="fa fa-sign-out"></i>
+        </div>
+        <h2 class="logout-confirm-title" id="logout-confirm-title">Do you want to logout?</h2>
+        <p class="logout-confirm-text">You will be signed out of your account.</p>
+        <div class="logout-confirm-actions">
+            <button type="button" class="logout-confirm-cancel" data-logout-cancel>Cancel</button>
+            <button type="button" class="logout-confirm-proceed" data-logout-proceed>Yes, Logout</button>
+        </div>
+    </div>
+</div>
 
 <main class="pharmacy-main">
     @yield('content')
@@ -460,6 +474,57 @@
             saveButton.click();
         }
     });
+
+    // Centered "Do you want to logout?" confirmation before the session is ended.
+    (function () {
+        var logoutForm = document.getElementById('logout-form');
+        var overlay = document.getElementById('logout-confirm');
+        if (!logoutForm || !overlay) {
+            return;
+        }
+
+        function closeConfirm() {
+            overlay.hidden = true;
+            document.body.classList.remove('logout-confirm-open');
+        }
+
+        function openConfirm() {
+            overlay.hidden = false;
+            document.body.classList.add('logout-confirm-open');
+            var proceed = overlay.querySelector('[data-logout-proceed]');
+            if (proceed) {
+                proceed.focus();
+            }
+        }
+
+        logoutForm.addEventListener('submit', function (e) {
+            if (logoutForm.dataset.confirmed === '1') {
+                return;
+            }
+            e.preventDefault();
+            openConfirm();
+        });
+
+        overlay.querySelector('[data-logout-cancel]').addEventListener('click', closeConfirm);
+
+        overlay.querySelector('[data-logout-proceed]').addEventListener('click', function () {
+            logoutForm.dataset.confirmed = '1';
+            closeConfirm();
+            logoutForm.submit();
+        });
+
+        overlay.addEventListener('click', function (e) {
+            if (e.target === overlay) {
+                closeConfirm();
+            }
+        });
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && !overlay.hidden) {
+                closeConfirm();
+            }
+        });
+    })();
 
     // The visible Save / Update button of the master form on screen (quick-create modals are hidden).
     function findMasterSaveButton() {

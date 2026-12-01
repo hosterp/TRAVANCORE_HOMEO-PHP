@@ -27,6 +27,51 @@
         width: 100% !important;
         min-width: 100% !important;
     }
+    /* Wide table: a horizontal scrollbar on top as well, and a vertical scroll with a sticky header. */
+    .stock-entry-page .table-scroll {
+        overflow: auto !important;
+        max-height: 68vh;
+    }
+    .stock-entry-page .table-scroll thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+    }
+    .stock-entry-top-scroll {
+        overflow-x: auto;
+        overflow-y: hidden;
+        height: 22px;
+        margin-bottom: 6px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #f1f5f9;
+    }
+    .stock-entry-top-scroll[hidden] {
+        display: none !important;
+    }
+    .stock-entry-top-scroll-inner {
+        height: 1px;
+    }
+    .stock-entry-top-scroll::-webkit-scrollbar {
+        height: 14px;
+    }
+    .stock-entry-top-scroll::-webkit-scrollbar-track {
+        background: #f1f5f9;
+        border-radius: 8px;
+    }
+    .stock-entry-top-scroll::-webkit-scrollbar-thumb {
+        background: #94a3b8;
+        border-radius: 8px;
+        border: 2px solid #f1f5f9;
+    }
+    .stock-entry-top-scroll::-webkit-scrollbar-thumb:hover {
+        background: #64748b;
+    }
+    /* Firefox */
+    .stock-entry-page .stock-entry-top-scroll,
+    .stock-entry-page .table-scroll {
+        scrollbar-width: auto;
+    }
 </style>
 @endpush
 
@@ -141,7 +186,10 @@
     </form>
 
     <div class="list-panel">
-        <div class="table-scroll">
+        <div class="stock-entry-top-scroll" id="stock-entry-top-scroll" aria-hidden="true">
+            <div class="stock-entry-top-scroll-inner" id="stock-entry-top-scroll-inner"></div>
+        </div>
+        <div class="table-scroll" id="stock-entry-scroll">
             <table class="pro-table stock-entry-table" id="stock-entry-table">
                 <thead>
                 <tr>
@@ -712,6 +760,7 @@
             })
             .then(function (payload) {
                 tbody.innerHTML = payload.html || '';
+                document.dispatchEvent(new CustomEvent('stock-entry-updated'));
                 if (isWizard && typeof applyPendingStockDeductions === 'function') {
                     applyPendingStockDeductions();
                 }
@@ -853,6 +902,50 @@
     focusSearchField();
     setTimeout(focusSearchField, 50);
     @endif
+
+    // Keep the top scrollbar and the table's own horizontal scroll in sync, both directions.
+    (function () {
+        var scroller = document.getElementById('stock-entry-scroll');
+        var topBar = document.getElementById('stock-entry-top-scroll');
+        var topInner = document.getElementById('stock-entry-top-scroll-inner');
+        if (!scroller || !topBar || !topInner) {
+            return;
+        }
+
+        var syncing = false;
+
+        function syncTopWidth() {
+            var table = scroller.querySelector('table');
+            if (!table) {
+                return;
+            }
+            topInner.style.width = table.scrollWidth + 'px';
+            topBar.hidden = table.scrollWidth <= scroller.clientWidth;
+            // Keep the two bars aligned after a re-render or a resize.
+            topBar.scrollLeft = scroller.scrollLeft;
+        }
+
+        function mirror(source, target) {
+            if (syncing) {
+                return;
+            }
+            syncing = true;
+            target.scrollLeft = source.scrollLeft;
+            syncing = false;
+        }
+
+        scroller.addEventListener('scroll', function () {
+            mirror(scroller, topBar);
+        });
+        topBar.addEventListener('scroll', function () {
+            mirror(topBar, scroller);
+        });
+        window.addEventListener('resize', syncTopWidth);
+        window.addEventListener('load', syncTopWidth);
+        document.addEventListener('stock-entry-updated', syncTopWidth);
+        syncTopWidth();
+        setTimeout(syncTopWidth, 250);
+    })();
 
     syncClear();
 })();
