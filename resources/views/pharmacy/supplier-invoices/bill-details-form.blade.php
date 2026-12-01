@@ -157,7 +157,7 @@
                 <div class="odoo-form-group odoo-inline-field">
                     <label class="odoo-field-label" for="bd-supplier-search">Supplier</label>
                     @if ($canEditHeader)
-                        <div class="invoice-master-combobox" data-create-url="{{ route('masters.suppliers.quick-store') }}" style="width:100%">
+                        <div class="invoice-master-combobox" data-list-all-on-focus="1" data-create-url="{{ route('masters.suppliers.quick-store') }}" style="width:100%">
                             <select name="pharmacy_supplier_id" id="bd-supplier" class="invoice-master-select-sr" required tabindex="-1" aria-hidden="true">
                                 <option value="">—</option>
                                 @foreach ($suppliers as $supplier)
