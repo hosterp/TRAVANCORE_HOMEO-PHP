@@ -6443,9 +6443,32 @@
             });
     }
 
+    // Enter on Customer hands the operator to Phone No for the rest of the header.
+    function focusCustomerPhoneField() {
+        var phoneInput = document.getElementById('invoice-phone')
+            || form.querySelector('input[name="phone_no"]');
+        if (!phoneInput || phoneInput.disabled) {
+            return;
+        }
+        phoneInput.focus();
+        if (typeof phoneInput.select === 'function') {
+            try {
+                phoneInput.select();
+            } catch (err) {}
+        }
+    }
+
     if (customerSearchField && customerField && !isDebitNoteForm) {
         customerSearchField.addEventListener('input', function () {
             setCustomerHint('');
+            var typed = String(customerSearchField.value || '').trim();
+            if (! typed) {
+                // Backspacing the name away drops the old customer and its dropdown, so a
+                // later Enter cannot re-apply the customer the operator just cleared.
+                applyCustomerRecord(null);
+                hideCustomerSuggestions();
+                return;
+            }
             renderCustomerSuggestions(customerSearchField.value);
         });
 
@@ -6528,14 +6551,38 @@
             }
             if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                 e.preventDefault();
-                var idx = customerActiveIndex;
+                // Only a visible list can supply an item: a closed/stale list must never
+                // overwrite what the operator just typed.
+                var listOpen = customerSuggestions && !customerSuggestions.hidden;
+                var idx = listOpen ? customerActiveIndex : -1;
                 var item = idx >= 0 ? customerFiltered[idx] : null;
-                if (item && item.__create) {
+                var typedName = String(customerSearchField.value || '').trim().toLowerCase();
+                var exactItem = null;
+                if (typedName) {
+                    customerFiltered.concat(listCustomerOptions()).some(function (opt) {
+                        if (!opt || opt.__create || !opt.value) {
+                            return false;
+                        }
+                        if (customerOptionName(opt).toLowerCase() === typedName) {
+                            exactItem = opt;
+                            return true;
+                        }
+                        return false;
+                    });
+                }
+                if (exactItem) {
+                    // The typed name wins over whatever row happened to be highlighted.
+                    selectCustomerOption(exactItem);
+                } else if (item && item.__create) {
                     resolveCustomerInput({ forceCreate: true, fromSuggestionIndex: idx });
                 } else if (item && item.value) {
                     selectCustomerOption(item);
                 } else {
                     resolveCustomerInput({ preferMatch: true });
+                }
+                // A customer is picked (not just typed): continue with Phone No.
+                if (e.key === 'Enter' && customerField && customerField.value) {
+                    focusCustomerPhoneField();
                 }
             }
         });
