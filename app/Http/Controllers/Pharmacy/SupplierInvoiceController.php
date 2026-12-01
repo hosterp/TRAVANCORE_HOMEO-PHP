@@ -767,6 +767,7 @@ class SupplierInvoiceController extends Controller
         }
 
         return view('pharmacy.supplier-invoices.form', [
+            'isNewInvoice' => $invoice->exists && $invoice->created_at && $invoice->created_at->gt(now()->subMinutes(10)),
             'invoice' => $invoice,
             'suppliers' => PharmacyMasterOptions::suppliers(),
             // Master → supplier invoice lines (Product, Potency, Pack, Company, Group, Rack).

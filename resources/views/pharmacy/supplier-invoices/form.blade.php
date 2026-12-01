@@ -1068,14 +1068,7 @@
         </div>
     @endif
 
-    @if ($isReadOnly)
-        <div class="si-readonly-note">
-            <i class="fa fa-lock" aria-hidden="true"></i>
-            <span>This invoice is <strong>Paid</strong>, so it is read-only and can no longer be edited.</span>
-        </div>
-    @endif
-
-    <form method="post" action="{{ $invoice->exists ? route('supplier-invoices.update', $invoice) : route('supplier-invoices.store') }}" id="invoice-form" class="invoice-form" data-saved="{{ session('saved') ? '1' : '0' }}" data-readonly="{{ $isReadOnly ? '1' : '0' }}">
+    <form method="post" action="{{ $invoice->exists ? route('supplier-invoices.update', $invoice) : route('supplier-invoices.store') }}" id="invoice-form" class="invoice-form" data-is-new="{{ ($isNewInvoice ?? false) ? '1' : '0' }}">
         @csrf
         @if ($invoice->exists) @method('PUT') @endif
         @if ($isWizard)
@@ -1111,17 +1104,12 @@
                     @if ($invoice->exists)
                         <a class="si-btn si-btn-outline" id="btn-print-invoice" href="{{ route('supplier-invoices.print', $invoice) }}" data-print-overlay="1">Print Invoice (F10)</a>
                     @endif
-                    @if (! $isWizard)
-                        <a class="si-btn si-btn-ghost" href="{{ route('supplier-invoices.index') }}" id="btn-back-invoice">Back</a>
+                    <a class="si-btn si-btn-ghost" href="{{ route('supplier-invoices.index') }}">Back</a>
+                    @if ($invoice->exists && $invoiceState === 'draft' && ($isNewInvoice ?? false))
+                        <button id="btn-discard-invoice" form="discard-form" class="si-btn si-btn-ghost" type="submit" style="display:none">Discard</button>
                     @endif
-                    @if (! $isReadOnly)
-                        @if (! $isWizard && $invoice->exists && $invoiceState === 'draft')
-                            <button form="discard-form" class="si-btn si-btn-ghost" type="submit" id="btn-discard-invoice">Discard</button>
-                        @endif
-                        <button class="si-btn si-btn-primary" type="submit" id="btn-save-continue">
-                            <i class="fa fa-check" aria-hidden="true"></i> Save &amp; Continue
-                            <i class="fa fa-arrow-right" aria-hidden="true"></i>
-                        </button>
+                    @if ($invoice->exists && $invoiceState === 'draft' && !($isNewInvoice ?? false))
+                        <button id="btn-discard-changes" type="button" class="si-btn si-btn-ghost" style="display:none">Discard changes</button>
                     @endif
                     <button class="si-btn si-btn-primary" type="submit" id="btn-save-invoice" @if ($invoice->exists) style="display:none" @endif>
                         <i class="fa fa-check" aria-hidden="true"></i> Save &amp; Continue (F12)
@@ -4105,11 +4093,19 @@
     function updateActionButtons() {
         var saveBtn = document.getElementById('btn-save-invoice');
         var payBtn = document.getElementById('btn-pay-invoice');
+        var discardBtn = document.getElementById('btn-discard-invoice');
+        var discardChangesBtn = document.getElementById('btn-discard-changes');
         if (saveBtn) {
             saveBtn.style.display = dirty ? '' : 'none';
         }
         if (payBtn) {
             payBtn.style.display = dirty ? 'none' : '';
+        }
+        if (discardBtn) {
+            discardBtn.style.display = dirty ? '' : 'none';
+        }
+        if (discardChangesBtn) {
+            discardChangesBtn.style.display = dirty ? '' : 'none';
         }
     }
 
@@ -4128,6 +4124,14 @@
     if (saveBtn) {
         saveBtn.addEventListener('click', function () {
             dirty = false;
+        });
+    }
+    var discardChangesBtn = document.getElementById('btn-discard-changes');
+    if (discardChangesBtn) {
+        discardChangesBtn.addEventListener('click', function () {
+            if (window.confirm('Discard unsaved changes?')) {
+                window.location.reload();
+            }
         });
     }
 
