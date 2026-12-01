@@ -3257,6 +3257,7 @@ body.pay-modal-open { overflow: hidden; }
 
 .btn-pay-bill,
 .btn-confirm-pay,
+.btn-discard-pay,
 .btn-cancel-pay {
     display: inline-flex;
     align-items: center;
@@ -3306,6 +3307,18 @@ body.pay-modal-open { overflow: hidden; }
 .btn-confirm-pay:hover {
     background: #1d4ed8;
     color: #fff;
+}
+
+.btn-discard-pay {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #334155;
+}
+
+.btn-discard-pay:hover {
+    background: #e2e8f0;
+    border-color: #94a3b8;
+    color: #1e293b;
 }
 
 .btn-cancel-pay {

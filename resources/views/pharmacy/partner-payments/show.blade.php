@@ -406,6 +406,28 @@
     bindWizard('.js-open-cpay-cancel-wizard', 'cpay-cancel-password-wizard');
     bindWizard('.js-open-cpay-bounce-wizard', 'cpay-bounce-password-wizard');
 
+    // F12: open Pay Bill / Confirm (whichever the payment state offers), then press
+    // the open wizard's confirm button on the next press.
+    document.addEventListener('keydown', function (event) {
+        if (event.key !== 'F12' || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) {
+            return;
+        }
+        event.preventDefault();
+        var openWizard = document.querySelector('.pay-modal[id^="cpay-"]:not([hidden])');
+        if (openWizard) {
+            var confirmButton = openWizard.querySelector('button[type="submit"]');
+            if (confirmButton) {
+                confirmButton.click();
+            }
+            return;
+        }
+        var actionButton = document.querySelector('.js-open-cpay-confirm-wizard')
+            || document.querySelector('.js-open-cpay-pay-wizard');
+        if (actionButton) {
+            actionButton.click();
+        }
+    });
+
     @if ($errors->has('password'))
         var firstWizard = document.querySelector('.pay-modal[id^="cpay-"]');
         if (firstWizard) {

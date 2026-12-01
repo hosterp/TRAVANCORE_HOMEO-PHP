@@ -38,6 +38,12 @@
                         <button type="button" class="btn-clear-cheque" disabled title="Save payment first">Clear Cheque</button>
                     @endif
                 </span>
+                <button
+                    type="button"
+                    class="btn-discard-pay js-cpay-discard"
+                    data-discard-url="{{ $backUrl }}"
+                    title="Discard this entry and go back"
+                >Discard</button>
                 <a class="btn-cancel-pay" href="{{ $isEdit ? route('partner-payments.show', $payment) : $backUrl }}">Cancel</a>
             </div>
         </div>
@@ -144,7 +150,7 @@
                     </label>
                     <label>
                         <span>Date</span>
-                        <input type="date" name="date" value="{{ old('date', optional($payment)->date?->toDateString() ?? now()->toDateString()) }}" required>
+                        <input type="date" name="date" id="cpay-date" value="{{ old('date', optional($payment)->date?->toDateString() ?? now()->toDateString()) }}" required>
                     </label>
                     <label>
                         <span>Clearance Date</span>
@@ -694,6 +700,91 @@
             mainForm.requestSubmit();
         });
     }
+
+    // Keyboard flow: Customer is focused on open, then Enter walks down the entry fields
+    // (Customer -> Resp. Person -> Date -> Payment Amount -> Payment Mode), and F12
+    // fires Pay Bill first, then the wizard's continue step on the second press.
+    const dateField = document.getElementById('cpay-date');
+    const focusOrder = [customerSearch, responsibleSearch, dateField, receivedAmount, modeSelect].filter(Boolean);
+    const focusAfter = (field) => {
+        const index = focusOrder.indexOf(field);
+        return index >= 0 ? (focusOrder[index + 1] || null) : null;
+    };
+
+    if (mainForm) {
+        mainForm.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter' || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) {
+                return;
+            }
+            const field = event.target;
+            const next = focusAfter(field);
+            if (!next) {
+                return;
+            }
+            if (field === customerSearch || field === responsibleSearch) {
+                // Leave the browser's Enter handling alone so an open datalist suggestion
+                // can still be committed; the field's change handler finishes the sync.
+                if (field === customerSearch) {
+                    onCustomerPicked();
+                } else {
+                    syncResponsibleFromSearch();
+                }
+                next.focus();
+                return;
+            }
+            event.preventDefault();
+            next.focus();
+        });
+    }
+
+    // Picking a customer from the dropdown hands the user straight to Resp. Person.
+    if (customerSearch) {
+        customerSearch.addEventListener('change', () => {
+            if (customer && customer.value && responsibleSearch) {
+                responsibleSearch.focus();
+            }
+        });
+    }
+
+    const discardButton = document.querySelector('.js-cpay-discard');
+    if (discardButton) {
+        discardButton.addEventListener('click', () => {
+            if (!window.confirm('Discard this customer payment? Unsaved details will be lost.')) {
+                return;
+            }
+            if (window.pharmacyAllowUnload) {
+                window.pharmacyAllowUnload();
+            }
+            window.location.href = discardButton.getAttribute('data-discard-url') || @json($backUrl);
+        });
+    }
+
+    const payBillButton = document.querySelector('.js-cpay-submit[data-after-action="pay_bill"]');
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'F12' || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) {
+            return;
+        }
+        event.preventDefault();
+        // An open staff-password wizard means Pay Bill already fired: the next F12
+        // presses that wizard's confirm button so the password is submitted.
+        const openWizard = document.querySelector('.pay-modal[id^="cpay-"]:not([hidden])');
+        if (openWizard) {
+            const confirmButton = openWizard.querySelector('button[type="submit"]');
+            if (confirmButton) {
+                confirmButton.click();
+            }
+            return;
+        }
+        if (payBillButton) {
+            payBillButton.click();
+        }
+    });
+
+    @if (! $isEdit)
+        if (customerSearch) {
+            customerSearch.focus();
+        }
+    @endif
 
     @if ($errors->has('password'))
         openPasswordWizard();
