@@ -97,25 +97,21 @@
                         <span class="odoo-field-value">{{ optional($invoice->invoice_date)->format('d/m/Y') ?: '—' }}</span>
                     @endif
                 </div>
-                <div class="odoo-form-group odoo-inline-field si-bill-details-company">
-                    <label class="odoo-field-label" for="invoice-company-search">Company</label>
+                <div class="odoo-form-group odoo-inline-field">
+                    <label class="odoo-field-label" for="bd-company-search">Company</label>
                     @if ($canEditHeader)
-                        <div class="invoice-master-combobox si-bill-details-combobox"
-                             data-options-url="{{ route('masters.options', ['type' => 'companies']) }}"
-                             data-create-url="{{ route('masters.companies.quick-store') }}"
-                             data-list-all-on-focus="1"
-                        >
-                            <select name="pharmacy_company_id" id="invoice-company" class="js-invoice-company invoice-master-select-sr" tabindex="-1" aria-hidden="true">
+                        <div class="invoice-master-combobox" data-create-url="{{ route('masters.companies.quick-store') }}" style="width:100%">
+                            <select name="company_id" id="bd-company" class="invoice-master-select-sr" tabindex="-1" aria-hidden="true">
                                 <option value="">—</option>
                                 @foreach ($companies as $company)
-                                    <option value="{{ $company->id }}" @selected($selectedCompanyId === (string) $company->id)>{{ $company->name }}</option>
+                                    <option value="{{ $company->id }}" @selected((string) old('company_id', $invoice->company_id) === (string) $company->id)>{{ $company->name }}</option>
                                 @endforeach
                             </select>
                             <input
                                 type="text"
-                                id="invoice-company-search"
-                                class="js-master-combobox-search"
-                                value=""
+                                id="bd-company-search"
+                                class="js-master-combobox-search odoo-field-input"
+                                value="{{ old('company_name', $invoice->company?->name ?? '') }}"
                                 autocomplete="off"
                                 aria-autocomplete="list"
                                 aria-expanded="false"
@@ -123,7 +119,7 @@
                             <ul class="invoice-master-suggestions" role="listbox" hidden></ul>
                         </div>
                     @else
-                        <span class="odoo-field-value">{{ $companyLabel !== '' ? $companyLabel : '—' }}</span>
+                        <span class="odoo-field-value">{{ $invoice->company?->name ?: ($companyLabel !== '' ? $companyLabel : '—') }}</span>
                     @endif
                 </div>
 
@@ -193,14 +189,14 @@
                         <input
                             id="bd-total-box"
                             type="number"
-                            step="0.01"
-                            min="0"
                             name="total_box"
                             class="odoo-field-input"
-                            value="{{ old('total_box', $totalBoxValue) }}"
+                            value="{{ old('total_box', $invoice->total_box) }}"
+                            min="0"
+                            step="1"
                         >
                     @else
-                        <span class="odoo-field-value">{{ $totalBoxValue }}</span>
+                        <span class="odoo-field-value">{{ $invoice->total_box ?? (rtrim(rtrim(number_format($totalBox, 2, '.', ''), '0'), '.') ?: '0') }}</span>
                     @endif
                 </div>
 

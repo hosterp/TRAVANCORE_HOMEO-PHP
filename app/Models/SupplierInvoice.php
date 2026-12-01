@@ -69,6 +69,8 @@ class SupplierInvoice extends Model
     protected $fillable = [
         'pharmacy_inv_no',
         'pharmacy_supplier_id',
+        'company_id',
+        'total_box',
         'supplier_invoice_no',
         'po_number',
         'invoice_date',
@@ -113,6 +115,11 @@ class SupplierInvoice extends Model
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(PharmacySupplier::class, 'pharmacy_supplier_id');
+    }
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(PharmacyCompany::class, 'company_id');
     }
 
     public function purchaseOrder(): BelongsTo

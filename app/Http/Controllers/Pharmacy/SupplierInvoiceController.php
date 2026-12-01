@@ -198,8 +198,7 @@ class SupplierInvoiceController extends Controller
             'prevId' => $index !== false && $index > 0 ? $ids[$index - 1] : null,
             'nextId' => $index !== false && $index < $total - 1 ? $ids[$index + 1] : null,
             'suppliers' => PharmacySupplier::query()->orderBy('name')->get(['id', 'name']),
-            // Company master list for the header company typeahead.
-            'companies' => PharmacyMasterOptions::companies(),
+            'companies' => PharmacyCompany::query()->orderBy('name')->get(['id', 'name']),
             'isNew' => $supplierInvoice->state === 'draft'
                 && ! filled($supplierInvoice->supplier_invoice_no)
                 && ! $supplierInvoice->pharmacy_supplier_id,
@@ -215,6 +214,8 @@ class SupplierInvoiceController extends Controller
 
         $data = $request->validate([
             'pharmacy_supplier_id' => ['required', 'exists:pharmacy_suppliers,id'],
+            'company_id' => ['nullable', 'exists:pharmacy_companies,id'],
+            'total_box' => ['nullable', 'integer', 'min:0'],
             'supplier_invoice_no' => ['required', 'string', 'max:100'],
             'invoice_date' => ['nullable', 'date'],
             'delivery_date' => ['nullable', 'date'],
