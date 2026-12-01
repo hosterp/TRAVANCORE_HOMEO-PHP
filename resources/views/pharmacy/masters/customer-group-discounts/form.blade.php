@@ -88,7 +88,7 @@
                             </thead>
                             <tbody>
                             @foreach($lines as $i => $line)
-                                <tr>
+                                <tr class="invoice-line-row">
                                     <td>
                                         @include('pharmacy.masters.partials.master-combobox-cell', [
                                             'fieldName' => "lines[{$i}][company_id]",
@@ -159,7 +159,7 @@
 </div>
 
 <template id="cgd-line-row-tpl">
-    <tr>
+    <tr class="invoice-line-row">
         <td>
             @include('pharmacy.masters.partials.master-combobox-cell', [
                 'fieldName' => 'lines[__I__][company_id]',
@@ -278,6 +278,128 @@
             }
         }, true);
     }
+})();
+</script>
+@endpush
+
+@push('scripts')
+<script>
+(function () {
+    function focusField(el) {
+        if (!el) return;
+        window.setTimeout(function () {
+            el.focus();
+            if (typeof el.select === 'function') {
+                el.select();
+            }
+        }, 0);
+    }
+
+    // F12 saves the customer group discount form.
+    document.addEventListener('keydown', function (e) {
+        if (!(e.key === 'F12' || e.code === 'F12' || e.keyCode === 123)) {
+            return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === 'function') {
+            e.stopImmediatePropagation();
+        }
+        var form = document.getElementById('cgd-form');
+        var saveBtn = form ? form.querySelector('button[type="submit"]') : null;
+        if (saveBtn) {
+            saveBtn.click();
+        } else if (form) {
+            form.submit();
+        }
+    }, true);
+
+    var form = document.getElementById('cgd-form');
+    if (!form) return;
+
+    function companySearch(row) {
+        var select = row ? row.querySelector('select[name$="[company_id]"]') : null;
+        return select ? select.closest('.invoice-master-combobox')?.querySelector('.js-master-combobox-search') : null;
+    }
+    function groupSearch(row) {
+        var select = row ? row.querySelector('select[name$="[group_id]"]') : null;
+        return select ? select.closest('.invoice-master-combobox')?.querySelector('.js-master-combobox-search') : null;
+    }
+    function potencySearch(row) {
+        var select = row ? row.querySelector('select[name$="[potency_id]"]') : null;
+        return select ? select.closest('.invoice-master-combobox')?.querySelector('.js-master-combobox-search') : null;
+    }
+    function packingSearch(row) {
+        var select = row ? row.querySelector('select[name$="[packing_id]"]') : null;
+        return select ? select.closest('.invoice-master-combobox')?.querySelector('.js-master-combobox-search') : null;
+    }
+    function discountInput(row) {
+        return row ? row.querySelector('input[name$="[discount_percent]"]') : null;
+    }
+
+    var priceWrap = document.querySelector('select[name="customer_discount_id"]')?.closest('.invoice-master-combobox');
+    var priceSearch = priceWrap ? priceWrap.querySelector('.js-master-combobox-search') : null;
+    var priceSelect = document.querySelector('select[name="customer_discount_id"]');
+
+    if (priceSelect) {
+        priceSelect.addEventListener('change', function () {
+            focusField(companySearch(document.querySelector('.invoice-line-row')));
+        });
+    }
+    if (priceSearch) {
+        priceSearch.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                focusField(companySearch(document.querySelector('.invoice-line-row')));
+            }
+        });
+    }
+
+    form.addEventListener('invoice-master-advance', function (e) {
+        var target = e.target;
+        if (!target || target.tagName !== 'SELECT') return;
+        var row = target.closest('tr');
+        if (!row) return;
+        var name = target.name || '';
+        var next = null;
+        if (name.indexOf('[company_id]') !== -1) {
+            next = groupSearch(row);
+        } else if (name.indexOf('[group_id]') !== -1) {
+            next = potencySearch(row);
+        } else if (name.indexOf('[potency_id]') !== -1) {
+            next = packingSearch(row);
+        } else if (name.indexOf('[packing_id]') !== -1) {
+            next = discountInput(row);
+        }
+        if (next) {
+            focusField(next);
+        }
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) {
+            return;
+        }
+        var target = e.target;
+        if (!target || !target.matches || !target.matches('input[name$="[discount_percent]"]')) {
+            return;
+        }
+        var row = target.closest('tr');
+        if (!row) return;
+        e.preventDefault();
+        var nextRow = row.nextElementSibling;
+        var nextField = nextRow ? (companySearch(nextRow) || discountInput(nextRow)) : null;
+        if (nextField) {
+            focusField(nextField);
+            return;
+        }
+        var addBtn = document.getElementById('add-cgd-line');
+        if (addBtn) {
+            addBtn.click();
+            var tbody = document.querySelector('#cgd-lines-table tbody');
+            var newRow = tbody ? tbody.rows[tbody.rows.length - 1] : null;
+            focusField(newRow ? companySearch(newRow) : null);
+        }
+    }, true);
 })();
 </script>
 @endpush
