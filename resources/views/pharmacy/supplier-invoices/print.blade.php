@@ -522,7 +522,7 @@
             <td class="f-mid">
                 <img
                     class="qr"
-                    src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&amp;data={{ urlencode($qrPayload) }}"
+                    src="{{ route('qr-code.show', ['data' => $qrPayload]) }}"
                     alt="QR"
                     onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
                 >

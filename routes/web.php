@@ -54,6 +54,7 @@ use App\Http\Controllers\Pharmacy\StockInController;
 use App\Http\Controllers\Pharmacy\StockSearchController;
 use App\Http\Controllers\Pharmacy\StockTransferController;
 use App\Http\Controllers\Pharmacy\SupplierInvoiceController;
+use App\Http\Controllers\QrCodeController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\StockAlertController;
 use Illuminate\Support\Facades\Route;
@@ -156,6 +157,8 @@ Route::middleware('auth')->group(function () {
         ->name('stock.transfers.mark-ready');
     Route::post('/stock/transfers/{transfer}/cancel', [StockTransferController::class, 'cancel'])
         ->name('stock.transfers.cancel');
+
+    Route::get('/qr-code', [QrCodeController::class, 'show'])->name('qr-code.show');
 
     Route::get('/customer-invoices/open-search', [CustomerInvoiceController::class, 'openSearch'])
         ->name('customer-invoices.open-search');
