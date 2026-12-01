@@ -2491,6 +2491,14 @@
             return false;
         }
         el = masterFieldTarget(el) || el;
+        // Do not warn on a blank Product field until the user has actually typed a name.
+        if (el.classList && el.classList.contains('js-line-medicine')) {
+            var productWrap = el.closest('.invoice-master-combobox');
+            var productSearch = productWrap ? productWrap.querySelector('.js-master-combobox-search') : null;
+            if (!productSearch || String(productSearch.value || '').trim() === '') {
+                return false;
+            }
+        }
         // Always block Enter/leave on empty line required fields (any row).
         if (el.classList.contains('js-line-required')) {
             return isLineRequiredEmpty(el);
