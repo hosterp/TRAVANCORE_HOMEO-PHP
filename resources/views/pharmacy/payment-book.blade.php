@@ -108,7 +108,7 @@
             <strong>₹ {{ number_format($totalAmount, 2) }}</strong>
         </div>
         <div class="summary-card highlight">
-            <span class="summary-label">Outstanding</span>
+            <span class="summary-label">Balance</span>
             <strong>₹ {{ number_format($totalBalance, 2) }}</strong>
         </div>
         <div class="summary-card">
