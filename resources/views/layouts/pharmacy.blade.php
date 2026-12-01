@@ -449,7 +449,33 @@
             e.preventDefault();
             openBillInNewTab(holdingInvoiceCreateUrl);
         }
+
+        // Master forms: F12 saves the record, exactly like the Save button.
+        if (e.key === 'F12' && window.location.pathname.indexOf('/masters/') === 0) {
+            var saveButton = findMasterSaveButton();
+            if (!saveButton) {
+                return;
+            }
+            e.preventDefault();
+            saveButton.click();
+        }
     });
+
+    // The visible Save / Update button of the master form on screen (quick-create modals are hidden).
+    function findMasterSaveButton() {
+        var buttons = document.querySelectorAll('button[type="submit"], input[type="submit"]');
+        for (var i = 0; i < buttons.length; i += 1) {
+            var button = buttons[i];
+            if (button.disabled || button.offsetParent === null) {
+                continue;
+            }
+            var label = String(button.textContent || button.value || '').toLowerCase();
+            if (label.indexOf('save') !== -1 || label.indexOf('update') !== -1) {
+                return button;
+            }
+        }
+        return null;
+    }
 })();
 </script>
 @stack('scripts')
