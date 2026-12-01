@@ -100,7 +100,7 @@
                 <div class="odoo-form-group odoo-inline-field">
                     <label class="odoo-field-label" for="bd-company-search">Company</label>
                     @if ($canEditHeader)
-                        <div class="invoice-master-combobox" data-create-url="{{ route('masters.companies.quick-store') }}" style="width:100%">
+                        <div class="invoice-master-combobox" data-options-url="{{ route('masters.options', ['type' => 'companies']) }}" data-create-url="{{ route('masters.companies.quick-store') }}" data-edit-url="{{ route('masters.companies.quick-update', ['company' => '__ID__']) }}" style="width:100%">
                             <select name="company_id" id="bd-company" class="invoice-master-select-sr" tabindex="-1" aria-hidden="true">
                                 <option value="">—</option>
                                 @foreach ($companies as $company)
