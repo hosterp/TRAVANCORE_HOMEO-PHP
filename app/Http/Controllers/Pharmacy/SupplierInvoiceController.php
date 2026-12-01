@@ -57,8 +57,8 @@ class SupplierInvoiceController extends Controller
         $query = SupplierInvoice::query()->with('supplier');
 
         match ($view) {
-            // Posted bills awaiting payment (Odoo "Unpaid" / Bills to Pay).
-            'unpaid' => $query->where('state', 'posted'),
+            // Unpaid bills: drafts and posted bills awaiting payment.
+            'unpaid' => $query->whereIn('state', ['draft', 'posted']),
             'paid' => $query->where('state', 'paid'),
             'cancelled' => $query->where('state', 'cancelled'),
             default => null,
