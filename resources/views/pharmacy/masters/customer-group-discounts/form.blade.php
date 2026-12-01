@@ -208,6 +208,42 @@
             bindRemove(tbody);
         });
     }
+
+    // Enter on the last field of a line moves to the next line, or adds a new one at the end.
+    var linesTable = document.getElementById('cgd-lines-table');
+    if (linesTable && addBtn) {
+        linesTable.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) {
+                return;
+            }
+            var target = e.target;
+            if (!target || !target.matches || !target.matches('input.odoo-input, select.odoo-input')) {
+                return;
+            }
+            var row = target.closest('tr');
+            var tbody = row ? row.parentElement : null;
+            if (!row || !tbody) {
+                return;
+            }
+            var fields = row.querySelectorAll('input.odoo-input, select.odoo-input');
+            if (!fields.length || fields[fields.length - 1] !== target) {
+                return;
+            }
+            e.preventDefault();
+            var nextRow = row.nextElementSibling;
+            var nextField = nextRow ? nextRow.querySelector('input.odoo-input, select.odoo-input') : null;
+            if (nextField) {
+                nextField.focus();
+                return;
+            }
+            addBtn.click();
+            var newRow = tbody.rows[tbody.rows.length - 1];
+            var newField = newRow ? newRow.querySelector('input.odoo-input, select.odoo-input') : null;
+            if (newField) {
+                newField.focus();
+            }
+        }, true);
+    }
 })();
 </script>
 @endpush

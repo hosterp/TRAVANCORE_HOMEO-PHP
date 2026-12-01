@@ -357,7 +357,7 @@
         }, true);
     }
 
-    function bindEnterWalk(tableId) {
+    function bindEnterWalk(tableId, addButtonId) {
         var table = document.getElementById(tableId);
         if (!table) {
             return;
@@ -372,21 +372,53 @@
             if (!target || !target.matches || !target.matches('.js-master-combobox-search, input.odoo-input')) {
                 return;
             }
+            // Stop the browser's implicit submit; the combobox pick still runs after this.
             var next = nextFieldInRow(target);
-            if (!next) {
+            if (next) {
+                e.preventDefault();
+                window.setTimeout(function () {
+                    focusField(next);
+                }, 0);
                 return;
             }
-            // Stop the browser's implicit submit; the combobox pick still runs after this.
+
+            // End of the line: continue on the next line, or start a new line.
+            var row = target.closest('tr');
+            var tbody = row ? row.parentElement : null;
+            if (!row || !tbody) {
+                return;
+            }
             e.preventDefault();
-            window.setTimeout(function () {
-                focusField(next);
-            }, 0);
+            var nextRow = row.nextElementSibling;
+            var nextRowField = nextRow
+                ? nextRow.querySelector('.js-master-combobox-search, input.odoo-input')
+                : null;
+            if (nextRowField) {
+                window.setTimeout(function () {
+                    focusField(nextRowField);
+                }, 0);
+                return;
+            }
+            var addButton = document.getElementById(addButtonId);
+            if (!addButton) {
+                return;
+            }
+            addButton.click();
+            var newRow = tbody.rows[tbody.rows.length - 1];
+            var newField = newRow
+                ? newRow.querySelector('.js-master-combobox-search, input.odoo-input')
+                : null;
+            if (newField) {
+                window.setTimeout(function () {
+                    focusField(newField);
+                }, 0);
+            }
         }, true);
     }
 
     bindFieldEnterWalk(document.querySelector('.odoo-form-group-grid'), 'input.odoo-input, select.odoo-input');
-    bindEnterWalk('product-links-table');
-    bindEnterWalk('potency-links-table');
+    bindEnterWalk('product-links-table', 'add-product-link');
+    bindEnterWalk('potency-links-table', 'add-potency-link');
 
     function bindRemove(root) {
         (root || document).querySelectorAll('.js-remove-row').forEach(function (btn) {
