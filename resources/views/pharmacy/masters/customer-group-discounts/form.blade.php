@@ -58,7 +58,7 @@
             <div class="odoo-form-group-grid" style="max-width:480px;margin-bottom:1rem">
                 <div class="odoo-form-group odoo-inline-field">
                     <label class="odoo-field-label" for="customer_discount_id">Price Category</label>
-                    <select id="customer_discount_id" name="customer_discount_id" class="odoo-input" required>
+                    <select id="customer_discount_id" name="customer_discount_id" class="odoo-input" required data-create-url="{{ route('masters.customer-discounts.create') }}">
                         <option value="">—</option>
                         @foreach($discounts as $discount)
                             <option value="{{ $discount->id }}" @selected(old('customer_discount_id', $item->customer_discount_id) == $discount->id)>{{ $discount->name }}</option>
@@ -88,7 +88,7 @@
                             @foreach($lines as $i => $line)
                                 <tr>
                                     <td>
-                                        <select name="lines[{{ $i }}][company_id]" class="odoo-input">
+                                        <select name="lines[{{ $i }}][company_id]" class="odoo-input" data-create-url="{{ route('masters.companies.quick-store') }}">
                                             <option value="">—</option>
                                             @foreach($companies as $company)
                                                 <option value="{{ $company->id }}" @selected(($line['company_id'] ?? null) == $company->id)>{{ $company->name }}</option>
@@ -96,7 +96,7 @@
                                         </select>
                                     </td>
                                     <td>
-                                        <select name="lines[{{ $i }}][group_id]" class="odoo-input">
+                                        <select name="lines[{{ $i }}][group_id]" class="odoo-input" data-create-url="{{ route('masters.groups.quick-store') }}">
                                             <option value="">—</option>
                                             @foreach($groups as $group)
                                                 <option value="{{ $group->id }}" @selected(($line['group_id'] ?? null) == $group->id)>{{ $group->name }}</option>
@@ -104,7 +104,7 @@
                                         </select>
                                     </td>
                                     <td>
-                                        <select name="lines[{{ $i }}][potency_id]" class="odoo-input">
+                                        <select name="lines[{{ $i }}][potency_id]" class="odoo-input" data-create-url="{{ route('masters.potencies.quick-store') }}">
                                             <option value="">—</option>
                                             @foreach($potencies as $potency)
                                                 <option value="{{ $potency->id }}" @selected(($line['potency_id'] ?? null) == $potency->id)>{{ $potency->name }}</option>
@@ -112,7 +112,7 @@
                                         </select>
                                     </td>
                                     <td>
-                                        <select name="lines[{{ $i }}][packing_id]" class="odoo-input">
+                                        <select name="lines[{{ $i }}][packing_id]" class="odoo-input" data-create-url="{{ route('masters.packings.quick-store') }}">
                                             <option value="">—</option>
                                             @foreach($packings as $packing)
                                                 <option value="{{ $packing->id }}" @selected(($line['packing_id'] ?? null) == $packing->id)>{{ $packing->name }}</option>
@@ -147,7 +147,7 @@
 <template id="cgd-line-row-tpl">
     <tr>
         <td>
-            <select name="lines[__I__][company_id]" class="odoo-input">
+            <select name="lines[__I__][company_id]" class="odoo-input" data-create-url="{{ route('masters.companies.quick-store') }}">
                 <option value="">—</option>
                 @foreach($companies as $company)
                     <option value="{{ $company->id }}">{{ $company->name }}</option>
@@ -155,7 +155,7 @@
             </select>
         </td>
         <td>
-            <select name="lines[__I__][group_id]" class="odoo-input">
+            <select name="lines[__I__][group_id]" class="odoo-input" data-create-url="{{ route('masters.groups.quick-store') }}">
                 <option value="">—</option>
                 @foreach($groups as $group)
                     <option value="{{ $group->id }}">{{ $group->name }}</option>
@@ -163,7 +163,7 @@
             </select>
         </td>
         <td>
-            <select name="lines[__I__][potency_id]" class="odoo-input">
+            <select name="lines[__I__][potency_id]" class="odoo-input" data-create-url="{{ route('masters.potencies.quick-store') }}">
                 <option value="">—</option>
                 @foreach($potencies as $potency)
                     <option value="{{ $potency->id }}">{{ $potency->name }}</option>
@@ -171,7 +171,7 @@
             </select>
         </td>
         <td>
-            <select name="lines[__I__][packing_id]" class="odoo-input">
+            <select name="lines[__I__][packing_id]" class="odoo-input" data-create-url="{{ route('masters.packings.quick-store') }}">
                 <option value="">—</option>
                 @foreach($packings as $packing)
                     <option value="{{ $packing->id }}">{{ $packing->name }}</option>

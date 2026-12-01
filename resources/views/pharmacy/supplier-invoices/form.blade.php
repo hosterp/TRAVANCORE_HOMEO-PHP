@@ -1123,6 +1123,10 @@
                             <i class="fa fa-arrow-right" aria-hidden="true"></i>
                         </button>
                     @endif
+                    <button class="si-btn si-btn-primary" type="submit" id="btn-save-invoice">
+                        <i class="fa fa-check" aria-hidden="true"></i> Save &amp; Continue (F12)
+                        <i class="fa fa-arrow-right" aria-hidden="true"></i>
+                    </button>
                 </div>
             </div>
 
@@ -4029,3 +4033,53 @@
 @endpush
 
 @include('pharmacy.partials.highlight-invoice-line')
+
+@push('scripts')
+<script>
+(function setupInvoiceF12Shortcut() {
+    function isF12(e) {
+        return e.key === 'F12' || e.code === 'F12' || e.keyCode === 123;
+    }
+
+    function findMasterSaveButton() {
+        return document.getElementById('btn-save-invoice');
+    }
+
+    function triggerSupplierInvoiceSave() {
+        var form = document.getElementById('invoice-form');
+        if (!form) {
+            return;
+        }
+        if (typeof window.pharmacyAllowUnload === 'function') {
+            window.pharmacyAllowUnload();
+        }
+        var saveBtn = findMasterSaveButton();
+        if (saveBtn && !saveBtn.disabled) {
+            saveBtn.click();
+            return;
+        }
+        if (typeof form.requestSubmit === 'function') {
+            form.requestSubmit();
+        } else {
+            form.submit();
+        }
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (!isF12(e)) {
+            return;
+        }
+        // Capture F12 so the browser does not open DevTools.
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === 'function') {
+            e.stopImmediatePropagation();
+        }
+        if (e.type !== 'keydown') {
+            return;
+        }
+        triggerSupplierInvoiceSave();
+    }, true);
+})();
+</script>
+@endpush
