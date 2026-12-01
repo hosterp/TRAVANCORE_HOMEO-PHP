@@ -5,10 +5,6 @@ namespace App\Http\Controllers\Master;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Master\Concerns\NamesSortedPager;
 use App\Models\CustomerDiscount;
-use App\Models\PharmacyCompany;
-use App\Models\PharmacyGroup;
-use App\Models\PharmacyPacking;
-use App\Models\PharmacyPotency;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -41,18 +37,13 @@ class CustomerDiscountController extends Controller
 
     public function create(): View
     {
-        return view('pharmacy.masters.customer-discounts.form', array_merge([
+        return view('pharmacy.masters.customer-discounts.form', [
             'item' => new CustomerDiscount(['discount_type' => 'percentage', 'value' => 0]),
-            'companies' => PharmacyCompany::orderBy('name')->get(),
-            'groups' => PharmacyGroup::orderBy('name')->get(),
-            'potencies' => PharmacyPotency::orderBy('name')->get(),
-            'packings' => PharmacyPacking::orderBy('name')->get(),
-        ], [
             'position' => null,
             'total' => CustomerDiscount::count(),
             'prevId' => null,
             'nextId' => null,
-        ]));
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -69,10 +60,6 @@ class CustomerDiscountController extends Controller
     {
         return view('pharmacy.masters.customer-discounts.form', array_merge([
             'item' => $customer_discount,
-            'companies' => PharmacyCompany::orderBy('name')->get(),
-            'groups' => PharmacyGroup::orderBy('name')->get(),
-            'potencies' => PharmacyPotency::orderBy('name')->get(),
-            'packings' => PharmacyPacking::orderBy('name')->get(),
         ], $this->pagerFor($customer_discount)));
     }
 
@@ -107,10 +94,6 @@ class CustomerDiscountController extends Controller
             'name' => ['required', 'string', 'max:255', Rule::unique('customer_discounts', 'name')->ignore($ignoreId)],
             'discount_type' => ['required', Rule::in(['percentage', 'amount'])],
             'value' => ['required', 'numeric', 'min:0'],
-            'company_id' => ['nullable', 'exists:pharmacy_companies,id'],
-            'group_id' => ['nullable', 'exists:pharmacy_groups,id'],
-            'potency_id' => ['nullable', 'exists:pharmacy_potencies,id'],
-            'packing_id' => ['nullable', 'exists:pharmacy_packings,id'],
         ]);
     }
 }
