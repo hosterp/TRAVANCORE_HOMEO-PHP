@@ -119,6 +119,8 @@ Route::middleware('auth')->group(function () {
         Route::resource('doctors', DoctorController::class)->except(['show']);
         Route::resource('users', UserController::class)->except(['show']);
         Route::resource('bank-details', BankDetailController::class)->except(['show']);
+        Route::post('customer-discounts/quick', [CustomerDiscountController::class, 'quickStore'])->name('customer-discounts.quick-store');
+        Route::put('customer-discounts/{customer_discount}/quick', [CustomerDiscountController::class, 'quickUpdate'])->name('customer-discounts.quick-update');
         Route::resource('customer-discounts', CustomerDiscountController::class)->except(['show']);
         Route::resource('customer-group-discounts', CustomerGroupDiscountController::class)->except(['show']);
         Route::resource('supplier-discounts', SupplierDiscountController::class)->except(['show']);

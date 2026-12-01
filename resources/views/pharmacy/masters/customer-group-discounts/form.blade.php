@@ -58,12 +58,14 @@
             <div class="odoo-form-group-grid" style="max-width:480px;margin-bottom:1rem">
                 <div class="odoo-form-group odoo-inline-field">
                     <label class="odoo-field-label" for="customer_discount_id">Price Category</label>
-                    <select id="customer_discount_id" name="customer_discount_id" class="odoo-input" required data-create-url="{{ route('masters.customer-discounts.create') }}">
-                        <option value="">—</option>
-                        @foreach($discounts as $discount)
-                            <option value="{{ $discount->id }}" @selected(old('customer_discount_id', $item->customer_discount_id) == $discount->id)>{{ $discount->name }}</option>
-                        @endforeach
-                    </select>
+                    @include('pharmacy.masters.partials.master-combobox-cell', [
+                        'fieldName' => 'customer_discount_id',
+                        'options' => $discounts,
+                        'selectedId' => old('customer_discount_id', $item->customer_discount_id),
+                        'createRoute' => route('masters.customer-discounts.quick-store'),
+                        'editRoute' => route('masters.customer-discounts.quick-update', ['customer_discount' => '__ID__']),
+                        'ariaLabel' => 'Price Category',
+                    ])
                 </div>
             </div>
 
@@ -88,36 +90,48 @@
                             @foreach($lines as $i => $line)
                                 <tr>
                                     <td>
-                                        <select name="lines[{{ $i }}][company_id]" class="odoo-input" data-create-url="{{ route('masters.companies.quick-store') }}">
-                                            <option value="">—</option>
-                                            @foreach($companies as $company)
-                                                <option value="{{ $company->id }}" @selected(($line['company_id'] ?? null) == $company->id)>{{ $company->name }}</option>
-                                            @endforeach
-                                        </select>
+                                        @include('pharmacy.masters.partials.master-combobox-cell', [
+                                            'fieldName' => "lines[{$i}][company_id]",
+                                            'options' => $companies,
+                                            'selectedId' => $line['company_id'] ?? null,
+                                            'optionsType' => 'companies',
+                                            'createRoute' => route('masters.companies.quick-store'),
+                                            'editRoute' => route('masters.companies.quick-update', ['company' => '__ID__']),
+                                            'ariaLabel' => 'Company',
+                                        ])
                                     </td>
                                     <td>
-                                        <select name="lines[{{ $i }}][group_id]" class="odoo-input" data-create-url="{{ route('masters.groups.quick-store') }}">
-                                            <option value="">—</option>
-                                            @foreach($groups as $group)
-                                                <option value="{{ $group->id }}" @selected(($line['group_id'] ?? null) == $group->id)>{{ $group->name }}</option>
-                                            @endforeach
-                                        </select>
+                                        @include('pharmacy.masters.partials.master-combobox-cell', [
+                                            'fieldName' => "lines[{$i}][group_id]",
+                                            'options' => $groups,
+                                            'selectedId' => $line['group_id'] ?? null,
+                                            'optionsType' => 'groups',
+                                            'createRoute' => route('masters.groups.quick-store'),
+                                            'editRoute' => route('masters.groups.quick-update', ['group' => '__ID__']),
+                                            'ariaLabel' => 'Group',
+                                        ])
                                     </td>
                                     <td>
-                                        <select name="lines[{{ $i }}][potency_id]" class="odoo-input" data-create-url="{{ route('masters.potencies.quick-store') }}">
-                                            <option value="">—</option>
-                                            @foreach($potencies as $potency)
-                                                <option value="{{ $potency->id }}" @selected(($line['potency_id'] ?? null) == $potency->id)>{{ $potency->name }}</option>
-                                            @endforeach
-                                        </select>
+                                        @include('pharmacy.masters.partials.master-combobox-cell', [
+                                            'fieldName' => "lines[{$i}][potency_id]",
+                                            'options' => $potencies,
+                                            'selectedId' => $line['potency_id'] ?? null,
+                                            'optionsType' => 'potencies',
+                                            'createRoute' => route('masters.potencies.quick-store'),
+                                            'editRoute' => route('masters.potencies.quick-update', ['potency' => '__ID__']),
+                                            'ariaLabel' => 'Potency',
+                                        ])
                                     </td>
                                     <td>
-                                        <select name="lines[{{ $i }}][packing_id]" class="odoo-input" data-create-url="{{ route('masters.packings.quick-store') }}">
-                                            <option value="">—</option>
-                                            @foreach($packings as $packing)
-                                                <option value="{{ $packing->id }}" @selected(($line['packing_id'] ?? null) == $packing->id)>{{ $packing->name }}</option>
-                                            @endforeach
-                                        </select>
+                                        @include('pharmacy.masters.partials.master-combobox-cell', [
+                                            'fieldName' => "lines[{$i}][packing_id]",
+                                            'options' => $packings,
+                                            'selectedId' => $line['packing_id'] ?? null,
+                                            'optionsType' => 'packings',
+                                            'createRoute' => route('masters.packings.quick-store'),
+                                            'editRoute' => route('masters.packings.quick-update', ['packing' => '__ID__']),
+                                            'ariaLabel' => 'Packing',
+                                        ])
                                     </td>
                                     <td>
                                         <input class="odoo-input num" type="number" step="0.01" min="0" max="100"
@@ -147,36 +161,48 @@
 <template id="cgd-line-row-tpl">
     <tr>
         <td>
-            <select name="lines[__I__][company_id]" class="odoo-input" data-create-url="{{ route('masters.companies.quick-store') }}">
-                <option value="">—</option>
-                @foreach($companies as $company)
-                    <option value="{{ $company->id }}">{{ $company->name }}</option>
-                @endforeach
-            </select>
+            @include('pharmacy.masters.partials.master-combobox-cell', [
+                'fieldName' => 'lines[__I__][company_id]',
+                'options' => $companies,
+                'selectedId' => null,
+                'optionsType' => 'companies',
+                'createRoute' => route('masters.companies.quick-store'),
+                'editRoute' => route('masters.companies.quick-update', ['company' => '__ID__']),
+                'ariaLabel' => 'Company',
+            ])
         </td>
         <td>
-            <select name="lines[__I__][group_id]" class="odoo-input" data-create-url="{{ route('masters.groups.quick-store') }}">
-                <option value="">—</option>
-                @foreach($groups as $group)
-                    <option value="{{ $group->id }}">{{ $group->name }}</option>
-                @endforeach
-            </select>
+            @include('pharmacy.masters.partials.master-combobox-cell', [
+                'fieldName' => 'lines[__I__][group_id]',
+                'options' => $groups,
+                'selectedId' => null,
+                'optionsType' => 'groups',
+                'createRoute' => route('masters.groups.quick-store'),
+                'editRoute' => route('masters.groups.quick-update', ['group' => '__ID__']),
+                'ariaLabel' => 'Group',
+            ])
         </td>
         <td>
-            <select name="lines[__I__][potency_id]" class="odoo-input" data-create-url="{{ route('masters.potencies.quick-store') }}">
-                <option value="">—</option>
-                @foreach($potencies as $potency)
-                    <option value="{{ $potency->id }}">{{ $potency->name }}</option>
-                @endforeach
-            </select>
+            @include('pharmacy.masters.partials.master-combobox-cell', [
+                'fieldName' => 'lines[__I__][potency_id]',
+                'options' => $potencies,
+                'selectedId' => null,
+                'optionsType' => 'potencies',
+                'createRoute' => route('masters.potencies.quick-store'),
+                'editRoute' => route('masters.potencies.quick-update', ['potency' => '__ID__']),
+                'ariaLabel' => 'Potency',
+            ])
         </td>
         <td>
-            <select name="lines[__I__][packing_id]" class="odoo-input" data-create-url="{{ route('masters.packings.quick-store') }}">
-                <option value="">—</option>
-                @foreach($packings as $packing)
-                    <option value="{{ $packing->id }}">{{ $packing->name }}</option>
-                @endforeach
-            </select>
+            @include('pharmacy.masters.partials.master-combobox-cell', [
+                'fieldName' => 'lines[__I__][packing_id]',
+                'options' => $packings,
+                'selectedId' => null,
+                'optionsType' => 'packings',
+                'createRoute' => route('masters.packings.quick-store'),
+                'editRoute' => route('masters.packings.quick-update', ['packing' => '__ID__']),
+                'ariaLabel' => 'Packing',
+            ])
         </td>
         <td><input class="odoo-input num" type="number" step="0.01" min="0" max="100" name="lines[__I__][discount_percent]" value=""></td>
         <td class="col-actions"><button type="button" class="odoo-row-delete js-remove-row" title="Remove"><i class="fa fa-trash"></i></button></td>
@@ -185,6 +211,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}?v={{ @filemtime(public_path('js/pharmacy/invoice-master-combobox.js')) ?: time() }}"></script>
 <script>
 (function () {
     function bindRemove(root) {
@@ -196,7 +223,13 @@
             };
         });
     }
+    function bindMasterComboboxes(root) {
+        if (window.PharmacyInvoiceMasterCombobox && typeof window.PharmacyInvoiceMasterCombobox.bindAll === 'function') {
+            window.PharmacyInvoiceMasterCombobox.bindAll(root || document);
+        }
+    }
     bindRemove(document);
+    bindMasterComboboxes(document);
 
     var addBtn = document.getElementById('add-cgd-line');
     if (addBtn) {
@@ -206,6 +239,7 @@
             var html = tpl.replace(/__I__/g, String(tbody.rows.length));
             tbody.insertAdjacentHTML('beforeend', html);
             bindRemove(tbody);
+            bindMasterComboboxes(tbody);
         });
     }
 

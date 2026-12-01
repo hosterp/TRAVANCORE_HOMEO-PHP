@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Master;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Master\Concerns\NamesSortedPager;
 use App\Models\CustomerDiscount;
+use App\Support\PharmacyMasterOptions;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -32,6 +34,76 @@ class CustomerDiscountController extends Controller
         return view('pharmacy.masters.customer-discounts.index', [
             'items' => $items,
             'q' => $q,
+        ]);
+    }
+
+    public function quickStore(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255', 'unique:customer_discounts,name'],
+        ]);
+
+        $item = CustomerDiscount::create([
+            'name' => trim($data['name']),
+            'discount_type' => 'percentage',
+            'value' => 0,
+        ]);
+
+        PharmacyMasterOptions::forgetAll();
+
+        return response()->json([
+            'id' => $item->getKey(),
+            'name' => $item->name,
+        ], 201);
+    }
+
+    public function quickUpdate(Request $request, CustomerDiscount $customer_discount): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255', Rule::unique('customer_discounts', 'name')->ignore($customer_discount->id)],
+        ]);
+
+        $customer_discount->update(['name' => trim($data['name'])]);
+        PharmacyMasterOptions::forgetAll();
+
+        return response()->json([
+            'id' => $customer_discount->getKey(),
+            'name' => $customer_discount->name,
+        ]);
+    }
+
+    public function quickStore(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255', 'unique:customer_discounts,name'],
+        ]);
+
+        $item = CustomerDiscount::create([
+            'name' => trim($data['name']),
+            'discount_type' => 'percentage',
+            'value' => 0,
+        ]);
+
+        PharmacyMasterOptions::forgetAll();
+
+        return response()->json([
+            'id' => $item->getKey(),
+            'name' => $item->name,
+        ], 201);
+    }
+
+    public function quickUpdate(Request $request, CustomerDiscount $customer_discount): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255', Rule::unique('customer_discounts', 'name')->ignore($customer_discount->id)],
+        ]);
+
+        $customer_discount->update(['name' => trim($data['name'])]);
+        PharmacyMasterOptions::forgetAll();
+
+        return response()->json([
+            'id' => $customer_discount->getKey(),
+            'name' => $customer_discount->name,
         ]);
     }
 
