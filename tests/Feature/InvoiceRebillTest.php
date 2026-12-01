@@ -164,6 +164,82 @@ class InvoiceRebillTest extends TestCase
         $print->assertSee((string) $invoice->invoice_number, false);
     }
 
+    public function test_discarding_a_rebilled_invoice_restores_the_paid_bill(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Rebill Discard Customer '.uniqid(),
+        ]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Rebill Discard Medicine '.uniqid(),
+            'can_be_sold' => true,
+        ]);
+        $invoice = $this->paidInvoice([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'RRD'.uniqid(),
+            'verified_by' => $user->id,
+            'staff_verified_at' => now(),
+        ]);
+        CustomerInvoiceLine::query()->create([
+            'customer_invoice_id' => $invoice->id,
+            'medicine_id' => $medicine->id,
+            'batch' => 'RD1',
+            'qty' => 2,
+            'mrp' => 60,
+            'unit_p' => 60,
+            'unit_tp' => 60,
+            'tax_percent' => 0,
+            'tax_amt' => 0,
+            'total' => 120,
+            'discount_percent' => 0,
+        ]);
+
+        $this->post(route('customer-invoices.rebill', $invoice))->assertRedirect();
+        $this->assertSame('draft', $invoice->fresh()->state);
+        $this->assertNotNull($invoice->fresh()->rebill_snapshot);
+
+        $this->post(route('customer-invoices.discard', $invoice), [
+            'redirect_to' => route('customer-invoices.index'),
+        ])
+            ->assertRedirect(route('customer-invoices.index'))
+            ->assertSessionHas('status');
+
+        $restored = $invoice->fresh();
+        $this->assertNotNull($restored, 'Discarding a rebill must keep the bill.');
+        $this->assertSame('posted', $restored->state);
+        $this->assertSame('paid', $restored->status);
+        $this->assertSame('paid', $restored->payment_state);
+        $this->assertSame(0.0, (float) $restored->balance);
+        $this->assertSame($user->id, (int) $restored->verified_by);
+        $this->assertNull($restored->rebill_snapshot);
+        $this->assertSame(1, $restored->lines()->count());
+    }
+
+    public function test_discarding_a_plain_draft_invoice_still_deletes_it(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+            'payment_state' => 'not_paid',
+            'total' => 50,
+            'balance' => 50,
+        ]);
+
+        $this->post(route('customer-invoices.discard', $invoice), [
+            'redirect_to' => route('customer-invoices.index'),
+        ])->assertRedirect(route('customer-invoices.index'));
+
+        $this->assertNull($invoice->fresh());
+    }
+
     public function test_rebill_button_shows_only_for_paid_sales_invoice(): void
     {
         $user = $this->staffUser();

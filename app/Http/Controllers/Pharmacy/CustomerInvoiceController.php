@@ -493,10 +493,16 @@ class CustomerInvoiceController extends Controller
         $fallback = $this->indexRouteForInvoice($customerInvoice);
 
         $deleted = false;
+        $restored = false;
         $customerId = $customerInvoice->pharmacy_customer_id
             ? (int) $customerInvoice->pharmacy_customer_id
             : null;
         if ($this->isDiscardableDraft($customerInvoice)) {
+            // Rebill turns a paid bill into a draft of the same row: discard must put the
+            // paid bill back, not throw it away.
+            $restored = $this->service->restoreRebilledDraft($customerInvoice);
+        }
+        if (! $restored && $this->isDiscardableDraft($customerInvoice)) {
             $deleted = DB::transaction(function () use ($customerInvoice): bool {
                 // Give reserved qty back before the draft row disappears.
                 $this->service->releaseStockAllocations(
@@ -515,12 +521,17 @@ class CustomerInvoiceController extends Controller
         if ($request->expectsJson()) {
             return response()->json([
                 'deleted' => $deleted,
+                'restored' => $restored,
                 'redirect' => $redirectTo,
             ]);
         }
 
         return redirect($redirectTo ?: route($fallback))
-            ->with('status', $deleted ? 'Draft discarded.' : 'Changes discarded.');
+            ->with('status', match (true) {
+                $restored => 'Rebill discarded. Bill restored to its previous paid state.',
+                $deleted => 'Draft discarded.',
+                default => 'Changes discarded.',
+            });
     }
 
     /**

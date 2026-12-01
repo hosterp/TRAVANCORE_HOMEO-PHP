@@ -481,6 +481,7 @@ class CustomerInvoice extends Model
         'packing_is_open' => 'boolean',
         'quotation_is_open' => 'boolean',
         'expiry_medicine' => 'boolean',
+        'rebill_snapshot' => 'array',
     ];
 
     public function customer(): BelongsTo

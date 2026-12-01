@@ -555,6 +555,16 @@ class CustomerInvoiceService
         return DB::transaction(function () use ($invoice) {
             $customerId = $invoice->pharmacy_customer_id;
 
+            // Remember the paid bill so Discard can restore it instead of deleting the row.
+            $invoice->rebill_snapshot = [
+                'state' => $invoice->state,
+                'status' => $invoice->status,
+                'payment_state' => $invoice->payment_state,
+                'balance' => (float) $invoice->balance,
+                'verified_by' => $invoice->verified_by,
+                'staff_verified_at' => optional($invoice->staff_verified_at)->toDateTimeString(),
+            ];
+
             $invoice->state = 'draft';
             $invoice->status = 'draft';
             $invoice->payment_state = 'not_paid';
@@ -570,6 +580,36 @@ class CustomerInvoiceService
             }
 
             return $invoice->fresh('lines') ?? $invoice;
+        });
+    }
+
+    /**
+     * Discard for a rebilled bill: put the paid state back instead of deleting the row.
+     * Returns false when the invoice was not reopened by a Rebill.
+     */
+    public function restoreRebilledDraft(CustomerInvoice $invoice): bool
+    {
+        $snapshot = $invoice->rebill_snapshot;
+        if (! is_array($snapshot) || empty($snapshot['state'])) {
+            return false;
+        }
+
+        return DB::transaction(function () use ($invoice, $snapshot): bool {
+            $invoice->state = (string) $snapshot['state'];
+            $invoice->status = (string) ($snapshot['status'] ?? $snapshot['state']);
+            $invoice->payment_state = $snapshot['payment_state'] ?? null;
+            $invoice->balance = (float) ($snapshot['balance'] ?? 0);
+            $invoice->verified_by = $snapshot['verified_by'] ?? null;
+            $invoice->staff_verified_at = $snapshot['staff_verified_at'] ?? null;
+            $invoice->rebill_snapshot = null;
+            $invoice->save();
+
+            if ($invoice->pharmacy_customer_id) {
+                $customer = PharmacyCustomer::query()->lockForUpdate()->find($invoice->pharmacy_customer_id);
+                $customer?->syncCreditCountersFromInvoices();
+            }
+
+            return true;
         });
     }
 
@@ -730,6 +770,8 @@ class CustomerInvoiceService
                 $invoice->verified_by = $user->id;
                 $invoice->staff_verified_at = $invoice->staff_verified_at ?? now();
             }
+            // The payment replaces the rebill snapshot: the paid state is current again.
+            $invoice->rebill_snapshot = null;
             $invoice->save();
 
             if ($wasCreditOutstanding && $invoice->pharmacy_customer_id) {
@@ -792,6 +834,7 @@ class CustomerInvoiceService
             if ($user) {
                 $invoice->verified_by = $user->id;
             }
+            $invoice->rebill_snapshot = null;
             $invoice->save();
 
             if ($invoice->payment_mode === 'credit' && $invoice->pharmacy_customer_id) {

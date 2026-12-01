@@ -9462,6 +9462,7 @@
     }
     var discardUrl = @json(route('customer-invoices.discard', $invoice));
     var indexUrl = @json(route($prefix.'.index'));
+    var isRebilledDraft = @json((bool) $invoice->rebill_snapshot);
     var busy = false;
 
     btn.addEventListener('click', function (e) {
@@ -9470,7 +9471,9 @@
         if (busy || btn.disabled) {
             return;
         }
-        if (!window.confirm('Discard this draft invoice? It will be deleted and its stock released.')) {
+        if (!window.confirm(isRebilledDraft
+            ? 'Discard this rebill? The bill will go back to its previous paid state.'
+            : 'Discard this draft invoice? It will be deleted and its stock released.')) {
             return;
         }
         var form = document.getElementById('invoice-form');
