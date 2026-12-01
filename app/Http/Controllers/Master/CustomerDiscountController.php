@@ -72,41 +72,6 @@ class CustomerDiscountController extends Controller
         ]);
     }
 
-    public function quickStore(Request $request): JsonResponse
-    {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:customer_discounts,name'],
-        ]);
-
-        $item = CustomerDiscount::create([
-            'name' => trim($data['name']),
-            'discount_type' => 'percentage',
-            'value' => 0,
-        ]);
-
-        PharmacyMasterOptions::forgetAll();
-
-        return response()->json([
-            'id' => $item->getKey(),
-            'name' => $item->name,
-        ], 201);
-    }
-
-    public function quickUpdate(Request $request, CustomerDiscount $customer_discount): JsonResponse
-    {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('customer_discounts', 'name')->ignore($customer_discount->id)],
-        ]);
-
-        $customer_discount->update(['name' => trim($data['name'])]);
-        PharmacyMasterOptions::forgetAll();
-
-        return response()->json([
-            'id' => $customer_discount->getKey(),
-            'name' => $customer_discount->name,
-        ]);
-    }
-
     public function create(): View
     {
         return view('pharmacy.masters.customer-discounts.form', [
