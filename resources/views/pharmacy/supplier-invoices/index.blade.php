@@ -261,16 +261,6 @@
     $q = $q ?? '';
     $dateFrom = $dateFrom ?? '';
     $dateTo = $dateTo ?? '';
-    $fmtDate = static function ($value): string {
-        if (! $value) {
-            return '';
-        }
-        try {
-            return \Illuminate\Support\Carbon::parse($value)->format('d/m/Y');
-        } catch (\Throwable) {
-            return (string) $value;
-        }
-    };
     $hasSearchFilters = $q !== '' || $dateFrom !== '' || $dateTo !== '';
     $windowViews = $windowViews ?? [
         'all' => 'All Bills',
@@ -366,12 +356,9 @@
                 <label for="si-date-from">Date From</label>
                 <input
                     id="si-date-from"
-                    class="rpt-date-input"
-                    type="text"
+                    type="date"
                     name="date_from"
-                    value="{{ $fmtDate($dateFrom) }}"
-                    placeholder="DD/MM/YYYY"
-                    autocomplete="off"
+                    value="{{ $dateFrom }}"
                     title="Date from"
                 >
             </div>
@@ -379,12 +366,9 @@
                 <label for="si-date-to">Date To</label>
                 <input
                     id="si-date-to"
-                    class="rpt-date-input"
-                    type="text"
+                    type="date"
                     name="date_to"
-                    value="{{ $fmtDate($dateTo) }}"
-                    placeholder="DD/MM/YYYY"
-                    autocomplete="off"
+                    value="{{ $dateTo }}"
                     title="Date to"
                 >
             </div>
@@ -450,8 +434,6 @@
         @endif
     </div>
 </div>
-@include('pharmacy.reports.partials.report-datalist-sync')
-
 @endsection
 
 @push('scripts')

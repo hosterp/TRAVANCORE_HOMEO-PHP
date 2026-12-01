@@ -117,17 +117,6 @@ class SupplierInvoiceController extends Controller
             return null;
         }
 
-        foreach (['Y-m-d', 'd/m/Y', 'd-m-Y', 'd.m.Y', 'd/m/y', 'd-m-y'] as $format) {
-            try {
-                $parsed = Carbon::createFromFormat($format, $raw);
-                if ($parsed !== false) {
-                    return $parsed->toDateString();
-                }
-            } catch (\Throwable) {
-                // try next format
-            }
-        }
-
         if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw) === 1) {
             return $raw;
         }

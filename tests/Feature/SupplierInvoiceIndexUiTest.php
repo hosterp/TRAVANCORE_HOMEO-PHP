@@ -38,7 +38,7 @@ class SupplierInvoiceIndexUiTest extends TestCase
         $response->assertSee('name="q"', false);
         $response->assertSee('name="date_from"', false);
         $response->assertSee('name="date_to"', false);
-        $response->assertSee('type="text"', false);
+        $response->assertSee('type="date"', false);
         $response->assertSee('Date From');
         $response->assertSee('Date To');
         $response->assertSee('Search supplier or invoice number', false);
@@ -110,8 +110,8 @@ class SupplierInvoiceIndexUiTest extends TestCase
         $byDateRange->assertOk();
         $byDateRange->assertSee($alphaNo);
         $byDateRange->assertDontSee($betaNo);
-        $byDateRange->assertSee('value="01/01/2026"', false);
-        $byDateRange->assertSee('value="31/01/2026"', false);
+        $byDateRange->assertSee('value="2026-01-01"', false);
+        $byDateRange->assertSee('value="2026-01-31"', false);
         $byDateRange->assertSee('>Clear</a>', false);
     }
 
