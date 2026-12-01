@@ -355,20 +355,11 @@
 @push('scripts')
 <script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}?v={{ @filemtime(public_path('js/pharmacy/invoice-master-combobox.js')) ?: time() }}"></script>
 <script>
-(function bindBillDetailsComboboxes() {
+document.addEventListener('DOMContentLoaded', function () {
     var form = document.getElementById('si-bill-details-form');
-    if (!form) {
-        return;
-    }
-    if (window.PharmacyInvoiceMasterCombobox) {
+    if (form && window.PharmacyInvoiceMasterCombobox) {
         window.PharmacyInvoiceMasterCombobox.bindAll(form);
-        return;
     }
-    window.addEventListener('load', function () {
-        if (window.PharmacyInvoiceMasterCombobox) {
-            window.PharmacyInvoiceMasterCombobox.bindAll(form);
-        }
-    });
-})();
+});
 </script>
 @endpush
