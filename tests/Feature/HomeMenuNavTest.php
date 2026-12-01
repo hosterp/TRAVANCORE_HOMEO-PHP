@@ -84,9 +84,11 @@ class HomeMenuNavTest extends TestCase
         $home->assertSee("querySelectorAll('.pharmacy-nav a[href]')", false);
         $home->assertSee("setAttribute('target', '_blank')", false);
         $home->assertSee("setAttribute('rel', 'noopener noreferrer')", false);
-        $home->assertSee('window.location.assign(customerInvoiceCreateUrl)', false);
-        $home->assertSee('window.location.assign(packingSlipCreateUrl)', false);
-        $home->assertSee('window.location.assign(holdingInvoiceCreateUrl)', false);
+        // F2 / F5 / F6 open a new bill in its own tab from any page.
+        $home->assertSee('openBillInNewTab(customerInvoiceCreateUrl)', false);
+        $home->assertSee('openBillInNewTab(packingSlipCreateUrl)', false);
+        $home->assertSee('openBillInNewTab(holdingInvoiceCreateUrl)', false);
+        $home->assertSee("window.open(url, '_blank', 'noopener')", false);
         $home->assertSee('beforeunload', false);
         $home->assertSee('formIsDirty', false);
         $home->assertSee('pharmacyMarkFormDirty', false);

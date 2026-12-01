@@ -415,29 +415,39 @@
         openClickableRow(row);
     });
 
+    function openBillInNewTab(url) {
+        if (!url) {
+            return;
+        }
+        var opened = window.open(url, '_blank', 'noopener');
+        if (opened) {
+            opened.opener = null;
+        }
+    }
+
     document.addEventListener('keydown', function (e) {
         if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
             return;
         }
 
+        // F2 / F5 / F6 open a new bill in a separate tab from any page, so the page the
+        // operator is on stays untouched (and no leave prompt is needed).
         if (e.key === 'F2') {
-            // F2 opens a new Customer Invoice in a new tab.
             e.preventDefault();
-            window.open(customerInvoiceCreateUrl, '_blank', 'noopener');
+            openBillInNewTab(customerInvoiceCreateUrl);
             return;
         }
 
         if (e.key === 'F5') {
-            // F5 opens a new Packing Slip in a new tab (overrides browser refresh).
+            // Overrides the browser refresh.
             e.preventDefault();
-            window.open(packingSlipCreateUrl, '_blank', 'noopener');
+            openBillInNewTab(packingSlipCreateUrl);
             return;
         }
 
         if (e.key === 'F6') {
-            // F6 opens a new Holding Invoice in a new tab.
             e.preventDefault();
-            window.open(holdingInvoiceCreateUrl, '_blank', 'noopener');
+            openBillInNewTab(holdingInvoiceCreateUrl);
         }
     });
 })();
