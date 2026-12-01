@@ -177,7 +177,6 @@
                                 id="bd-supplier-search"
                                 class="js-master-combobox-search odoo-field-input"
                                 value="{{ old('supplier_name', $invoice->supplier?->name ?? '') }}"
-                                placeholder="Search Supplier..."
                                 autocomplete="off"
                                 aria-autocomplete="list"
                                 aria-expanded="false"
