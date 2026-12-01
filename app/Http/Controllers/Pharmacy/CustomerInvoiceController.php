@@ -41,6 +41,7 @@ class CustomerInvoiceController extends Controller
         $search = trim((string) request()->string('q'));
         // Dashboard Payment History includes B2B tax invoices with cash/credit bills.
         $includeB2b = request()->boolean('include_b2b');
+        $statusFilter = strtolower(trim((string) request()->string('status')));
 
         $query = CustomerInvoice::with(['customer', 'billedByUser'])
             // Include bills moved to holding so the tree can show held status.
@@ -61,7 +62,38 @@ class CustomerInvoiceController extends Controller
                 });
         }
 
+        // Status pills filter by the same buckets shown in the list.
+        $paidCondition = "(COALESCE(payment_state, '') = 'paid' OR (state IN ('posted', 'paid') AND ABS(COALESCE(balance, 0)) <= 0.009))";
+
         $invoices = $query
+            ->when(in_array($statusFilter, ['unpaid', 'paid', 'credit_unpaid', 'credit_paid', 'cancelled'], true), function ($query) use ($statusFilter, $paidCondition) {
+                match ($statusFilter) {
+                    'cancelled' => $query->where('state', 'cancelled'),
+                    'paid' => $query->where('state', '!=', 'cancelled')
+                        ->where(function ($inner) {
+                            $inner->where('payment_mode', '!=', 'credit')->orWhereNull('payment_mode');
+                        })
+                        ->whereIn('state', ['posted', 'paid'])
+                        ->whereRaw($paidCondition),
+                    'unpaid' => $query->where('state', '!=', 'cancelled')
+                        ->where('state', '!=', 'moved_to_holding')
+                        ->where(function ($inner) use ($paidCondition) {
+                            $inner->where(function ($nonCredit) use ($paidCondition) {
+                                $nonCredit->where(function ($mode) {
+                                    $mode->where('payment_mode', '!=', 'credit')->orWhereNull('payment_mode');
+                                })->whereRaw('NOT '.$paidCondition);
+                            })->orWhere(function ($creditDraft) {
+                                $creditDraft->where('payment_mode', 'credit')->where('state', 'draft');
+                            });
+                        }),
+                    'credit_paid' => $query->where('payment_mode', 'credit')
+                        ->whereIn('state', ['posted', 'paid'])
+                        ->whereRaw($paidCondition),
+                    'credit_unpaid' => $query->where('payment_mode', 'credit')
+                        ->whereNotIn('state', ['draft', 'cancelled'])
+                        ->whereRaw('NOT '.$paidCondition),
+                };
+            })
             ->when($search !== '', function ($query) use ($search) {
                 $like = '%'.$search.'%';
                 $query->where(function ($q) use ($like) {
@@ -83,6 +115,7 @@ class CustomerInvoiceController extends Controller
             'showBackToHome' => true,
             'searchTerm' => $search,
             'includeB2b' => $includeB2b,
+            'statusFilter' => $statusFilter,
         ]);
     }
 

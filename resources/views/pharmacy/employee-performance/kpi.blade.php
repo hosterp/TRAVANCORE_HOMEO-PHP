@@ -12,7 +12,7 @@
                 <span>Employee Performance KPIs</span>
             </p>
             <h1 class="list-page-title">Employee Performance Graph</h1>
-            <p class="list-page-subtitle">Today’s posted invoices · {{ \Illuminate\Support\Carbon::parse($reportDate)->format('d M Y') }}</p>
+            <p class="list-page-subtitle">All invoices dated today · {{ \Illuminate\Support\Carbon::parse($reportDate)->format('d M Y') }}</p>
         </div>
         <div class="list-page-header-actions" style="display:flex;gap:0.5rem;align-items:center;">
             <a class="btn-primary" href="{{ route('employee-performance.index') }}">Employee Performance</a>

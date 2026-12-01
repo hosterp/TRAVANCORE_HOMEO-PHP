@@ -64,9 +64,32 @@
         <span class="odoo-legend-label">Color &amp; Status Reference:</span>
         @if ($isPackingList)
             <span class="odoo-legend-item"><span class="dot dot-green"></span> Paid</span>
-            <span class="odoo-legend-item"><span class="dot dot-orange"></span> Draft / Open</span>
+            <span class="odoo-legend-item"><span class="dot dot-orange"></span> Draft / Unpaid Bill</span>
             <span class="odoo-legend-item"><span class="dot dot-red"></span> Cancelled</span>
             <span class="odoo-legend-item"><span class="dot dot-blue"></span> Moved to Hold</span>
+        @elseif (! $useStatusTree)
+            @php
+                $activeStatus = $statusFilter ?? '';
+                $statusLinks = [
+                    'unpaid' => ['Unpaid Bill', 'dot-orange', ''],
+                    'paid' => ['Walk-in / Cash', 'dot-blue', 'legend-text-blue'],
+                    'credit_unpaid' => ['Credit Unpaid', 'dot-red', 'legend-text-red'],
+                    'credit_paid' => ['Credit Paid', 'dot-green', 'legend-text-green'],
+                ];
+            @endphp
+            @foreach ($statusLinks as $statusKey => [$statusLabelText, $dotClass, $textClass])
+                <a
+                    class="odoo-legend-item {{ $activeStatus === $statusKey ? 'is-active' : '' }}"
+                    href="{{ route('customer-invoices.index', array_merge(request()->except(['page', 'status']), ['status' => $statusKey])) }}"
+                    title="Show only {{ $statusLabelText }} bills"
+                >
+                    <span class="dot {{ $dotClass }}"></span> <span class="legend-text {{ $textClass }}">{{ $statusLabelText }}</span>
+                </a>
+            @endforeach
+            <a class="odoo-legend-item {{ $activeStatus === 'cancelled' ? 'is-active' : '' }}" href="{{ route('customer-invoices.index', array_merge(request()->except(['page', 'status']), ['status' => 'cancelled'])) }}"><span class="dot dot-sky"></span> <span class="legend-text legend-text-sky">Cancelled</span></a>
+            @if ($activeStatus !== '')
+                <a class="odoo-legend-item is-clear" href="{{ route('customer-invoices.index', request()->except(['page', 'status'])) }}"><i class="fa fa-times" aria-hidden="true"></i> Clear</a>
+            @endif
         @else
             <span class="odoo-legend-item"><span class="dot dot-green"></span> Paid / Posted</span>
             <span class="odoo-legend-item"><span class="dot dot-orange"></span> Draft / Open</span>
@@ -110,6 +133,7 @@
                             : $showRoute;
                         $editRoute = str_replace('.show', '.edit', $rowShowRoute);
                         $invoiceState = strtolower((string) ($inv->state ?? 'draft'));
+                        $isStandardInvoiceList = false;
                         $openRoute = $invoiceState !== 'cancelled' && \Illuminate\Support\Facades\Route::has($editRoute)
                             ? route($editRoute, $inv)
                             : route($rowShowRoute, $inv);
@@ -151,9 +175,11 @@
                                 default => strtolower((string) ($inv->payment_state ?? '')) === 'paid' ? 'paid' : 'open',
                             };
                         } else {
+                            // Standard invoice list keeps its original state wording (draft, posted, paid, open).
                             $listState = strtolower((string) ($inv->payment_state ?? '')) === 'paid'
                                 ? 'paid'
                                 : $invoiceState;
+                            $isStandardInvoiceList = true;
                         }
 
                         $listStateLabel = match ($listState) {
@@ -278,14 +304,24 @@
     outline: 2px solid #c4b5fd;
     outline-offset: -2px;
 }
+.invoice-status-reference .dot-sky { background: #0ea5e9; }
+.invoice-status-reference .legend-text-blue { color: #0d6efd; }
+.invoice-status-reference .legend-text-red { color: #dc3545; }
+.invoice-status-reference .legend-text-green { color: #198754; }
+.invoice-status-reference .legend-text-sky { color: #0ea5e9; }
+.invoice-status-reference .legend-text { font-weight: 600; }
 .ci-row-paid { background: #ecfdf5; }
 .ci-row-cancelled { background: #fef2f2; }
+.ci-row-cancelled .badge-cancelled { background: #e0f2fe; color: #0369a1; }
 .ci-row-posted { background: #f0fdf4; }
 .ci-row-moved { background: #eef2ff; }
 .ci-row-moved-to-holding { background: #e0e7ff; }
 .ci-row-open,
 .ci-row-holding,
 .ci-row-draft { background: #fffbeb; }
+.invoice-status-reference a.odoo-legend-item { text-decoration: none; cursor: pointer; border-radius: 999px; padding: 0.1rem 0.5rem; }
+.invoice-status-reference a.odoo-legend-item:hover { background: #f1f5f9; }
+.invoice-status-reference a.odoo-legend-item.is-active { background: #e8f5e9; box-shadow: inset 0 0 0 1px #1a8a34; font-weight: 700; }
 </style>
 @endpush
 

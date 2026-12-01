@@ -558,11 +558,13 @@ class FlutterApiService
         $today = now()->toDateString();
 
         $query = CustomerInvoice::query()
-            ->with(['customer:id,name', 'responsiblePerson:id,name'])
+            ->with(['customer:id,name', 'responsiblePerson:id,name', 'billedByUser:id,name'])
             ->where('is_holding_invoice', false)
             ->where('is_packing_invoice', false)
             ->where('is_quotation_invoice', false)
-            ->where('state', 'posted')
+            ->where('is_credit_note', false)
+            ->where('is_debit_note', false)
+            ->where('state', '!=', 'cancelled')
             ->whereDate('invoice_date', $today);
 
         if ($search = trim((string) ($filters['search'] ?? ''))) {
@@ -580,19 +582,23 @@ class FlutterApiService
         $offset = max((int) ($filters['offset'] ?? 0), 0);
 
         $invoices = (clone $query)->orderByDesc('id')->offset($offset)->limit($limit)->get();
-        $workers = $invoices->groupBy(fn (CustomerInvoice $inv) => $inv->responsible_person_id ?: 0)
-            ->map(function ($group, $workerId) {
+        $workers = $invoices->groupBy(fn (CustomerInvoice $inv) => self::employeeGroupKey($inv))
+            ->map(function ($group, $workerKey) {
                 /** @var Collection<int, CustomerInvoice> $group */
                 $first = $group->first();
+                $responsibleId = (int) ($first?->responsible_person_id ?? 0);
+                $billedById = (int) ($first?->billed_by ?? 0);
 
                 return [
-                    'employee_id' => (int) $workerId,
-                    'worker_id' => (int) $workerId,
-                    'name' => $first?->responsiblePerson?->name ?: 'Unassigned',
+                    'employee_id' => $responsibleId,
+                    'worker_id' => $responsibleId,
+                    'user_id' => $billedById,
+                    'worker_key' => $workerKey,
+                    'name' => self::employeeGroupName($first),
                     'invoice_count' => $group->count(),
                     'total_amount' => round((float) $group->sum('total'), 2),
                 ];
-            })->values()->all();
+            })->sortByDesc('total_amount')->values()->all();
 
         $summary = [
             'card_name' => 'Employee Performance',
@@ -601,7 +607,7 @@ class FlutterApiService
             'kpi' => [
                 'invoice_count' => (clone $query)->count(),
                 'total_amount' => round((float) (clone $query)->sum('total'), 2),
-                'worker_count' => count($workers),
+                'worker_count' => collect($workers)->where('worker_key', '!=', '0')->count(),
             ],
         ];
 
@@ -618,7 +624,7 @@ class FlutterApiService
                 'id' => $inv->id,
                 'invoice_number' => $inv->invoice_number,
                 'customer_name' => $inv->customer?->name,
-                'responsible_person' => $inv->responsiblePerson?->name,
+                'responsible_person' => self::employeeGroupName($inv),
                 'total' => (float) $inv->total,
             ])->values()->all(),
             'count' => count($workers),
@@ -640,6 +646,34 @@ class FlutterApiService
     public function getEmployeePerformanceList(array $filters): array
     {
         return $this->getEmployeePerformance(array_merge($filters, ['section' => 'employees']));
+    }
+
+    /**
+     * Group today's invoices by the employee who worked on them: the responsible
+     * person when set, otherwise the user who billed the invoice.
+     */
+    private static function employeeGroupKey(CustomerInvoice $invoice): string
+    {
+        if ($invoice->responsible_person_id) {
+            return 'r'.$invoice->responsible_person_id;
+        }
+
+        if ($invoice->billed_by) {
+            return 'u'.$invoice->billed_by;
+        }
+
+        return '0';
+    }
+
+    private static function employeeGroupName(?CustomerInvoice $invoice): string
+    {
+        if (! $invoice) {
+            return 'Unassigned';
+        }
+
+        return $invoice->responsiblePerson?->name
+            ?: $invoice->billedByUser?->name
+            ?: 'Unassigned';
     }
 
     /**

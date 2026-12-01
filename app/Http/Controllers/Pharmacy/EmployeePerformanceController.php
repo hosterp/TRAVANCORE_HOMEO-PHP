@@ -48,39 +48,37 @@ class EmployeePerformanceController extends Controller
 
         $today = now()->toDateString();
 
-        $workMinutesByUser = CashCreditTimerLog::query()
+        $secondsByUser = CashCreditTimerLog::query()
             ->where('status', 'done')
             ->whereNotNull('worked_by_user_id')
-            ->selectRaw('worked_by_user_id, COALESCE(SUM(work_duration_seconds), 0) as total_seconds')
+            ->whereDate('ended_at', $today)
+            ->selectRaw('worked_by_user_id as user_id, COALESCE(SUM(work_duration_seconds), 0) as total_seconds')
             ->groupBy('worked_by_user_id')
-            ->pluck('total_seconds', 'worked_by_user_id');
+            ->pluck('total_seconds', 'user_id');
 
-        $todayByBilledUser = CustomerInvoice::query()
-            ->where('is_holding_invoice', false)
-            ->where('is_packing_invoice', false)
-            ->where('is_quotation_invoice', false)
-            ->where('state', 'posted')
-            ->whereDate('invoice_date', $today)
-            ->whereNotNull('billed_by')
-            ->selectRaw('billed_by, COUNT(*) as invoice_count, COALESCE(SUM(total), 0) as total_amount')
-            ->groupBy('billed_by')
-            ->get()
-            ->keyBy('billed_by');
+        $secondsByResponsible = CashCreditTimerLog::query()
+            ->join('customer_invoices', 'customer_invoices.id', '=', 'cash_credit_timer_logs.customer_invoice_id')
+            ->where('cash_credit_timer_logs.status', 'done')
+            ->whereDate('customer_invoices.invoice_date', $today)
+            ->selectRaw('customer_invoices.responsible_person_id as responsible_id, COALESCE(SUM(cash_credit_timer_logs.work_duration_seconds), 0) as total_seconds')
+            ->groupBy('customer_invoices.responsible_person_id')
+            ->pluck('total_seconds', 'responsible_id');
 
-        $workers = User::query()
-            ->orderBy('name')
-            ->orderBy('id')
-            ->get(['id', 'name', 'email']);
-
-        $chartRows = $workers->map(function (User $user) use ($workMinutesByUser, $todayByBilledUser) {
-            $todayRow = $todayByBilledUser->get($user->id);
+        $chartRows = $employees->map(function (array $employee) use ($secondsByUser, $secondsByResponsible) {
+            $workerKey = (string) $employee['worker_key'];
+            $workerId = (int) substr($workerKey, 1);
+            $seconds = match (true) {
+                str_starts_with($workerKey, 'r') => (int) ($secondsByResponsible[$workerId] ?? 0),
+                str_starts_with($workerKey, 'u') => (int) ($secondsByUser[$workerId] ?? 0),
+                default => 0,
+            };
 
             return [
-                'id' => $user->id,
-                'label' => $user->name ?: $user->email,
-                'work_minutes' => round(((int) ($workMinutesByUser[$user->id] ?? 0)) / 60, 2),
-                'total_amount' => round((float) ($todayRow->total_amount ?? 0), 2),
-                'invoice_count' => (int) ($todayRow->invoice_count ?? 0),
+                'id' => (int) $employee['employee_id'],
+                'label' => $employee['name'],
+                'work_minutes' => round($seconds / 60, 2),
+                'total_amount' => round((float) $employee['total_amount'], 2),
+                'invoice_count' => (int) $employee['invoice_count'],
             ];
         })->values();
 
