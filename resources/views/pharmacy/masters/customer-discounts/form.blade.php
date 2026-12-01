@@ -55,6 +55,42 @@
                     <input id="discount_name" class="odoo-input" type="text" name="name" value="{{ old('name', $item->name) }}" required autofocus>
                 </div>
                 <div class="odoo-form-group odoo-inline-field">
+                    <label class="odoo-field-label" for="discount_company">Company</label>
+                    <select id="discount_company" name="company_id" class="odoo-input">
+                        <option value="">—</option>
+                        @foreach(($companies ?? collect()) as $company)
+                            <option value="{{ $company->id }}" @selected(old('company_id', $item->company_id ?? null) == $company->id)>{{ $company->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="odoo-form-group odoo-inline-field">
+                    <label class="odoo-field-label" for="discount_group">Group</label>
+                    <select id="discount_group" name="group_id" class="odoo-input">
+                        <option value="">—</option>
+                        @foreach(($groups ?? collect()) as $group)
+                            <option value="{{ $group->id }}" @selected(old('group_id', $item->group_id ?? null) == $group->id)>{{ $group->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="odoo-form-group odoo-inline-field">
+                    <label class="odoo-field-label" for="discount_potency">Potency</label>
+                    <select id="discount_potency" name="potency_id" class="odoo-input">
+                        <option value="">—</option>
+                        @foreach(($potencies ?? collect()) as $potency)
+                            <option value="{{ $potency->id }}" @selected(old('potency_id', $item->potency_id ?? null) == $potency->id)>{{ $potency->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="odoo-form-group odoo-inline-field">
+                    <label class="odoo-field-label" for="discount_packing">Packing</label>
+                    <select id="discount_packing" name="packing_id" class="odoo-input">
+                        <option value="">—</option>
+                        @foreach(($packings ?? collect()) as $packing)
+                            <option value="{{ $packing->id }}" @selected(old('packing_id', $item->packing_id ?? null) == $packing->id)>{{ $packing->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="odoo-form-group odoo-inline-field">
                     <label class="odoo-field-label" for="discount_type">Discount Type</label>
                     <select id="discount_type" name="discount_type" class="odoo-input" required>
                         <option value="percentage" @selected(old('discount_type', $item->discount_type ?? 'percentage') === 'percentage')>Percentage</option>
