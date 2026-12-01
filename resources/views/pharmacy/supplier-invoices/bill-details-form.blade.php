@@ -158,29 +158,26 @@
                     @endif
                 </div>
 
-                <div class="odoo-form-group odoo-inline-field si-bill-details-supplier">
-                    <label class="odoo-field-label" for="invoice-supplier-search">Supplier</label>
+                <div class="odoo-form-group odoo-inline-field">
+                    <label class="odoo-field-label" for="bd-supplier-search">Supplier</label>
                     @if ($canEditHeader)
-                        <div class="invoice-master-combobox si-bill-details-combobox"
-                             data-options-url="{{ route('masters.options', ['type' => 'suppliers']) }}"
-                             data-create-url="{{ route('masters.suppliers.quick-store') }}"
-                             data-list-all-on-focus="1"
-                        >
-                            <select name="pharmacy_supplier_id" id="bd-supplier" class="invoice-master-select-sr" tabindex="-1" aria-hidden="true">
+                        <div class="invoice-master-combobox" data-create-url="{{ route('masters.suppliers.quick-store') }}" style="width:100%">
+                            <select name="pharmacy_supplier_id" id="bd-supplier" class="invoice-master-select-sr" required tabindex="-1" aria-hidden="true">
                                 <option value="">—</option>
                                 @foreach ($suppliers as $supplier)
                                     <option
                                         value="{{ $supplier->id }}"
-                                        data-address="{{ $supplier->address }}"
+                                        data-address="{{ $supplier->address ?? '' }}"
                                         @selected((string) old('pharmacy_supplier_id', $invoice->pharmacy_supplier_id) === (string) $supplier->id)
                                     >{{ $supplier->name }}</option>
                                 @endforeach
                             </select>
                             <input
                                 type="text"
-                                id="invoice-supplier-search"
-                                class="js-master-combobox-search"
-                                value=""
+                                id="bd-supplier-search"
+                                class="js-master-combobox-search odoo-field-input"
+                                value="{{ old('supplier_name', $invoice->supplier?->name ?? '') }}"
+                                placeholder="Search Supplier..."
                                 autocomplete="off"
                                 aria-autocomplete="list"
                                 aria-expanded="false"
@@ -358,4 +355,16 @@
     .odoo-status-cancelled { background: #dc2626; }
     .odoo-status-draft { background: #714b67; }
 </style>
+@endpush
+
+@push('scripts')
+<script src="{{ asset('js/pharmacy/invoice-master-combobox.js') }}?v={{ @filemtime(public_path('js/pharmacy/invoice-master-combobox.js')) ?: time() }}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var form = document.getElementById('si-bill-details-form');
+    if (form && window.PharmacyInvoiceMasterCombobox) {
+        window.PharmacyInvoiceMasterCombobox.bindAll(form);
+    }
+});
+</script>
 @endpush
