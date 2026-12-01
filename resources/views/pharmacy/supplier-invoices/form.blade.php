@@ -1123,7 +1123,7 @@
                             <i class="fa fa-arrow-right" aria-hidden="true"></i>
                         </button>
                     @endif
-                    <button class="si-btn si-btn-primary" type="submit" id="btn-save-invoice">
+                    <button class="si-btn si-btn-primary" type="submit" id="btn-save-invoice" @if ($invoice->exists) style="display:none" @endif>
                         <i class="fa fa-check" aria-hidden="true"></i> Save &amp; Continue (F12)
                         <i class="fa fa-arrow-right" aria-hidden="true"></i>
                     </button>
@@ -4080,6 +4080,50 @@
         }
         triggerSupplierInvoiceSave();
     }, true);
+})();
+</script>
+@endpush
+
+@push('scripts')
+<script>
+(function setupSupplierInvoiceActionVisibility() {
+    var form = document.getElementById('invoice-form');
+    if (!form) {
+        return;
+    }
+
+    var dirty = !!document.querySelector('.flash-error');
+
+    function updateActionButtons() {
+        var saveBtn = document.getElementById('btn-save-invoice');
+        var payBtn = document.getElementById('btn-pay-invoice');
+        if (saveBtn) {
+            saveBtn.style.display = dirty ? '' : 'none';
+        }
+        if (payBtn) {
+            payBtn.style.display = dirty ? 'none' : '';
+        }
+    }
+
+    function markDirty() {
+        if (dirty) {
+            return;
+        }
+        dirty = true;
+        updateActionButtons();
+    }
+
+    form.addEventListener('input', markDirty, true);
+    form.addEventListener('change', markDirty, true);
+
+    var saveBtn = document.getElementById('btn-save-invoice');
+    if (saveBtn) {
+        saveBtn.addEventListener('click', function () {
+            dirty = false;
+        });
+    }
+
+    updateActionButtons();
 })();
 </script>
 @endpush
