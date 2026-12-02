@@ -1904,54 +1904,16 @@
                         }
                     @endphp
                     @if ($isPackingForm)
-                        @php
-                            // A freshly created (New) slip has no lines yet: keep the
-                            // lookup empty instead of auto-selecting its own number.
-                            $hasPackingLines = $invoice->exists && $invoice->lines->isNotEmpty();
-                            $currentPackingLabel = $hasPackingLines
-                                ? ($invoice->sequence_name ?: ($invoice->invoice_number ?: '#'.$invoice->id))
-                                : '';
-                        @endphp
-                        <label class="cci-lookup-label">Select Packing Slip
-                            <div class="cci-invoice-lookup" data-edit-base="{{ url('/packing-slips') }}">
-                                <input type="hidden" id="select-packing-slip" value="{{ $hasPackingLines ? $invoice->id : '' }}">
-                                <input
-                                    type="text"
-                                    id="select-packing-slip-search"
-                                    class="cci-lookup-search"
-                                    list="packing-slip-options"
-                                    value="{{ $currentPackingLabel }}"
-                                    placeholder="Type packing slip number…"
-                                    autocomplete="off"
-                                >
-                                <datalist id="packing-slip-options">
-                                    @foreach (($packingSlips ?? []) as $slip)
-                                        @php $slipLabel = $slip->sequence_name ?: ($slip->invoice_number ?: '#'.$slip->id); @endphp
-                                        <option value="{{ $slipLabel }}" data-id="{{ $slip->id }}"></option>
-                                    @endforeach
-                                </datalist>
-                            </div>
-                        </label>
-                        <label class="cci-lookup-label">Select Customer Invoice
-                            <div class="cci-invoice-lookup" data-edit-base="{{ url('/customer-invoices') }}">
-                                <input type="hidden" id="select-customer-invoice" value="">
-                                <input
-                                    type="text"
-                                    id="select-customer-invoice-search"
-                                    class="cci-lookup-search"
-                                    list="customer-invoice-options"
-                                    value=""
-                                    placeholder="Type customer invoice number…"
-                                    autocomplete="off"
-                                >
-                                <datalist id="customer-invoice-options">
-                                    @foreach (($lookupInvoices ?? []) as $lookupInv)
-                                        @php $lookupLabel = $lookupInv->sequence_name ?: ($lookupInv->invoice_number ?: '#'.$lookupInv->id); @endphp
-                                        <option value="{{ $lookupLabel }}" data-id="{{ $lookupInv->id }}"></option>
-                                    @endforeach
-                                </datalist>
-                            </div>
-                        </label>
+                        @include('pharmacy.customer-invoices.partials.bill-picker', [
+                            'pickerId' => 'packing-slip-picker',
+                            'caption' => 'Select Packing Slip',
+                            'rows' => $packingSlipPickerRows,
+                        ])
+                        @include('pharmacy.customer-invoices.partials.bill-picker', [
+                            'pickerId' => 'packing-customer-invoice-picker',
+                            'caption' => 'Select Customer Invoice',
+                            'rows' => $invoicePickerRows,
+                        ])
                     @elseif ($isCreditNoteForm || $isDebitNoteForm || $isQuotationForm || ! $isHoldingForm)
                         @unless ($isDebitNoteForm)
                             @include('pharmacy.customer-invoices.partials.bill-picker', [
