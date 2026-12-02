@@ -723,9 +723,9 @@ class CustomerInvoiceController extends Controller
             return back()->withInput($request->except('staff_password'))->withErrors($e->errors());
         }
 
-        // New invoice form + print overlay of the credit bill, same as the Pay flow.
+        // Stay on the paid bill with its print overlay, same as the Pay flow.
         return redirect()
-            ->route($this->createRouteFor($paid))
+            ->route($this->editRouteFor($paid), $paid)
             ->with('status', 'Credit payment registered.')
             ->with('print_after_pay_id', $paid->id);
     }
@@ -1059,6 +1059,12 @@ class CustomerInvoiceController extends Controller
             'savedStockAllocations' => $invoice->exists
                 ? $this->service->stockAllocationSnapshot($invoice->loadMissing('lines'))
                 : [],
+            'holdBills' => CustomerInvoice::query()
+                ->with(['customer:id,name'])
+                ->where('is_holding_invoice', true)
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get(['id', 'invoice_number', 'sequence_name', 'invoice_date', 'pharmacy_customer_id']),
             'packingSlips' => CustomerInvoice::query()
                 ->with(['customer:id,name'])
                 ->where('is_packing_invoice', true)

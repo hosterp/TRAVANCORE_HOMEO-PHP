@@ -147,9 +147,11 @@ class PaymentAllocationService
             $this->allocateFifo($payment, $selectedInvoiceIds);
             $payment->refresh();
 
-            // Deduct the advance as soon as Pay Bill runs, before confirmation.
+            // Settle the old-balance portion and deduct the advance as soon as Pay
+            // Bill runs, before confirmation. Both steps are idempotent.
             $customer = PharmacyCustomer::query()->lockForUpdate()->find($payment->pharmacy_customer_id);
             if ($customer) {
+                $this->applyOldBalancePayment($payment, $customer);
                 $this->applyAdvanceEffect($payment, $customer);
             }
 
@@ -246,9 +248,10 @@ class PaymentAllocationService
 
             if ($payment->state === 'confirmed') {
                 $this->restoreConfirmedPaymentEffects($payment);
-            } elseif ($payment->state === 'paid' && $payment->advance_applied) {
+            } elseif ($payment->state === 'paid') {
                 $customer = PharmacyCustomer::query()->lockForUpdate()->find($payment->pharmacy_customer_id);
                 if ($customer) {
+                    $this->restoreOldBalancePayment($payment, $customer);
                     $this->reverseAdvanceEffect($payment, $customer);
                     $customer->syncCreditCountersFromInvoices();
                 }
@@ -322,6 +325,33 @@ class PaymentAllocationService
         $payment->save();
     }
 
+    /**
+     * Give back the old-balance portion a payment already settled.
+     */
+    private function restoreOldBalancePayment(PartnerPayment $payment, PharmacyCustomer $customer): void
+    {
+        $oldPaid = round((float) ($payment->old_balance_paid ?? 0), 2);
+        if ($oldPaid > 0.004) {
+            $customer->old_balance = round((float) $customer->old_balance + $oldPaid, 2);
+            $payment->old_balance_paid = 0;
+            $payment->save();
+
+            return;
+        }
+
+        if (! $payment->paid_old_balance) {
+            return;
+        }
+
+        $oldPay = min(
+            round((float) $payment->received_amount, 2),
+            round((float) ($payment->old_balance ?: 0), 2)
+        );
+        if ($oldPay > 0) {
+            $customer->old_balance = round((float) $customer->old_balance + $oldPay, 2);
+        }
+    }
+
     private function restoreConfirmedPaymentEffects(PartnerPayment $payment): void
     {
         $payment->loadMissing('lines');
@@ -353,20 +383,7 @@ class PaymentAllocationService
             return;
         }
 
-        $oldPaid = round((float) ($payment->old_balance_paid ?? 0), 2);
-        if ($oldPaid > 0.004) {
-            $customer->old_balance = round((float) $customer->old_balance + $oldPaid, 2);
-            $payment->old_balance_paid = 0;
-            $payment->save();
-        } elseif ($payment->paid_old_balance) {
-            $oldPay = min(
-                round((float) $payment->received_amount, 2),
-                round((float) ($payment->old_balance ?: 0), 2)
-            );
-            if ($oldPay > 0) {
-                $customer->old_balance = round((float) $customer->old_balance + $oldPay, 2);
-            }
-        }
+        $this->restoreOldBalancePayment($payment, $customer);
 
         $this->reverseAdvanceEffect($payment, $customer);
         $customer->save();
