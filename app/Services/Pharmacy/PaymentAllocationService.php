@@ -262,10 +262,9 @@ class PaymentAllocationService
     }
 
     /**
-     * Reduce the customer's old balance by the part of this payment that settles it.
-     * Runs once per payment: `old_balance_paid` records the amount already applied.
+     * Bounce a cheque and undo its confirmed invoice and customer-balance effects.
      */
-    private function applyOldBalancePayment(PartnerPayment $payment, PharmacyCustomer $customer): void
+    public function bounce(PartnerPayment $payment): PartnerPayment
     {
         return DB::transaction(function () use ($payment): PartnerPayment {
             $payment = PartnerPayment::query()->lockForUpdate()->findOrFail($payment->id);
@@ -293,6 +292,34 @@ class PaymentAllocationService
 
             return $payment->fresh(['lines', 'customer']);
         });
+    }
+
+    /**
+     * Reduce the customer's old balance by the part of this payment that settles it.
+     * Runs once per payment: `old_balance_paid` records the amount already applied.
+     */
+    private function applyOldBalancePayment(PartnerPayment $payment, PharmacyCustomer $customer): void
+    {
+        if (! $payment->paid_old_balance) {
+            return;
+        }
+
+        if (round((float) ($payment->old_balance_paid ?? 0), 2) > 0.004) {
+            return;
+        }
+
+        $oldBalance = round((float) ($payment->old_balance ?: $customer->old_balance ?: 0), 2);
+        $oldPay = min(round((float) $payment->received_amount, 2), $oldBalance);
+
+        if ($oldPay <= 0.004) {
+            return;
+        }
+
+        $customer->old_balance = round(max(0, (float) $customer->old_balance - $oldPay), 2);
+        $customer->save();
+
+        $payment->old_balance_paid = $oldPay;
+        $payment->save();
     }
 
     private function restoreConfirmedPaymentEffects(PartnerPayment $payment): void
@@ -326,8 +353,19 @@ class PaymentAllocationService
             return;
         }
 
-        if (round((float) ($payment->old_balance_paid ?? 0), 2) > 0.004) {
-            return;
+        $oldPaid = round((float) ($payment->old_balance_paid ?? 0), 2);
+        if ($oldPaid > 0.004) {
+            $customer->old_balance = round((float) $customer->old_balance + $oldPaid, 2);
+            $payment->old_balance_paid = 0;
+            $payment->save();
+        } elseif ($payment->paid_old_balance) {
+            $oldPay = min(
+                round((float) $payment->received_amount, 2),
+                round((float) ($payment->old_balance ?: 0), 2)
+            );
+            if ($oldPay > 0) {
+                $customer->old_balance = round((float) $customer->old_balance + $oldPay, 2);
+            }
         }
 
         $this->reverseAdvanceEffect($payment, $customer);
