@@ -1216,6 +1216,10 @@
                                 <input id="invoice-amount" type="number" step="0.01" name="invoice_amount" value="{{ number_format((float) old('invoice_amount', $invoice->invoice_amount ?? $invoice->total ?? 0), 2, '.', '') }}" readonly>
                             </div>
                             <div class="si-odoo-field si-field">
+                                <label for="invoice-quantity-total">Total Qty *</label>
+                                <input id="invoice-quantity-total" type="number" step="0.01" name="invoice_quantity_total" value="0.00" readonly>
+                            </div>
+                            <div class="si-odoo-field si-field">
                                 <label for="previous-invoice">Previous Inv</label>
                                 @php
                                     $selectedPrevious = old('previous_invoice', $invoice->previous_invoice);
@@ -2411,7 +2415,8 @@
             base: base,
             tax: tax,
             total: total,
-            discountAmount: discountAmount
+            discountAmount: discountAmount,
+            qty: qty
         };
     }
 
@@ -2420,6 +2425,7 @@
         var taxTotal = 0;
         var discountTotal = 0;
         var linesTotal = 0;
+        var qtyTotal = 0;
 
         form.querySelectorAll('.invoice-line-row').forEach(function (row) {
             var line = calcLineRow(row);
@@ -2427,6 +2433,7 @@
             taxTotal += line.tax;
             discountTotal += line.discountAmount;
             linesTotal += line.total;
+            qtyTotal += line.qty;
         });
 
         subtotal = round2(subtotal);
@@ -2443,6 +2450,7 @@
         setVal(document.getElementById('summary-total'), total);
         setVal(document.getElementById('summary-balance'), total);
         setVal(document.getElementById('invoice-amount'), total);
+        setVal(document.getElementById('invoice-quantity-total'), qtyTotal);
         var grandDisplay = document.getElementById('si-grand-total-display');
         if (grandDisplay) {
             grandDisplay.textContent = Number(total).toFixed(2);
