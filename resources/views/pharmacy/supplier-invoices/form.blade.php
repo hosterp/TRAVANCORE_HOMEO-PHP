@@ -1303,7 +1303,7 @@
                             <th style="width:11%">Company *</th>
                             <th style="width:5.5%">Batch</th>
                             <th style="width:8%">Pack *</th>
-                            <th style="width:8%">Group</th>
+                            <th style="width:8%">Group *</th>
                             <th style="width:5%">HSN</th>
                             <th style="width:5%">Mfd</th>
                             <th style="width:6%">Exp</th>
@@ -2581,10 +2581,12 @@
         }
         var active = lineRowHasAnyValue(row);
         row.querySelectorAll('.js-line-required').forEach(function (el) {
+            // aria-required, not required: native validation would focus the hidden
+            // <select> before submit and our own alert/focus would never run.
             if (active) {
-                el.setAttribute('required', 'required');
+                el.setAttribute('aria-required', 'true');
             } else {
-                el.removeAttribute('required');
+                el.removeAttribute('aria-required');
             }
         });
     }
@@ -2593,12 +2595,14 @@
         if (!missing) {
             return;
         }
-        missing.setAttribute('required', 'required');
-        focusField(missing);
+        missing.setAttribute('aria-required', 'true');
         var label = missing.getAttribute('data-required-label') || 'This field';
         // Always alert — master selects are visually hidden (combobox), so native
         // reportValidity often shows nothing and Save looks like it "did nothing".
+        // Focus after the alert: dismissing it can otherwise hand focus back to the
+        // field the user was on (e.g. Potency) instead of the missing one.
         alert(label + ' is required.');
+        focusField(missing);
         reportFieldValidity(missing);
     }
 
@@ -2621,22 +2625,24 @@
         // Empty form: still require Product / Potency / Company / Pack on the first line.
         if (activeCount === 0 && rows.length) {
             var first = rows[0];
-            ['js-line-medicine', 'js-line-potency', 'js-line-company', 'js-line-packing'].forEach(function (cls) {
+            ['js-line-medicine', 'js-line-potency', 'js-line-company', 'js-line-packing', 'js-line-group'].forEach(function (cls) {
                 var el = first.querySelector('.' + cls);
                 if (el) {
                     el.classList.add('js-line-required');
-                    el.setAttribute('required', 'required');
+                    el.setAttribute('aria-required', 'true');
                 }
             });
             var firstMissing = first.querySelector('.js-line-medicine')
                 || first.querySelector('.js-line-potency')
                 || first.querySelector('.js-line-company')
-                || first.querySelector('.js-line-packing');
+                || first.querySelector('.js-line-packing')
+                || first.querySelector('.js-line-group');
+            // Alert first so dismissing it cannot pull focus back to the old field.
+            alert('Product, Potency, Company, Pack and Group are required before saving.');
             if (firstMissing) {
-                firstMissing.setAttribute('required', 'required');
+                firstMissing.setAttribute('aria-required', 'true');
                 focusField(firstMissing);
             }
-            alert('Product, Potency, Company and Pack are required before saving.');
             return false;
         }
         return true;
@@ -2661,6 +2667,30 @@
         }
         var wrap = el.closest('.invoice-master-combobox');
         return wrap ? wrap.querySelector('.js-master-combobox-search') : null;
+    }
+
+    // ArrowLeft navigation selects the text it lands on, so the value can be
+    // overwritten straight away and the highlight shows which cell has focus.
+    function selectFieldText(el) {
+        if (!el || el.tagName === 'SELECT' || el.tagName === 'BUTTON') {
+            return;
+        }
+        var type = String(el.type || '').toLowerCase();
+        if (type === 'checkbox' || type === 'radio' || type === 'file' || type === 'number' || type === 'date' || type === 'hidden') {
+            return;
+        }
+        if (typeof el.setSelectionRange !== 'function') {
+            return;
+        }
+        var len = String(el.value || '').length;
+        if (len === 0) {
+            return;
+        }
+        try {
+            el.setSelectionRange(0, len);
+        } catch (err) {
+            // Inputs that reject selection (masked / restricted) keep a plain caret.
+        }
     }
 
     // Place a blinking caret. Never select-all — that hides the caret on multi-Enter.
@@ -2790,6 +2820,11 @@
             return true;
         }
         if (typeof target.selectionStart !== 'number') {
+            return true;
+        }
+        // A fully selected cell (left arrow's landing state) still moves back, so
+        // repeated Left presses walk pack → group → … without clearing first.
+        if (target.selectionStart === 0 && target.selectionEnd === String(target.value || '').length) {
             return true;
         }
         return target.selectionStart === 0 && target.selectionEnd === 0;
@@ -2930,7 +2965,9 @@
             }
             if (target.closest('.invoice-line-row')) {
                 e.preventDefault();
-                moveBackFromLineField(target);
+                if (moveBackFromLineField(target)) {
+                    selectFieldText(document.activeElement);
+                }
                 return;
             }
             var fieldsLeft = focusables();
@@ -2938,6 +2975,7 @@
             if (leftIndex > 0) {
                 e.preventDefault();
                 focusField(fieldsLeft[leftIndex - 1]);
+                selectFieldText(document.activeElement);
             }
             return;
         }
@@ -3029,7 +3067,7 @@
         if (isRequiredEmpty(target)) {
             // Mark required so the browser shows the native "fill this field" message.
             if (lineSelectTarget.classList.contains('js-line-required')) {
-                lineSelectTarget.setAttribute('required', 'required');
+                lineSelectTarget.setAttribute('aria-required', 'true');
             }
             focusField(lineSelectTarget);
             reportFieldValidity(lineSelectTarget);

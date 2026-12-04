@@ -128,8 +128,9 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('>Company *</th>', false);
         $response->assertSee('>Batch</th>', false);
         $response->assertSee('>Pack *</th>', false);
-        $response->assertSee('>Group</th>', false);
-        $response->assertDontSee('>Group *</th>', false);
+        $response->assertSee('>Group *</th>', false);
+        // Group is required like Product / Potency / Company / Pack.
+        $response->assertSee('js-line-group js-line-required', false);
         $response->assertSee('>Mfd</th>', false);
         $response->assertSee('>Exp</th>', false);
         $response->assertSee('js-line-mfd', false);
@@ -143,7 +144,7 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('>Rec *</th>', false);
         $response->assertSee('js-line-required', false);
         $response->assertSee('validateRequiredLineFields', false);
-        $response->assertSee('Product, Potency, Company and Pack are required before saving.', false);
+        $response->assertSee('Product, Potency, Company, Pack and Group are required before saving.', false);
         $response->assertSee('background-color: #dcfce7', false);
         $response->assertSee('invoice-master-combobox:has(select.js-line-required)', false);
         $response->assertSee('>Free</th>', false);
