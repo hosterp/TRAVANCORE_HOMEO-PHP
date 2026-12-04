@@ -421,9 +421,13 @@
         z-index: 2;
     }
     .invoice-form-page #invoice-supplier:focus,
-    .invoice-form-page #supplier-invoice-no:focus {
+    /* Must out-rank the mint .si-id-field rule above, or Invoice No never highlights. */
+    .invoice-form-page .si-id-field:focus,
+    .invoice-form-page #supplier-invoice-no:focus,
+    .si-details-card .si-field-grid input#supplier-invoice-no.si-id-field:focus {
         background: #fef3c7 !important;
         border-color: #fcd34d !important;
+        color: #78350f !important;
         box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
     }
     .invoice-form-page input:focus-visible,
