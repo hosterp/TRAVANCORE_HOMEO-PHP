@@ -127,6 +127,35 @@ class PharmacyOfficeMultiDbTest extends TestCase
         $this->assertSame('main', $transfer->to_office_key);
     }
 
+    public function test_branch_user_office_transfer_lists_main_as_target(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['office_key' => 'branch'])->save();
+
+        config([
+            'pharmacy_offices.default' => 'branch',
+            'pharmacy_offices.offices.branch.enabled' => true,
+            'pharmacy_offices.offices.branch.connection' => config('database.default'),
+            'pharmacy_offices.offices.main.connection' => config('database.default'),
+        ]);
+
+        $this->actingAs($user);
+
+        $targets = PharmacyOffice::transferTargetsFor($user, 'branch');
+        $this->assertTrue($targets->contains(fn (array $office): bool => $office['key'] === 'main'));
+
+        $this->get(route('stock.transfers.create', [
+            'mode' => 'office',
+            'from_office_key' => 'branch',
+            'to_office_key' => 'main',
+        ]))
+            ->assertOk()
+            ->assertSee('MAIN')
+            ->assertSee('BRANCH')
+            ->assertDontSee('No other office is configured');
+    }
+
     public function test_office_transfer_lists_all_stock_when_from_rack_not_selected(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()

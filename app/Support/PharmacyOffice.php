@@ -96,6 +96,18 @@ class PharmacyOffice
     }
 
     /**
+     * Offices that may appear as From / To on Medicine Location Transfer.
+     * Any enabled office DB can participate (MAIN ↔ BRANCH), including when the
+     * UI is running against the branch database on another port.
+     *
+     * @return Collection<int, array{key: string, name: string, connection: string, is_main: bool, enabled: bool}>
+     */
+    public static function transferOfficesFor(?User $user = null): Collection
+    {
+        return self::all();
+    }
+
+    /**
      * Target databases available for Medicine Location Transfer.
      *
      * @return Collection<int, array{key: string, name: string, connection: string, is_main: bool, enabled: bool}>
@@ -104,7 +116,7 @@ class PharmacyOffice
     {
         $from = $fromOfficeKey ?: self::userOfficeKey($user);
 
-        return self::accessibleFor($user)
+        return self::transferOfficesFor($user)
             ->reject(fn (array $office): bool => $office['key'] === $from)
             ->values();
     }

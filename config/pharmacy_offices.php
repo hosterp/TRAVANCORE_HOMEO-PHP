@@ -5,9 +5,11 @@
  *
  * - Each office can point at its own DB connection.
  * - "main" users may view stock across every configured office.
- * - Branch users are limited to their office connection.
+ * - Branch users are limited to their office connection for stock browse;
+ *   Medicine Location Transfer can still target every enabled office DB.
  *
- * Configure a branch DB with OFFICE_BRANCH_DB_* in .env (see .env.example).
+ * MAIN app (.env): OFFICE_BRANCH_DB_* → branch.sqlite / STORE2.
+ * BRANCH app (other port): DB_DATABASE=branch.sqlite and OFFICE_MAIN_DB_* → main DB.
  */
 return [
 
@@ -18,7 +20,10 @@ return [
         'main' => [
             'key' => 'main',
             'name' => env('PHARMACY_MAIN_OFFICE_NAME', 'MAIN'),
-            'connection' => env('DB_CONNECTION', 'pgsql'),
+            // When this UI runs on the branch DB, point MAIN at office_main.
+            'connection' => filled(env('OFFICE_MAIN_DB_DATABASE'))
+                ? 'office_main'
+                : env('DB_CONNECTION', 'pgsql'),
             'is_main' => true,
             'enabled' => true,
         ],

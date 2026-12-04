@@ -31,8 +31,11 @@ class StockTransferController extends Controller
     {
         $user = $request->user();
         $transferMode = $request->query('mode') === 'rack' ? 'rack' : 'office';
+        $transferOffices = $transferMode === 'office'
+            ? PharmacyOffice::transferOfficesFor($user)
+            : PharmacyOffice::accessibleFor($user);
         $fromOfficeKey = (string) $request->input('from_office_key', PharmacyOffice::userOfficeKey($user));
-        if (! PharmacyOffice::accessibleFor($user)->firstWhere('key', $fromOfficeKey)) {
+        if (! $transferOffices->firstWhere('key', $fromOfficeKey)) {
             $fromOfficeKey = PharmacyOffice::userOfficeKey($user);
         }
 
@@ -64,7 +67,7 @@ class StockTransferController extends Controller
                 'from_office_key' => $fromOfficeKey,
                 'to_office_key' => $toOfficeKey,
             ]),
-            'offices' => PharmacyOffice::accessibleFor($user),
+            'offices' => $transferOffices,
             'transferTargets' => $transferTargets,
             'racks' => $this->officeStock->racksForOffice($fromOfficeKey),
             'targetRacks' => $toOfficeKey !== ''
@@ -123,21 +126,26 @@ class StockTransferController extends Controller
         $user = request()->user();
         $fromOfficeKey = (string) ($transfer->from_office_key ?: PharmacyOffice::userOfficeKey($user));
         $toOfficeKey = (string) ($transfer->to_office_key ?: $fromOfficeKey);
+        $transferMode = $transfer->isCrossOffice() ? 'office' : 'rack';
+        $transferOffices = $transferMode === 'office'
+            ? PharmacyOffice::transferOfficesFor($user)
+            : PharmacyOffice::accessibleFor($user);
 
         $transfer->load(['lines.entryStock.medicine', 'lines.entryStock.potency', 'lines.entryStock.packing', 'lines.entryStock.company', 'fromRack', 'toRack']);
-        $sourceStocks = $this->sourceStocksForOfficeRack($fromOfficeKey, (int) $transfer->from_rack_id);
+        $fromRackId = $transfer->from_rack_id ? (int) $transfer->from_rack_id : null;
+        $sourceStocks = $this->sourceStocksForOfficeRack($fromOfficeKey, $fromRackId);
 
         return view('pharmacy.stock.transfer-form', [
             'transfer' => $transfer,
-            'offices' => PharmacyOffice::accessibleFor($user),
+            'offices' => $transferOffices,
             'transferTargets' => PharmacyOffice::transferTargetsFor($user, $fromOfficeKey),
             'racks' => $this->officeStock->racksForOffice($fromOfficeKey),
             'targetRacks' => $this->officeStock->racksForOffice($toOfficeKey),
             'sourceStocks' => $sourceStocks,
-            'fromRackId' => $transfer->from_rack_id,
+            'fromRackId' => $fromRackId,
             'fromOfficeKey' => $fromOfficeKey,
             'toOfficeKey' => $toOfficeKey,
-            'transferMode' => $transfer->isCrossOffice() ? 'office' : 'rack',
+            'transferMode' => $transferMode,
             'editing' => true,
         ]);
     }
@@ -224,7 +232,6 @@ class StockTransferController extends Controller
     private function validatedTransfer(Request $request, ?int $requireMatchingFromRack = null): array
     {
         $user = $request->user();
-        $officeKeys = PharmacyOffice::accessibleFor($user)->pluck('key')->all();
 
         // ForceUppercaseInput may have uppercased keys before skip-list existed — normalize.
         $fromOfficeKey = strtolower(trim((string) ($request->input('from_office_key') ?: PharmacyOffice::userOfficeKey($user))));
@@ -238,6 +245,10 @@ class StockTransferController extends Controller
             'from_office_key' => $fromOfficeKey,
             'to_office_key' => $toOfficeKey !== '' ? $toOfficeKey : $fromOfficeKey,
         ]);
+
+        $officeKeys = ($transferMode === 'office'
+            ? PharmacyOffice::transferOfficesFor($user)
+            : PharmacyOffice::accessibleFor($user))->pluck('key')->all();
 
         $fromOfficeKey = (string) $request->input('from_office_key');
         $allowedTargetOfficeKeys = $requireMatchingFromRack !== null
