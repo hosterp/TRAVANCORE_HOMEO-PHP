@@ -875,6 +875,29 @@
         });
 
         search.addEventListener('input', function () {
+            var typed = String(search.value || '').trim();
+            var current = selectedOption(select);
+            var currentLabel = current && current.value ? optionLabel(current) : '';
+            var snapshot = wrap.querySelector('.js-master-name-snapshot');
+
+            if (!typed) {
+                if (select.value !== '') {
+                    select.value = '';
+                    if (snapshot) {
+                        snapshot.value = '';
+                    }
+                    select.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            } else if (currentLabel && typed.toLowerCase() !== currentLabel.toLowerCase()) {
+                // User edited the visible text away from the committed selection.
+                // Clear the underlying value so required checks/navigation cannot pass stale data.
+                select.value = '';
+                if (snapshot) {
+                    snapshot.value = '';
+                }
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+
             renderSuggestions(wrap, search.value);
         });
 
@@ -1003,8 +1026,15 @@
                 var item = idx >= 0 && wrap._masterFiltered ? wrap._masterFiltered[idx] : null;
                 var inLine = !!select.closest('.invoice-line-row');
 
-                // Empty field: let the invoice form handle Enter/Tab navigation / required checks.
-                if (!typedEnter && !hasSuggestions) {
+                // Empty field: clear any stale committed value, then let the invoice form
+                // handle Enter/Tab navigation / required checks.
+                if (!typedEnter) {
+                    var snapshot = wrap.querySelector('.js-master-name-snapshot');
+                    if (select.value !== '' || (snapshot && String(snapshot.value || '').trim() !== '')) {
+                        applySelection(wrap, null, { advance: false });
+                    } else {
+                        hideSuggestions(wrap);
+                    }
                     wrap._masterIgnoreBlur = true;
                     window.setTimeout(function () {
                         wrap._masterIgnoreBlur = false;
@@ -1100,8 +1130,9 @@
                 // While filtering with an open list and a query that is not yet the
                 // selected label, do not auto-commit — that steals focus mid-type.
                 // Opt-in masters (data-close-on-blur) instead close the list on blur.
-                // If focus has already moved to another field, still close the list
-                // instead of leaving it open after blur.
+                // If focus has already moved to another field, close the list and
+                // commit the best A-wise match (no auto-create) so typed values are
+                // not lost when the user tabs/enters out of the field.
                 var focusLeftWrap = !wrap.contains(document.activeElement)
                     && document.activeElement !== search;
                 if (
@@ -1115,9 +1146,6 @@
                 }
                 if (focusLeftWrap && list) {
                     hideSuggestions(wrap);
-                    if (wrap.getAttribute('data-close-on-blur') !== '1') {
-                        return;
-                    }
                 }
                 resolveInput(wrap, { preferMatch: true, allowCreate: false, advance: false });
             }, 150);
