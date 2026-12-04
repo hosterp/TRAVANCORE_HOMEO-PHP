@@ -180,6 +180,33 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('Cancelled');
     }
 
+    public function test_paid_invoice_opens_read_only_without_save_button(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplierId = PharmacySupplier::query()->value('id')
+            ?? PharmacySupplier::query()->create(['name' => 'Paid Supplier '.uniqid()])->id;
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplierId,
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'state' => 'paid',
+        ]);
+
+        $response = $this->get(route('supplier-invoices.edit', $invoice));
+
+        $response->assertOk();
+        $response->assertSee('data-readonly="1"', false);
+        $response->assertSee('This invoice is paid and can no longer be edited.');
+        $response->assertDontSee('id="btn-save-invoice"', false);
+        $response->assertDontSee('Save &amp; Continue', false);
+        $response->assertDontSee('id="btn-pay-invoice"', false);
+    }
+
     public function test_new_button_shows_save_invoice_prompt(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()

@@ -1059,6 +1059,12 @@
     $addressValue = old('address', $invoice->address ?: ($selectedSupplier->address ?? ''));
 @endphp
 <div class="list-page invoice-page invoice-form-page {{ $isReadOnly ? 'is-readonly' : '' }}">
+    @if ($isReadOnly)
+        <div class="si-readonly-note">
+            <i class="fa fa-lock" aria-hidden="true"></i>
+            <span>This invoice is paid and can no longer be edited.</span>
+        </div>
+    @endif
     @if (session('status') || session('success'))
         <div class="flash flash-success">{{ session('status') ?? session('success') }}</div>
     @endif
@@ -1068,7 +1074,7 @@
         </div>
     @endif
 
-    <form method="post" action="{{ $invoice->exists ? route('supplier-invoices.update', $invoice) : route('supplier-invoices.store') }}" id="invoice-form" class="invoice-form" data-is-new="{{ ($isNewInvoice ?? false) ? '1' : '0' }}">
+    <form method="post" action="{{ $invoice->exists ? route('supplier-invoices.update', $invoice) : route('supplier-invoices.store') }}" id="invoice-form" class="invoice-form" data-is-new="{{ ($isNewInvoice ?? false) ? '1' : '0' }}" data-readonly="{{ $isReadOnly ? '1' : '0' }}">
         @csrf
         @if ($invoice->exists) @method('PUT') @endif
         @if ($isWizard)
@@ -1113,10 +1119,12 @@
                     @if ($invoice->exists && $invoiceState === 'draft' && !($isNewInvoice ?? false))
                         <button id="btn-discard-changes" type="button" class="si-btn si-btn-ghost" style="display:none">Discard changes</button>
                     @endif
-                    <button class="si-btn si-btn-primary" type="submit" id="btn-save-invoice" @if ($invoice->exists) style="display:none" @endif>
-                        <i class="fa fa-check" aria-hidden="true"></i> Save &amp; Continue (F12)
-                        <i class="fa fa-arrow-right" aria-hidden="true"></i>
-                    </button>
+                    @if (! $isReadOnly)
+                        <button class="si-btn si-btn-primary" type="submit" id="btn-save-invoice" @if ($invoice->exists) style="display:none" @endif>
+                            <i class="fa fa-check" aria-hidden="true"></i> Save &amp; Continue (F12)
+                            <i class="fa fa-arrow-right" aria-hidden="true"></i>
+                        </button>
+                    @endif
                 </div>
             </div>
 
@@ -1489,7 +1497,7 @@
 
     @if ($invoice->exists)
         @php
-            // html=1 so Cancel / afterprint can close overlay and open a new invoice.
+            // html=1 so Cancel / afterprint can close the print overlay; the paid bill stays open.
             $printAfterPayPath = session('print_after_pay_id')
                 ? rtrim((string) parse_url(
                     route('supplier-invoices.print', (int) session('print_after_pay_id')),
@@ -1500,14 +1508,12 @@
                 route('supplier-invoices.print', $invoice),
                 PHP_URL_PATH
             ), '/').'?html=1';
-            $newInvoicePath = parse_url(route('supplier-invoices.create'), PHP_URL_PATH) ?: '/supplier-invoices/create';
         @endphp
         <div
             id="pay-print-overlay"
             @if (! $printAfterPayPath) hidden aria-hidden="true" @else aria-hidden="false" @endif
             data-current-print-path="{{ $currentPrintPath }}"
             data-auto-print-path="{{ $printAfterPayPath ?? '' }}"
-            data-new-invoice-url="{{ $newInvoicePath }}"
             style="position:fixed;inset:0;z-index:100000;background:#fff;flex-direction:column;{{ $printAfterPayPath ? 'display:flex;' : 'display:none;' }}"
             aria-label="Print invoice"
         >
@@ -1516,7 +1522,7 @@
                     Print
                 </button>
                 <button type="button" id="pay-print-overlay-close" class="btn-primary" style="margin:0;">
-                    Close / New Invoice
+                    Close
                 </button>
             </div>
             <iframe
@@ -1532,7 +1538,6 @@
             var frame = document.getElementById('pay-print-frame');
             var printPending = false;
             var printTimer = null;
-            var closingToNew = false;
             var frameAfterPrintBound = false;
 
             function withHtmlPrintParam(path) {
@@ -1562,15 +1567,20 @@
                     return;
                 }
                 try {
+                    // After printing, close the overlay and stay on this invoice.
+                    // Ignore late events (e.g. the blank page printed by a closing frame).
                     frame.contentWindow.addEventListener('afterprint', function () {
-                        closePrintOverlayAndOpenNewInvoice();
+                        if (!overlay || overlay.hidden) {
+                            return;
+                        }
+                        closePayPrintOverlay();
                     });
                     frameAfterPrintBound = true;
                 } catch (err) {}
             }
 
             function triggerFramePrint() {
-                if (!frame) {
+                if (!frame || !overlay || overlay.hidden) {
                     return;
                 }
                 bindFrameAfterPrint();
@@ -1592,7 +1602,7 @@
                     window.clearTimeout(printTimer);
                 }
                 printTimer = window.setTimeout(function () {
-                    if (!printPending) {
+                    if (!printPending || !overlay || overlay.hidden) {
                         return;
                     }
                     printPending = false;
@@ -1613,21 +1623,12 @@
                 overlay.setAttribute('aria-hidden', 'true');
                 overlay.style.display = 'none';
                 if (frame) {
+                    // Drop the auto-print onload first: blanking the frame would
+                    // otherwise schedule another (blank) print the user cannot close.
+                    frame.onload = null;
+                    frameAfterPrintBound = false;
                     frame.src = 'about:blank';
                 }
-                frameAfterPrintBound = false;
-            }
-
-            function closePrintOverlayAndOpenNewInvoice() {
-                if (closingToNew) {
-                    return;
-                }
-                closingToNew = true;
-                var newUrl = overlay
-                    ? String(overlay.getAttribute('data-new-invoice-url') || '/supplier-invoices/create')
-                    : '/supplier-invoices/create';
-                closePayPrintOverlay();
-                window.location.replace(newUrl);
             }
 
             function openPharmacyPrintOverlay(path, options) {
@@ -1637,7 +1638,6 @@
                 }
                 path = withHtmlPrintParam(path);
                 var autoPrint = options.autoPrint !== false;
-                closingToNew = false;
                 overlay.hidden = false;
                 overlay.setAttribute('aria-hidden', 'false');
                 overlay.style.display = 'flex';
@@ -1662,7 +1662,7 @@
                 return true;
             }
 
-            window.closePharmacyPrintOverlay = closePrintOverlayAndOpenNewInvoice;
+            window.closePharmacyPrintOverlay = closePayPrintOverlay;
             window.openPharmacyPrintOverlay = openPharmacyPrintOverlay;
 
             var closeBtn = document.getElementById('pay-print-overlay-close');
@@ -1670,7 +1670,7 @@
                 closeBtn.addEventListener('click', function (e) {
                     e.preventDefault();
                     e.stopPropagation();
-                    closePrintOverlayAndOpenNewInvoice();
+                    closePayPrintOverlay();
                 });
             }
 
@@ -1698,13 +1698,13 @@
             window.addEventListener('message', function (event) {
                 var data = event.data || {};
                 if (data.type === 'pharmacy-print-done') {
-                    closePrintOverlayAndOpenNewInvoice();
+                    closePayPrintOverlay();
                 }
             });
 
             document.addEventListener('keydown', function (e) {
                 if (e.key === 'Escape' && overlay && !overlay.hidden) {
-                    closePrintOverlayAndOpenNewInvoice();
+                    closePayPrintOverlay();
                 }
             });
 
@@ -3901,8 +3901,13 @@
         if (!form) {
             return;
         }
+        // Paid bills are read-only: Save & Continue / Discard must never come back.
+        var isReadOnlyForm = form.getAttribute('data-readonly') === '1';
         var dirty = false;
         function update() {
+            if (isReadOnlyForm) {
+                return;
+            }
             var saved = form.getAttribute('data-saved') === '1';
             if (saveContinue) {
                 saveContinue.style.display = (!saved || dirty) ? '' : 'none';
@@ -4068,7 +4073,7 @@
 
     function triggerSupplierInvoiceSave() {
         var form = document.getElementById('invoice-form');
-        if (!form) {
+        if (!form || form.getAttribute('data-readonly') === '1') {
             return;
         }
         if (typeof window.pharmacyAllowUnload === 'function') {
@@ -4113,9 +4118,13 @@
         return;
     }
 
-    var dirty = !!document.querySelector('.flash-error');
+    var isReadOnlyForm = form.getAttribute('data-readonly') === '1';
+    var dirty = !isReadOnlyForm && !!document.querySelector('.flash-error');
 
     function updateActionButtons() {
+        if (isReadOnlyForm) {
+            return;
+        }
         var saveBtn = document.getElementById('btn-save-invoice');
         var payBtn = document.getElementById('btn-pay-invoice');
         var discardBtn = document.getElementById('btn-discard-invoice');

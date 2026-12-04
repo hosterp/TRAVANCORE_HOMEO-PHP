@@ -123,7 +123,7 @@ class PackingSlipFormUiTest extends TestCase
         $tree->assertSee('ci-row-moved-to-holding', false);
     }
 
-    public function test_save_as_hold_bill_after_save_accepts_staff_password_and_login_password(): void
+    public function test_save_as_hold_bill_after_save_requires_staff_password_not_login_password(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -171,21 +171,25 @@ class PackingSlipFormUiTest extends TestCase
             'packing_is_open' => true,
         ]);
 
-        $this->put(route('packing-slips.update', $loginHold), [
-            'gst_type' => 'minus',
-            'payment_mode' => 'cash',
-            'invoice_date' => now()->toDateString(),
-            'discount_type' => 'percentage',
-            'discount_rate' => 0,
-            'discount_total' => 0,
-            'hold_after_save' => '1',
-            'password' => 'LoginPass99',
-            'lines' => [],
-        ])->assertRedirect(route('holding-invoices.index'));
+        // The login password must not authorise a billing action.
+        $this->from(route('packing-slips.edit', $loginHold))
+            ->put(route('packing-slips.update', $loginHold), [
+                'gst_type' => 'minus',
+                'payment_mode' => 'cash',
+                'invoice_date' => now()->toDateString(),
+                'discount_type' => 'percentage',
+                'discount_rate' => 0,
+                'discount_total' => 0,
+                'hold_after_save' => '1',
+                'password' => 'LoginPass99',
+                'lines' => [],
+            ])
+            ->assertRedirect(route('packing-slips.edit', $loginHold))
+            ->assertSessionHasErrors('password');
 
         $loginHold->refresh();
-        $this->assertTrue((bool) $loginHold->is_holding_invoice);
-        $this->assertSame('moved_to_holding', $loginHold->state);
+        $this->assertFalse((bool) $loginHold->is_holding_invoice);
+        $this->assertSame('draft', $loginHold->state);
     }
 
     public function test_save_as_hold_bill_wizard_marks_password_field_to_skip_uppercase(): void

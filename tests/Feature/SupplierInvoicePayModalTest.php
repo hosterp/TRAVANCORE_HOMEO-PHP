@@ -323,7 +323,9 @@ class SupplierInvoicePayModalTest extends TestCase
         $after->assertSee('id="pay-print-overlay"', false);
         $after->assertSee('pay-print-overlay-print', false);
         $after->assertSee('pay-print-overlay-close', false);
-        $after->assertSee('Close / New Invoice', false);
+        // Printing stays on the paid invoice instead of opening a new bill.
+        $after->assertDontSee('Close / New Invoice', false);
+        $after->assertDontSee('data-new-invoice-url', false);
         $after->assertSee('si_print_after_pay_id', false);
         $after->assertSee('/supplier-invoices/'.$invoice->id.'/print?html=1', false);
     }
@@ -453,7 +455,8 @@ class SupplierInvoicePayModalTest extends TestCase
         $edit->assertSee('id="pay-print-overlay"', false);
         $edit->assertSee('pay-print-overlay-print', false);
         $edit->assertSee('pay-print-overlay-close', false);
-        $edit->assertSee('Close / New Invoice', false);
+        $edit->assertDontSee('Close / New Invoice', false);
+        $edit->assertDontSee('data-new-invoice-url', false);
         $edit->assertSee('/supplier-invoices/'.$paidId.'/print?html=1', false);
     }
 }

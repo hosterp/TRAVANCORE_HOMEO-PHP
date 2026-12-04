@@ -35,6 +35,9 @@ class User extends Authenticatable
         ];
     }
 
+    /**
+     * Billing actions verify the dedicated staff password only — never the login password.
+     */
     public function verifyStaffPassword(string $plain): bool
     {
         $plain = trim($plain);
@@ -42,16 +45,11 @@ class User extends Authenticatable
             return false;
         }
 
-        if ($this->matchesPassword($plain, $this->getRawOriginal('staff_password'))) {
-            return true;
-        }
-
-        return $this->matchesPassword($plain, $this->getRawOriginal('password'));
+        return $this->matchesPassword($plain, $this->getRawOriginal('staff_password'));
     }
 
     /**
-     * Resolve the staff user whose staff (or login) password matches $plain.
-     * Prefers a dedicated staff_password match over a login-password match.
+     * Resolve the staff user whose staff password matches $plain.
      */
     public static function findByStaffPassword(string $plain): ?self
     {
@@ -60,20 +58,13 @@ class User extends Authenticatable
             return null;
         }
 
-        $staffPasswordMatch = null;
-        $loginPasswordMatch = null;
-
         foreach (static::query()->orderBy('id')->cursor() as $user) {
             if ($user->matchesPassword($plain, $user->getRawOriginal('staff_password'))) {
-                $staffPasswordMatch = $user;
-                break;
-            }
-            if ($loginPasswordMatch === null && $user->matchesPassword($plain, $user->getRawOriginal('password'))) {
-                $loginPasswordMatch = $user;
+                return $user;
             }
         }
 
-        return $staffPasswordMatch ?? $loginPasswordMatch;
+        return null;
     }
 
     /**
