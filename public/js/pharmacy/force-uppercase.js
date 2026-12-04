@@ -95,6 +95,12 @@
         exp: true,
         mfd_date: true,
         exp_date: true,
+        mode: true,
+        transfer_mode: true,
+        office: true,
+        office_key: true,
+        from_office_key: true,
+        to_office_key: true,
     };
 
     function isSkippedNameField(el) {

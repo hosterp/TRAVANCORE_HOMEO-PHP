@@ -28,26 +28,39 @@ class PharmacyOfficeMultiDbTest extends TestCase
 
     public function test_branch_office_stays_disabled_without_env_database(): void
     {
+        config([
+            'pharmacy_offices.offices.branch.enabled' => false,
+        ]);
+
         $this->assertNull(PharmacyOffice::find('branch'));
         $this->assertCount(1, PharmacyOffice::all());
     }
 
     public function test_medicine_location_transfer_form_shows_from_and_to_location(): void
     {
+        config([
+            'pharmacy_offices.offices.branch.enabled' => false,
+        ]);
+
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
         $user->forceFill(['office_key' => 'main'])->save();
 
         $this->actingAs($user);
 
-        $this->get(route('stock.transfers.create'))
+        $this->get(route('stock.transfers.create', ['mode' => 'office']))
             ->assertOk()
             ->assertSee('Medicine Location Transfer')
             ->assertSee('From Location')
             ->assertSee('To Location')
             ->assertSee('MAIN')
-            ->assertSee('Same office (rack transfer)')
-            ->assertSee('Configure OFFICE_BRANCH_DB_DATABASE for another office DB');
+            ->assertSee('No other office is configured')
+            ->assertSee('Configure another office database before transferring stock between offices');
+
+        $this->get(route('stock.transfers.create', ['mode' => 'rack']))
+            ->assertOk()
+            ->assertSee('Rack Stock Transfer')
+            ->assertSee('Same office (rack transfer)');
     }
 
     public function test_main_user_stock_entries_show_office_filter(): void
@@ -94,6 +107,7 @@ class PharmacyOfficeMultiDbTest extends TestCase
 
         // Simulate ForceUppercaseInput turning main → MAIN before the controller runs.
         $this->post(route('stock.transfers.store'), [
+            'transfer_mode' => 'RACK',
             'date' => now()->toDateString(),
             'from_office_key' => 'MAIN',
             'to_office_key' => 'MAIN',
@@ -105,11 +119,127 @@ class PharmacyOfficeMultiDbTest extends TestCase
                 'entry_stock_id' => $stock->id,
                 'transfer_qty' => 1,
             ]],
-        ])->assertSessionDoesntHaveErrors(['from_office_key', 'to_office_key']);
+        ])->assertSessionDoesntHaveErrors(['transfer_mode', 'from_office_key', 'to_office_key']);
 
         $transfer = PharmacyStockTransfer::query()->latest('id')->first();
         $this->assertNotNull($transfer);
         $this->assertSame('main', $transfer->from_office_key);
         $this->assertSame('main', $transfer->to_office_key);
+    }
+
+    public function test_office_transfer_lists_all_stock_when_from_rack_not_selected(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['office_key' => 'main'])->save();
+
+        $rackA = PharmacyRack::query()->create(['name' => 'All List Rack A '.uniqid()]);
+        $rackB = PharmacyRack::query()->create(['name' => 'All List Rack B '.uniqid()]);
+        $medicineA = PharmacyMedicine::query()->create([
+            'name' => 'All List Med A '.uniqid(),
+            'can_be_sold' => true,
+            'can_be_purchased' => true,
+        ]);
+        $medicineB = PharmacyMedicine::query()->create([
+            'name' => 'All List Med B '.uniqid(),
+            'can_be_sold' => true,
+            'can_be_purchased' => true,
+        ]);
+        EntryStock::query()->create([
+            'medicine_id' => $medicineA->id,
+            'rack_id' => $rackA->id,
+            'batch' => 'ALL-A',
+            'stock' => 4,
+            'hold_qty' => 0,
+            'item_qty' => 4,
+            'mrp' => 10,
+            'line_uid' => (string) Str::uuid(),
+            'stock_date' => now()->toDateString(),
+        ]);
+        EntryStock::query()->create([
+            'medicine_id' => $medicineB->id,
+            'rack_id' => $rackB->id,
+            'batch' => 'ALL-B',
+            'stock' => 6,
+            'hold_qty' => 0,
+            'item_qty' => 6,
+            'mrp' => 12,
+            'line_uid' => (string) Str::uuid(),
+            'stock_date' => now()->toDateString(),
+        ]);
+
+        $this->actingAs($user);
+
+        config([
+            'pharmacy_offices.offices.branch.enabled' => true,
+            'pharmacy_offices.offices.branch.connection' => config('database.default'),
+        ]);
+
+        $allRacks = $this->get(route('stock.transfers.create', [
+            'mode' => 'office',
+            'from_office_key' => 'main',
+            'to_office_key' => 'branch',
+        ]));
+        $allRacks->assertOk();
+        $allRacks->assertSee('All racks');
+        $allRacks->assertSee($medicineA->name);
+        $allRacks->assertSee($medicineB->name);
+
+        $oneRack = $this->get(route('stock.transfers.create', [
+            'mode' => 'office',
+            'from_office_key' => 'main',
+            'to_office_key' => 'branch',
+            'from_rack_id' => $rackA->id,
+        ]));
+        $oneRack->assertOk();
+        $oneRack->assertSee($medicineA->name);
+        $oneRack->assertDontSee($medicineB->name);
+    }
+
+    public function test_office_transfer_mode_is_not_rejected_when_uppercased(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['office_key' => 'main'])->save();
+
+        $rack = PharmacyRack::query()->create(['name' => 'Office Mode Rack '.uniqid()]);
+        $medicine = PharmacyMedicine::query()->create([
+            'name' => 'Office Mode Med '.uniqid(),
+            'can_be_sold' => true,
+            'can_be_purchased' => true,
+        ]);
+        $stock = EntryStock::query()->create([
+            'medicine_id' => $medicine->id,
+            'rack_id' => $rack->id,
+            'batch' => 'OM1',
+            'stock' => 5,
+            'hold_qty' => 0,
+            'item_qty' => 5,
+            'mrp' => 10,
+            'line_uid' => (string) Str::uuid(),
+            'stock_date' => now()->toDateString(),
+        ]);
+
+        $this->actingAs($user);
+
+        // Middleware used to uppercase transfer_mode to OFFICE, which failed Rule::in(['rack','office']).
+        $response = $this->from(route('stock.transfers.create', ['mode' => 'office']))
+            ->post(route('stock.transfers.store'), [
+                'transfer_mode' => 'OFFICE',
+                'mode' => 'OFFICE',
+                'date' => now()->toDateString(),
+                'from_office_key' => 'main',
+                'to_office_key' => 'branch',
+                'from_rack_id' => $rack->id,
+                'to_office_rack_name' => 'TRANSFER',
+                'action' => 'draft',
+                'lines' => [[
+                    'is_select' => '1',
+                    'entry_stock_id' => $stock->id,
+                    'transfer_qty' => 1,
+                ]],
+            ]);
+
+        $response->assertSessionDoesntHaveErrors(['transfer_mode']);
     }
 }

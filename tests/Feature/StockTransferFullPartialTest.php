@@ -69,11 +69,12 @@ class StockTransferFullPartialTest extends TestCase
         $this->actingAs($seed['user']);
 
         $response = $this->get(route('stock.transfers.create', [
+            'mode' => 'rack',
             'from_rack_id' => $seed['rackA']->id,
         ]));
 
         $response->assertOk();
-        $response->assertSee('New Stock Transfer');
+        $response->assertSee('Rack Stock Transfer');
         $response->assertSee('Draft → Ready → Done');
         $response->assertSee('Full Qty');
         $response->assertSee('Clear Qty');

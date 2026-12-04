@@ -114,6 +114,8 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => 'prefer',
+            // Used when OFFICE_BRANCH_DB_CONNECTION=sqlite (local STORE2).
+            'foreign_key_constraints' => env('DB_FOREIGN_KEYS', true),
         ],
 
         'sqlsrv' => [

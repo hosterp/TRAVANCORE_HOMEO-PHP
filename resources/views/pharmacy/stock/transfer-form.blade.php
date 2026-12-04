@@ -71,8 +71,8 @@
                 @endif
             </label>
             <label>From Rack
-                <select name="from_rack_id" class="odoo-input" onchange="this.form.submit()" @disabled($transferMode === 'office' && ! $crossOffice) required>
-                    <option value="">Select</option>
+                <select name="from_rack_id" class="odoo-input" onchange="this.form.submit()" @disabled($transferMode === 'office' && ! $crossOffice) @if ($transferMode === 'rack') required @endif>
+                    <option value="">{{ $transferMode === 'office' ? 'All racks' : 'Select' }}</option>
                     @foreach ($racks as $r)
                         <option value="{{ $r->id }}" @selected((string) $fromRackId === (string) $r->id)>{{ $r->name }}</option>
                     @endforeach
@@ -86,7 +86,7 @@
         @endif
     @endunless
 
-    @if ($fromRackId && ($transferMode === 'rack' || $crossOffice))
+    @if (($transferMode === 'office' && $crossOffice) || ($transferMode === 'rack' && $fromRackId))
         <form method="post" action="{{ $editing ? route('stock.transfers.update', $transfer) : route('stock.transfers.store') }}" id="stock-transfer-form">
             @csrf
             @if ($editing)
@@ -105,7 +105,7 @@
                     <input class="odoo-input" type="text" value="{{ $crossOffice ? (($transferTargets->firstWhere('key', $toOfficeKey)['name'] ?? strtoupper($toOfficeKey)).' (target database)') : 'Same office' }}" readonly>
                 </label>
                 <label>From Rack
-                    <input class="odoo-input" type="text" value="{{ $fromRack?->name }}" readonly>
+                    <input class="odoo-input" type="text" value="{{ $fromRack?->name ?? 'All racks' }}" readonly>
                 </label>
                 @if ($crossOffice)
                     <label>To Rack (target DB)
@@ -220,7 +220,9 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="13" class="empty-row">No available stock in this rack.</td>
+                                <td colspan="13" class="empty-row">
+                                    {{ $fromRackId ? 'No available stock in this rack.' : 'No available stock in this office.' }}
+                                </td>
                             </tr>
                         @endforelse
                         </tbody>

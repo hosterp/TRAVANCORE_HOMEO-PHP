@@ -28,6 +28,10 @@ class ForceUppercaseInputTest extends TestCase
             'customer_type' => 'credit',
             'gst_type' => 'minus',
             'payment_mode' => 'cash',
+            'mode' => 'office',
+            'transfer_mode' => 'office',
+            'from_office_key' => 'main',
+            'to_office_key' => 'branch',
             'nav_after_save' => '/customer-invoices/12/edit',
             'redirect_to' => '/customer-invoices/11/edit',
             '_token' => 'abc123token',
@@ -53,6 +57,10 @@ class ForceUppercaseInputTest extends TestCase
             $this->assertSame('credit', $req->input('customer_type'));
             $this->assertSame('minus', $req->input('gst_type'));
             $this->assertSame('cash', $req->input('payment_mode'));
+            $this->assertSame('office', $req->input('mode'));
+            $this->assertSame('office', $req->input('transfer_mode'));
+            $this->assertSame('main', $req->input('from_office_key'));
+            $this->assertSame('branch', $req->input('to_office_key'));
             $this->assertSame('/customer-invoices/12/edit', $req->input('nav_after_save'));
             $this->assertSame('/customer-invoices/11/edit', $req->input('redirect_to'));
             $this->assertSame('abc123token', $req->input('_token'));

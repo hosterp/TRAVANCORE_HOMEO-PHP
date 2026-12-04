@@ -37,6 +37,7 @@ class ForceUppercaseInput
         'action',
         'after_action',
         'mode',
+        'transfer_mode',
         'method',
         'gst_type',
         'payment_mode',
