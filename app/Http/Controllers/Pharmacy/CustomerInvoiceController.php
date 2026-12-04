@@ -183,6 +183,7 @@ class CustomerInvoiceController extends Controller
                 ->withErrors(['credit' => $e->getMessage()]);
         }
 
+        $this->markSaved($invoice);
         $this->rememberWorkTimerState($request, (int) $invoice->id);
 
         return redirect()->route('customer-invoices.edit', $invoice)->with('status', 'Invoice saved.');
@@ -270,6 +271,8 @@ class CustomerInvoiceController extends Controller
         } catch (\InvalidArgumentException $e) {
             return back()->withInput()->withErrors(['credit' => $e->getMessage()]);
         }
+
+        $this->markSaved($customerInvoice);
 
         // Credit bills: staff password opens the saved bill and starts the next invoice.
         if ($request->boolean('credit_pay_after_save')) {

@@ -1368,16 +1368,6 @@
                         && ! $isPackingForm
                         && ! $isReturnNoteForm
                         && ! $isQuotationForm;
-                    // Only unsaved draft bills are thrown away; posted/paid bills keep Cancel.
-                    $canDiscardInvoice = $invoice->exists
-                        && ! $hideMutatingHeaderActions
-                        && $invoiceState === 'draft'
-                        && in_array(strtolower((string) ($invoice->status ?? 'draft')), ['draft', ''], true)
-                        && ($invoice->payment_state ?? '') !== 'paid'
-                        && ! $isReturnNoteForm
-                        && ! $isPackingForm
-                        && ! $isHoldingForm
-                        && ! $isQuotationForm;
                 @endphp
                 <div class="cci-topbar-right">
                     <div class="cci-status">
@@ -1448,16 +1438,14 @@
                         @endunless
                         <button type="button" name="open_pay" value="1" class="btn-primary" id="btn-pay-invoice" title="Open payment password (F12), then print after pay" @if ($isCreditBill) hidden disabled style="display:none" @endif>Pay (F12)</button>
                     @endif
-                    @if ($canDiscardInvoice)
-                        <button type="button" class="btn-danger" id="btn-discard-invoice" title="Delete this draft invoice and release its stock">Discard</button>
-                    @endif
-                    @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
-                        <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
-                    @endif
                     @if ($invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
                         <button class="btn-primary" type="submit" id="btn-save-invoice" @if ($isHoldingForm) title="Save holding bill (F12 opens staff password)" @endif>Save</button>
                     @endif
-                    <x-discard-button :invoice="$invoice" :show="$invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions" />
+                    <x-discard-button
+                        :invoice="$invoice"
+                        :show="$invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions"
+                        :show-now="$invoice->isFreshDraft()"
+                    />
                     @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
                     @endif
@@ -2188,6 +2176,21 @@
             @endunless
         </div>
     </form>
+
+    @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
+        @php
+            $discardMessage = $invoice->saved_at === null
+                ? 'Discard this new invoice? The data you entered will be lost.'
+                : 'Discard changes? Your saved invoice will not be affected.';
+        @endphp
+        <form
+            id="discard-changes-form"
+            method="POST"
+            action="{{ route('customer-invoices.discard', $invoice) }}"
+            style="display:none"
+            data-discard-message="{{ $discardMessage }}"
+        >@csrf</form>
+    @endif
 
     @if ($canRebillInvoice)
         {{-- Standalone form: submitting the main invoice form would run its line/credit validation. --}}
@@ -8343,6 +8346,9 @@
             }
         });
         recalcInvoice();
+        if (typeof window.pharmacyRevealDiscardChanges === 'function') {
+            window.pharmacyRevealDiscardChanges();
+        }
 
         if (options.close !== false) {
             closeStockWizard();
@@ -9496,64 +9502,6 @@
 
 })();
 </script>
-@if ($canDiscardInvoice)
-{{-- Header Discard: delete the draft bill, release stock, go to the list. --}}
-<script>
-(function setupDiscardInvoiceButton() {
-    var btn = document.getElementById('btn-discard-invoice');
-    if (!btn) {
-        return;
-    }
-    var discardUrl = @json(route('customer-invoices.discard', $invoice));
-    var indexUrl = @json(route($prefix.'.index'));
-    var isRebilledDraft = @json((bool) $invoice->rebill_snapshot);
-    var busy = false;
-
-    btn.addEventListener('click', function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (busy || btn.disabled) {
-            return;
-        }
-        if (!window.confirm(isRebilledDraft
-            ? 'Discard this rebill? The bill will go back to its previous paid state.'
-            : 'Discard this draft invoice? It will be deleted and its stock released.')) {
-            return;
-        }
-        var form = document.getElementById('invoice-form');
-        var tokenEl = form ? form.querySelector('input[name="_token"]') : null;
-        busy = true;
-        btn.disabled = true;
-        if (typeof window.pharmacyAllowUnload === 'function') {
-            window.pharmacyAllowUnload();
-        }
-        fetch(discardUrl, {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {
-                'Accept': 'application/json',
-                'Content-Type': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-                'X-CSRF-TOKEN': tokenEl ? tokenEl.value : ''
-            },
-            body: JSON.stringify({ redirect_to: indexUrl })
-        })
-            .then(function (res) {
-                return res.json();
-            })
-            .then(function (data) {
-                window.location.assign((data && data.redirect) || indexUrl);
-            })
-            .catch(function () {
-                busy = false;
-                btn.disabled = false;
-                window.alert('Could not discard this invoice. Please try again.');
-            });
-    });
-})();
-</script>
-@endif
-
 {{-- Standalone so Prev/Next confirm still works if the main invoice script errors. --}}
 <script>
 (function setupPrevNextSavePrompt() {
@@ -9844,6 +9792,9 @@
             revealed = true;
             discardButton.style.display = 'inline-block';
         }
+        // Stock / product picks fill lines programmatically and fire no input events,
+        // so the pick handler calls this to reveal Discard for the changed invoice.
+        window.pharmacyRevealDiscardChanges = revealDiscard;
         form.addEventListener('input', revealDiscard, true);
         form.addEventListener('change', revealDiscard, true);
         form.addEventListener('click', function (e) {

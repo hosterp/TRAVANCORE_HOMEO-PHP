@@ -62,6 +62,7 @@ class PackingSlipController extends CustomerInvoiceController
         $this->syncLines($invoice, $lines);
         $this->service->recalculate($invoice);
         $this->service->allocateStockForInvoice($invoice->fresh('lines'));
+        $this->markSaved($invoice);
 
         return redirect()->route('packing-slips.edit', $invoice)->with('status', 'Packing slip created.');
     }

@@ -81,6 +81,8 @@ class CreditNoteController extends CustomerInvoiceController
             return back()->withInput()->withErrors($e->errors());
         }
 
+        $this->markSaved($invoice);
+
         return redirect()->route('credit-notes.edit', $invoice)->with('status', 'Credit note created.');
     }
 

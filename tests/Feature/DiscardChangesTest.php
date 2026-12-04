@@ -84,7 +84,7 @@ class DiscardChangesTest extends TestCase
             'The supplier discard form must not be nested inside #invoice-form.'
         );
         $this->assertMatchesRegularExpression(
-            '/<button[^>]*form="discard-form"[^>]*id="btn-discard-invoice"/',
+            '/<button(?=[^>]*\bform="discard-form")(?=[^>]*\bid="btn-discard-invoice")[^>]*>/',
             $html
         );
     }

@@ -72,6 +72,7 @@ class B2bInvoiceController extends CustomerInvoiceController
         $this->service->recalculate($invoice);
         $this->service->syncCustomerCreditFromInvoice($invoice->fresh() ?? $invoice);
         $this->service->allocateStockForInvoice($invoice->fresh('lines'));
+        $this->markSaved($invoice);
 
         return redirect()->route('b2b-invoices.edit', $invoice)->with('status', 'B2B invoice created.');
     }
@@ -153,6 +154,8 @@ class B2bInvoiceController extends CustomerInvoiceController
 
             return back()->withInput()->withErrors(['credit' => $e->getMessage()]);
         }
+
+        $this->markSaved($b2b_invoice);
 
         // Credit bills: staff password marks the saved bill paid.
         if ($request->boolean('credit_pay_after_save')) {

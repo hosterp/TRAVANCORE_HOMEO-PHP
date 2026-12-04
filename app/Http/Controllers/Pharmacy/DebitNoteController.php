@@ -70,6 +70,7 @@ class DebitNoteController extends CustomerInvoiceController
         $recalculated->update([
             'invoice_amount' => (float) $recalculated->total,
         ]);
+        $this->markSaved($invoice);
 
         return redirect()->route('debit-notes.edit', $invoice)->with('status', 'Debit note created.');
     }

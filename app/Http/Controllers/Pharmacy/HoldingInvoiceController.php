@@ -113,6 +113,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
         $this->service->recalculate($invoice);
         $this->service->syncCustomerCreditFromInvoice($invoice->fresh() ?? $invoice);
         $this->service->allocateStockForInvoice($invoice->fresh('lines'));
+        $this->markSaved($invoice);
 
         return redirect()->route('holding-invoices.edit', $invoice)->with('status', 'Holding invoice created.');
     }
