@@ -180,6 +180,64 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('Cancelled');
     }
 
+    public function test_new_button_shows_save_invoice_prompt(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $response = $this->followingRedirects()->get(route('supplier-invoices.create'));
+
+        $response->assertOk();
+        $response->assertSee('id="si-new-warning"', false);
+        $response->assertSee('Save this invoice?');
+        $response->assertSee('id="si-new-warning-save"', false);
+        $response->assertSee('name="nav_after_save"', false);
+    }
+
+    public function test_save_with_nav_after_save_opens_new_invoice(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplierId = PharmacySupplier::query()->value('id')
+            ?? PharmacySupplier::query()->create(['name' => 'New Prompt Supplier '.uniqid()])->id;
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplierId,
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $response = $this->put(route('supplier-invoices.update', $invoice), [
+            'pharmacy_supplier_id' => $supplierId,
+            'supplier_invoice_no' => 'NEW-PROMPT-1',
+            'invoice_date' => now()->toDateString(),
+            'delivery_date' => now()->toDateString(),
+            'bill_discount' => 0,
+            'nav_after_save' => route('supplier-invoices.create', [], false),
+            'lines' => [
+                0 => array_merge($this->completeLineMasters(), [
+                    'mrp' => 100,
+                    'received_qty' => 1,
+                    'ordered_qty' => 1,
+                    'free_qty' => 0,
+                    'discount_percent' => 0,
+                    'tax_percent' => 5,
+                    'u_price' => 100,
+                ]),
+            ],
+        ]);
+
+        $response->assertSessionHasNoErrors();
+        $response->assertRedirect(route('supplier-invoices.create', [], false));
+        $this->assertSame('NEW-PROMPT-1', $invoice->fresh()->supplier_invoice_no);
+    }
+
     public function test_discard_deletes_draft_invoice(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()

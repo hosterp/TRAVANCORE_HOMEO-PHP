@@ -294,6 +294,11 @@ class SupplierInvoiceController extends Controller
         $this->markSaved($invoice);
         session()->forget('supplier_invoice_new_id');
 
+        // New button prompt: "save this invoice" continues to the next bill after saving.
+        if ($navAfterSave = $this->safeInternalRedirect($request->input('nav_after_save'))) {
+            return redirect($navAfterSave)->with('status', 'Supplier invoice saved.')->with('saved', true);
+        }
+
         return redirect()->route('supplier-invoices.edit', $invoice)->with('status', 'Supplier invoice created.')->with('saved', true);
     }
 
@@ -434,6 +439,11 @@ class SupplierInvoiceController extends Controller
         }
 
         session()->forget('supplier_invoice_new_id');
+
+        // New button prompt: "save this invoice" continues to the next bill after saving.
+        if ($navAfterSave = $this->safeInternalRedirect($request->input('nav_after_save'))) {
+            return redirect($navAfterSave)->with('status', 'Supplier invoice saved.')->with('saved', true);
+        }
 
         $redirect = redirect()
             ->route(
@@ -1244,6 +1254,23 @@ class SupplierInvoiceController extends Controller
         }
 
         return $names;
+    }
+
+    /**
+     * @return non-empty-string|null
+     */
+    private function safeInternalRedirect(mixed $target): ?string
+    {
+        if (! is_string($target)) {
+            return null;
+        }
+
+        $target = trim($target);
+        if ($target === '' || ! str_starts_with($target, '/') || str_starts_with($target, '//')) {
+            return null;
+        }
+
+        return $target;
     }
 
     /**

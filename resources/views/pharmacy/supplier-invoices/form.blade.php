@@ -1074,6 +1074,8 @@
         @if ($isWizard)
             <input type="hidden" name="wizard" value="1">
         @endif
+        {{-- Set by the New button prompt so the save continues to the next bill. --}}
+        <input type="hidden" name="nav_after_save" id="si-nav-after-save" value="">
 
         <div class="list-panel form-panel cash-credit-invoice">
             <div class="si-page-head">
@@ -1452,6 +1454,21 @@
             <div class="si-warning-actions">
                 <button type="button" class="si-btn si-btn-ghost" id="si-back-warning-stay">Stay on page</button>
                 <a class="si-btn si-btn-danger" href="{{ route('supplier-invoices.index') }}" id="si-back-warning-leave">Leave</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="si-warning-backdrop" id="si-new-warning" hidden>
+        <div class="si-warning-dialog" role="alertdialog" aria-modal="true" aria-labelledby="si-new-warning-title" aria-describedby="si-new-warning-text">
+            <div class="si-warning-icon" aria-hidden="true"><i class="fa fa-exclamation-triangle"></i></div>
+            <div class="si-warning-body">
+                <strong id="si-new-warning-title">Save this invoice?</strong>
+                <p id="si-new-warning-text">Do you want to save this invoice before starting a new bill?</p>
+            </div>
+            <div class="si-warning-actions">
+                <button type="button" class="si-btn si-btn-ghost" id="si-new-warning-cancel">Cancel</button>
+                <button type="button" class="si-btn si-btn-danger" id="si-new-warning-discard">Don't save</button>
+                <button type="button" class="si-btn si-btn-primary" id="si-new-warning-save">Save &amp; New</button>
             </div>
         </div>
     </div>
@@ -4144,6 +4161,107 @@
     }
 
     updateActionButtons();
+})();
+</script>
+@endpush
+
+@push('scripts')
+<script>
+// New always asks save-or-discard, like the customer invoice header.
+(function setupSupplierNewInvoicePrompt() {
+    var newLink = document.getElementById('btn-new-invoice');
+    var form = document.getElementById('invoice-form');
+    var dialog = document.getElementById('si-new-warning');
+    if (!newLink || !form || !dialog) {
+        return;
+    }
+
+    var saveButton = document.getElementById('si-new-warning-save');
+    var discardButton = document.getElementById('si-new-warning-discard');
+    var cancelButton = document.getElementById('si-new-warning-cancel');
+    var navAfterSaveInput = document.getElementById('si-nav-after-save');
+    var newUrl = newLink.getAttribute('href') || '/supplier-invoices/create';
+    var isReadonlyPage = !!document.querySelector('.invoice-form-page.is-readonly');
+
+    function allowUnload() {
+        if (typeof window.pharmacyAllowUnload === 'function') {
+            window.pharmacyAllowUnload();
+        }
+    }
+
+    function closeDialog() {
+        dialog.hidden = true;
+        newLink.focus();
+    }
+
+    function goToNewInvoice() {
+        if (navAfterSaveInput) {
+            navAfterSaveInput.value = '';
+        }
+        allowUnload();
+        window.location.assign(newUrl);
+    }
+
+    newLink.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (isReadonlyPage) {
+            goToNewInvoice();
+            return;
+        }
+        dialog.hidden = false;
+        if (saveButton) {
+            saveButton.focus();
+        }
+    });
+
+    if (cancelButton) {
+        cancelButton.addEventListener('click', function (e) {
+            e.preventDefault();
+            closeDialog();
+        });
+    }
+
+    if (discardButton) {
+        discardButton.addEventListener('click', function (e) {
+            e.preventDefault();
+            closeDialog();
+            goToNewInvoice();
+        });
+    }
+
+    if (saveButton) {
+        saveButton.addEventListener('click', function (e) {
+            e.preventDefault();
+            var saveInvoiceButton = document.getElementById('btn-save-invoice');
+            if (!saveInvoiceButton) {
+                closeDialog();
+                goToNewInvoice();
+                return;
+            }
+            if (navAfterSaveInput) {
+                navAfterSaveInput.value = newUrl;
+            }
+            closeDialog();
+            allowUnload();
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit(saveInvoiceButton);
+            } else {
+                form.submit();
+            }
+        });
+    }
+
+    dialog.addEventListener('click', function (e) {
+        if (e.target === dialog) {
+            closeDialog();
+        }
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !dialog.hidden) {
+            closeDialog();
+        }
+    });
 })();
 </script>
 @endpush
