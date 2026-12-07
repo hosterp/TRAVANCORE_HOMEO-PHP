@@ -338,7 +338,89 @@ class CustomerInvoiceService
             ]);
         }
 
-        return DB::transaction(function () use ($invoice) {
+        // Customer (R####) and B2B (A###) bills keep the original bill on record
+        // (read-only, same number) and park a separate holding bill with the
+        // holding-series number (NNNN/YYYY-YY), so the customer bill is never
+        // deleted or renumbered. Packing slips, quotations, credit and debit
+        // notes keep their existing in-place hold and their own series.
+        $parksInPlace = $invoice->is_packing_invoice
+            || $invoice->is_quotation_invoice
+            || $invoice->is_credit_note
+            || $invoice->is_debit_note;
+
+        return DB::transaction(function () use ($invoice, $parksInPlace) {
+            if (! $parksInPlace) {
+                $held = CustomerInvoice::query()->create([
+                    'pharmacy_customer_id' => $invoice->pharmacy_customer_id,
+                    'phone_no' => $invoice->phone_no,
+                    'address' => $invoice->address,
+                    'gst_type' => $invoice->gst_type ?: 'minus',
+                    'payment_mode' => $invoice->payment_mode ?: 'cash',
+                    'responsible_person_id' => $invoice->responsible_person_id,
+                    'pharmacy_doctor_id' => $invoice->pharmacy_doctor_id,
+                    'discount_category_id' => $invoice->discount_category_id,
+                    'discount_type' => $invoice->discount_type ?: 'percentage',
+                    'discount_rate' => $invoice->discount_rate ?: 0,
+                    'discount_total' => $invoice->discount_total ?: 0,
+                    'expense' => $invoice->expense_amt ?: ($invoice->expense ?: 0),
+                    'expense_amt' => $invoice->expense_amt ?: ($invoice->expense ?: 0),
+                    'expense_note' => $invoice->expense_note,
+                    'product_search_enabled' => (bool) $invoice->product_search_enabled,
+                    'expiry_medicine' => (bool) $invoice->expiry_medicine,
+                    'invoice_date' => $invoice->invoice_date?->toDateString() ?? now()->toDateString(),
+                    'state' => 'draft',
+                    'status' => 'draft',
+                    'is_quotation_invoice' => false,
+                    'quotation_is_open' => false,
+                    'is_holding_invoice' => true,
+                    'holding_is_open' => true,
+                    'is_packing_invoice' => false,
+                    'is_credit_note' => false,
+                    'is_debit_note' => false,
+                    'is_b2b_invoice' => (bool) $invoice->is_b2b_invoice,
+                    'billed_by' => auth()->id(),
+                    'saved_at' => now(),
+                ]);
+
+                foreach ($invoice->lines as $line) {
+                    $held->lines()->create([
+                        'medicine_id' => $line->medicine_id,
+                        'potency_id' => $line->potency_id,
+                        'company_id' => $line->company_id,
+                        'packing_id' => $line->packing_id,
+                        'group_id' => $line->group_id,
+                        'rack_id' => $line->rack_id,
+                        'entry_stock_id' => $line->entry_stock_id,
+                        'stock_in_hand' => $line->stock_in_hand,
+                        'batch' => $line->batch,
+                        'mfg' => $line->mfg,
+                        'exp' => $line->exp,
+                        'qty' => $line->qty,
+                        'mrp' => $line->mrp,
+                        'discount_percent' => $line->discount_percent,
+                        'tax_percent' => $line->tax_percent,
+                        'unit_tp' => $line->unit_tp,
+                        'unit_p' => $line->unit_p,
+                        'tax_amt' => $line->tax_amt,
+                        'total' => $line->total,
+                        'hsn' => $line->hsn,
+                    ]);
+                }
+
+                $this->recalculate($held->fresh('lines'));
+
+                // Freeze the customer bill in place: same number, read-only.
+                $invoice->is_holding_invoice = true;
+                $invoice->holding_is_open = false;
+                $invoice->state = 'moved_to_holding';
+                $invoice->status = 'moved_to_holding';
+                $invoice->save();
+
+                $this->syncCustomerCreditFromInvoice($invoice->fresh() ?? $invoice);
+
+                return $held->fresh('lines');
+            }
+
             // Keep the full bill — only reflag as holding with a distinct status.
             // Packing slips keep is_packing_invoice so lists/forms show
             // "Import from packing slip" after Save As Hold Bill.
@@ -346,12 +428,6 @@ class CustomerInvoiceService
             $invoice->holding_is_open = true;
             if ($invoice->is_packing_invoice) {
                 $invoice->packing_is_open = false;
-            }
-            if (! filled($invoice->invoice_number)) {
-                // Keep the customer invoice R-series number; never change to holding format.
-                $number = CustomerInvoice::nextRegularInvoiceNumber();
-                $invoice->invoice_number = $number;
-                $invoice->sequence_name = $number;
             }
             $invoice->state = 'moved_to_holding';
             $invoice->status = 'moved_to_holding';
@@ -424,6 +500,8 @@ class CustomerInvoiceService
                 'is_credit_note' => false,
                 'is_debit_note' => false,
                 'is_b2b_invoice' => (bool) $holding->is_b2b_invoice,
+                // Keeps the moved holding bill linked to the invoice it became.
+                'source_customer_invoice_id' => $holding->id,
                 'billed_by' => auth()->id(),
             ]);
 
@@ -484,6 +562,16 @@ class CustomerInvoiceService
         if ($invoice->state === 'moved' && $invoice->is_holding_invoice) {
             throw ValidationException::withMessages([
                 'cancel' => 'Holding bills already imported to a customer invoice cannot be cancelled here. Cancel the customer invoice instead.',
+            ]);
+        }
+
+        // A customer/B2B bill parked on holding is a frozen source row; the
+        // holding bill owns the cancel/restock path.
+        if ($invoice->is_holding_invoice
+            && $invoice->state === 'moved_to_holding'
+            && ! $invoice->holding_is_open) {
+            throw ValidationException::withMessages([
+                'cancel' => 'This bill is read-only because it was moved to a holding invoice; cancel the holding bill instead.',
             ]);
         }
 
@@ -794,6 +882,17 @@ class CustomerInvoiceService
     public function post(CustomerInvoice $invoice, ?User $user = null, ?array $timing = null): CustomerInvoice
     {
         $invoice = $invoice->fresh('lines') ?? $invoice;
+
+        // A customer/B2B bill parked on holding is a frozen source row: the
+        // holding bill is the one that gets posted/paid.
+        if ($invoice->is_holding_invoice
+            && $invoice->state === 'moved_to_holding'
+            && ! $invoice->holding_is_open) {
+            throw ValidationException::withMessages([
+                'state' => 'This bill is read-only because it was moved to a holding invoice.',
+            ]);
+        }
+
         $this->recalculate($invoice);
         $this->assertCreditLimit($invoice);
 

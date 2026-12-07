@@ -76,7 +76,7 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('From Doctor (visible search or hidden select), Enter/Tab jumps to first Product', false);
         $response->assertSee("target.id === 'invoice-doctor-search'", false);
         $response->assertSee(route('masters.doctors.quick-store'), false);
-        $response->assertSee('Type to filter…', false);
+        $response->assertDontSee('Type to filter…', false);
         // Responsible typeahead opens only while typing and closes on blur.
         $response->assertSee('data-open-on-type-only="1"', false);
         $response->assertSee('data-close-on-blur="1"', false);

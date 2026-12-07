@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
 
 class CustomerInvoice extends Model
@@ -505,6 +506,14 @@ class CustomerInvoice extends Model
     }
 
     /**
+     * Customer invoice created when this holding bill was imported to an invoice.
+     */
+    public function movedToCustomerInvoice(): HasOne
+    {
+        return $this->hasOne(self::class, 'source_customer_invoice_id');
+    }
+
+    /**
      * Regular / B2B sales bills (excludes holding, packing, quotation, credit/debit notes).
      */
     public function scopeSalesBills(Builder $query): Builder
@@ -515,6 +524,22 @@ class CustomerInvoice extends Model
             ->where('is_quotation_invoice', false)
             ->where('is_credit_note', false)
             ->where('is_debit_note', false);
+    }
+
+    /**
+     * Bills that belong on the holding tree.
+     *
+     * A customer/B2B bill moved to holding leaves a frozen source row behind
+     * (read-only, holding_is_open = false) so the original bill stays on record;
+     * that source row is listed with customer bills, not with holding bills.
+     */
+    public function scopeHoldingBills(Builder $query): Builder
+    {
+        return $query->where('is_holding_invoice', true)
+            ->where(function (Builder $inner): void {
+                $inner->where('state', '!=', 'moved_to_holding')
+                    ->orWhere('holding_is_open', true);
+            });
     }
 
     /**
@@ -571,6 +596,12 @@ class CustomerInvoice extends Model
                         $status->whereIn('status', ['draft', 'holding', 'moved_to_holding'])
                             ->whereNotIn('state', ['posted', 'partial', 'paid', 'cancelled', 'reversed']);
                     });
+            })
+            // The frozen source bill behind an open holding bill must not reserve
+            // the credit line a second time — the holding bill already does.
+            ->where(function (Builder $inner): void {
+                $inner->where('state', '!=', 'moved_to_holding')
+                    ->orWhere('holding_is_open', true);
             });
     }
 

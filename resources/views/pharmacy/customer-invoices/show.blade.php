@@ -173,6 +173,14 @@
         style="flex:1 1 auto;width:100%;height:100%;border:0;background:#fff;"
     ></iframe>
 </div>
+<style>
+    /* While the browser's native print dialog is open, hide the preview
+       behind it so the printed sheet is the only thing on screen. */
+    #invoice-print-overlay.is-native-printing > div,
+    #invoice-print-overlay.is-native-printing > iframe {
+        visibility: hidden;
+    }
+</style>
 @endsection
 
 @push('scripts')
@@ -185,6 +193,7 @@
     }
 
     var printPending = false;
+    var nativePrintPending = false;
 
     function withHtmlPrintParam(path) {
         if (!path || path === 'about:blank') {
@@ -197,19 +206,42 @@
     }
 
     function triggerFramePrint() {
+        nativePrintPending = true;
         try {
             if (frame.contentWindow) {
                 frame.contentWindow.focus();
                 frame.contentWindow.print();
+                window.setTimeout(function () {
+                    if (nativePrintPending && !overlay.hidden && !document.hasFocus()) {
+                        hidePreviewForNativePrint();
+                    }
+                }, 500);
             }
         } catch (err) {}
     }
 
+    // Blank the preview while the native print dialog is open over it, so the
+    // printed sheet stays in front instead of a duplicate invoice page behind.
+    function hidePreviewForNativePrint() {
+        if (nativePrintPending && !overlay.hidden) {
+            overlay.classList.add('is-native-printing');
+        }
+    }
+
+    window.addEventListener('blur', hidePreviewForNativePrint);
+
+    window.addEventListener('focus', function () {
+        nativePrintPending = false;
+        overlay.classList.remove('is-native-printing');
+    });
+
     function closeOverlay() {
         printPending = false;
+        nativePrintPending = false;
         overlay.hidden = true;
         overlay.setAttribute('aria-hidden', 'true');
         overlay.style.display = 'none';
+        overlay.classList.remove('is-native-printing');
         frame.src = 'about:blank';
     }
 
