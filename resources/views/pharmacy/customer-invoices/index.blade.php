@@ -178,7 +178,7 @@
                             // Standard invoice list keeps its original state wording (draft, posted, paid, open).
                             $listState = strtolower((string) ($inv->payment_state ?? '')) === 'paid'
                                 ? 'paid'
-                                : $invoiceState;
+                                : ($inv->payment_mode === 'credit' && $invoiceState === 'posted' ? 'open' : $invoiceState);
                             $isStandardInvoiceList = true;
                         }
 
