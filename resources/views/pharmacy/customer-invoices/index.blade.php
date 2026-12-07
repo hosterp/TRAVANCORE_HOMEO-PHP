@@ -239,6 +239,12 @@
                             <td class="num">₹ {{ number_format((float) ($inv->total ?? 0), 2) }}</td>
                             <td>
                                 <span class="badge badge-{{ str_replace('_', '-', $listState) }}">{{ $listStateLabel }}</span>
+                                @if ($listState === 'moved' && $inv->movedToCustomerInvoice)
+                                    <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">
+                                        Moved to
+                                        <a href="{{ route('customer-invoices.show', $inv->movedToCustomerInvoice) }}" style="color:#0d6efd;font-weight:600;">{{ $inv->movedToCustomerInvoice->displayNumber() }}</a>
+                                    </div>
+                                @endif
                             </td>
                         @else
                             <td>
@@ -274,6 +280,12 @@
                             <td class="num">₹ {{ number_format($inv->outstandingBalance(), 2) }}</td>
                             <td>
                                 <span class="badge badge-{{ str_replace('_', '-', $listState) }}">{{ $listStateLabel }}</span>
+                                @if ($listState === 'moved' && $inv->movedToCustomerInvoice)
+                                    <div class="cell-muted" style="font-size:0.78rem;color:#64748b;">
+                                        Moved to
+                                        <a href="{{ route('customer-invoices.show', $inv->movedToCustomerInvoice) }}" style="color:#0d6efd;font-weight:600;">{{ $inv->movedToCustomerInvoice->displayNumber() }}</a>
+                                    </div>
+                                @endif
                             </td>
                         @endif
                     </tr>

@@ -338,23 +338,45 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $invoice->refresh();
         $this->assertTrue((bool) $invoice->is_holding_invoice);
         $this->assertSame('moved_to_holding', $invoice->state);
+        // The customer bill stays on record, read-only and with its own number.
         $this->assertSame($originalNumber, $invoice->invoice_number);
+        $this->assertFalse((bool) $invoice->holding_is_open);
         $this->assertSame(17.0, (float) $stock->fresh()->stock);
         $this->assertSame(0.0, (float) $stock->fresh()->hold_qty);
         $this->assertSame(1, $invoice->lines()->count());
-        $ok->assertSessionHas('status', 'Bill moved to holding invoice as '.$originalNumber.'.');
+
+        // Holding lives on its own bill with the holding-series number.
+        $held = CustomerInvoice::query()
+            ->where('is_holding_invoice', true)
+            ->whereKeyNot($invoice->id)
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertTrue((bool) $held->holding_is_open);
+        $this->assertMatchesRegularExpression('/^\d{4}\/\d{4}-\d{2}$/', (string) $held->invoice_number);
+        $this->assertSame($held->invoice_number, $held->displayNumber());
+        $this->assertSame(1, $held->lines()->count());
+        $this->assertSame(17.0, (float) $stock->fresh()->stock);
+        $ok->assertSessionHas('status', 'Bill moved to holding invoice as '.$held->displayNumber().'.');
 
         $tree = $this->get(route('customer-invoices.index'));
         $tree->assertOk();
         $tree->assertSee('Move to Holding Invoice');
-        $tree->assertSee($invoice->displayNumber(), false);
+        $tree->assertSee($originalNumber, false);
         $tree->assertSee('ci-row-moved-to-holding', false);
 
         $holdingIndex = $this->get(route('holding-invoices.index'));
         $holdingIndex->assertOk();
-        $holdingIndex->assertSee($invoice->displayNumber(), false);
+        $holdingIndex->assertSee($held->displayNumber(), false);
         $holdingIndex->assertSee('Imported from Customer Invoice');
-        $holdingIndex->assertSee('ci-row-moved-to-holding', false);
+        $holdingIndex->assertDontSee($originalNumber, false);
+
+        // The customer bill still opens from Customer Invoices, read-only.
+        $customerView = $this->get(route('customer-invoices.edit', $invoice));
+        $customerView->assertOk();
+        $customerView->assertSee($originalNumber, false);
+        $customerView->assertSee('Move to Holding Invoice');
+        $customerView->assertSee('data-paid-readonly="1"', false);
+        $customerView->assertDontSee('id="btn-save-invoice"', false);
     }
 
     public function test_save_as_holding_button_opens_password_wizard_then_hold_after_save(): void
@@ -400,11 +422,20 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
         $invoice->refresh();
         $this->assertTrue((bool) $invoice->is_holding_invoice);
         $this->assertSame('moved_to_holding', $invoice->state);
+        // The customer bill keeps its number; the holding bill is a new record.
         $this->assertSame($originalNumber, $invoice->invoice_number);
+
+        $held = CustomerInvoice::query()
+            ->where('is_holding_invoice', true)
+            ->whereKeyNot($invoice->id)
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertTrue((bool) $held->holding_is_open);
+        $this->assertMatchesRegularExpression('/^\d{4}\/\d{4}-\d{2}$/', (string) $held->invoice_number);
 
         $holdingIndex = $this->get(route('holding-invoices.index'));
         $holdingIndex->assertOk();
-        $holdingIndex->assertSee($originalNumber, false);
+        $holdingIndex->assertSee($held->displayNumber(), false);
     }
 
     public function test_print_invoice_renders_printable_template(): void

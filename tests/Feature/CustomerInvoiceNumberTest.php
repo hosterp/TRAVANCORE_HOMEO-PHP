@@ -184,7 +184,7 @@ class CustomerInvoiceNumberTest extends TestCase
         $this->assertLessThan($posOlder, $posNewer);
     }
 
-    public function test_moving_customer_invoice_to_holding_preserves_number_and_advances_next_r_number(): void
+    public function test_moving_customer_invoice_to_holding_keeps_customer_bill_and_numbers_holding_bill(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -210,8 +210,19 @@ class CustomerInvoiceNumberTest extends TestCase
         $first->refresh();
         $this->assertTrue((bool) $first->is_holding_invoice);
         $this->assertSame('moved_to_holding', $first->state);
+        // The customer bill is never deleted or renumbered — it stays read-only.
         $this->assertSame($originalNumber, $first->invoice_number);
         $this->assertSame($originalNumber, $first->displayNumber());
+
+        // A separate holding bill carries the holding-series number.
+        $held = CustomerInvoice::query()
+            ->where('is_holding_invoice', true)
+            ->whereKeyNot($first->id)
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertTrue((bool) $held->holding_is_open);
+        $this->assertMatchesRegularExpression('/^\d{4}\/\d{4}-\d{2}$/', (string) $held->invoice_number);
+        $this->assertSame($held->invoice_number, $held->displayNumber());
 
         $this->get(route('customer-invoices.index'))
             ->assertOk()
@@ -220,8 +231,9 @@ class CustomerInvoiceNumberTest extends TestCase
 
         $this->get(route('holding-invoices.index'))
             ->assertOk()
-            ->assertSee($originalNumber, false)
-            ->assertSee('Imported from Customer Invoice');
+            ->assertSee($held->displayNumber(), false)
+            ->assertSee('Imported from Customer Invoice')
+            ->assertDontSee($originalNumber, false);
 
         $second = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
@@ -232,12 +244,12 @@ class CustomerInvoiceNumberTest extends TestCase
             'is_b2b_invoice' => false,
         ]);
 
-        preg_match('/^R(\d+)$/', $originalNumber, $firstMatch);
-        preg_match('/^R(\d+)$/', (string) $second->fresh()->invoice_number, $secondMatch);
-
-        $this->assertNotEmpty($firstMatch);
-        $this->assertNotEmpty($secondMatch);
-        $this->assertSame(((int) $firstMatch[1]) + 1, (int) $secondMatch[1]);
+        $secondNumber = (string) $second->fresh()->invoice_number;
+        $this->assertMatchesRegularExpression('/^R\d{4,}$/', $secondNumber);
+        $this->assertSame(
+            1,
+            CustomerInvoice::query()->where('invoice_number', $secondNumber)->count()
+        );
     }
 
     protected function invoiceFromCreateRedirect($response): CustomerInvoice

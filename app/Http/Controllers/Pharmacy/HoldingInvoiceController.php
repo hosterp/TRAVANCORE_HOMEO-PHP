@@ -23,7 +23,7 @@ class HoldingInvoiceController extends CustomerInvoiceController
 
         $query = CustomerInvoice::query()
             ->with('customer:id,name')
-            ->where('is_holding_invoice', true)
+            ->holdingBills()
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $like = '%'.$search.'%';
                 $query->where(function (Builder $matching) use ($like): void {
@@ -58,8 +58,8 @@ class HoldingInvoiceController extends CustomerInvoiceController
     {
         return view('pharmacy.customer-invoices.index', [
             'title' => 'Holding Invoice',
-            'invoices' => CustomerInvoice::with(['customer', 'billedByUser'])
-                ->where('is_holding_invoice', true)
+            'invoices' => CustomerInvoice::with(['customer', 'billedByUser', 'movedToCustomerInvoice'])
+                ->holdingBills()
                 ->orderByDesc('id')
                 ->paginate(20),
             'createRoute' => 'holding-invoices.create',

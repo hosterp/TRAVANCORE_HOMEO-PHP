@@ -172,7 +172,10 @@ class InvoiceHistoryController extends Controller
 
     private function editUrlFor(CustomerInvoice $invoice): string
     {
-        if ($invoice->is_holding_invoice) {
+        // A customer/B2B bill moved to holding keeps its own read-only record;
+        // only the holding bill itself opens on the holding form.
+        $isFrozenSourceBill = $invoice->state === 'moved_to_holding' && ! $invoice->holding_is_open;
+        if ($invoice->is_holding_invoice && ! $isFrozenSourceBill) {
             return route('holding-invoices.edit', $invoice);
         }
         if ($invoice->is_packing_invoice) {

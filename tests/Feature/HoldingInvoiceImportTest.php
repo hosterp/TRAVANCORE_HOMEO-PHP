@@ -121,5 +121,20 @@ class HoldingInvoiceImportTest extends TestCase
         $this->assertSame('moved', $holding->state);
         $this->assertFalse((bool) $holding->holding_is_open);
         $this->assertTrue((bool) $holding->is_holding_invoice);
+        $this->assertSame($invoice->id, (int) $holding->movedToCustomerInvoice?->id);
+
+        // The moved holding bill stays on record, linked to the new invoice and read-only.
+        $holdingIndex = $this->get(route('holding-invoices.index'));
+        $holdingIndex->assertOk();
+        $holdingIndex->assertSee('Moved to Customer Invoice');
+        $holdingIndex->assertSee($invoice->displayNumber(), false);
+
+        $holdingPage = $this->get(route('holding-invoices.edit', $holding));
+        $holdingPage->assertOk();
+        $holdingPage->assertSee('data-paid-readonly="1"', false);
+        $holdingPage->assertSee('Moved to Customer Invoice');
+        $holdingPage->assertDontSee('id="btn-save-invoice"', false);
+        $holdingPage->assertDontSee('id="btn-holding-import-to-invoice"', false);
+        $holdingPage->assertDontSee('id="btn-cancel-invoice"', false);
     }
 }

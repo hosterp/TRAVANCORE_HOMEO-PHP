@@ -16,7 +16,17 @@ class B2bInvoiceController extends CustomerInvoiceController
         return view('pharmacy.customer-invoices.index', [
             'title' => 'B2B Tax Invoices',
             'invoices' => CustomerInvoice::with(['customer', 'billedByUser'])
-                ->b2bBills()
+                // Bills moved to holding stay listed (read-only) so the original
+                // B2B bill is never lost after Save As Holding Invoice.
+                ->where(function ($query) {
+                    $query->where(fn ($b2b) => $b2b->b2bBills())
+                        ->orWhere(function ($moved) {
+                            $moved->where('state', 'moved_to_holding')
+                                ->where('is_b2b_invoice', true)
+                                ->where('is_packing_invoice', false)
+                                ->where('is_quotation_invoice', false);
+                        });
+                })
                 ->tap(fn ($query) => DbCompat::orderByInvoiceNumberDesc($query))
                 ->orderByDesc('id')
                 ->paginate(20),
