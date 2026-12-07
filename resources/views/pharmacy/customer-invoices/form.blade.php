@@ -4414,7 +4414,9 @@
                 // move focus to the previous field instead of just collapsing.
                 delete target.dataset.arrowSelectedAll;
                 e.preventDefault();
-                moveFocusBackward(target);
+                if (moveFocusBackward(target)) {
+                    selectFieldText(document.activeElement);
+                }
                 return;
             }
             if (typeof target.selectionStart === 'number') {
@@ -4424,8 +4426,36 @@
             }
         }
         e.preventDefault();
-        moveFocusBackward(target);
+        if (moveFocusBackward(target)) {
+            selectFieldText(document.activeElement);
+        }
     });
+
+    // The field ArrowLeft lands on arrives with its whole value selected, so a
+    // single press is enough to overwrite it.
+    function selectFieldText(el) {
+        if (!el) {
+            return;
+        }
+        var type = String(el.type || '').toLowerCase();
+        if (type === 'checkbox' || type === 'radio' || type === 'file' || type === 'hidden') {
+            return;
+        }
+        var len = String(el.value || '').length;
+        if (len === 0) {
+            return;
+        }
+        try {
+            el.setSelectionRange(0, len);
+        } catch (err) {
+            // type=number and friends reject setSelectionRange; select() still works.
+            try {
+                el.select();
+            } catch (selectErr) {
+                // Restricted inputs keep the caret.
+            }
+        }
+    }
 
     function resolveLookupId(searchEl, listId, hiddenEl) {
         if (!searchEl) {
