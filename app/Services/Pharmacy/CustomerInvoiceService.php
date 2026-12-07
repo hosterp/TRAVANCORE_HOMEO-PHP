@@ -826,7 +826,7 @@ class CustomerInvoiceService
                 $invoice->sequence_name = $number;
             }
             $invoice->state = 'posted';
-            $invoice->status = 'posted';
+            $invoice->status = $invoice->payment_mode === 'credit' ? 'open' : 'posted';
             // Cash and credit both stay unpaid until Pay is registered.
             $invoice->payment_state = 'not_paid';
             $invoice->balance = (float) $invoice->total;
