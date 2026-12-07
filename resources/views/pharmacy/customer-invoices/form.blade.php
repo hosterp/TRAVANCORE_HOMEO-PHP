@@ -8317,12 +8317,25 @@
         if (!activeRow && typeof window.__activeInvoiceRow !== 'undefined') {
             activeRow = window.__activeInvoiceRow;
         }
+        var existingMatch = findMatchingStockLine(stock);
         var row = null;
         var merged = false;
-        if (activeRow && lineLooksEmpty(activeRow)) {
+        if (activeRow && lineLooksEmpty(activeRow) && existingMatch && existingMatch !== activeRow) {
+            // Same product already exists: merge qty into existing line,
+            // drop the duplicate empty line, focus product field.
+            row = existingMatch;
+            merged = true;
+            if (activeRow.parentNode) {
+                activeRow.parentNode.removeChild(activeRow);
+            }
+            var prodField = row.querySelector('.js-line-medicine');
+            if (prodField) {
+                try { prodField.focus(); } catch (e) {}
+            }
+        } else if (activeRow && lineLooksEmpty(activeRow)) {
             row = activeRow;
         } else {
-            row = findMatchingStockLine(stock);
+            row = existingMatch;
             merged = !!row;
             if (!row) {
                 var rows = tbody.querySelectorAll('tr.invoice-line-row');
