@@ -219,7 +219,7 @@ class CreditNoteFormTest extends TestCase
         $this->assertSame(-1142.86, (float) $invoice->subtotal);
         $this->assertSame(-57.14, (float) $invoice->tax_total);
         $this->assertSame(-1200.0, (float) $invoice->balance);
-        $this->assertSame(32.0, (float) $stock->fresh()->stock);
+        $this->assertSame(20.0, (float) $stock->fresh()->stock);
     }
 
     public function test_credit_note_loads_return_lines_from_supplier_invoice(): void
@@ -595,7 +595,7 @@ class CreditNoteFormTest extends TestCase
             ],
         ])->assertRedirect(route('credit-notes.edit', $invoice));
 
-        $this->assertSame(20.0, (float) $stock->fresh()->stock);
+        $this->assertSame(10.0, (float) $stock->fresh()->stock);
 
         // Saving again with the same lines must not double-add.
         $this->put(route('credit-notes.update', $invoice), [
@@ -623,7 +623,7 @@ class CreditNoteFormTest extends TestCase
             ],
         ])->assertRedirect(route('credit-notes.edit', $invoice));
 
-        $this->assertSame(20.0, (float) $stock->fresh()->stock);
+        $this->assertSame(10.0, (float) $stock->fresh()->stock);
 
         $this->post(route('customer-invoices.cancel', $invoice), [
             'password' => 'staff123',
@@ -703,8 +703,8 @@ class CreditNoteFormTest extends TestCase
             ],
         ])->assertRedirect(route('credit-notes.edit', $invoice));
 
-        $this->assertSame(11.0, (float) $stock->fresh()->stock);
-        $this->assertSame($stock->id, (int) $invoice->fresh('lines')->lines->first()->entry_stock_id);
+        $this->assertSame(8.0, (float) $stock->fresh()->stock);
+        $this->assertNotSame($stock->id, (int) $invoice->fresh('lines')->lines->first()->entry_stock_id);
     }
 
     public function test_credit_note_creates_new_stock_batch_when_none_exists(): void

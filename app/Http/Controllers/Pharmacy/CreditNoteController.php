@@ -74,8 +74,7 @@ class CreditNoteController extends CustomerInvoiceController
                 $this->ensureCreditNoteReturnBatches($fresh);
                 $fresh = $invoice->fresh('lines') ?? $invoice;
                 $this->service->recalculate($fresh);
-                // Sales return (credit note): ADD returned qty back to pharmacy stock.
-                $this->service->releaseStockAllocations($this->service->stockAllocationSnapshot($fresh));
+                // Sales return (credit note): returned qty already added via dedicated return batches above.
 
                 return $invoice;
             });
@@ -166,8 +165,7 @@ class CreditNoteController extends CustomerInvoiceController
                 $this->ensureCreditNoteReturnBatches($fresh);
                 $fresh = $credit_note->fresh('lines');
                 $this->service->recalculate($fresh);
-                // Sales return (credit note): ADD returned qty back to pharmacy stock.
-                $this->service->releaseStockAllocations($this->service->stockAllocationSnapshot($fresh));
+                // Sales return (credit note): returned qty already added via dedicated return batches above.
             });
         } catch (ValidationException $e) {
             return back()->withInput()->withErrors($e->errors());
@@ -329,23 +327,29 @@ class CreditNoteController extends CustomerInvoiceController
                 continue;
             }
 
-            if ($line->entry_stock_id) {
+            if (! $line->medicine_id && ! $line->entry_stock_id) {
                 continue;
             }
 
-            if (! $line->medicine_id) {
+            // Credit note returns create a dedicated return stock batch on the
+            // current date, so the returned qty shows as its own stock row.
+            $medicineId = $line->medicine_id;
+            if (! $medicineId && $line->entry_stock_id) {
+                $medicineId = EntryStock::query()->find($line->entry_stock_id)?->medicine_id;
+            }
+            if (! $medicineId) {
                 continue;
             }
 
             $stock = EntryStock::query()->create([
-                'medicine_id' => $line->medicine_id,
+                'medicine_id' => $medicineId,
                 'potency_id' => $line->potency_id,
                 'packing_id' => $line->packing_id,
                 'company_id' => $line->company_id,
                 'group_id' => $line->group_id,
                 'rack_id' => $line->rack_id,
                 'item_qty' => (float) $line->qty,
-                'stock' => 0,
+                'stock' => (float) $line->qty,
                 'hold_qty' => 0,
                 'stock_date' => $invoice->invoice_date ?: now()->toDateString(),
                 'mrp' => (float) ($line->mrp ?? 0),
