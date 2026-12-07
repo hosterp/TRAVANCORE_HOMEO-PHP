@@ -7,7 +7,6 @@
     $fyShort = isset($fyParts[1]) ? substr($fyParts[0], -2).'-'.$fyParts[1] : $fy;
 
     $lines = $purchaseOrder->lines->values();
-    $totalBodyRows = max(12, $lines->count() + 3);
     $supplierName = (string) ($purchaseOrder->supplier?->name ?: '—');
     $orderNo = (string) ($purchaseOrder->name ?: '—');
     $orderDateLabel = \Illuminate\Support\Carbon::parse($orderDate)->format('d/m/y');
@@ -65,10 +64,7 @@
             overflow: hidden;
         }
         .sheet-foot {
-            position: absolute;
-            left: 3mm;
-            right: 3mm;
-            bottom: 4mm;
+            margin-top: 8px;
         }
 
         .top-dl {
@@ -188,6 +184,9 @@
         table.items td.l { text-align: left; }
         table.items td.n { text-align: right; font-variant-numeric: tabular-nums; }
 
+        table.items { page-break-inside: auto; }
+        table.items thead { display: table-header-group; }
+        table.items tr { page-break-inside: avoid; page-break-after: auto; }
         .bank {
             font-size: 11px;
         }
@@ -207,11 +206,7 @@
                 margin: 0;
                 padding: 0 0 45mm;
             }
-            .sheet-foot {
-                left: 0;
-                right: 0;
-                bottom: 0;
-            }
+
         }
     </style>
 </head>
@@ -278,16 +273,15 @@
         </tr>
         </thead>
         <tbody>
-        @for ($i = 0; $i < $totalBodyRows; $i++)
-            @php $line = $lines->get($i); @endphp
+        @foreach ($lines as $i => $line)
             <tr>
-                <td class="c">{{ $line ? ($i + 1) : '' }}</td>
-                <td class="l">{{ $line ? strtoupper((string) ($line->medicine?->name ?: '')) : '' }}</td>
-                <td class="c">{{ $line ? strtoupper((string) ($line->packing?->name ?: '')) : '' }}</td>
-                <td class="c">{{ $line ? strtoupper((string) ($line->potency?->name ?: '')) : '' }}</td>
-                <td class="n">{{ $line ? number_format((float) $line->qty, 2) : '' }}</td>
+                <td class="c">{{ $i + 1 }}</td>
+                <td class="l">{{ strtoupper((string) ($line->medicine?->name ?: '')) }}</td>
+                <td class="c">{{ strtoupper((string) ($line->packing?->name ?: '')) }}</td>
+                <td class="c">{{ strtoupper((string) ($line->potency?->name ?: '')) }}</td>
+                <td class="n">{{ number_format((float) $line->qty, 2) }}</td>
             </tr>
-        @endfor
+        @endforeach
         </tbody>
     </table>
 
