@@ -30,9 +30,11 @@ class PharmacyOfficeMultiDbTest extends TestCase
     {
         config([
             'pharmacy_offices.offices.branch.enabled' => false,
+            'pharmacy_offices.offices.store3.enabled' => false,
         ]);
 
         $this->assertNull(PharmacyOffice::find('branch'));
+        $this->assertNull(PharmacyOffice::find('store3'));
         $this->assertCount(1, PharmacyOffice::all());
     }
 
@@ -40,6 +42,7 @@ class PharmacyOfficeMultiDbTest extends TestCase
     {
         config([
             'pharmacy_offices.offices.branch.enabled' => false,
+            'pharmacy_offices.offices.store3.enabled' => false,
         ]);
 
         $user = User::where('email', 'admin@homeo.local')->first()
@@ -125,6 +128,36 @@ class PharmacyOfficeMultiDbTest extends TestCase
         $this->assertNotNull($transfer);
         $this->assertSame('main', $transfer->from_office_key);
         $this->assertSame('main', $transfer->to_office_key);
+    }
+
+    public function test_store3_office_appears_as_transfer_target_when_enabled(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+        $user->forceFill(['office_key' => 'main'])->save();
+
+        config([
+            'pharmacy_offices.offices.branch.enabled' => true,
+            'pharmacy_offices.offices.branch.connection' => config('database.default'),
+            'pharmacy_offices.offices.store3.enabled' => true,
+            'pharmacy_offices.offices.store3.connection' => config('database.default'),
+        ]);
+
+        $this->actingAs($user);
+
+        $targets = PharmacyOffice::transferTargetsFor($user, 'main');
+        $this->assertTrue($targets->contains(fn (array $office): bool => $office['key'] === 'branch'));
+        $this->assertTrue($targets->contains(fn (array $office): bool => $office['key'] === 'store3'));
+
+        $this->get(route('stock.transfers.create', [
+            'mode' => 'office',
+            'from_office_key' => 'main',
+            'to_office_key' => 'store3',
+        ]))
+            ->assertOk()
+            ->assertSee('STORE3')
+            ->assertSee('MAIN')
+            ->assertDontSee('No other office is configured');
     }
 
     public function test_branch_user_office_transfer_lists_main_as_target(): void

@@ -146,6 +146,11 @@ class CreditNoteController extends CustomerInvoiceController
             return $this->pay($request, $fresh);
         }
 
+        // Posted/open notes cannot rewrite lines — import uses the already-saved products.
+        if ($request->boolean('import_after_save') && in_array($credit_note->state, ['posted', 'open'], true)) {
+            return $this->importToInvoice($request, $credit_note);
+        }
+
         if ($credit_note->state === 'posted' || $credit_note->state === 'cancelled') {
             return back()->withErrors(['state' => 'This credit note cannot be edited.']);
         }
@@ -198,6 +203,11 @@ class CreditNoteController extends CustomerInvoiceController
             return $this->pay($request, $fresh);
         }
 
+        // Import to Invoice wizard: persist current form lines first, then copy onto a cash/credit bill.
+        if ($request->boolean('import_after_save')) {
+            return $this->importToInvoice($request, $credit_note->fresh('lines') ?? $credit_note);
+        }
+
         if ($holdRedirect = $this->holdAfterSaveIfRequested($request, $credit_note)) {
             return $holdRedirect;
         }
@@ -228,65 +238,93 @@ class CreditNoteController extends CustomerInvoiceController
             return back()->withErrors(['state' => 'Cancelled credit notes cannot be imported.']);
         }
 
-        $data = $request->validate(['password' => ['required', 'string']]);
+        if (in_array($credit_note->state, ['moved_to_holding', 'moved'], true)) {
+            return back()->withErrors(['import' => 'This credit note was already imported.']);
+        }
 
-        if (! $request->user() || ! $request->user()->verifyStaffPassword($data['password'])) {
+        $password = trim((string) $request->input('password', $request->input('staff_password', '')));
+        if ($password === '') {
+            return back()->withErrors(['password' => 'Staff password is required.']);
+        }
+
+        if (! $request->user() || ! $request->user()->verifyStaffPassword($password)) {
             return back()->withErrors(['password' => 'Invalid Staff Password.']);
         }
 
-        $credit_note->load('lines');
+        $credit_note = $credit_note->fresh('lines') ?? $credit_note;
 
-        $invoice = CustomerInvoice::query()->create([
-            'pharmacy_customer_id' => $credit_note->pharmacy_customer_id,
-            'phone_no' => $credit_note->phone_no,
-            'address' => $credit_note->address,
-            'gst_type' => $credit_note->gst_type ?: 'minus',
-            'payment_mode' => $credit_note->payment_mode ?: 'cash',
-            'responsible_person_id' => $credit_note->responsible_person_id,
-            'pharmacy_doctor_id' => $credit_note->pharmacy_doctor_id,
-            'discount_category_id' => $credit_note->discount_category_id,
-            'discount_type' => $credit_note->discount_type ?: 'percentage',
-            'discount_rate' => $credit_note->discount_rate ?: 0,
-            'discount_total' => $credit_note->discount_total ?: 0,
-            'expense' => 0,
-            'expense_amt' => 0,
-            'invoice_date' => now()->toDateString(),
-            'state' => 'draft',
-            'status' => 'draft',
-            'is_credit_note' => false,
-            'is_debit_note' => false,
-            'is_holding_invoice' => false,
-            'is_packing_invoice' => false,
-            'is_quotation_invoice' => false,
-            'billed_by' => auth()->id(),
-        ]);
+        if ($credit_note->lines->isEmpty()) {
+            return back()->withErrors(['import' => 'Add at least one product line before importing.']);
+        }
 
-        $lines = $credit_note->lines->map(fn ($line) => [
-            'medicine_id' => $line->medicine_id,
-            'potency_id' => $line->potency_id,
-            'company_id' => $line->company_id,
-            'packing_id' => $line->packing_id,
-            'group_id' => $line->group_id,
-            'rack_id' => $line->rack_id,
-            'entry_stock_id' => $line->entry_stock_id,
-            'batch' => $line->batch,
-            'mfg' => $line->mfg,
-            'exp' => optional($line->exp)->toDateString(),
-            'qty' => abs((float) $line->qty),
-            'mrp' => $line->mrp,
-            'discount_percent' => $line->discount_percent,
-            'tax_percent' => $line->tax_percent,
-            'unit_p' => $line->unit_p,
-            'hsn' => $line->hsn,
-        ])->all();
+        try {
+            $invoice = DB::transaction(function () use ($credit_note) {
+                $invoice = CustomerInvoice::query()->create([
+                    'pharmacy_customer_id' => $credit_note->pharmacy_customer_id,
+                    'phone_no' => $credit_note->phone_no,
+                    'address' => $credit_note->address,
+                    'gst_type' => $credit_note->gst_type ?: 'minus',
+                    'payment_mode' => $credit_note->payment_mode ?: 'cash',
+                    'responsible_person_id' => $credit_note->responsible_person_id,
+                    'pharmacy_doctor_id' => $credit_note->pharmacy_doctor_id,
+                    'discount_category_id' => $credit_note->discount_category_id,
+                    'discount_type' => $credit_note->discount_type ?: 'percentage',
+                    'discount_rate' => $credit_note->discount_rate ?: 0,
+                    'discount_total' => $credit_note->discount_total ?: 0,
+                    'expense' => 0,
+                    'expense_amt' => 0,
+                    'expense_note' => $credit_note->expense_note,
+                    'product_search_enabled' => (bool) $credit_note->product_search_enabled,
+                    'invoice_date' => now()->toDateString(),
+                    'state' => 'draft',
+                    'status' => 'draft',
+                    'is_credit_note' => false,
+                    'is_debit_note' => false,
+                    'is_holding_invoice' => false,
+                    'is_packing_invoice' => false,
+                    'is_quotation_invoice' => false,
+                    'is_b2b_invoice' => false,
+                    'billed_by' => auth()->id(),
+                ]);
 
-        $this->syncLines($invoice, $lines);
-        $this->service->recalculate($invoice->fresh('lines'));
+                // Copy saved lines as-is (same approach as holding import) so products always land on the bill.
+                foreach ($credit_note->lines as $line) {
+                    $invoice->lines()->create([
+                        'medicine_id' => $line->medicine_id,
+                        'potency_id' => $line->potency_id,
+                        'company_id' => $line->company_id,
+                        'packing_id' => $line->packing_id,
+                        'group_id' => $line->group_id,
+                        'rack_id' => $line->rack_id,
+                        'entry_stock_id' => $line->entry_stock_id,
+                        'stock_in_hand' => $line->stock_in_hand,
+                        'batch' => $line->batch,
+                        'mfg' => $line->mfg,
+                        'exp' => $line->exp,
+                        'qty' => abs((float) $line->qty),
+                        'mrp' => $line->mrp,
+                        'discount_percent' => $line->discount_percent,
+                        'tax_percent' => $line->tax_percent,
+                        'unit_tp' => $line->unit_tp,
+                        'unit_p' => $line->unit_p,
+                        'tax_amt' => abs((float) ($line->tax_amt ?? 0)),
+                        'total' => abs((float) ($line->total ?? 0)),
+                        'hsn' => $line->hsn,
+                    ]);
+                }
 
-        $credit_note->update([
-            'state' => 'moved_to_holding',
-            'status' => 'moved_to_holding',
-        ]);
+                $this->service->recalculate($invoice->fresh('lines'));
+
+                $credit_note->update([
+                    'state' => 'moved_to_holding',
+                    'status' => 'moved_to_holding',
+                ]);
+
+                return $invoice->fresh('lines') ?? $invoice;
+            });
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
 
         return redirect()->route('customer-invoices.edit', $invoice)
             ->with('status', 'Credit note imported to invoice '.$invoice->displayNumber().'.');

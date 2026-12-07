@@ -119,6 +119,8 @@
                 @include('pharmacy.partials.tree-export-actions', ['exportKey' => 'store1'])
             @elseif (! $isWizard && ($officeKey ?? '') === 'branch')
                 @include('pharmacy.partials.tree-export-actions', ['exportKey' => 'store2'])
+            @elseif (! $isWizard && ($officeKey ?? '') === 'store3')
+                @include('pharmacy.partials.tree-export-actions', ['exportKey' => 'store3'])
             @endif
             <div class="stock-entry-count" id="stock-entry-count" aria-live="polite">
                 {{ number_format($items->total()) }} records

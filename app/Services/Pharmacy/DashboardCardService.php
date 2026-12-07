@@ -107,6 +107,7 @@ class DashboardCardService
             ['name' => 'Count Of Low Stock', 'sequence' => 110],
             ['name' => 'STORE1', 'sequence' => 120],
             ['name' => 'STORE2', 'sequence' => 130],
+            ['name' => 'STORE3', 'sequence' => 140],
         ];
     }
 
@@ -227,7 +228,7 @@ class DashboardCardService
     }
 
     /**
-     * Map dashboard STORE1 / STORE2 cards onto configured pharmacy offices.
+     * Map dashboard STORE1 / STORE2 / STORE3 cards onto configured pharmacy offices.
      */
     private function storeOfficeKey(string $name): ?string
     {
@@ -239,6 +240,10 @@ class DashboardCardService
 
         if (preg_match('/^STORE0*2$/', $compact) === 1) {
             return 'branch';
+        }
+
+        if (preg_match('/^STORE0*3$/', $compact) === 1) {
+            return 'store3';
         }
 
         return null;

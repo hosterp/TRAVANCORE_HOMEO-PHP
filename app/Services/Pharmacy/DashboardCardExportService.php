@@ -37,6 +37,7 @@ class DashboardCardExportService
         'low-stock',
         'store1',
         'store2',
+        'store3',
     ];
 
     public function __construct(
@@ -110,6 +111,7 @@ class DashboardCardExportService
             ),
             'store1' => $this->storeExport('store1'),
             'store2' => $this->storeExport('store2'),
+            'store3' => $this->storeExport('store3'),
         };
     }
 
@@ -478,7 +480,12 @@ class DashboardCardExportService
      */
     private function storeExport(string $key): array
     {
-        $officeKey = $key === 'store1' ? PharmacyOffice::mainKey() : 'branch';
+        $officeKey = match ($key) {
+            'store1' => PharmacyOffice::mainKey(),
+            'store2' => 'branch',
+            'store3' => 'store3',
+            default => PharmacyOffice::mainKey(),
+        };
         $label = PharmacyOffice::label($officeKey);
         $office = PharmacyOffice::find($officeKey);
 
