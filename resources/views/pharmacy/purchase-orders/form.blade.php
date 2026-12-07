@@ -273,6 +273,19 @@
         text-align: right;
         font: inherit;
     }
+    /* Focus highlight on the order-line grid: amber field, mint cell. */
+    .po-form-page #po-orders-body .po-line-select-wrap .js-master-combobox-search:focus,
+    .po-form-page #po-orders-body .po-new-order:focus {
+        outline: none;
+        border-color: #fcd34d;
+        background: #fef3c7;
+        box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45);
+    }
+    .po-form-page #po-orders-body td:has(input:focus),
+    .po-form-page #po-orders-body td:has(select:focus) {
+        background: #ecfdf5;
+        box-shadow: inset 0 0 0 2px #22c55e;
+    }
     .po-form-page select.po-line-select:not(.invoice-master-select-sr) {
         width: 100%;
         min-width: 6.5rem;
@@ -310,6 +323,127 @@
         padding: 0.2rem;
     }
     .po-form-page .po-line-delete:hover { color: #dc2626; }
+
+    /* ---- Redesigned order-line grid ---- */
+    .po-form-page .po-lines-table {
+        border-collapse: separate;
+        border-spacing: 0;
+        table-layout: fixed;
+        width: 100%;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+    }
+    .po-form-page .po-lines-table thead th {
+        border: 0;
+        padding: 0.5rem 0.4rem;
+        font-size: 0.68rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        position: sticky;
+        top: 0;
+        z-index: 2;
+    }
+    .po-form-page .po-lines-table thead th.num { text-align: right; }
+    .po-form-page .po-lines-table tbody td {
+        height: 46px;
+        padding: 0.28rem 0.4rem;
+        vertical-align: middle;
+        border: 0;
+        border-bottom: 1px solid #eef2f7;
+        background: #fff;
+        overflow: visible;
+    }
+    .po-form-page .po-lines-table tbody tr:last-child td { border-bottom: 0; }
+    .po-form-page .po-lines-table tbody tr:nth-child(even) td { background: #fcfdfd; }
+    .po-form-page .po-lines-table tbody tr:hover td { background: #f6fbf9; }
+    .po-form-page .po-lines-table tbody td.num { text-align: right; }
+    .po-form-page .po-lines-table .po-orders-empty td,
+    .po-form-page .po-lines-table .empty-row {
+        height: auto;
+        padding: 1.1rem 0.75rem;
+        color: #64748b;
+        font-size: 0.82rem;
+        text-align: center;
+        background: #fff;
+    }
+    .po-form-page .po-lines-table .po-line-select-wrap {
+        min-width: 0;
+        max-width: none;
+        width: 100%;
+    }
+    .po-form-page .po-lines-table .po-line-select-wrap .js-master-combobox-search {
+        height: 32px;
+        width: 100%;
+        border: 1px solid #e2e8f0;
+        border-radius: 7px;
+        padding: 0 0.45rem;
+        background: #fff;
+        font-size: 0.85rem;
+        color: #0f172a;
+        transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+    }
+    .po-form-page .po-lines-table .po-line-select-wrap .js-master-combobox-search:hover {
+        border-color: #cbd5e1;
+        background: #fbfdfc;
+    }
+    .po-form-page .po-lines-table .po-new-order {
+        height: 32px;
+        width: 100%;
+        border: 1px solid #e2e8f0;
+        border-radius: 7px;
+        padding: 0 0.45rem;
+        background: #fff;
+        font-size: 0.85rem;
+        font-weight: 700;
+        text-align: right;
+        transition: border-color 0.12s ease, background 0.12s ease;
+    }
+    .po-form-page .po-lines-table .po-new-order:hover { border-color: #cbd5e1; }
+    .po-form-page .po-lines-table .po-line-actions {
+        width: auto;
+        padding-right: 0.55rem;
+        text-align: right;
+    }
+    .po-form-page .po-lines-table .po-line-actions form { display: inline; }
+    .po-form-page .po-lines-table .po-line-delete {
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+        color: #94a3b8;
+        line-height: 1;
+        transition: color 0.12s ease, background 0.12s ease;
+    }
+    .po-form-page .po-lines-table .po-line-delete:hover {
+        color: #dc2626;
+        background: #fef2f2;
+    }
+    .po-form-page .po-lines-table .po-line-save {
+        border-radius: 7px;
+        padding: 0.25rem 0.55rem;
+    }
+    .po-form-page #po-orders-add-line {
+        display: block;
+        width: 100%;
+        margin-top: 0.45rem;
+        padding: 0.5rem 0.75rem;
+        border: 1px dashed #94a3b8;
+        border-radius: 9px;
+        background: #fff;
+        color: #0f766e;
+        font-weight: 700;
+        font-size: 0.82rem;
+        text-align: left;
+        cursor: pointer;
+        transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+    }
+    .po-form-page #po-orders-add-line:hover {
+        border-color: #0d9488;
+        background: #f0fdfa;
+        color: #115e59;
+    }
     .po-history-modal[hidden] { display: none !important; }
     .po-history-modal {
         position: fixed;
@@ -701,7 +835,17 @@
 
         <div class="po-panel {{ $tab === 'orders' ? 'is-active' : '' }}" id="po-panel-orders" data-po-panel="orders">
             <div class="table-scroll">
-                <table class="pro-table">
+                <table class="pro-table po-lines-table" id="po-lines-table">
+                    <colgroup>
+                        <col style="width:23%">
+                        <col style="width:10%">
+                        <col style="width:10%">
+                        <col style="width:13%">
+                        <col style="width:11%">
+                        <col style="width:10%">
+                        <col style="width:10%">
+                        <col>
+                    </colgroup>
                     <thead>
                     <tr>
                         <th>Medicine</th>
@@ -879,6 +1023,81 @@
             return;
         }
         select.focus();
+    }
+
+    // Order-line keyboard order: Enter (and the combobox advance event) walk
+    // these left to right; Enter on the last cell starts the next line.
+    var poLineFieldOrder = ['medicine_id', 'potency_id', 'packing_id', 'company_id', 'group_id', 'rack_id', 'qty'];
+
+    function poLineFieldControl(row, field) {
+        if (!row) {
+            return null;
+        }
+        if (field === 'qty') {
+            return row.querySelector('[data-field="qty"]');
+        }
+        var select = row.querySelector('select[data-field="' + field + '"]');
+        if (!select) {
+            return null;
+        }
+        var wrap = select.closest('.invoice-master-combobox');
+        return (wrap && wrap.querySelector('.js-master-combobox-search')) || select;
+    }
+
+    function focusNextPoLineField(row, from) {
+        var controls = poLineFieldOrder
+            .map(function (field) { return poLineFieldControl(row, field); })
+            .filter(function (el) { return !!el; });
+        var index = controls.indexOf(from);
+        if (index === -1 || index === controls.length - 1) {
+            return false;
+        }
+        var next = controls[index + 1];
+        next.focus();
+        if (next.type === 'number' && typeof next.select === 'function') {
+            next.select();
+        }
+        return true;
+    }
+
+    if (ordersBody) {
+        ordersBody.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' || e.shiftKey) {
+                return;
+            }
+            var target = e.target;
+            if (!target || !target.closest) {
+                return;
+            }
+            var row = target.closest('tr.po-manual-draft-line');
+            if (!row || row.parentNode !== ordersBody) {
+                return;
+            }
+            if (target.tagName === 'BUTTON' || target.tagName === 'TEXTAREA') {
+                return;
+            }
+            // Enter never submits the PO from a line cell.
+            e.preventDefault();
+            if (target.getAttribute('data-field') !== 'qty') {
+                return;
+            }
+            if (!focusNextPoLineField(row, target) && canEditOrders) {
+                appendManualOrderLine({});
+            }
+        });
+
+        // The shared combobox fires this after a pick; walk to the next cell.
+        ordersBody.addEventListener('invoice-master-advance', function (e) {
+            var select = e.target;
+            var row = select && select.closest ? select.closest('tr.po-manual-draft-line') : null;
+            if (!row || row.parentNode !== ordersBody) {
+                return;
+            }
+            var from = poLineFieldControl(row, select.getAttribute('data-field'));
+            if (from) {
+                focusNextPoLineField(row, from);
+            }
+        });
     }
 
     function activateOrdersTab() {
@@ -1127,7 +1346,7 @@
         }
         return '<div class="invoice-master-combobox po-line-select-wrap" data-create-url="' + escapeHtml(createUrl) + '">'
             + '<select' + attrs + '>' + optionHtml(options, selectedId) + '</select>'
-            + '<input type="text" class="js-master-combobox-search" value="' + escapeHtml(label) + '" placeholder="Type to filter or create…" autocomplete="off" aria-autocomplete="list" aria-expanded="false">'
+            + '<input type="text" class="js-master-combobox-search" value="' + escapeHtml(label) + '" autocomplete="off" aria-autocomplete="list" aria-expanded="false">'
             + '<ul class="invoice-master-suggestions" role="listbox" hidden></ul>'
             + '</div>';
     }
