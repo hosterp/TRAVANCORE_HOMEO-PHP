@@ -2679,7 +2679,7 @@
             return;
         }
         var type = String(el.type || '').toLowerCase();
-        if (type === 'checkbox' || type === 'radio' || type === 'file' || type === 'number' || type === 'date' || type === 'hidden') {
+        if (type === 'checkbox' || type === 'radio' || type === 'file' || type === 'date' || type === 'hidden') {
             return;
         }
         if (typeof el.setSelectionRange !== 'function') {
@@ -2692,7 +2692,12 @@
         try {
             el.setSelectionRange(0, len);
         } catch (err) {
-            // Inputs that reject selection (masked / restricted) keep a plain caret.
+            // type=number and friends reject setSelectionRange; select() still works.
+            try {
+                el.select();
+            } catch (selectErr) {
+                // Restricted inputs keep a plain caret.
+            }
         }
     }
 
@@ -2818,6 +2823,22 @@
         return false;
     }
 
+    // Step back one field after an ArrowLeft select-all has landed.
+    function moveBackOneField(target) {
+        if (target.closest('.invoice-line-row')) {
+            if (moveBackFromLineField(target)) {
+                selectFieldText(document.activeElement);
+            }
+            return;
+        }
+        var fieldsLeft = focusables();
+        var leftIndex = fieldsLeft.indexOf(target);
+        if (leftIndex > 0) {
+            focusField(fieldsLeft[leftIndex - 1]);
+            selectFieldText(document.activeElement);
+        }
+    }
+
     function isCaretAtStart(target) {
         if (!target || target.tagName === 'SELECT' || target.tagName === 'BUTTON') {
             return true;
@@ -2832,6 +2853,13 @@
         }
         return target.selectionStart === 0 && target.selectionEnd === 0;
     }
+
+    // A fresh focus starts with the caret, not a Left-arrow select-all.
+    form.addEventListener('focusin', function (e) {
+        if (e.target && e.target.dataset) {
+            delete e.target.dataset.arrowSelectedAll;
+        }
+    });
 
     function moveFromLineField(target) {
         target = masterFieldTarget(target) || target;
@@ -2963,23 +2991,36 @@
             if (target.tagName === 'BUTTON' || (target.tagName === 'INPUT' && target.type === 'submit')) {
                 return;
             }
+            if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
+                // Left arrow selects the whole value on the first press so the
+                // next keystroke replaces it. A second press steps back.
+                var valueLength = String(target.value || '').length;
+                var allSelected = target.dataset.arrowSelectedAll === '1'
+                    || (typeof target.selectionStart === 'number'
+                        && target.selectionStart === 0
+                        && target.selectionEnd === valueLength);
+                if (valueLength > 0 && !target.readOnly && !target.disabled) {
+                    if (!allSelected) {
+                        e.preventDefault();
+                        try {
+                            target.select();
+                        } catch (err) {
+                            // Masked / restricted inputs keep the native caret.
+                        }
+                        target.dataset.arrowSelectedAll = '1';
+                        return;
+                    }
+                    delete target.dataset.arrowSelectedAll;
+                    e.preventDefault();
+                    moveBackOneField(target);
+                    return;
+                }
+            }
             if (!isCaretAtStart(target)) {
                 return;
             }
-            if (target.closest('.invoice-line-row')) {
-                e.preventDefault();
-                if (moveBackFromLineField(target)) {
-                    selectFieldText(document.activeElement);
-                }
-                return;
-            }
-            var fieldsLeft = focusables();
-            var leftIndex = fieldsLeft.indexOf(target);
-            if (leftIndex > 0) {
-                e.preventDefault();
-                focusField(fieldsLeft[leftIndex - 1]);
-                selectFieldText(document.activeElement);
-            }
+            e.preventDefault();
+            moveBackOneField(target);
             return;
         }
 
@@ -3186,6 +3227,10 @@
         var target = e.target;
         if (!target) {
             return;
+        }
+        // Typing replaces a Left-arrow select-all, so drop the marker after any edit.
+        if (target.dataset && target.dataset.arrowSelectedAll) {
+            delete target.dataset.arrowSelectedAll;
         }
         var row = target.closest('.invoice-line-row');
         if (row) {
