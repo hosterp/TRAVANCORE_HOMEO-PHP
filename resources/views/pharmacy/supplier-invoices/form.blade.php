@@ -1080,7 +1080,7 @@
         </div>
     @endif
 
-    <form method="post" action="{{ $invoice->exists ? route('supplier-invoices.update', $invoice) : route('supplier-invoices.store') }}" id="invoice-form" class="invoice-form" data-is-new="{{ ($isNewInvoice ?? false) ? '1' : '0' }}" data-readonly="{{ $isReadOnly ? '1' : '0' }}">
+    <form method="post" action="{{ $invoice->exists ? route('supplier-invoices.update', $invoice) : route('supplier-invoices.store') }}" id="invoice-form" class="invoice-form" data-is-new="{{ ($isNewInvoice ?? false) ? '1' : '0' }}" data-is-unsaved="{{ $invoice->exists && $invoice->saved_at === null ? '1' : '0' }}" data-readonly="{{ $isReadOnly ? '1' : '0' }}">
         @csrf
         @if ($invoice->exists) @method('PUT') @endif
         @if ($isWizard)
@@ -1119,7 +1119,7 @@
                         <a class="si-btn si-btn-outline" id="btn-print-invoice" href="{{ route('supplier-invoices.print', $invoice) }}" data-print-overlay="1">Print Invoice (F10)</a>
                     @endif
                     <a class="si-btn si-btn-ghost" href="{{ route('supplier-invoices.index') }}">Back</a>
-                    @if ($invoice->exists && $invoiceState === 'draft' && ($isNewInvoice ?? false))
+                    @if ($invoice->exists && $invoiceState === 'draft' && (($invoice->saved_at === null) || ($isNewInvoice ?? false)))
                         <button id="btn-discard-invoice" form="discard-form" class="si-btn si-btn-ghost" type="submit" style="display:none">Discard</button>
                     @endif
                     @if ($invoice->exists && $invoiceState === 'draft' && !($isNewInvoice ?? false))
@@ -3940,6 +3940,9 @@
         }
         // Paid bills are read-only: Save & Continue / Discard must never come back.
         var isReadOnlyForm = form.getAttribute('data-readonly') === '1';
+        // A freshly created draft has no saved changes yet: Discard must stay
+        // available so the user can throw the blank invoice away.
+        var isUnsavedDraft = form.getAttribute('data-is-unsaved') === '1';
         var dirty = false;
         function update() {
             if (isReadOnlyForm) {
@@ -3950,7 +3953,7 @@
                 saveContinue.style.display = (!saved || dirty) ? '' : 'none';
             }
             if (discard) {
-                discard.style.display = dirty ? '' : 'none';
+                discard.style.display = (dirty || isUnsavedDraft) ? '' : 'none';
             }
         }
         form.addEventListener('input', function () { dirty = true; update(); }, true);
@@ -4156,6 +4159,7 @@
     }
 
     var isReadOnlyForm = form.getAttribute('data-readonly') === '1';
+    var isUnsavedDraft = form.getAttribute('data-is-unsaved') === '1';
     var dirty = !isReadOnlyForm && !!document.querySelector('.flash-error');
 
     function updateActionButtons() {
@@ -4173,7 +4177,7 @@
             payBtn.style.display = dirty ? 'none' : '';
         }
         if (discardBtn) {
-            discardBtn.style.display = dirty ? '' : 'none';
+            discardBtn.style.display = (dirty || isUnsavedDraft) ? '' : 'none';
         }
         if (discardChangesBtn) {
             discardChangesBtn.style.display = dirty ? '' : 'none';

@@ -175,6 +175,10 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('Company from previous line only after Product is entered', false);
         $response->assertSee('Discard');
         $response->assertSee('id="discard-form"', false);
+        // A fresh draft can be discarded immediately, before any field changes.
+        $response->assertSee('data-is-unsaved="1"', false);
+        $response->assertSee('id="btn-discard-invoice"', false);
+        $response->assertSee('isUnsavedDraft', false);
         $response->assertSee('Draft');
         $response->assertSee('>Paid</span>', false);
         $response->assertDontSee('>Posted</span>', false);
