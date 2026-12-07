@@ -265,6 +265,8 @@ class PurchaseSalesDetailsController extends Controller
                 $invoice->where('is_holding_invoice', false)
                     ->where('is_packing_invoice', false)
                     ->where('is_quotation_invoice', false)
+                    ->where('is_credit_note', false)
+                    ->where('is_debit_note', false)
                     ->whereNotIn('state', ['cancelled', 'draft'])
                     ->when(
                         ! empty($filters['date_from']),
