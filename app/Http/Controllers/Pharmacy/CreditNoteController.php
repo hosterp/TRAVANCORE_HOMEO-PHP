@@ -16,6 +16,14 @@ use Illuminate\View\View;
 
 class CreditNoteController extends CustomerInvoiceController
 {
+    /**
+     * Print a credit note. Override so the route-model binding parameter name
+     * (`credit_note`) matches the method argument (avoids a 404/blank preview).
+     */
+    public function print(\App\Models\CustomerInvoice $credit_note): \Illuminate\Http\Response|\Illuminate\View\View|\Illuminate\Http\RedirectResponse
+    {
+        return parent::print($credit_note);
+    }
     public function index(): View
     {
         return view('pharmacy.customer-invoices.index', [
