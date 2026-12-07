@@ -205,6 +205,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/credit-notes/supplier-invoice-options', [CreditNoteController::class, 'supplierInvoiceOptions'])->name('credit-notes.supplier-invoice-options');
     Route::get('/credit-notes/supplier-invoice-lines', [CreditNoteController::class, 'supplierInvoiceLines'])->name('credit-notes.supplier-invoice-lines');
     Route::resource('credit-notes', CreditNoteController::class)->except(['destroy']);
+    Route::get('/credit-notes/{credit_note}/print', [CreditNoteController::class, 'print'])->name('credit-notes.print');
     Route::post('/credit-notes/{credit_note}/lines/restock', [CreditNoteController::class, 'restockLines'])->name('credit-notes.lines.restock');
     Route::post('/credit-notes/{credit_note}/post', [CreditNoteController::class, 'post'])->name('credit-notes.post');
     Route::post('/credit-notes/{credit_note}/import-to-invoice', [CreditNoteController::class, 'importToInvoice'])

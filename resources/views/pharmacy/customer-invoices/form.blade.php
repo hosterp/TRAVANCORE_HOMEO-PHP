@@ -5,7 +5,13 @@
     // A bill can carry two type flags (a packing slip moved to holding keeps
     // both). The module route the user opened always wins over the extra flag.
     $isModuleRoutedForm = in_array($formRoutePrefix, ['holding-invoices', 'packing-slips', 'quotations', 'credit-notes', 'debit-notes', 'b2b-invoices'], true);
-    $isHoldingForm = $formRoutePrefix === 'holding-invoices' || (! $isModuleRoutedForm && (bool) ($invoice->is_holding_invoice ?? false));
+    // A customer/B2B bill moved to holding is frozen on record with its own
+    // number — it keeps the customer look (read-only), not the holding form.
+    $isFrozenHoldingSource = strtolower((string) ($invoice->state ?? 'draft')) === 'moved_to_holding'
+        && (bool) ($invoice->is_holding_invoice ?? false)
+        && ! (bool) ($invoice->holding_is_open ?? false);
+    $isHoldingForm = $formRoutePrefix === 'holding-invoices'
+        || (! $isModuleRoutedForm && ! $isFrozenHoldingSource && (bool) ($invoice->is_holding_invoice ?? false));
     $isPackingForm = $formRoutePrefix === 'packing-slips' || (! $isModuleRoutedForm && (bool) ($invoice->is_packing_invoice ?? false));
     $isCreditNoteForm = $formRoutePrefix === 'credit-notes' || (! $isModuleRoutedForm && (bool) ($invoice->is_credit_note ?? false));
     $isDebitNoteForm = $formRoutePrefix === 'debit-notes' || (! $isModuleRoutedForm && (bool) ($invoice->is_debit_note ?? false));
@@ -1206,7 +1212,13 @@
     // A bill can carry two type flags (a packing slip moved to holding keeps
     // both). The module route the user opened always wins over the extra flag.
     $isModuleRoutedForm = in_array($prefix, ['holding-invoices', 'packing-slips', 'quotations', 'credit-notes', 'debit-notes', 'b2b-invoices'], true);
-    $isHoldingForm = $prefix === 'holding-invoices' || (! $isModuleRoutedForm && (bool) ($invoice->is_holding_invoice ?? false));
+    // A customer/B2B bill moved to holding is frozen on record with its own
+    // number — it keeps the customer look (read-only), not the holding form.
+    $isFrozenHoldingSource = $invoiceState === 'moved_to_holding'
+        && (bool) ($invoice->is_holding_invoice ?? false)
+        && ! (bool) ($invoice->holding_is_open ?? false);
+    $isHoldingForm = $prefix === 'holding-invoices'
+        || (! $isModuleRoutedForm && ! $isFrozenHoldingSource && (bool) ($invoice->is_holding_invoice ?? false));
     $isPackingForm = $prefix === 'packing-slips' || (! $isModuleRoutedForm && (bool) ($invoice->is_packing_invoice ?? false));
     $isCreditNoteForm = $prefix === 'credit-notes' || (! $isModuleRoutedForm && (bool) ($invoice->is_credit_note ?? false));
     $isDebitNoteForm = $prefix === 'debit-notes' || (! $isModuleRoutedForm && (bool) ($invoice->is_debit_note ?? false));
@@ -1972,7 +1984,7 @@
                             } elseif ($isPackingForm) {
                                 $navQuery->where('is_packing_invoice', true);
                             } elseif ($isHoldingForm) {
-                                $navQuery->where('is_holding_invoice', true);
+                                $navQuery->holdingBills();
                             } elseif ($isB2bForm) {
                                 // B2B Prev/Next walks the A### series only.
                                 $navQuery->b2bBills();
@@ -2311,22 +2323,23 @@
         @include('pharmacy.customer-invoices.partials.pay-modal', ['invoice' => $invoice])
     @endif
 
-    @if ($invoice->exists && ! $isQuotationForm)
-        @php
-            // html=1 + from_pay=1: after-pay overlay. Parent autoPrint once (no iframe autoprint —
-            // that opened the preview a second time and needed Cancel twice).
-            $printAfterPayPath = session('print_after_pay_id')
-                ? rtrim((string) parse_url(
-                    route('customer-invoices.print', (int) session('print_after_pay_id')),
+        @if ($invoice->exists && ! $isQuotationForm)
+            @php
+                // html=1 + from_pay=1: after-pay overlay. Parent autoPrint once (no iframe autoprint —
+                // that opened the preview a second time and needed Cancel twice).
+                $printRoute = $isCreditNoteForm ? 'credit-notes.print' : 'customer-invoices.print';
+                $printAfterPayPath = session('print_after_pay_id')
+                    ? rtrim((string) parse_url(
+                        route($printRoute, (int) session('print_after_pay_id')),
+                        PHP_URL_PATH
+                    ), '/').'?html=1&from_pay=1'
+                    : null;
+                $currentPrintPath = rtrim((string) parse_url(
+                    route($printRoute, $invoice),
                     PHP_URL_PATH
-                ), '/').'?html=1&from_pay=1'
-                : null;
-            $currentPrintPath = rtrim((string) parse_url(
-                route('customer-invoices.print', $invoice),
-                PHP_URL_PATH
-            ), '/').'?html=1';
-            $newInvoicePath = parse_url(route($prefix.'.create'), PHP_URL_PATH) ?: '/'.$prefix.'/create';
-        @endphp
+                ), '/').'?html=1';
+                $newInvoicePath = parse_url(route($prefix.'.create'), PHP_URL_PATH) ?: '/'.$prefix.'/create';
+            @endphp
         <div
             id="pay-print-overlay"
             @if (! $printAfterPayPath) hidden aria-hidden="true" @else aria-hidden="false" @endif
@@ -2351,6 +2364,14 @@
                 style="flex:1 1 auto;width:100%;height:100%;border:0;background:#fff;"
             ></iframe>
         </div>
+        <style>
+            /* While the browser's native print dialog is open, hide the preview
+               behind it so the printed sheet is the only thing on screen. */
+            #pay-print-overlay.is-native-printing > div,
+            #pay-print-overlay.is-native-printing > iframe {
+                visibility: hidden;
+            }
+        </style>
         <script>
         (function () {
             var overlay = document.getElementById('pay-print-overlay');
@@ -2362,6 +2383,7 @@
             var frameLoadedPath = false;
             var systemPrintWatch = null;
             var systemPrintBlurred = false;
+            var nativePrintPending = false;
 
             function withHtmlPrintParam(path) {
                 if (!path || path === 'about:blank') {
@@ -2411,11 +2433,13 @@
                 if (!frame) {
                     return;
                 }
+                nativePrintPending = true;
                 bindFrameAfterPrint();
                 try {
                     if (frame.contentWindow) {
                         frame.contentWindow.focus();
                         frame.contentWindow.print();
+                        scheduleNativePrintHide();
                         return;
                     }
                 } catch (err) {}
@@ -2437,6 +2461,32 @@
                     triggerFramePrint();
                 }, 350);
             }
+
+            // Blank the preview while the native print dialog is open over it, so the
+            // printed sheet stays in front instead of a duplicate invoice page behind.
+            function hidePreviewForNativePrint() {
+                if (nativePrintPending && overlay && !overlay.hidden) {
+                    overlay.classList.add('is-native-printing');
+                }
+            }
+
+            window.addEventListener('blur', hidePreviewForNativePrint);
+
+            // Some print dialogs take focus without a blur on this window.
+            function scheduleNativePrintHide() {
+                window.setTimeout(function () {
+                    if (!document.hasFocus()) {
+                        hidePreviewForNativePrint();
+                    }
+                }, 500);
+            }
+
+            window.addEventListener('focus', function () {
+                nativePrintPending = false;
+                if (overlay) {
+                    overlay.classList.remove('is-native-printing');
+                }
+            });
 
             // Chrome sometimes skips the iframe afterprint when the system print
             // preview is cancelled. In auto-print mode, close the overlay once the
@@ -2487,6 +2537,8 @@
                 overlay.hidden = true;
                 overlay.setAttribute('aria-hidden', 'true');
                 overlay.style.display = 'none';
+                overlay.classList.remove('is-native-printing');
+                nativePrintPending = false;
                 if (frame) {
                     // Detach first: the auto-print onload handler would otherwise
                     // re-open the print preview when the iframe is blanked.
@@ -2672,7 +2724,14 @@
                 closeBtn.addEventListener('click', function (e) {
                     e.preventDefault();
                     e.stopPropagation();
+                    @if ($isCreditNoteForm)
+                    // Credit notes: after Pay the user lands on the paid note with
+                    // the print overlay open. Closing it (Cancel) should start a new
+                    // credit note, same as after printing.
+                    closePrintOverlayAndOpenNewInvoice();
+                    @else
                     closePayPrintOverlay();
+                    @endif
                 });
             }
 
@@ -2693,9 +2752,10 @@
                     e.preventDefault();
                     var path = printPathFromHref(invoicePrintBtn.getAttribute('href'))
                         || (overlay ? overlay.getAttribute('data-current-print-path') : '');
-                    // Persist form (incl. Expense Amt), then open print preview of this invoice.
+                    // Persist form (incl. Expense Amt), then open print preview of this invoice
+                    // and raise the browser print dialog straight away (same as F10 / supplier).
                     persistInvoiceFormForPrint().finally(function () {
-                        openPharmacyPrintOverlay(path, { autoPrint: false });
+                        openPharmacyPrintOverlay(path, { autoPrint: true });
                     });
                 });
             }
@@ -9109,8 +9169,9 @@
                     path = printBtnAfterSave.getAttribute('href') || '';
                 }
                 if (path) {
-                    // Form already has saved Expense Amt; show print preview of this invoice.
-                    window.openPharmacyPrintOverlay(path, { autoPrint: false });
+                    // Form already has saved Expense Amt; show print preview of this invoice
+                    // and raise the browser print dialog straight away.
+                    window.openPharmacyPrintOverlay(path, { autoPrint: true });
                 }
             }, 60);
         }
@@ -9574,8 +9635,9 @@
                 }
             }
             if (path && typeof window.openPharmacyPrintOverlay === 'function') {
-                // Open synchronously to preserve the user gesture (avoids popup blocking).
-                window.openPharmacyPrintOverlay(path, { autoPrint: false });
+                // Open synchronously to preserve the user gesture (avoids popup blocking),
+                // then raise the browser print dialog as soon as the preview loads.
+                window.openPharmacyPrintOverlay(path, { autoPrint: true });
                 if (typeof window.pharmacyPersistInvoiceFormForPrint === 'function') {
                     window.pharmacyPersistInvoiceFormForPrint();
                 }
