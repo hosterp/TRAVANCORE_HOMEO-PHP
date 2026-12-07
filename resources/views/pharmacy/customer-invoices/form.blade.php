@@ -1211,7 +1211,9 @@
         && in_array($invoiceState, ['open', 'holding', 'posted'], true);
     // Customer-invoice record stays locked after move; holding page stays usable for lines + Import.
     $isCustomerMovedReadonly = $isMovedToHolding && ! $isHoldingRoute;
-    $isFormReadonly = $isPaidInvoice || $isCustomerMovedReadonly || $isOpenHoldingReadonly;
+    // Open Search wizard previews are always read-only.
+    $isWizardReadonly = request()->boolean('readonly');
+    $isFormReadonly = $isPaidInvoice || $isCustomerMovedReadonly || $isOpenHoldingReadonly || $isWizardReadonly;
     $hideMutatingHeaderActions = $isFormReadonly || ($isHoldingRoute && $isMovedToHolding);
     // Import/Print stay on the holding route only; hide them on customer-invoice edit of the same record.
     $canImportHoldingToInvoice = $isHoldingRoute

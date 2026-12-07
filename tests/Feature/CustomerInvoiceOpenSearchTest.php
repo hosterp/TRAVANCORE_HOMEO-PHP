@@ -71,6 +71,7 @@ class CustomerInvoiceOpenSearchTest extends TestCase
         $list->assertSee('Open Search');
         $list->assertSee('name="search"', false);
         $list->assertSee($source->displayNumber(), false);
+        $list->assertSee('readonly=1', false);
         $list->assertSee('Add All Invoice Line');
 
         // Filters alone (no search flag) must not list invoices — matches the button gate.
@@ -92,5 +93,31 @@ class CustomerInvoiceOpenSearchTest extends TestCase
 
         $this->assertSame(1, $draft->fresh()->lines()->count());
         $this->assertSame($medicine->id, (int) $draft->fresh()->lines()->first()->medicine_id);
+    }
+
+    public function test_open_search_invoice_preview_is_readonly(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'draft',
+            'status' => 'draft',
+        ]);
+
+        $response = $this->get(route('customer-invoices.edit', [
+            'customer_invoice' => $invoice,
+            'readonly' => 1,
+        ]));
+
+        $response->assertOk();
+        $response->assertSee('is-paid-readonly', false);
+        $response->assertSee('data-paid-readonly="1"', false);
+        $response->assertDontSee('id="btn-save-invoice"', false);
     }
 }

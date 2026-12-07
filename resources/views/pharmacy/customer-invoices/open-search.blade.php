@@ -219,7 +219,7 @@
                                 $openInvoiceRoute = $type === 'packing'
                                     ? 'packing-slips.edit'
                                     : ($type === 'holding' ? 'holding-invoices.edit' : ($invoice->isB2bBill() ? 'b2b-invoices.edit' : 'customer-invoices.edit'));
-                                $openInvoiceUrl = route($openInvoiceRoute, $invoice);
+                                $openInvoiceUrl = route($openInvoiceRoute, $invoice).'?readonly=1';
                             @endphp
                             <a
                                 class="btn-ghost btn-sm js-open-invoice-wizard"
@@ -242,8 +242,8 @@
                             @else
                                 <a
                                     class="btn-ghost btn-sm js-open-invoice-wizard"
-                                    href="{{ route($openInvoiceRoute, $invoice) }}"
-                                    data-invoice-url="{{ route($openInvoiceRoute, $invoice) }}"
+                                    href="{{ route($openInvoiceRoute, $invoice).'?readonly=1' }}"
+                                    data-invoice-url="{{ route($openInvoiceRoute, $invoice).'?readonly=1' }}"
                                 >Open Invoice</a>
                             @endif
                         </td>

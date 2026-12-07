@@ -84,6 +84,7 @@ class SupplierInvoiceOpenSearchTest extends TestCase
         $response->assertSee($match->displayNumber(), false);
         $response->assertSee(number_format((float) $match->fresh()->total, 2), false);
         $response->assertSee('View Invoice');
+        $response->assertSee('wizard=1&readonly=1', false);
         $response->assertSee('js-open-bill-view', false);
         // View Invoice opens the invoice form in the wizard overlay, not a preview.
         $response->assertSee(route('supplier-invoices.edit', $match), false);
@@ -91,6 +92,35 @@ class SupplierInvoiceOpenSearchTest extends TestCase
         $response->assertSee('si-bill-view-frame', false);
         $response->assertSee('Add All Invoice Line');
         $response->assertDontSee('Choose filters and click Get Invoice Details.');
+    }
+
+    public function test_open_search_invoice_wizard_preview_is_readonly(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $supplierId = PharmacySupplier::query()->value('id')
+            ?? PharmacySupplier::query()->create(['name' => 'Readonly Supplier '.uniqid()])->id;
+
+        $invoice = SupplierInvoice::query()->create([
+            'pharmacy_supplier_id' => $supplierId,
+            'invoice_date' => now()->toDateString(),
+            'state' => 'draft',
+        ]);
+
+        $response = $this->get(route('supplier-invoices.edit', [
+            'supplier_invoice' => $invoice,
+            'wizard' => 1,
+            'readonly' => 1,
+        ]));
+
+        $response->assertOk();
+        $response->assertSee('pharmacy-wizard', false);
+        $response->assertSee('data-readonly="1"', false);
+        $response->assertSee('This invoice is shown for reference only.');
+        $response->assertDontSee('id="btn-save-invoice"', false);
     }
 
     public function test_bill_preview_shows_form_layout_for_paid_invoice_without_changing_state(): void

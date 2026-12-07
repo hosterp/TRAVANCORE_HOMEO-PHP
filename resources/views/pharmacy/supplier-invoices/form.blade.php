@@ -1053,7 +1053,9 @@
 @section('content')
 @php
     $invoiceState = strtolower((string) ($invoice->state ?? 'draft'));
-    $isReadOnly = $invoiceState === 'paid';
+    // Open Search wizard previews are always read-only.
+    $isWizardReadonly = request()->boolean('readonly');
+    $isReadOnly = $invoiceState === 'paid' || $isWizardReadonly;
     // Opened from Open Search inside the wizard overlay: no page-navigation actions.
     $isWizard = request()->boolean('wizard');
     $invoiceDateValue = old('invoice_date', optional($invoice->invoice_date)->toDateString() ?? now()->toDateString());
@@ -1066,7 +1068,7 @@
     @if ($isReadOnly)
         <div class="si-readonly-note">
             <i class="fa fa-lock" aria-hidden="true"></i>
-            <span>This invoice is paid and can no longer be edited.</span>
+            <span>{{ $isWizardReadonly && $invoiceState !== 'paid' ? 'This invoice is shown for reference only.' : 'This invoice is paid and can no longer be edited.' }}</span>
         </div>
     @endif
     @if (session('status') || session('success'))

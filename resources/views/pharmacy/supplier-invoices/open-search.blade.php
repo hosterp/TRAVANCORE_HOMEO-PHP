@@ -288,7 +288,7 @@
         if (!url) {
             return 'about:blank';
         }
-        return url + (url.indexOf('?') === -1 ? '?' : '&') + 'wizard=1';
+        return url + (url.indexOf('?') === -1 ? '?' : '&') + 'wizard=1&readonly=1';
     }
 
     function openBillView(btn) {
