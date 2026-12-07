@@ -54,6 +54,28 @@ class CustomerInvoiceService
     }
 
     /**
+     * Deduct qty from entry stock batches (inverse of releaseStockAllocations).
+     * Used to reverse stock previously added by a credit note.
+     *
+     * @param  array<int, float>  $allocations
+     */
+    public function allocateStockAllocations(array $allocations): void
+    {
+        foreach ($allocations as $stockId => $qty) {
+            $qty = (float) $qty;
+            if ($qty <= 0) {
+                continue;
+            }
+            $stock = EntryStock::query()->lockForUpdate()->find((int) $stockId);
+            if (! $stock) {
+                continue;
+            }
+            $stock->stock = round((float) $stock->stock - $qty, 2);
+            $stock->save();
+        }
+    }
+
+    /**
      * Reduce stock for each invoice line qty (draft save / line add).
      */
     public function allocateStockForInvoice(CustomerInvoice $invoice): void
@@ -588,8 +610,14 @@ class CustomerInvoiceService
             $customerId = $invoice->pharmacy_customer_id;
             $wasHolding = (bool) $invoice->is_holding_invoice;
 
-            // Draft/holding/posted lines already deducted stock on save — restore it.
-            $this->releaseStockAllocations($this->stockAllocationSnapshot($invoice));
+            // Draft/holding/posted lines already changed stock on save — reverse it.
+            // Credit notes ADD stock on save, so cancel must DEDUCT it back.
+            $snapshot = $this->stockAllocationSnapshot($invoice);
+            if ($invoice->is_credit_note) {
+                $this->allocateStockAllocations($snapshot);
+            } else {
+                $this->releaseStockAllocations($snapshot);
+            }
 
             // Keep holding flag so cancelled holdings remain visible on the holding tree.
             $invoice->is_holding_invoice = $wasHolding;

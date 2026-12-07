@@ -219,7 +219,7 @@ class CreditNoteFormTest extends TestCase
         $this->assertSame(-1142.86, (float) $invoice->subtotal);
         $this->assertSame(-57.14, (float) $invoice->tax_total);
         $this->assertSame(-1200.0, (float) $invoice->balance);
-        $this->assertSame(8.0, (float) $stock->fresh()->stock);
+        $this->assertSame(32.0, (float) $stock->fresh()->stock);
     }
 
     public function test_credit_note_loads_return_lines_from_supplier_invoice(): void
@@ -523,7 +523,7 @@ class CreditNoteFormTest extends TestCase
         $this->assertSame('cancelled', $invoice->fresh()->state);
     }
 
-    public function test_supplier_return_credit_note_save_removes_qty_from_stock(): void
+    public function test_supplier_return_credit_note_save_adds_qty_to_stock(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -595,9 +595,9 @@ class CreditNoteFormTest extends TestCase
             ],
         ])->assertRedirect(route('credit-notes.edit', $invoice));
 
-        $this->assertSame(0.0, (float) $stock->fresh()->stock);
+        $this->assertSame(20.0, (float) $stock->fresh()->stock);
 
-        // Saving again with the same lines must not double-deduct.
+        // Saving again with the same lines must not double-add.
         $this->put(route('credit-notes.update', $invoice), [
             'pharmacy_customer_id' => $customer->id,
             'gst_type' => 'minus',
@@ -623,7 +623,7 @@ class CreditNoteFormTest extends TestCase
             ],
         ])->assertRedirect(route('credit-notes.edit', $invoice));
 
-        $this->assertSame(0.0, (float) $stock->fresh()->stock);
+        $this->assertSame(20.0, (float) $stock->fresh()->stock);
 
         $this->post(route('customer-invoices.cancel', $invoice), [
             'password' => 'staff123',
@@ -633,7 +633,7 @@ class CreditNoteFormTest extends TestCase
         $this->assertSame('cancelled', $invoice->fresh()->state);
     }
 
-    public function test_credit_note_medicine_line_without_stock_id_still_removes_qty(): void
+    public function test_credit_note_medicine_line_without_stock_id_still_adds_qty(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -703,11 +703,11 @@ class CreditNoteFormTest extends TestCase
             ],
         ])->assertRedirect(route('credit-notes.edit', $invoice));
 
-        $this->assertSame(5.0, (float) $stock->fresh()->stock);
+        $this->assertSame(11.0, (float) $stock->fresh()->stock);
         $this->assertSame($stock->id, (int) $invoice->fresh('lines')->lines->first()->entry_stock_id);
     }
 
-    public function test_credit_note_rejects_return_line_when_no_stock_batch_exists(): void
+    public function test_credit_note_creates_new_stock_batch_when_none_exists(): void
     {
         $user = User::where('email', 'admin@homeo.local')->first()
             ?? User::factory()->create(['email' => 'admin@homeo.local']);
@@ -764,7 +764,13 @@ class CreditNoteFormTest extends TestCase
                     ],
                 ],
             ])
-            ->assertRedirect(route('credit-notes.edit', $invoice))
-            ->assertSessionHasErrors('stock');
+            ->assertRedirect(route('credit-notes.edit', $invoice));
+
+        $line = $invoice->fresh('lines')->lines->first();
+        $this->assertNotNull($line->entry_stock_id);
+        $batch = EntryStock::query()->find($line->entry_stock_id);
+        $this->assertNotNull($batch);
+        $this->assertSame(2.0, (float) $batch->stock);
+        $this->assertSame($medicine->id, (int) $batch->medicine_id);
     }
 }

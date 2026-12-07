@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pharmacy;
 
 use App\Models\CustomerInvoice;
+use App\Models\EntryStock;
 use App\Models\SupplierInvoice;
 use App\Models\SupplierInvoiceLine;
 use Illuminate\Http\JsonResponse;
@@ -70,10 +71,11 @@ class CreditNoteController extends CustomerInvoiceController
                 ]);
                 $this->syncLines($invoice, $lines);
                 $fresh = $invoice->fresh('lines') ?? $invoice;
-                $this->assertCreditNoteLinesHaveStock($fresh);
+                $this->ensureCreditNoteReturnBatches($fresh);
+                $fresh = $invoice->fresh('lines') ?? $invoice;
                 $this->service->recalculate($fresh);
-                // Sales return (credit note): remove returned qty from pharmacy stock.
-                $this->service->allocateStockForInvoice($invoice->fresh('lines') ?? $invoice);
+                // Sales return (credit note): ADD returned qty back to pharmacy stock.
+                $this->service->releaseStockAllocations($this->service->stockAllocationSnapshot($fresh));
 
                 return $invoice;
             });
@@ -154,15 +156,18 @@ class CreditNoteController extends CustomerInvoiceController
 
         try {
             DB::transaction(function () use ($credit_note, $header, $lines, $previousAllocations): void {
+                // Reverse the stock previously ADDED by this credit note.
+                $this->service->allocateStockAllocations($previousAllocations);
                 $credit_note->update($header);
                 $credit_note->lines()->delete();
                 $credit_note->unsetRelation('lines');
                 $this->syncLines($credit_note, $lines);
                 $fresh = $credit_note->fresh('lines');
-                $this->assertCreditNoteLinesHaveStock($fresh);
+                $this->ensureCreditNoteReturnBatches($fresh);
+                $fresh = $credit_note->fresh('lines');
                 $this->service->recalculate($fresh);
-                // Sales return (credit note): release previous line qty, then deduct current returned qty from stock.
-                $this->service->resyncStockAllocations($credit_note->fresh('lines'), $previousAllocations);
+                // Sales return (credit note): ADD returned qty back to pharmacy stock.
+                $this->service->releaseStockAllocations($this->service->stockAllocationSnapshot($fresh));
             });
         } catch (ValidationException $e) {
             return back()->withInput()->withErrors($e->errors());
@@ -310,14 +315,16 @@ class CreditNoteController extends CustomerInvoiceController
     }
 
     /**
-     * Credit-note lines with qty must be linked to a stock batch so returned
-     * product can be removed from inventory on save.
+     * Credit-note return: ensure every returned line is backed by a stock batch.
+     * Lines already linked to a batch keep it; lines without one (manual grid
+     * entry) get a new entry_stock row created on the current date with the
+     * returned qty, so the returned product is added to inventory.
      */
-    private function assertCreditNoteLinesHaveStock(CustomerInvoice $invoice): void
+    protected function ensureCreditNoteReturnBatches(CustomerInvoice $invoice): void
     {
-        $invoice->loadMissing(['lines.medicine']);
+        $invoice->loadMissing('lines');
 
-        foreach ($invoice->lines as $index => $line) {
+        foreach ($invoice->lines as $line) {
             if ((float) $line->qty <= 0) {
                 continue;
             }
@@ -326,11 +333,32 @@ class CreditNoteController extends CustomerInvoiceController
                 continue;
             }
 
-            $label = $line->medicine?->name ?: ($line->batch ?: 'line '.($index + 1));
+            if (! $line->medicine_id) {
+                continue;
+            }
 
-            throw ValidationException::withMessages([
-                'stock' => 'Use Search Stock (F3) for returned product '.$label.'. Stock must be removed for credit notes.',
+            $stock = EntryStock::query()->create([
+                'medicine_id' => $line->medicine_id,
+                'potency_id' => $line->potency_id,
+                'packing_id' => $line->packing_id,
+                'company_id' => $line->company_id,
+                'group_id' => $line->group_id,
+                'rack_id' => $line->rack_id,
+                'item_qty' => (float) $line->qty,
+                'stock' => 0,
+                'hold_qty' => 0,
+                'stock_date' => $invoice->invoice_date ?: now()->toDateString(),
+                'mrp' => (float) ($line->mrp ?? 0),
+                'unit_price' => (float) ($line->unit_p ?? $line->mrp ?? 0),
+                'batch' => $line->batch,
+                'mfd_date' => $line->mfg,
+                'exp_date' => $line->exp,
+                'hsn_code' => $line->hsn,
+                'gst_percent' => (float) ($line->tax_percent ?? 0),
             ]);
+
+            $line->entry_stock_id = $stock->id;
+            $line->save();
         }
     }
 
