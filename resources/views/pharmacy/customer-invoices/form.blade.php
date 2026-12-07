@@ -1658,7 +1658,7 @@
                                 id="invoice-responsible-search"
                                 class="js-master-combobox-search"
                                 value="{{ $selectedResponsibleName }}"
-                                placeholder="Type to filter…"
+                                placeholder=""
                                 autocomplete="off"
                                 aria-autocomplete="list"
                                 aria-expanded="false"
@@ -9574,13 +9574,11 @@
                 }
             }
             if (path && typeof window.openPharmacyPrintOverlay === 'function') {
-                var persist = typeof window.pharmacyPersistInvoiceFormForPrint === 'function'
-                    ? window.pharmacyPersistInvoiceFormForPrint()
-                    : Promise.resolve(false);
-                persist.finally(function () {
-                    // F10 opens print preview for the existing invoice; does not start a new invoice.
-                    window.openPharmacyPrintOverlay(path, { autoPrint: false });
-                });
+                // Open synchronously to preserve the user gesture (avoids popup blocking).
+                window.openPharmacyPrintOverlay(path, { autoPrint: false });
+                if (typeof window.pharmacyPersistInvoiceFormForPrint === 'function') {
+                    window.pharmacyPersistInvoiceFormForPrint();
+                }
                 return;
             }
             if (printBtn && printBtn.href) {
