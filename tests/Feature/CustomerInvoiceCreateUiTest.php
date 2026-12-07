@@ -26,6 +26,19 @@ class CustomerInvoiceCreateUiTest extends TestCase
         $response->assertSee('.cci-chip.cci-invoice-number-chip', false);
         $response->assertSee('font-size: 1.35rem !important', false);
         $response->assertSee('credit-limit-banner', false);
+        // Green required-field / yellow focus pattern shared with supplier invoices.
+        $response->assertSee('background-color: #dcfce7', false);
+        $response->assertSee('background-color: #fef3c7', false);
+        $response->assertSee('invoice-master-combobox:has(select.js-line-required)', false);
+        // Optional line fields only take the yellow focus colour; they are not required.
+        $response->assertSee('.js-line-batch:focus', false);
+        $response->assertSee('.js-line-mfg:focus', false);
+        $response->assertSee('.js-line-exp:focus', false);
+        $response->assertSee('.js-line-disc:focus', false);
+        $response->assertSee('.js-line-tax:focus', false);
+        $response->assertSee('.js-line-hsn:focus', false);
+        $response->assertSee('.js-line-rack:focus', false);
+        $response->assertSee('td:has(input:focus)', false);
         $response->assertSee('updateCreditWarning', false);
         $this->assertMatchesRegularExpression('/R\d{4,}/', $response->getContent());
         $response->assertDontSee('>NEW</span>', false);

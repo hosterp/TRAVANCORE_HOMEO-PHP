@@ -502,7 +502,15 @@
     }
     .invoice-form-page .invoice-lines-table .js-line-required:focus,
     .invoice-form-page .invoice-lines-table input.js-line-required:focus,
-    .invoice-form-page .invoice-lines-table .invoice-master-combobox:has(select.js-line-required) .js-master-combobox-search:focus {
+    .invoice-form-page .invoice-lines-table .js-line-batch:focus,
+    .invoice-form-page .invoice-lines-table .js-line-mfd:focus,
+    .invoice-form-page .invoice-lines-table .js-line-exp:focus,
+    .invoice-form-page .invoice-lines-table .js-line-disc:focus,
+    .invoice-form-page .invoice-lines-table .js-line-tax:focus,
+    .invoice-form-page .invoice-lines-table .js-line-hsn:focus,
+    .invoice-form-page .invoice-lines-table .js-line-rack:focus,
+    .invoice-form-page .invoice-lines-table .invoice-master-combobox:has(select.js-line-required) .js-master-combobox-search:focus,
+    .invoice-form-page .invoice-lines-table .invoice-master-combobox:has(select.js-line-rack) .js-master-combobox-search:focus {
         background-color: #fef3c7 !important;
         border-color: #fcd34d !important;
         box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;

@@ -101,6 +101,9 @@ class HoldingInvoiceFormUiTest extends TestCase
         $form = $this->get(route('holding-invoices.edit', $holding));
         $form->assertOk();
         $form->assertSee('is-paid-readonly', false);
+        // Green required-field / yellow focus pattern shared with supplier invoices.
+        $form->assertSee('background-color: #dcfce7', false);
+        $form->assertSee('td:has(input:focus)', false);
         $form->assertSee('id="invoice-expense-amt"', false);
         $form->assertSee('id="invoice-expense-note"', false);
         $form->assertSee('[data-is-holding="1"] #invoice-expense-amt', false);

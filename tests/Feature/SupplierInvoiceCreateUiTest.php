@@ -147,6 +147,14 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('Product, Potency, Company, Pack and Group are required before saving.', false);
         $response->assertSee('background-color: #dcfce7', false);
         $response->assertSee('invoice-master-combobox:has(select.js-line-required)', false);
+        // Optional line fields only take the yellow focus colour; they are not required.
+        $response->assertSee('.js-line-batch:focus', false);
+        $response->assertSee('.js-line-mfd:focus', false);
+        $response->assertSee('.js-line-exp:focus', false);
+        $response->assertSee('.js-line-disc:focus', false);
+        $response->assertSee('.js-line-tax:focus', false);
+        $response->assertSee('.js-line-hsn:focus', false);
+        $response->assertSee('.js-line-rack:focus', false);
         $response->assertSee('>Free</th>', false);
         $response->assertSee('>Dis%</th>', false);
         $response->assertSee('>U Price</th>', false);

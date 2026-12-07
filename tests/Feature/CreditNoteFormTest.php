@@ -103,7 +103,10 @@ class CreditNoteFormTest extends TestCase
             ->assertSee('summary-subtotal', false)
             ->assertSee('summary-tax', false)
             ->assertSee('summary-total', false)
-            ->assertSee('summary-balance', false);
+            ->assertSee('summary-balance', false)
+            // Green required-field / yellow focus pattern shared with supplier invoices.
+            ->assertSee('background-color: #dcfce7', false)
+            ->assertSee('td:has(input:focus)', false);
     }
 
     public function test_credit_note_gst_minus_calculations_match_odoo(): void

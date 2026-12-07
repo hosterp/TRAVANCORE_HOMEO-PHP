@@ -276,13 +276,46 @@
     .invoice-form-page .invoice-header-value input:focus,
     .invoice-form-page .invoice-header-value select:focus {
         outline: none !important;
-        border-color: var(--si-green) !important;
-        box-shadow: 0 0 0 3px rgba(26, 138, 52, 0.2) !important;
+        border-color: #fcd34d !important;
+        background: #fef3c7 !important;
+        box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
     }
-    .invoice-form-page .invoice-lines-table td:nth-child(-n+8) input,
-    .invoice-form-page .invoice-lines-table td:nth-child(-n+8) select,
-    .invoice-form-page .invoice-lines-table td:nth-child(-n+8) .js-master-combobox-search {
-        background: #f0fdf4 !important;
+    .invoice-form-page input:focus,
+    .invoice-form-page select:focus,
+    .invoice-form-page textarea:focus,
+    .invoice-form-page .js-master-combobox-search:focus {
+        background: #fef3c7 !important;
+        border-color: #fcd34d !important;
+        box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
+    }
+    .invoice-form-page input:focus-visible,
+    .invoice-form-page select:focus-visible,
+    .invoice-form-page textarea:focus-visible { outline: none !important; }
+    .invoice-form-page .invoice-lines-table .js-line-required,
+    .invoice-form-page .invoice-lines-table input.js-line-required,
+    .invoice-form-page .invoice-lines-table .invoice-master-combobox:has(select.js-line-required) .js-master-combobox-search {
+        background-color: #dcfce7 !important;
+        border-color: #86efac !important;
+    }
+    .invoice-form-page .invoice-lines-table .js-line-required:focus,
+    .invoice-form-page .invoice-lines-table input.js-line-required:focus,
+    .invoice-form-page .invoice-lines-table .js-line-batch:focus,
+    .invoice-form-page .invoice-lines-table .js-line-mfg:focus,
+    .invoice-form-page .invoice-lines-table .js-line-exp:focus,
+    .invoice-form-page .invoice-lines-table .js-line-disc:focus,
+    .invoice-form-page .invoice-lines-table .js-line-tax:focus,
+    .invoice-form-page .invoice-lines-table .js-line-hsn:focus,
+    .invoice-form-page .invoice-lines-table .js-line-rack:focus,
+    .invoice-form-page .invoice-lines-table .invoice-master-combobox:has(select.js-line-required) .js-master-combobox-search:focus,
+    .invoice-form-page .invoice-lines-table .invoice-master-combobox:has(select.js-line-rack) .js-master-combobox-search:focus {
+        background-color: #fef3c7 !important;
+        border-color: #fcd34d !important;
+        box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
+    }
+    .invoice-form-page .invoice-lines-table td:has(input:focus),
+    .invoice-form-page .invoice-lines-table td:has(select:focus) {
+        background: #ecfdf5;
+        box-shadow: inset 0 0 0 2px var(--si-green);
     }
     .invoice-form-page .table-scroll {
         overflow-x: auto !important;

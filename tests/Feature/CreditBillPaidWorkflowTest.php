@@ -107,6 +107,9 @@ class CreditBillPaidWorkflowTest extends TestCase
         $response = $this->get(route('b2b-invoices.edit', $invoice));
 
         $response->assertOk();
+        // Green required-field / yellow focus pattern shared with supplier invoices.
+        $response->assertSee('background-color: #dcfce7', false);
+        $response->assertSee('td:has(input:focus)', false);
         $response->assertSee('>Credit Pay</button>', false);
         $response->assertSee('id="btn-credit-pay"', false);
         $response->assertDontSee('Staff Name');

@@ -34,6 +34,9 @@ class PackingSlipFormUiTest extends TestCase
         $response->assertSee('PACKING SLIP');
         $response->assertSee('cci-invoice-number-chip', false);
         $response->assertSee($invoice->displayNumber(), false);
+        // Green required-field / yellow focus pattern shared with supplier invoices.
+        $response->assertSee('background-color: #dcfce7', false);
+        $response->assertSee('td:has(input:focus)', false);
         $response->assertDontSee('Expiry Medicine');
         $response->assertDontSee('id="expiry-medicine"', false);
         $response->assertSee('id="packing-slip-picker"', false);

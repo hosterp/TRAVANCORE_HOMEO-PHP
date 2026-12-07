@@ -112,7 +112,10 @@ class DebitNoteFormTest extends TestCase
             ->assertSee('loadReturnLinesFromDebitSupplierInvoice', false)
             ->assertSee('summary-subtotal', false)
             ->assertSee('summary-tax', false)
-            ->assertSee('summary-total', false);
+            ->assertSee('summary-total', false)
+            // Green required-field / yellow focus pattern shared with supplier invoices.
+            ->assertSee('background-color: #dcfce7', false)
+            ->assertSee('td:has(input:focus)', false);
     }
 
     public function test_debit_note_gst_plus_calculations_match_supplier_invoice(): void
