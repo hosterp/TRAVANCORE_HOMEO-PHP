@@ -15,6 +15,14 @@ use Illuminate\View\View;
 
 class DebitNoteController extends CustomerInvoiceController
 {
+    /**
+     * Print a debit note. Override so the route-model binding parameter name
+     * (`debit_note`) matches the method argument (avoids a blank preview).
+     */
+    public function print(\App\Models\CustomerInvoice $debit_note): \Illuminate\Http\Response|\Illuminate\View\View|\Illuminate\Http\RedirectResponse
+    {
+        return parent::print($debit_note);
+    }
     public function index(): View
     {
         return view('pharmacy.customer-invoices.index', [
