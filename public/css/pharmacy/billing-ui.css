@@ -3235,6 +3235,16 @@ body.pay-modal-open { overflow: hidden; }
     font-variant-numeric: tabular-nums;
 }
 
+/* Enter walks the payment fields; tint the one that lands so the caret is obvious. */
+.cpay-form-fields input:focus,
+.cpay-form-fields select:focus,
+.cpay-form-fields textarea:focus {
+    outline: none;
+    border-color: #fcd34d !important;
+    background: #fef3c7 !important;
+    box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
+}
+
 .cpay-check-label .cpay-check,
 .cpay-check {
     display: inline-flex;
