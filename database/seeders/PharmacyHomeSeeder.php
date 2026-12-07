@@ -35,6 +35,7 @@ class PharmacyHomeSeeder extends Seeder
             ['name' => 'Count Of Low Stock', 'sequence' => 110],
             ['name' => 'STORE1', 'sequence' => 120],
             ['name' => 'STORE2', 'sequence' => 130],
+            ['name' => 'STORE3', 'sequence' => 140],
         ];
 
         foreach ($cards as $card) {

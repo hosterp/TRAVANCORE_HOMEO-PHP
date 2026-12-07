@@ -8941,6 +8941,76 @@
     bindPasswordWizard('.js-open-holding-f12-wizard', 'holding-f12-password-wizard');
     bindPasswordWizard('.js-open-packing-f12-wizard', 'packing-f12-password-wizard');
 
+    // Credit Import wizard → save current form lines first (import_after_save), then import.
+    // Without this, only the password posts and unsaved products never reach the customer invoice.
+    (function setupCreditImportAfterSaveSubmit() {
+        var importForm = document.getElementById('credit-import-password-form');
+        var invoiceForm = document.getElementById('invoice-form');
+        if (!importForm || !invoiceForm) {
+            return;
+        }
+
+        function ensureHiddenOnInvoiceForm(name, value) {
+            var el = invoiceForm.querySelector('input[name="' + name + '"]');
+            if (!el) {
+                el = document.createElement('input');
+                el.type = 'hidden';
+                el.name = name;
+                invoiceForm.appendChild(el);
+            }
+            el.value = value == null ? '' : String(value);
+            return el;
+        }
+
+        importForm.addEventListener('submit', function (e) {
+            // Already-imported / read-only credit notes: POST password only to the import route.
+            if (invoiceForm.getAttribute('data-paid-readonly') === '1') {
+                return;
+            }
+
+            e.preventDefault();
+            e.stopPropagation();
+
+            var passwordInput = document.getElementById('credit-import-password-wizard-password');
+            var password = passwordInput ? String(passwordInput.value || '').trim() : '';
+            if (!password) {
+                if (passwordInput) {
+                    passwordInput.focus();
+                    if (typeof passwordInput.reportValidity === 'function') {
+                        passwordInput.setCustomValidity('Staff password is required.');
+                        passwordInput.reportValidity();
+                        passwordInput.setCustomValidity('');
+                    }
+                }
+                return;
+            }
+
+            var customerInput = invoiceForm.querySelector('#invoice-customer, [name="pharmacy_customer_id"]');
+            if (customerInput && !String(customerInput.value || '').trim()) {
+                var customerSearch = document.getElementById('invoice-customer-search');
+                if (customerSearch && typeof customerSearch.reportValidity === 'function') {
+                    customerSearch.setCustomValidity('Customer is required for credit notes.');
+                    customerSearch.reportValidity();
+                    customerSearch.setCustomValidity('');
+                    customerSearch.focus();
+                }
+                return;
+            }
+
+            ensureHiddenOnInvoiceForm('import_after_save', '1');
+            ensureHiddenOnInvoiceForm('password', password);
+            ensureHiddenOnInvoiceForm('staff_password', password);
+            if (typeof window.pharmacyAllowUnload === 'function') {
+                window.pharmacyAllowUnload();
+            }
+            if (typeof invoiceForm.requestSubmit === 'function') {
+                invoiceForm.requestSubmit();
+            } else {
+                invoiceForm.submit();
+            }
+        });
+    })();
+
     // Hold wizard → save invoice with hold_after_save (same pattern as Pay / pay_after_save).
     (function setupHoldAfterSaveSubmit() {
         var holdForm = document.getElementById('hold-password-form');
