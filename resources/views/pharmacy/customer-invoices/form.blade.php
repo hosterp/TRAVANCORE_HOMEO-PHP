@@ -7927,9 +7927,11 @@
                 qtyEl.value = '';
             }
         }
+        window.__activeInvoiceRow = productSearchState.row;
         closeProductSearch();
         // Save like Search Stock (F3) so entry stock qty is reduced immediately.
         applyStockPicksToInvoice([pick], { close: true });
+        window.__activeInvoiceRow = null;
     }
 
     function openProductSearch(row, medicineId) {
@@ -8312,6 +8314,9 @@
         // If the user explicitly opened product search from a freshly added empty
         // line, populate that active line instead of merging into an older one.
         var activeRow = (typeof productSearchState !== 'undefined') ? productSearchState.row : null;
+        if (!activeRow && typeof window.__activeInvoiceRow !== 'undefined') {
+            activeRow = window.__activeInvoiceRow;
+        }
         var row = null;
         var merged = false;
         if (activeRow && lineLooksEmpty(activeRow)) {
