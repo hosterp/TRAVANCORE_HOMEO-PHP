@@ -412,11 +412,17 @@
         }, 320);
     }
 
+    // Grid rows that walk Enter / picks to the next cell: invoice lines and
+    // purchase-order draft lines (both tag their cells with data-field).
+    function isLineField(select) {
+        return !!select.closest('.invoice-line-row, tr.po-manual-draft-line');
+    }
+
     function scheduleLineAdvance(select) {
         if (!select || !String(select.value || '').trim()) {
             return;
         }
-        var inLine = !!select.closest('.invoice-line-row');
+        var inLine = isLineField(select);
         var isDoctor = select.id === 'invoice-doctor' || select.name === 'pharmacy_doctor_id';
         // Line masters + Doctor header: notify the form to move focus after pick.
         if (!inLine && !isDoctor) {
@@ -1024,7 +1030,7 @@
                 var hasSuggestions = !!(wrap._masterFiltered && wrap._masterFiltered.length && list && !list.hidden);
                 var idx = wrap._masterActiveIndex;
                 var item = idx >= 0 && wrap._masterFiltered ? wrap._masterFiltered[idx] : null;
-                var inLine = !!select.closest('.invoice-line-row');
+                var inLine = isLineField(select);
 
                 // Empty field: clear any stale committed value, then let the invoice form
                 // handle Enter/Tab navigation / required checks.
