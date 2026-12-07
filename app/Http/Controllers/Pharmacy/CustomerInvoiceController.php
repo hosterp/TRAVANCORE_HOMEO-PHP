@@ -43,7 +43,7 @@ class CustomerInvoiceController extends Controller
         $includeB2b = request()->boolean('include_b2b');
         $statusFilter = strtolower(trim((string) request()->string('status')));
 
-        $query = CustomerInvoice::with(['customer', 'billedByUser'])
+        $query = CustomerInvoice::with(['customer', 'billedByUser', 'movedToCustomerInvoice'])
             // Include bills moved to holding so the tree can show held status.
             ->where('is_packing_invoice', false)
             ->where('is_quotation_invoice', false)
@@ -683,11 +683,13 @@ class CustomerInvoiceController extends Controller
         }
 
         if ($paid->is_credit_note) {
-            // Keep the credit note form visible (read-only) after Pay instead of
-            // sending the user to the read-only show page.
+            // Keep the credit note form visible (read-only) after Pay and open the
+            // print overlay so a new credit note is generated after the popup closes
+            // (print or cancel), same as the regular Pay flow.
             return redirect()
                 ->route('credit-notes.edit', $paid)
-                ->with('status', 'Credit note payment registered. Status is Paid.');
+                ->with('status', 'Credit note payment registered. Status is Paid.')
+                ->with('print_after_pay_id', $paid->id);
         }
 
         // Stay on the paid bill (read-only) with its print overlay. Cancelling the

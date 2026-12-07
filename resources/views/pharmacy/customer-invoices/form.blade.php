@@ -1237,8 +1237,10 @@
         || $invoiceState === 'paid';
     // After move-to-holding / open holding: lock form like paid (client NF-CI-14 / H-11 / H-17).
     $isMovedToHolding = $invoiceState === 'moved_to_holding'
-        || ($isPackingForm && $invoiceState === 'moved');
+        || (($isPackingForm || $isHoldingForm) && $invoiceState === 'moved');
     $isHoldingRoute = $prefix === 'holding-invoices';
+    // A holding bill already moved to a customer invoice stays on record, read-only.
+    $isMovedHoldingReadonly = $isHoldingForm && $invoiceState === 'moved';
     $isOpenHoldingReadonly = $isHoldingForm
         && ! $isPaidInvoice
         && in_array($invoiceState, ['open', 'holding', 'posted'], true);
@@ -1246,7 +1248,7 @@
     $isCustomerMovedReadonly = $isMovedToHolding && ! $isHoldingRoute;
     // Open Search wizard previews are always read-only.
     $isWizardReadonly = request()->boolean('readonly');
-    $isFormReadonly = $isPaidInvoice || $isCustomerMovedReadonly || $isOpenHoldingReadonly || $isWizardReadonly;
+    $isFormReadonly = $isPaidInvoice || $isCustomerMovedReadonly || $isOpenHoldingReadonly || $isWizardReadonly || $isMovedHoldingReadonly;
     $hideMutatingHeaderActions = $isFormReadonly || ($isHoldingRoute && $isMovedToHolding);
     // Import/Print stay on the holding route only; hide them on customer-invoice edit of the same record.
     $canImportHoldingToInvoice = $isHoldingRoute
@@ -2311,22 +2313,23 @@
         @include('pharmacy.customer-invoices.partials.pay-modal', ['invoice' => $invoice])
     @endif
 
-    @if ($invoice->exists && ! $isQuotationForm)
-        @php
-            // html=1 + from_pay=1: after-pay overlay. Parent autoPrint once (no iframe autoprint —
-            // that opened the preview a second time and needed Cancel twice).
-            $printAfterPayPath = session('print_after_pay_id')
-                ? rtrim((string) parse_url(
-                    route('customer-invoices.print', (int) session('print_after_pay_id')),
+        @if ($invoice->exists && ! $isQuotationForm)
+            @php
+                // html=1 + from_pay=1: after-pay overlay. Parent autoPrint once (no iframe autoprint —
+                // that opened the preview a second time and needed Cancel twice).
+                $printRoute = $isCreditNoteForm ? 'credit-notes.print' : 'customer-invoices.print';
+                $printAfterPayPath = session('print_after_pay_id')
+                    ? rtrim((string) parse_url(
+                        route($printRoute, (int) session('print_after_pay_id')),
+                        PHP_URL_PATH
+                    ), '/').'?html=1&from_pay=1'
+                    : null;
+                $currentPrintPath = rtrim((string) parse_url(
+                    route($printRoute, $invoice),
                     PHP_URL_PATH
-                ), '/').'?html=1&from_pay=1'
-                : null;
-            $currentPrintPath = rtrim((string) parse_url(
-                route('customer-invoices.print', $invoice),
-                PHP_URL_PATH
-            ), '/').'?html=1';
-            $newInvoicePath = parse_url(route($prefix.'.create'), PHP_URL_PATH) ?: '/'.$prefix.'/create';
-        @endphp
+                ), '/').'?html=1';
+                $newInvoicePath = parse_url(route($prefix.'.create'), PHP_URL_PATH) ?: '/'.$prefix.'/create';
+            @endphp
         <div
             id="pay-print-overlay"
             @if (! $printAfterPayPath) hidden aria-hidden="true" @else aria-hidden="false" @endif
@@ -2672,7 +2675,14 @@
                 closeBtn.addEventListener('click', function (e) {
                     e.preventDefault();
                     e.stopPropagation();
+                    @if ($isCreditNoteForm)
+                    // Credit notes: after Pay the user lands on the paid note with
+                    // the print overlay open. Closing it (Cancel) should start a new
+                    // credit note, same as after printing.
+                    closePrintOverlayAndOpenNewInvoice();
+                    @else
                     closePayPrintOverlay();
+                    @endif
                 });
             }
 
