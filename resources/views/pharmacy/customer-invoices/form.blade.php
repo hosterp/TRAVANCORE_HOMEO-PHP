@@ -8309,20 +8309,28 @@
             pickQty = 1;
         }
 
-        // Same product configuration → add qty on existing line; otherwise new line.
-        var row = findMatchingStockLine(stock);
-        var merged = !!row;
-        if (!row) {
-            var rows = tbody.querySelectorAll('tr.invoice-line-row');
-            for (var i = 0; i < rows.length; i += 1) {
-                if (lineLooksEmpty(rows[i])) {
-                    row = rows[i];
-                    break;
+        // If the user explicitly opened product search from a freshly added empty
+        // line, populate that active line instead of merging into an older one.
+        var activeRow = (typeof productSearchState !== 'undefined') ? productSearchState.row : null;
+        var row = null;
+        var merged = false;
+        if (activeRow && lineLooksEmpty(activeRow)) {
+            row = activeRow;
+        } else {
+            row = findMatchingStockLine(stock);
+            merged = !!row;
+            if (!row) {
+                var rows = tbody.querySelectorAll('tr.invoice-line-row');
+                for (var i = 0; i < rows.length; i += 1) {
+                    if (lineLooksEmpty(rows[i])) {
+                        row = rows[i];
+                        break;
+                    }
                 }
             }
-        }
-        if (!row) {
-            row = addLine();
+            if (!row) {
+                row = addLine();
+            }
         }
         if (!row) {
             return null;
