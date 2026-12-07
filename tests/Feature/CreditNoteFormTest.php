@@ -377,17 +377,31 @@ class CreditNoteFormTest extends TestCase
             'cash_given' => 100,
             'payment_date' => now()->toDateString(),
             'staff_password' => 'staff123',
-        ])->assertRedirect(route('credit-notes.edit', $invoice));
+        ])
+            ->assertRedirect(route('credit-notes.edit', $invoice))
+            ->assertSessionHas('print_after_pay_id', $invoice->id);
 
         $paid = $invoice->fresh();
         $this->assertSame('paid', $paid->payment_state);
         $this->assertSame('paid', $paid->status);
         $this->assertSame(0.0, (float) $paid->balance);
 
-        // Paid credit note keeps showing the form (read-only) instead of the show page.
-        $this->get(route('credit-notes.edit', $paid))
-            ->assertOk()
-            ->assertSee('invoice-form', false);
+        $createPath = parse_url(route('credit-notes.create'), PHP_URL_PATH);
+        $printPath = rtrim((string) parse_url(route('credit-notes.print', $paid), PHP_URL_PATH), '/');
+
+        // Same request cycle as the browser: pay flashes print_after_pay_id, then edit renders overlay.
+        $afterPay = $this->get(route('credit-notes.edit', $paid));
+        $afterPay->assertOk()
+            ->assertSee('invoice-form', false)
+            ->assertSee('id="pay-print-overlay"', false)
+            ->assertSee('data-new-invoice-url="'.$createPath.'"', false)
+            ->assertSee('dismissPayPrintOverlay', false)
+            ->assertSee('closePrintOverlayAndOpenNewInvoice', false);
+
+        $this->assertStringContainsString(
+            'data-auto-print-path="'.$printPath.'?html=1&amp;from_pay=1"',
+            $afterPay->getContent()
+        );
     }
 
     public function test_credit_note_posted_pay_after_save_sets_paid_status(): void
@@ -423,12 +437,33 @@ class CreditNoteFormTest extends TestCase
             'payment_mode' => 'cash',
             'cash_given' => 150,
             'payment_date' => now()->toDateString(),
-        ])->assertRedirect(route('credit-notes.edit', $invoice));
+        ])
+            ->assertRedirect(route('credit-notes.edit', $invoice))
+            ->assertSessionHas('print_after_pay_id', $invoice->id);
 
         $paid = $invoice->fresh();
         $this->assertSame('paid', $paid->payment_state);
         $this->assertSame('paid', $paid->status);
         $this->assertSame(0.0, (float) $paid->balance);
+    }
+
+    public function test_credit_notes_create_opens_fresh_draft_after_pay_flow(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $before = CustomerInvoice::query()->where('is_credit_note', true)->count();
+
+        $response = $this->get(route('credit-notes.create'));
+        $invoice = CustomerInvoice::query()->where('is_credit_note', true)->latest('id')->first();
+
+        $this->assertNotNull($invoice);
+        $this->assertSame($before + 1, CustomerInvoice::query()->where('is_credit_note', true)->count());
+        $this->assertSame('draft', $invoice->state);
+        $response->assertRedirect(route('credit-notes.edit', $invoice));
+        $response->assertSessionHas('fresh_bill', true);
     }
 
     public function test_credit_note_post_requires_staff_password_and_returns_to_tree(): void

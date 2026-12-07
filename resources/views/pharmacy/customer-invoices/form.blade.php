@@ -2470,7 +2470,7 @@
                         systemPrintWatch = null;
                         window.setTimeout(function () {
                             if (overlay && !overlay.hidden) {
-                                closePayPrintOverlay();
+                                dismissPayPrintOverlay();
                             }
                         }, 200);
                     }
@@ -2480,7 +2480,7 @@
             // Fallback for browsers that fire afterprint on the top document only.
             window.addEventListener('afterprint', function () {
                 if (overlay && !overlay.hidden) {
-                    closePayPrintOverlay();
+                    dismissPayPrintOverlay();
                 }
             });
 
@@ -2516,6 +2516,16 @@
                     : '/customer-invoices/create';
                 closePayPrintOverlay();
                 window.location.replace(newUrl);
+            }
+
+            // Credit notes after Pay: any overlay dismiss (print done, Close, Esc)
+            // must open a fresh credit note. Cash/credit Cancel stays on the paid bill.
+            function dismissPayPrintOverlay() {
+                @if ($isCreditNoteForm)
+                closePrintOverlayAndOpenNewInvoice();
+                @else
+                closePayPrintOverlay();
+                @endif
             }
 
             function syncNumericExpenseNoteToAmt() {
@@ -2681,14 +2691,9 @@
                 closeBtn.addEventListener('click', function (e) {
                     e.preventDefault();
                     e.stopPropagation();
-                    @if ($isCreditNoteForm)
-                    // Credit notes: after Pay the user lands on the paid note with
-                    // the print overlay open. Closing it (Cancel) should start a new
-                    // credit note, same as after printing.
-                    closePrintOverlayAndOpenNewInvoice();
-                    @else
-                    closePayPrintOverlay();
-                    @endif
+                    // Credit notes: Close after Pay starts a new credit note.
+                    // Cash/credit: Close returns to the paid bill form.
+                    dismissPayPrintOverlay();
                 });
             }
 
@@ -2728,7 +2733,7 @@
 
             document.addEventListener('keydown', function (e) {
                 if (e.key === 'Escape' && overlay && !overlay.hidden) {
-                    closePayPrintOverlay();
+                    dismissPayPrintOverlay();
                 }
             });
 
