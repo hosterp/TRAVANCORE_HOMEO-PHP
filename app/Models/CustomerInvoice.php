@@ -614,7 +614,7 @@ class CustomerInvoice extends Model
             ->countingTowardCreditLimit()
             ->where('is_holding_invoice', false)
             ->whereIn('state', ['posted', 'partial'])
-            ->where('balance', '>', 0)
+            ->where('balance', '!=', 0)
             ->where(function (Builder $inner): void {
                 $inner->whereNull('payment_state')
                     ->orWhereNotIn('payment_state', ['paid', 'reversed', 'cancelled']);
