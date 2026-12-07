@@ -683,13 +683,11 @@ class CustomerInvoiceController extends Controller
         }
 
         if ($paid->is_credit_note) {
-            // Keep the credit note form visible (read-only) after Pay and open the
-            // print overlay so a new invoice is generated after the popup closes
-            // (print or cancel), same as the regular Pay flow.
+            // Keep the credit note form visible (read-only) after Pay instead of
+            // sending the user to the read-only show page.
             return redirect()
                 ->route('credit-notes.edit', $paid)
-                ->with('status', 'Credit note payment registered. Status is Paid.')
-                ->with('print_after_pay_id', $paid->id);
+                ->with('status', 'Credit note payment registered. Status is Paid.');
         }
 
         // Stay on the paid bill (read-only) with its print overlay. Cancelling the
@@ -1065,7 +1063,7 @@ class CustomerInvoiceController extends Controller
                 : [],
             'holdBills' => CustomerInvoice::query()
                 ->with(['customer:id,name'])
-                ->holdingBills()
+                ->where('is_holding_invoice', true)
                 ->orderByDesc('id')
                 ->limit(50)
                 ->get(['id', 'invoice_number', 'sequence_name', 'invoice_date', 'pharmacy_customer_id']),
