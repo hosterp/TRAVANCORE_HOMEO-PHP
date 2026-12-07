@@ -28,10 +28,19 @@ return [
             'enabled' => true,
         ],
 
+        'store1' => [
+            'key' => 'store1',
+            'name' => env('PHARMACY_STORE1_OFFICE_NAME', 'STORE1'),
+            'connection' => 'office_store1',
+            'is_main' => false,
+            // Enabled only when a real store database name is configured.
+            'enabled' => filled(env('OFFICE_STORE1_DB_DATABASE')),
+        ],
+
         'branch' => [
             'key' => 'branch',
             'name' => env('PHARMACY_BRANCH_OFFICE_NAME', 'BRANCH'),
-            'connection' => 'office_branch',
+            'connection' => 'branch',
             'is_main' => false,
             // Enabled only when a real branch database name is configured.
             'enabled' => filled(env('OFFICE_BRANCH_DB_DATABASE')),

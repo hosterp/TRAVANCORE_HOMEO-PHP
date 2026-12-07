@@ -120,13 +120,14 @@ return [
         /*
         | Branch / office database (Medicine Location Transfer target).
         | Leave OFFICE_BRANCH_DB_DATABASE empty until the second office DB exists.
+        | The config/pharmacy_offices.php "branch" office points at this connection.
         */
-        'office_branch' => [
+        'branch' => [
             'driver' => env('OFFICE_BRANCH_DB_CONNECTION', env('DB_CONNECTION', 'pgsql')),
             'url' => env('OFFICE_BRANCH_DB_URL'),
             'host' => env('OFFICE_BRANCH_DB_HOST', env('DB_HOST', '127.0.0.1')),
             'port' => env('OFFICE_BRANCH_DB_PORT', env('DB_PORT', '5432')),
-            'database' => env('OFFICE_BRANCH_DB_DATABASE', env('DB_DATABASE', 'laravel')),
+            'database' => env('OFFICE_BRANCH_DB_DATABASE'),
             'username' => env('OFFICE_BRANCH_DB_USERNAME', env('DB_USERNAME', 'root')),
             'password' => env('OFFICE_BRANCH_DB_PASSWORD', env('DB_PASSWORD', '')),
             'charset' => env('DB_CHARSET', 'utf8'),
@@ -135,6 +136,26 @@ return [
             'search_path' => 'public',
             'sslmode' => 'prefer',
             // Used when OFFICE_BRANCH_DB_CONNECTION=sqlite (local STORE2).
+            'foreign_key_constraints' => env('DB_FOREIGN_KEYS', true),
+        ],
+
+        /*
+        | Store 1 database (second sub-branch on the MAIN app).
+        | Leave OFFICE_STORE1_DB_DATABASE empty to hide the office.
+        */
+        'office_store1' => [
+            'driver' => env('OFFICE_STORE1_DB_CONNECTION', env('DB_CONNECTION', 'pgsql')),
+            'url' => env('OFFICE_STORE1_DB_URL'),
+            'host' => env('OFFICE_STORE1_DB_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('OFFICE_STORE1_DB_PORT', env('DB_PORT', '5432')),
+            'database' => env('OFFICE_STORE1_DB_DATABASE'),
+            'username' => env('OFFICE_STORE1_DB_USERNAME', env('DB_USERNAME', 'root')),
+            'password' => env('OFFICE_STORE1_DB_PASSWORD', env('DB_PASSWORD', '')),
+            'charset' => env('DB_CHARSET', 'utf8'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'public',
+            'sslmode' => 'prefer',
             'foreign_key_constraints' => env('DB_FOREIGN_KEYS', true),
         ],
 
