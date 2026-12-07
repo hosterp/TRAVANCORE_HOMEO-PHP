@@ -316,9 +316,9 @@
 .ci-row-posted { background: #f0fdf4; }
 .ci-row-moved { background: #eef2ff; }
 .ci-row-moved-to-holding { background: #e0e7ff; }
-.ci-row-open,
 .ci-row-holding,
 .ci-row-draft { background: #fffbeb; }
+.ci-row-open { background: #fef2f2; }
 .invoice-status-reference a.odoo-legend-item { text-decoration: none; cursor: pointer; border-radius: 999px; padding: 0.1rem 0.5rem; }
 .invoice-status-reference a.odoo-legend-item:hover { background: #f1f5f9; }
 .invoice-status-reference a.odoo-legend-item.is-active { background: #e8f5e9; box-shadow: inset 0 0 0 1px #1a8a34; font-weight: 700; }
