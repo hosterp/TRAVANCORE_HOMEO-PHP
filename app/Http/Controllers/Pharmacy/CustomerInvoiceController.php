@@ -101,7 +101,6 @@ class CustomerInvoiceController extends Controller
                         ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', $like));
                 });
             })
-            ->tap(fn ($query) => DbCompat::orderByInvoiceNumberDesc($query))
             ->orderByDesc('id')
             ->paginate(20)
             ->withQueryString();
