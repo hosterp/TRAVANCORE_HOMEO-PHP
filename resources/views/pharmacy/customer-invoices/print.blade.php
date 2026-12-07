@@ -819,10 +819,12 @@
                                 <td class="val">{{ number_format($expenseAmt, 2) }}</td>
                             </tr>
                         @endif
-                        <tr>
-                            <td class="lbl">Round Off :</td>
-                            <td class="val">{{ number_format($roundOff, 2) }}</td>
-                        </tr>
+                        @if (! ($invoice->is_credit_note ?? false))
+                            <tr>
+                                <td class="lbl">Round Off :</td>
+                                <td class="val">{{ number_format($roundOff, 2) }}</td>
+                            </tr>
+                        @endif
                         <tr class="grand">
                             <td class="lbl">Invoice Amount :</td>
                             <td class="val">{{ number_format($invoiceAmount, 2) }}</td>
