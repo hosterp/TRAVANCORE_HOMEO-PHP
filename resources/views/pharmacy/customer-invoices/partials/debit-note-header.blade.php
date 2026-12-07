@@ -103,7 +103,6 @@
                     value="{{ $selectedSourceLabel }}"
                     placeholder="Type supplier invoice number…"
                     autocomplete="off"
-                    autofocus
                     title="Supplier invoice number"
                 >
                 <datalist id="debit-previous-invoice-options">
