@@ -859,6 +859,7 @@
     var newInvoiceUrl = @json(parse_url(route($afterPrintCreateRoute), PHP_URL_PATH));
     var autoPrintOnLoad = @json(request()->boolean('autoprint'));
     var leftPrintHtml = false;
+    var isPayPrint = new URLSearchParams(window.location.search).has('from_pay');
 
     function notifyParentOverlayClosed() {
         try {
@@ -930,10 +931,15 @@
     });
 
     window.addEventListener('afterprint', function () {
-        // Embedded in the invoice print overlay: keep the preview open after
-        // printing so the print window never flashes away or jumps to a new
-        // invoice. Closing stays a user action (Cancel / Close).
+        // Embedded in the invoice print overlay: after a Pay print, tell the
+        // parent to generate the next invoice. For a plain F10 preview, stay
+        // open until the user closes it.
         if (window.parent && window.parent !== window) {
+            if (isPayPrint) {
+                try {
+                    window.parent.postMessage({ type: 'pharmacy-print-done' }, '*');
+                } catch (e) {}
+            }
             return;
         }
         openNewInvoiceAndCloseWindows();
