@@ -860,6 +860,8 @@
     var autoPrintOnLoad = @json(request()->boolean('autoprint'));
     var leftPrintHtml = false;
     var isPayPrint = new URLSearchParams(window.location.search).has('from_pay');
+    var isHoldingPrint = @json((bool) ($invoice->is_holding_invoice ?? false));
+    var isPackingPrint = @json((bool) ($invoice->is_packing_invoice ?? false));
 
     function notifyParentOverlayClosed() {
         try {
@@ -935,7 +937,11 @@
         // parent to generate the next invoice. For a plain F10 preview, stay
         // open until the user closes it.
         if (window.parent && window.parent !== window) {
-            if (isPayPrint) {
+            // Customer-invoice Pay: after printing the paid bill, open the next
+            // invoice. Holding / packing confirm-save already created the next
+            // invoice/slip before printing, so stay on it instead of creating
+            // yet another one (which skips the one the user just landed on).
+            if (isPayPrint && !isHoldingPrint && !isPackingPrint) {
                 try {
                     window.parent.postMessage({ type: 'pharmacy-print-done' }, '*');
                 } catch (e) {}
