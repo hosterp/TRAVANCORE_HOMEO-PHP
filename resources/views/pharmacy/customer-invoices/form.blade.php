@@ -44,6 +44,12 @@
             linear-gradient(180deg, #f7fbf8 0%, #f3f6f4 100%) !important;
     }
     .invoice-form-page {
+        background:
+            url("{{ asset('images/supplier-invoice/leaves.svg') }}") right -20px top -10px / 340px no-repeat,
+            url("{{ asset('images/supplier-invoice/leaves.svg') }}") left -50px bottom -30px / 300px no-repeat,
+            linear-gradient(180deg, #f7fbf8 0%, #f3f6f4 100%) !important;
+    }
+    .invoice-form-page {
         max-width: none !important;
         width: 100% !important;
         margin: 0 !important;
@@ -3049,6 +3055,7 @@
 
     var customerField = document.getElementById('invoice-customer');
     var supplierField = document.getElementById('invoice-supplier');
+    var supplierSearchField = document.getElementById('invoice-supplier-search');
     var sourceSupplierInvoiceField = document.getElementById('source-supplier-invoice');
     var addressField = document.getElementById('invoice-address');
     var phoneField = document.getElementById('invoice-phone');
@@ -3109,7 +3116,11 @@
         if (! isNewBillForm || focusLineAfterStockPick) {
             return;
         }
-        var target = customerSearchField || customerField;
+        var _form = document.getElementById('invoice-form');
+        var isDebitNoteForm = _form && _form.getAttribute('data-is-debit-note') === '1';
+        var target = isDebitNoteForm
+            ? (supplierSearchField || supplierField || customerSearchField || customerField)
+            : (customerSearchField || customerField);
         if (! target || target.disabled) {
             return;
         }
@@ -3133,6 +3144,21 @@
             } catch (err) {}
         }
     }
+    // Debit note: after a supplier is chosen, move focus to the supplier invoice number field.
+    if (supplierField) {
+        supplierField.addEventListener('change', function () {
+            var invSearch = document.getElementById('source-supplier-invoice-search');
+            if (invSearch && !invSearch.disabled) {
+                window.setTimeout(function () {
+                    invSearch.focus();
+                    if (typeof invSearch.select === 'function') {
+                        try { invSearch.select(); } catch (e) {}
+                    }
+                }, 50);
+            }
+        });
+    }
+
     if (isNewBillForm) {
         focusCustomerForNewBill();
         window.addEventListener('load', function () {
