@@ -84,12 +84,48 @@ class MasterOptionsLiveRefreshTest extends TestCase
         PharmacyMedicine::query()->create([
             'name' => $name,
             'can_be_sold' => true,
+            'is_available' => true,
         ]);
         PharmacyMasterOptions::forgetAll();
 
         $this->getJson(route('masters.options', ['type' => 'medicines']))
             ->assertOk()
             ->assertJsonFragment(['name' => $name]);
+    }
+
+    public function test_unavailable_medicines_are_hidden_from_invoice_product_options(): void
+    {
+        $user = User::where('email', 'admin@homeo.local')->first()
+            ?? User::factory()->create(['email' => 'admin@homeo.local']);
+
+        $this->actingAs($user);
+
+        $availableName = 'AVAILABLE PRODUCT '.strtoupper(uniqid());
+        $unavailableName = 'UNAVAILABLE PRODUCT '.strtoupper(uniqid());
+
+        PharmacyMedicine::query()->create([
+            'name' => $availableName,
+            'can_be_sold' => true,
+            'is_available' => true,
+        ]);
+        PharmacyMedicine::query()->create([
+            'name' => $unavailableName,
+            'can_be_sold' => true,
+            'is_available' => false,
+        ]);
+        PharmacyMasterOptions::forgetAll();
+
+        $this->assertTrue(
+            PharmacyMasterOptions::sellableMedicines()->contains(fn ($medicine) => $medicine->name === $availableName)
+        );
+        $this->assertFalse(
+            PharmacyMasterOptions::sellableMedicines()->contains(fn ($medicine) => $medicine->name === $unavailableName)
+        );
+
+        $this->getJson(route('masters.options', ['type' => 'medicines']))
+            ->assertOk()
+            ->assertJsonFragment(['name' => $availableName])
+            ->assertJsonMissing(['name' => $unavailableName]);
     }
 
     public function test_master_doctor_options_include_new_doctor(): void

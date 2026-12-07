@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
 use App\Models\User;
 use Tests\TestCase;
@@ -27,9 +28,19 @@ class MedicineCrudButtonsTest extends TestCase
         $create->assertSee('Medicine Name');
         $create->assertSee('General Information');
         $create->assertSee('Can be Sold');
+        $create->assertSee('Group');
+        $create->assertSee('name="pharmacy_group_id"', false);
+        $create->assertSee('id="pharmacy-group-field"', false);
         $create->assertSee('>Back</a>', false);
         $create->assertSee(route('masters.medicines.index'), false);
         $create->assertDontSee('Undefined variable');
+
+        $group = PharmacyGroup::query()->first()
+            ?? PharmacyGroup::query()->create([
+                'name' => 'Test Group '.uniqid(),
+                'type' => 'medicine',
+                'tax' => '0',
+            ]);
 
         $name = 'Button Test '.uniqid();
         $storedName = mb_strtoupper($name);
@@ -38,9 +49,11 @@ class MedicineCrudButtonsTest extends TestCase
             'is_available' => '1',
             'can_be_sold' => '1',
             'can_be_purchased' => '1',
+            'pharmacy_group_id' => $group->id,
         ]);
         $medicine = PharmacyMedicine::where('name', $storedName)->first();
         $this->assertNotNull($medicine);
+        $this->assertSame($group->id, $medicine->pharmacy_group_id);
         $store->assertRedirect(route('masters.medicines.edit', $medicine));
         $store->assertSessionHas('success');
 
@@ -49,17 +62,22 @@ class MedicineCrudButtonsTest extends TestCase
         $edit->assertSee('Medicine Name');
         $edit->assertSee('General Information');
         $edit->assertSee($storedName);
+        $edit->assertSee('Group');
         $edit->assertDontSee('Undefined variable');
 
         $updated = mb_strtoupper($name.' Updated');
         $update = $this->put(route('masters.medicines.update', $medicine), [
             'name' => $name.' Updated',
-            'is_available' => '1',
+            'is_available' => '0',
             'can_be_sold' => '1',
             'can_be_purchased' => '1',
+            'pharmacy_group_id' => $group->id,
         ]);
         $update->assertRedirect(route('masters.medicines.edit', $medicine));
-        $this->assertSame($updated, $medicine->fresh()->name);
+        $medicine->refresh();
+        $this->assertSame($updated, $medicine->name);
+        $this->assertFalse($medicine->is_available);
+        $this->assertNull($medicine->pharmacy_group_id);
 
         $list = $this->get(route('masters.medicines.index'));
         $list->assertOk();

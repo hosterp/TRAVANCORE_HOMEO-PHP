@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Master;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Master\Concerns\NamesSortedPager;
 use App\Http\Controllers\Master\Concerns\QuickStoresByName;
+use App\Models\PharmacyGroup;
 use App\Models\PharmacyMedicine;
 use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -61,6 +63,7 @@ class MedicineController extends Controller
     {
         return view('pharmacy.masters.medicines.form', [
             'item' => new PharmacyMedicine(['is_available' => true, 'can_be_sold' => true, 'can_be_purchased' => true]),
+            'groups' => PharmacyGroup::query()->orderBy('name')->get(),
             'position' => null,
             'total' => PharmacyMedicine::count(),
             'prevId' => null,
@@ -83,6 +86,7 @@ class MedicineController extends Controller
     {
         return view('pharmacy.masters.medicines.form', array_merge([
             'item' => $medicine,
+            'groups' => PharmacyGroup::query()->orderBy('name')->get(),
         ], $this->pagerFor($medicine)));
     }
 
@@ -121,6 +125,7 @@ class MedicineController extends Controller
             'is_available' => ['sometimes', 'boolean'],
             'can_be_sold' => ['sometimes', 'boolean'],
             'can_be_purchased' => ['sometimes', 'boolean'],
+            'pharmacy_group_id' => ['nullable', 'exists:pharmacy_groups,id'],
         ]);
 
         $name = mb_strtoupper(trim((string) $data['name']));
@@ -147,7 +152,15 @@ class MedicineController extends Controller
         $data['can_be_sold'] = $request->boolean('can_be_sold');
         $data['can_be_purchased'] = $request->boolean('can_be_purchased');
 
+        if (! $data['is_available']) {
+            $data['pharmacy_group_id'] = null;
+        }
+
         if ($request->hasFile('image')) {
+            $medicine = $ignoreId ? PharmacyMedicine::query()->find($ignoreId) : null;
+            if ($medicine?->image_path && ! str_starts_with((string) $medicine->image_path, 'http')) {
+                Storage::disk('public')->delete($medicine->image_path);
+            }
             $data['image_path'] = $request->file('image')->store('medicines', 'public');
         }
 

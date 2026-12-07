@@ -2233,6 +2233,10 @@ button.odoo-add-line {
     max-width: 720px;
 }
 .odoo-form-group { display: flex; flex-direction: column; gap: 0.3rem; }
+.odoo-form-group[hidden],
+#pharmacy-group-field[hidden] {
+    display: none !important;
+}
 .odoo-input {
     height: 38px;
     border: 1px solid #ced4da;

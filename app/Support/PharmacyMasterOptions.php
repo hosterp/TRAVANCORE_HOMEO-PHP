@@ -30,10 +30,13 @@ class PharmacyMasterOptions
         return Cache::remember('pharmacy.masters.medicines.sellable', self::TTL_SECONDS, function () {
             return PharmacyMedicine::query()
                 ->where(function ($query): void {
+                    $query->where('is_available', true)->orWhereNull('is_available');
+                })
+                ->where(function ($query): void {
                     $query->where('can_be_sold', true)->orWhereNull('can_be_sold');
                 })
                 ->orderBy('name')
-                ->get(['id', 'name', 'can_be_sold', 'pharmacy_group_id']);
+                ->get(['id', 'name', 'can_be_sold', 'is_available', 'pharmacy_group_id']);
         });
     }
 
@@ -45,10 +48,13 @@ class PharmacyMasterOptions
         return Cache::remember('pharmacy.masters.medicines.purchasable', self::TTL_SECONDS, function () {
             return PharmacyMedicine::query()
                 ->where(function ($query): void {
+                    $query->where('is_available', true)->orWhereNull('is_available');
+                })
+                ->where(function ($query): void {
                     $query->where('can_be_purchased', true)->orWhereNull('can_be_purchased');
                 })
                 ->orderBy('name')
-                ->get(['id', 'name', 'can_be_purchased', 'pharmacy_group_id']);
+                ->get(['id', 'name', 'can_be_purchased', 'is_available', 'pharmacy_group_id']);
         });
     }
 
