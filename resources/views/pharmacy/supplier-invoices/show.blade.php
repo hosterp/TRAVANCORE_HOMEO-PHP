@@ -18,6 +18,7 @@
         </div>
         <div class="header-actions">
             <span class="badge badge-{{ $invoiceState }} badge-lg">{{ $invoice->state }}</span>
+            <a class="btn-primary" href="{{ route('supplier-invoices.create') }}" id="btn-new-invoice">New</a>
             <a class="btn-ghost" href="{{ route('supplier-invoices.index') }}">Back</a>
             <a class="btn-secondary" href="{{ route('supplier-invoices.print', $invoice) }}" target="_blank">Print Invoice (F10)</a>
             @if ($invoiceState !== 'cancelled')

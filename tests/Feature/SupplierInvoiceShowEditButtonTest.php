@@ -74,5 +74,8 @@ class SupplierInvoiceShowEditButtonTest extends TestCase
         $response->assertOk();
         $response->assertSee('badge-cancelled', false);
         $response->assertDontSee('id="invoice-form"', false);
+        // A cancelled bill still offers a New button to start the next invoice.
+        $response->assertSee('id="btn-new-invoice"', false);
+        $response->assertSee(route('supplier-invoices.create'), false);
     }
 }
