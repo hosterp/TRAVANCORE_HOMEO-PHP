@@ -289,7 +289,9 @@
     .invoice-form-page input:focus,
     .invoice-form-page select:focus,
     .invoice-form-page textarea:focus,
-    .invoice-form-page .js-master-combobox-search:focus {
+    .invoice-form-page .js-master-combobox-search:focus,
+    #invoice-supplier-search:focus,
+    #invoice-supplier-search:focus-visible {
         background: #fef3c7 !important;
         border-color: #fcd34d !important;
         box-shadow: 0 0 0 3px rgba(254, 243, 199, 0.45) !important;
@@ -3096,6 +3098,10 @@
 
     var customerSearchField = document.getElementById('invoice-customer-search');
     // After Search Stock save/reload, keep focus on the invoice line — not Customer.
+    var isDebitNoteFormInit = (function () {
+        var f = document.getElementById('invoice-form');
+        return !!(f && f.getAttribute('data-is-debit-note') === '1');
+    })();
     if (focusLineAfterStockPick) {
         if (customerSearchField) {
             customerSearchField.removeAttribute('autofocus');
@@ -3106,7 +3112,20 @@
         if (supplierField) {
             supplierField.removeAttribute('autofocus');
         }
+        if (supplierSearchField) {
+            supplierSearchField.removeAttribute('autofocus');
+        }
+        var invNumFieldInit = document.getElementById('source-supplier-invoice-search');
+        if (invNumFieldInit) {
+            invNumFieldInit.removeAttribute('autofocus');
+        }
+    } else if (isDebitNoteFormInit && supplierSearchField) {
+        supplierSearchField.focus();
+        if (typeof supplierSearchField.select === 'function') {
+            try { supplierSearchField.select(); } catch (e) {}
+        }
     } else if (customerSearchField) {
+        customerSearchField.focus();
         customerSearchField.focus();
     } else if (customerField) {
         customerField.focus();
@@ -3149,9 +3168,46 @@
             } catch (err) {}
         }
     }
+    // Debit note: supplier field gets yellow highlight on focus.
+    if (supplierSearchField) {
+        function setSupplierYellow() {
+            supplierSearchField.style.setProperty('background-color', '#fef3c7', 'important');
+            supplierSearchField.style.setProperty('border-color', '#fcd34d', 'important');
+            supplierSearchField.style.setProperty('box-shadow', '0 0 0 3px rgba(254, 243, 199, 0.45)', 'important');
+        }
+        function clearSupplierYellow() {
+            supplierSearchField.style.removeProperty('background-color');
+            supplierSearchField.style.removeProperty('border-color');
+            supplierSearchField.style.removeProperty('box-shadow');
+        }
+        supplierSearchField.addEventListener('focus', setSupplierYellow);
+        supplierSearchField.addEventListener('blur', clearSupplierYellow);
+        if (document.activeElement === supplierSearchField) {
+            setSupplierYellow();
+        }
+    }
+
     // Debit note: after a supplier is chosen, move focus to the supplier invoice number field.
     if (supplierField) {
         supplierField.addEventListener('change', function () {
+            var invSearch = document.getElementById('source-supplier-invoice-search');
+            if (invSearch && !invSearch.disabled) {
+                window.setTimeout(function () {
+                    invSearch.focus();
+                    if (typeof invSearch.select === 'function') {
+                        try { invSearch.select(); } catch (e) {}
+                    }
+                }, 50);
+            }
+        });
+    }
+    if (supplierSearchField) {
+        supplierSearchField.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter') {
+                return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
             var invSearch = document.getElementById('source-supplier-invoice-search');
             if (invSearch && !invSearch.disabled) {
                 window.setTimeout(function () {
@@ -5757,6 +5813,31 @@
     form.querySelectorAll('.invoice-line-row').forEach(bindLineRow);
     if (window.PharmacyInvoiceMasterCombobox) {
         window.PharmacyInvoiceMasterCombobox.bindAll(form);
+    }
+
+    // Debit note: ensure Supplier field is the final initial focus (override any competing focus).
+    if (isDebitNoteFormInit && supplierSearchField) {
+        function forceSupplierFocus() {
+            var invNum = document.getElementById('source-supplier-invoice-search');
+            if (document.activeElement === invNum) {
+                supplierSearchField.focus();
+                if (typeof supplierSearchField.select === 'function') {
+                    try { supplierSearchField.select(); } catch (e) {}
+                }
+            } else if (document.activeElement !== supplierSearchField && document.activeElement !== document.body) {
+                // leave as is
+            } else {
+                supplierSearchField.focus();
+                if (typeof supplierSearchField.select === 'function') {
+                    try { supplierSearchField.select(); } catch (e) {}
+                }
+            }
+        }
+        requestAnimationFrame(function () {
+            setTimeout(forceSupplierFocus, 0);
+            setTimeout(forceSupplierFocus, 50);
+            setTimeout(forceSupplierFocus, 200);
+        });
     }
 
     if (form.getAttribute('data-paid-readonly') === '1') {

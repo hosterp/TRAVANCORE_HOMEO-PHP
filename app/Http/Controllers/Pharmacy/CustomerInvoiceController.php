@@ -676,10 +676,12 @@ class CustomerInvoiceController extends Controller
 
         if ($paid->is_debit_note) {
             // Keep the debit note form visible (read-only) after Pay instead of
-            // sending the user to the read-only show page.
+            // sending the user to the read-only show page. Open the print overlay
+            // (browser print) and, after printing, create a new debit note.
             return redirect()
                 ->route('debit-notes.edit', $paid)
-                ->with('status', 'Debit note payment registered. Status is Paid.');
+                ->with('status', 'Debit note payment registered. Status is Paid.')
+                ->with('print_after_pay_id', $paid->id);
         }
 
         if ($paid->is_credit_note) {
