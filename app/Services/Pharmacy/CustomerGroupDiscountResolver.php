@@ -26,6 +26,8 @@ class CustomerGroupDiscountResolver
 
     /**
      * Best matching discount percent for the customer's price category and line masters.
+     * When $customerDiscountId is null, infers a unique matching price category so
+     * company-only rules still apply on walk-in bills.
      */
     public function resolve(
         ?int $customerDiscountId,
@@ -34,6 +36,9 @@ class CustomerGroupDiscountResolver
         ?int $potencyId = null,
         ?int $packingId = null
     ): ?float {
+        $customerDiscountId = $customerDiscountId
+            ?: $this->inferCategoryId($companyId, $groupId, $potencyId, $packingId);
+
         if (! $customerDiscountId) {
             return null;
         }
@@ -64,6 +69,103 @@ class CustomerGroupDiscountResolver
         }
 
         return (float) $best->discount_percent;
+    }
+
+    /**
+     * When Group Link has no match, infer Group from a unique Customer Group Discount
+     * rule that already encodes company + potency + packing (+ group).
+     * Same gate as Group Link: Potency + Pack + Company must be present.
+     */
+    public function inferGroupId(
+        ?int $customerDiscountId,
+        ?int $companyId = null,
+        ?int $potencyId = null,
+        ?int $packingId = null
+    ): ?int {
+        if (! $companyId || ! $potencyId || ! $packingId) {
+            return null;
+        }
+
+        $customerDiscountId = $customerDiscountId
+            ?: $this->inferCategoryId($companyId, null, $potencyId, $packingId);
+
+        $query = CustomerGroupDiscountLine::query()
+            ->whereNotNull('group_id');
+
+        if ($customerDiscountId) {
+            $query->whereHas('header', function ($q) use ($customerDiscountId) {
+                $q->where('customer_discount_id', $customerDiscountId);
+            });
+        }
+
+        $matchedGroups = [];
+        foreach ($query->get() as $line) {
+            if (! $this->fieldMatches($line->company_id, $companyId)) {
+                continue;
+            }
+            if (! $this->fieldMatches($line->potency_id, $potencyId)) {
+                continue;
+            }
+            if (! $this->fieldMatches($line->packing_id, $packingId)) {
+                continue;
+            }
+
+            $matchedGroups[] = (int) $line->group_id;
+        }
+
+        $matchedGroups = array_values(array_unique($matchedGroups));
+
+        return count($matchedGroups) === 1 ? $matchedGroups[0] : null;
+    }
+
+    /**
+     * Infer price category when the invoice left Discount Category blank.
+     */
+    public function inferCategoryId(
+        ?int $companyId = null,
+        ?int $groupId = null,
+        ?int $potencyId = null,
+        ?int $packingId = null
+    ): ?int {
+        $categoryIds = CustomerGroupDiscount::query()
+            ->whereHas('lines')
+            ->distinct()
+            ->orderBy('customer_discount_id')
+            ->pluck('customer_discount_id')
+            ->map(fn ($id) => (int) $id)
+            ->values();
+
+        if ($categoryIds->isEmpty()) {
+            return null;
+        }
+
+        if ($categoryIds->count() === 1) {
+            return $categoryIds->first();
+        }
+
+        if ($companyId === null && $groupId === null && $potencyId === null && $packingId === null) {
+            return null;
+        }
+
+        $matched = [];
+        foreach ($categoryIds as $categoryId) {
+            $lines = CustomerGroupDiscountLine::query()
+                ->whereHas('header', function ($query) use ($categoryId) {
+                    $query->where('customer_discount_id', $categoryId);
+                })
+                ->get();
+
+            foreach ($lines as $line) {
+                if ($this->scoreLine($line, $companyId, $groupId, $potencyId, $packingId) >= 0) {
+                    $matched[] = $categoryId;
+                    break;
+                }
+            }
+        }
+
+        $matched = array_values(array_unique($matched));
+
+        return count($matched) === 1 ? $matched[0] : null;
     }
 
     /**

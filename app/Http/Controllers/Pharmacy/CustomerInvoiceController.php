@@ -1189,7 +1189,16 @@ class CustomerInvoiceController extends Controller
         // left alone so a new B2B draft does not fall out of the B2B list on first save.
         $customerId = $header['pharmacy_customer_id'] ?? null;
         if ($customerId) {
-            $header['is_b2b_invoice'] = (bool) PharmacyCustomer::query()->whereKey($customerId)->value('is_b2b');
+            $customer = PharmacyCustomer::query()
+                ->whereKey($customerId)
+                ->first(['id', 'is_b2b', 'discount_category_id']);
+            if ($customer) {
+                $header['is_b2b_invoice'] = (bool) $customer->is_b2b;
+                // Inherit price category for product-wise Customer Group Discount when blank.
+                if (empty($header['discount_category_id']) && $customer->discount_category_id) {
+                    $header['discount_category_id'] = (int) $customer->discount_category_id;
+                }
+            }
         }
 
         return $header;
@@ -1348,17 +1357,49 @@ class CustomerInvoiceController extends Controller
             $categoryId = $categoryId ? (int) $categoryId : null;
         }
 
-        if (! $categoryId) {
-            return $lines;
-        }
-
         foreach ($lines as $index => $line) {
+            $medicineId = filled($line['medicine_id'] ?? null) ? (int) $line['medicine_id'] : null;
+            $companyId = filled($line['company_id'] ?? null) ? (int) $line['company_id'] : null;
+            $groupId = filled($line['group_id'] ?? null) ? (int) $line['group_id'] : null;
+            $potencyId = filled($line['potency_id'] ?? null) ? (int) $line['potency_id'] : null;
+            $packingId = filled($line['packing_id'] ?? null) ? (int) $line['packing_id'] : null;
+
+            // No Group Link match: if a unique CGD rule encodes this combination, fill Group from it.
+            if (! $groupId) {
+                $inferredGroupId = $this->customerGroupDiscounts->inferGroupId(
+                    $categoryId,
+                    $companyId,
+                    $potencyId,
+                    $packingId,
+                );
+                if ($inferredGroupId) {
+                    $lines[$index]['group_id'] = $inferredGroupId;
+                    $groupId = $inferredGroupId;
+
+                    $linked = $this->groupWiseLinks->resolve(
+                        $medicineId,
+                        $potencyId,
+                        $packingId,
+                        $companyId,
+                        $inferredGroupId,
+                    );
+                    $tax = $line['tax_percent'] ?? null;
+                    if (($tax === null || $tax === '' || (float) $tax <= 0) && $linked['tax'] !== null) {
+                        $lines[$index]['tax_percent'] = $linked['tax'];
+                    }
+                    if (! filled($line['hsn'] ?? null) && filled($linked['hsn'] ?? null)) {
+                        $lines[$index]['hsn'] = $linked['hsn'];
+                    }
+                }
+            }
+
+            // Resolve even when category is blank — sole/unique matching price category is inferred.
             $resolved = $this->customerGroupDiscounts->resolve(
                 $categoryId,
-                filled($line['company_id'] ?? null) ? (int) $line['company_id'] : null,
-                filled($line['group_id'] ?? null) ? (int) $line['group_id'] : null,
-                filled($line['potency_id'] ?? null) ? (int) $line['potency_id'] : null,
-                filled($line['packing_id'] ?? null) ? (int) $line['packing_id'] : null,
+                $companyId,
+                $groupId,
+                $potencyId,
+                $packingId,
             );
 
             if ($resolved === null) {

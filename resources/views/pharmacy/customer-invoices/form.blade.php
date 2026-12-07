@@ -2052,12 +2052,13 @@
                         <tr>
                             <td class="cci-summary-label">Discount Category</td>
                             <td>
-                                <select name="discount_category_id">
+                                <select name="discount_category_id" id="invoice-discount-category" title="Required for Customer Group Discount (company/group rules)">
                                     <option value="">—</option>
                                     @foreach ($discounts as $d)
                                         <option value="{{ $d->id }}" @selected(old('discount_category_id', $invoice->discount_category_id) == $d->id)>{{ $d->name }}</option>
                                     @endforeach
                                 </select>
+                                <p class="cci-discount-category-hint" id="discount-category-hint" hidden style="margin:0.25rem 0 0;font-size:0.78rem;color:#b45309;"></p>
                             </td>
                         </tr>
                     @else
@@ -3850,6 +3851,9 @@
                 if (name === 'data-is-credit') {
                     return rec.is_credit_customer ? '1' : '0';
                 }
+                if (name === 'data-discount-category-id') {
+                    return rec.discount_category_id ? String(rec.discount_category_id) : '';
+                }
                 return null;
             },
             setAttribute: function (name, value) {
@@ -3865,6 +3869,8 @@
                     rec.credit_remaining = Number(value || 0);
                 } else if (name === 'data-is-credit') {
                     rec.is_credit_customer = value === '1' || value === 1 || value === true;
+                } else if (name === 'data-discount-category-id') {
+                    rec.discount_category_id = value ? String(value) : '';
                 }
             }
         };
@@ -5553,6 +5559,18 @@
             return;
         }
 
+        // No Group Link / Potency Link: if a unique Customer Group Discount rule encodes
+        // this Potency+Pack+Company combination with a Group, auto-fill that Group.
+        if (lineHasCombination && !groupSelect.value) {
+            var cgdGroupId = findGroupIdFromCustomerGroupDiscount(companyId, potencyId, packingId);
+            if (cgdGroupId) {
+                setSelectValue(groupSelect, cgdGroupId);
+                applyResolvedTaxHsn(taxInput, hsnInput, cgdGroupId, null, null, potencyId);
+                applyCustomerGroupDiscountToRow(row);
+                return;
+            }
+        }
+
         // No combination match → Tax/HSN from group header only when Group was chosen manually.
         if (groupSelect.value) {
             applyResolvedTaxHsn(taxInput, hsnInput, groupSelect.value, null, null, potencyId);
@@ -6064,8 +6082,16 @@
             return;
         }
         var categoryId = rec && rec.discount_category_id ? String(rec.discount_category_id) : '';
-        if (categoryId) {
+        // Always mirror the customer's price category (including clear when none).
+        // Otherwise product-wise Customer Group Discount cannot resolve on line add.
+        if (String(categorySelect.value || '') !== categoryId) {
             categorySelect.value = categoryId;
+            if (typeof categorySelect.dispatchEvent === 'function') {
+                categorySelect.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+        if (categoryId) {
+            setDiscountCategoryHint('');
         }
     }
 
@@ -6128,8 +6154,83 @@
         return score;
     }
 
-    function resolveCustomerGroupDiscountPercent(companyId, groupId, potencyId, packingId) {
-        var rules = customerGroupDiscountRulesFor(currentDiscountCategoryId());
+    function setDiscountCategoryHint(message) {
+        var hint = document.getElementById('discount-category-hint');
+        if (!hint) {
+            return;
+        }
+        if (!message) {
+            hint.hidden = true;
+            hint.textContent = '';
+            return;
+        }
+        hint.hidden = false;
+        hint.textContent = message;
+    }
+
+    function ensureDiscountCategoryValue(categoryId) {
+        if (!categoryId) {
+            return;
+        }
+        var categorySelect = form.querySelector('select[name="discount_category_id"]');
+        if (!categorySelect) {
+            return;
+        }
+        if (String(categorySelect.value || '') === String(categoryId)) {
+            return;
+        }
+        // Only set if the option exists on the select.
+        var hasOption = Array.prototype.some.call(categorySelect.options || [], function (opt) {
+            return String(opt.value) === String(categoryId);
+        });
+        if (!hasOption) {
+            return;
+        }
+        categorySelect.value = String(categoryId);
+        setDiscountCategoryHint('');
+    }
+
+    /**
+     * Resolve which price category to use for group discount.
+     * Prefer explicit category / customer category; otherwise infer from configured rules
+     * so company-only discounts (e.g. SBL → 5%) still apply on walk-in bills.
+     */
+    function inferDiscountCategoryId(companyId, groupId, potencyId, packingId) {
+        var explicit = currentDiscountCategoryId();
+        if (explicit) {
+            return explicit;
+        }
+
+        var categories = Object.keys(customerGroupDiscountLines || {});
+        if (categories.length === 0) {
+            return '';
+        }
+        // Single configured Customer Group Discount price category → use it.
+        if (categories.length === 1) {
+            return String(categories[0]);
+        }
+
+        if (!companyId && !groupId && !potencyId && !packingId) {
+            return '';
+        }
+
+        var matched = [];
+        for (var c = 0; c < categories.length; c += 1) {
+            var rules = customerGroupDiscountLines[categories[c]] || [];
+            for (var i = 0; i < rules.length; i += 1) {
+                if (scoreCustomerGroupDiscountRule(rules[i], companyId, groupId, potencyId, packingId) >= 0) {
+                    matched.push(String(categories[c]));
+                    break;
+                }
+            }
+        }
+        if (matched.length === 1) {
+            return matched[0];
+        }
+        return '';
+    }
+
+    function bestCustomerGroupDiscountPercent(rules, companyId, groupId, potencyId, packingId) {
         var best = null;
         var bestScore = -1;
         for (var i = 0; i < rules.length; i += 1) {
@@ -6148,10 +6249,94 @@
                 bestScore = score;
             }
         }
-        if (!best) {
-            return null;
+        return best ? best.discount_percent : null;
+    }
+
+    function allCustomerGroupDiscountRules() {
+        var all = [];
+        var categories = Object.keys(customerGroupDiscountLines || {});
+        for (var c = 0; c < categories.length; c += 1) {
+            var rules = customerGroupDiscountLines[categories[c]] || [];
+            for (var i = 0; i < rules.length; i += 1) {
+                all.push(rules[i]);
+            }
         }
-        return best.discount_percent;
+        return all;
+    }
+
+    function resolveCustomerGroupDiscountPercent(companyId, groupId, potencyId, packingId) {
+        var categoryId = inferDiscountCategoryId(companyId, groupId, potencyId, packingId);
+        ensureDiscountCategoryValue(categoryId);
+        var percent = bestCustomerGroupDiscountPercent(
+            customerGroupDiscountRulesFor(categoryId),
+            companyId,
+            groupId,
+            potencyId,
+            packingId
+        );
+        // Walk-in / blank category: still match company-only rules across every price category.
+        if (percent == null || percent === '') {
+            percent = bestCustomerGroupDiscountPercent(
+                allCustomerGroupDiscountRules(),
+                companyId,
+                groupId,
+                potencyId,
+                packingId
+            );
+        }
+        return percent;
+    }
+
+    function companyHasGroupDiscountRule(companyId) {
+        if (!companyId) {
+            return false;
+        }
+        var needle = String(companyId);
+        var categories = Object.keys(customerGroupDiscountLines || {});
+        for (var c = 0; c < categories.length; c += 1) {
+            var rules = customerGroupDiscountLines[categories[c]] || [];
+            for (var i = 0; i < rules.length; i += 1) {
+                if (rules[i].company_id != null && String(rules[i].company_id) === needle) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * When Group Link has no row, take Group from a unique CGD rule that already
+     * encodes company + potency + packing (group on the rule is the value to fill).
+     */
+    function findGroupIdFromCustomerGroupDiscount(companyId, potencyId, packingId) {
+        if (!companyId || !potencyId || !packingId) {
+            return '';
+        }
+        var categoryId = inferDiscountCategoryId(companyId, '', potencyId, packingId);
+        var rules = categoryId
+            ? customerGroupDiscountRulesFor(categoryId)
+            : allCustomerGroupDiscountRules();
+        var matched = [];
+        for (var i = 0; i < rules.length; i += 1) {
+            var rule = rules[i];
+            if (rule.group_id == null || rule.group_id === '') {
+                continue;
+            }
+            if (!cgdFieldMatches(rule.company_id, companyId)) {
+                continue;
+            }
+            if (!cgdFieldMatches(rule.potency_id, potencyId)) {
+                continue;
+            }
+            if (!cgdFieldMatches(rule.packing_id, packingId)) {
+                continue;
+            }
+            matched.push(String(rule.group_id));
+        }
+        matched = matched.filter(function (id, index, arr) {
+            return arr.indexOf(id) === index;
+        });
+        return matched.length === 1 ? matched[0] : '';
     }
 
     function applyCustomerGroupDiscountToRow(row) {
@@ -6166,16 +6351,31 @@
         var groupSelect = row.querySelector('.js-line-group');
         var potencySelect = row.querySelector('.js-line-potency');
         var packingSelect = row.querySelector('.js-line-packing');
+        var companyId = companySelect ? companySelect.value : '';
+        var groupId = groupSelect ? groupSelect.value : '';
+        var potencyId = potencySelect ? potencySelect.value : '';
+        var packingId = packingSelect ? packingSelect.value : '';
         var percent = resolveCustomerGroupDiscountPercent(
-            companySelect ? companySelect.value : '',
-            groupSelect ? groupSelect.value : '',
-            potencySelect ? potencySelect.value : '',
-            packingSelect ? packingSelect.value : ''
+            companyId,
+            groupId,
+            potencyId,
+            packingId
         );
         if (percent == null || percent === '') {
+            // Ambiguous / missing category after inference — guide the user.
+            if (companyId && companyHasGroupDiscountRule(companyId) && !currentDiscountCategoryId()) {
+                setDiscountCategoryHint('Select Discount Category (or a customer with that price category) to apply group discount.');
+            }
             return;
         }
-        discInput.value = percent;
+        setDiscountCategoryHint('');
+        var next = String(percent);
+        if (String(discInput.value || '') !== next) {
+            discInput.value = next;
+            if (typeof calcLineRow === 'function') {
+                calcLineRow(row);
+            }
+        }
     }
 
     function applyCustomerGroupDiscountsToAllLines() {
@@ -6795,9 +6995,24 @@
     // Edit / rebill pages load with the customer already chosen. Seed the credit
     // banner now, otherwise the Save guard compares against the unloaded 0.00
     // and pops a false "Credit Limit Exceeded" even when the bill fits.
+    // Also mirror Discount Category + product-wise group discounts for that customer.
     if (customerField && customerField.value && !isDebitNoteForm) {
         syncCreditBannerFromOption();
         refreshLiveCredit();
+        var loadedCustomer = findCustomerRec(customerField.value);
+        if (loadedCustomer) {
+            syncDiscountCategoryFromCustomer(loadedCustomer);
+        }
+    }
+
+    // Walk-in bills (no customer): still seed the sole CGD price category and apply
+    // company-only rules (e.g. SBL → 5%) to any lines already on the form.
+    if (!isDebitNoteForm) {
+        var soleCategories = Object.keys(customerGroupDiscountLines || {});
+        if (soleCategories.length === 1 && !currentDiscountCategoryId()) {
+            ensureDiscountCategoryValue(soleCategories[0]);
+        }
+        applyCustomerGroupDiscountsToAllLines();
     }
 
     if (customerField && isDebitNoteForm) {
