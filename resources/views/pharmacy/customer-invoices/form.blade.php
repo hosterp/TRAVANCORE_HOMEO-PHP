@@ -7301,7 +7301,12 @@
 
     // Qty already committed to other invoice lines, so the next pick (and the potency /
     // brand totals) show the reduced balance instead of the original stock.
+    // Credit notes ADD stock (sales return), so their lines must not reserve stock.
     function reservedQtyForStock(entryStockId) {
+        var invoiceForm = document.getElementById('invoice-form');
+        if (invoiceForm && invoiceForm.getAttribute('data-is-credit-note') === '1') {
+            return 0;
+        }
         if (!entryStockId) {
             return 0;
         }
