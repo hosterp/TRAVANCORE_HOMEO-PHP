@@ -69,6 +69,8 @@ class SupplierInvoiceCreateUiTest extends TestCase
         $response->assertSee('line-select-wrap', false);
         $response->assertSee('line-select-caret', false);
         $response->assertSee('focusNextLineProduct', false);
+        $response->assertSee('suggestionsListOpen', false);
+        $response->assertSee('_masterSuggestionsList', false);
         $response->assertSee('moveFromLineField', false);
         $response->assertSee('moveBackFromLineField', false);
         $response->assertSee('openLineSelectList', false);

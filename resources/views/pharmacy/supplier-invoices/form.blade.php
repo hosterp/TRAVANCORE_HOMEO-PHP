@@ -2672,6 +2672,26 @@
         return wrap ? wrap.querySelector('.js-master-combobox-search') : null;
     }
 
+    // An open dropdown (master combobox or customer/PO combobox) owns the Up/Down
+    // keys. Master lists are usually portaled to <body>, so fall back to the
+    // wrapper's cached reference.
+    function suggestionsListOpen(el) {
+        if (!el || !el.closest) {
+            return false;
+        }
+        var list = null;
+        var wrap = el.closest('.invoice-master-combobox');
+        if (wrap) {
+            list = wrap._masterSuggestionsList || wrap.querySelector('.invoice-master-suggestions');
+        } else {
+            var combo = el.closest('.invoice-customer-combobox');
+            if (combo) {
+                list = combo.querySelector('.invoice-customer-suggestions');
+            }
+        }
+        return !!(list && !list.hidden);
+    }
+
     // ArrowLeft navigation selects the text it lands on, so the value can be
     // overwritten straight away and the highlight shows which cell has focus.
     function selectFieldText(el) {
@@ -2984,6 +3004,15 @@
     form.addEventListener('keydown', function (e) {
         var target = e.target;
         if (!target) {
+            return;
+        }
+
+        // While a dropdown is open, Up/Down move through its suggestions and must
+        // not also walk the invoice grid to another line/field.
+        if (
+            (e.key === 'ArrowDown' || e.key === 'ArrowUp')
+            && suggestionsListOpen(target)
+        ) {
             return;
         }
 
