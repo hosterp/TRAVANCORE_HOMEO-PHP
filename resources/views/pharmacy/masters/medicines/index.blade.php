@@ -36,8 +36,6 @@
                 <tr>
                     <th>Name</th>
                     <th>Is Available</th>
-                    <th>Can Be Sold</th>
-                    <th>Can Be Purchased</th>
                     <th class="actions-col"></th>
                 </tr>
                 </thead>
@@ -46,8 +44,6 @@
                     <tr class="odoo-clickable-row" data-href="{{ route('masters.medicines.edit', $item) }}" role="link" tabindex="0">
                         <td class="cell-strong">{{ $item->name }}</td>
                         <td>{{ $item->is_available }}</td>
-                        <td>{{ $item->can_be_sold }}</td>
-                        <td>{{ $item->can_be_purchased }}</td>
                         <td class="actions-col">
                             <a class="btn-ghost" href="{{ route('masters.medicines.edit', $item) }}">Edit</a>
                             <form style="display:inline" method="post" action="{{ route('masters.medicines.destroy', $item) }}" onsubmit="return confirm('Delete?')">
@@ -57,7 +53,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="empty-row">No records yet.</td></tr>
+                    <tr><td colspan="3" class="empty-row">No records yet.</td></tr>
                 @endforelse
                 </tbody>
             </table>

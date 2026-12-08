@@ -6,11 +6,13 @@
 @php
     $displayName = old('name', $item->name) ?: 'New';
     $isAvailable = (bool) old('is_available', $item->is_available ?? true);
+    // Root-relative /storage/... so the image loads on whatever host:port serves the page.
+    // asset()/APP_URL (e.g. http://localhost) breaks previews on :8000/:8002 and remote IPs.
     $imageUrl = null;
     if ($item->image_path) {
         $imageUrl = str_starts_with($item->image_path, 'http')
             ? $item->image_path
-            : asset('storage/'.ltrim($item->image_path, '/'));
+            : '/storage/'.ltrim((string) $item->image_path, '/');
     }
     $groups = $groups ?? collect();
 @endphp
@@ -71,21 +73,12 @@
                            placeholder="e.g. TABACUM"
                            required
                            autofocus>
-                    <div class="odoo-flag-row">
-                        <label class="odoo-check">
-                            <input type="checkbox" name="can_be_sold" value="1" @checked(old('can_be_sold', $item->can_be_sold ?? true))>
-                            <span>Can be Sold</span>
-                        </label>
-                        <label class="odoo-check">
-                            <input type="checkbox" name="can_be_purchased" value="1" @checked(old('can_be_purchased', $item->can_be_purchased ?? true))>
-                            <span>Can be Purchased</span>
-                        </label>
-                    </div>
                 </div>
                 <div class="odoo-avatar" id="medicine-avatar">
                     <img id="medicine-image-preview"
                          src="{{ $imageUrl ?: '' }}"
                          alt=""
+                         @if ($imageUrl) data-saved-image="1" @endif
                          @if (! $imageUrl) hidden @endif>
                     <div class="odoo-avatar-placeholder" id="medicine-image-placeholder" @if ($imageUrl) hidden @endif aria-hidden="true">
                         <i class="fa fa-camera"></i>
@@ -201,9 +194,13 @@
         });
     }
 
+    // Broken URL → show placeholder, but keep data-saved-image so Save does not look like a delete.
     if (imagePreview && imagePreview.getAttribute('src')) {
         imagePreview.addEventListener('error', function () {
             showImage('');
+            if (imagePreview.dataset.savedImage === '1' && imagePlaceholder) {
+                imagePlaceholder.title = 'Saved image could not be loaded from storage';
+            }
         });
     }
 })();

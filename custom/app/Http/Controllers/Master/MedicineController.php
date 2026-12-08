@@ -94,8 +94,6 @@ class MedicineController extends Controller
             ],
             'image' => ['nullable', 'image', 'max:2048'],
             'is_available' => ['sometimes', 'boolean'],
-            'can_be_sold' => ['sometimes', 'boolean'],
-            'can_be_purchased' => ['sometimes', 'boolean'],
             'pharmacy_group_id' => ['nullable', 'exists:pharmacy_groups,id'],
             'classification' => ['nullable', 'string', 'max:255'],
         ]);
@@ -112,8 +110,9 @@ class MedicineController extends Controller
         }
 
         $data['is_available'] = $request->boolean('is_available');
-        $data['can_be_sold'] = $request->boolean('can_be_sold');
-        $data['can_be_purchased'] = $request->boolean('can_be_purchased');
+        // Sold/purchased flags are no longer edited on the form — keep both enabled.
+        $data['can_be_sold'] = true;
+        $data['can_be_purchased'] = true;
 
         if ($request->hasFile('image')) {
             $data['image_path'] = $request->file('image')->store('medicines', 'public');

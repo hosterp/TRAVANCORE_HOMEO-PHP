@@ -123,8 +123,6 @@ class MedicineController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'image' => ['nullable', 'image', 'max:2048'],
             'is_available' => ['sometimes', 'boolean'],
-            'can_be_sold' => ['sometimes', 'boolean'],
-            'can_be_purchased' => ['sometimes', 'boolean'],
             'pharmacy_group_id' => ['nullable', 'exists:pharmacy_groups,id'],
         ]);
 
@@ -149,22 +147,33 @@ class MedicineController extends Controller
 
         $data['name'] = $name;
         $data['is_available'] = $request->boolean('is_available');
-        $data['can_be_sold'] = $request->boolean('can_be_sold');
-        $data['can_be_purchased'] = $request->boolean('can_be_purchased');
+        // Sold/purchased flags are no longer edited on the form — keep both enabled.
+        $data['can_be_sold'] = true;
+        $data['can_be_purchased'] = true;
 
         if (! $data['is_available']) {
             $data['pharmacy_group_id'] = null;
         }
 
-        if ($request->hasFile('image')) {
-            $medicine = $ignoreId ? PharmacyMedicine::query()->find($ignoreId) : null;
-            if ($medicine?->image_path && ! str_starts_with((string) $medicine->image_path, 'http')) {
-                Storage::disk('public')->delete($medicine->image_path);
-            }
-            $data['image_path'] = $request->file('image')->store('medicines', 'public');
-        }
+        // Never clear image_path on a normal save — only replace when a valid new file is uploaded.
+        unset($data['image'], $data['image_path']);
 
-        unset($data['image']);
+        $upload = $request->file('image');
+        if ($upload && $upload->isValid()) {
+            $storedPath = $upload->store('medicines', 'public');
+            if ($storedPath) {
+                $medicine = $ignoreId ? PharmacyMedicine::query()->find($ignoreId) : null;
+                $previous = $medicine?->image_path;
+                $data['image_path'] = $storedPath;
+                if (
+                    $previous
+                    && $previous !== $storedPath
+                    && ! str_starts_with((string) $previous, 'http')
+                ) {
+                    Storage::disk('public')->delete($previous);
+                }
+            }
+        }
 
         return $data;
     }
