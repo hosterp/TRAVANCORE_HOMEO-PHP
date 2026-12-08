@@ -2414,10 +2414,8 @@
 
         var qty = num(qtyEl);
         if (qty <= 0) {
+            // Ord is only a maths fallback — never write it into Received.
             qty = num(orderedEl);
-            if (qty > 0 && qtyEl && String(qtyEl.value || '').trim() === '') {
-                qtyEl.value = String(qty);
-            }
         }
 
         var mrp = num(mrpEl);
