@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Master;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Master\Concerns\QuickStoresByName;
 use App\Models\PharmacyPotency;
+use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,6 +53,7 @@ class PotencyController extends Controller
     public function store(Request $request): RedirectResponse
     {
         PharmacyPotency::create($this->validatedName($request));
+        PharmacyMasterOptions::forgetAll();
 
         return redirect()->route('masters.potencies.index')->with('success', 'Potency created.');
     }
@@ -64,15 +66,21 @@ class PotencyController extends Controller
     public function update(Request $request, PharmacyPotency $potency): RedirectResponse
     {
         $potency->update($this->validatedName($request, $potency->id));
+        PharmacyMasterOptions::forgetAll();
 
         return redirect()->route('masters.potencies.index')->with('success', 'Potency updated.');
     }
 
     public function destroy(PharmacyPotency $potency): RedirectResponse
     {
+        // Soft-delete only: remove from master lists/options. Invoice/stock rows keep
+        // their potency_id and historical content stays intact.
         $potency->delete();
+        PharmacyMasterOptions::forgetAll();
 
-        return redirect()->route('masters.potencies.index')->with('success', 'Potency deleted.');
+        return redirect()
+            ->route('masters.potencies.index')
+            ->with('success', 'Potency deleted. Existing transactions were not changed.');
     }
 
     /**

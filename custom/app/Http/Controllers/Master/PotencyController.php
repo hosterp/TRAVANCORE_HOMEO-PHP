@@ -52,8 +52,12 @@ class PotencyController extends Controller
 
     public function destroy(PharmacyPotency $potency): RedirectResponse
     {
+        // Soft-delete only: remove from master lists/options. Invoice/stock rows keep
+        // their potency_id and historical content stays intact.
         $potency->delete();
 
-        return redirect()->route('masters.potencies.index')->with('success', 'Potency deleted.');
+        return redirect()
+            ->route('masters.potencies.index')
+            ->with('success', 'Potency deleted. Existing transactions were not changed.');
     }
 }

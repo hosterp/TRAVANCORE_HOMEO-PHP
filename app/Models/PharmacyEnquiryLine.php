@@ -45,7 +45,7 @@ class PharmacyEnquiryLine extends Model
 
     public function potency(): BelongsTo
     {
-        return $this->belongsTo(PharmacyPotency::class, 'potency_id');
+        return $this->belongsTo(PharmacyPotency::class, 'potency_id')->withTrashed();
     }
 
     public function packing(): BelongsTo
