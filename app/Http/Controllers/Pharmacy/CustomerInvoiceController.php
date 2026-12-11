@@ -38,6 +38,9 @@ class CustomerInvoiceController extends Controller
 
     public function index(): View
     {
+        // Coming back to the list (browser Back / menu) means the "New" bill was abandoned.
+        $this->discardAbandonedNewBills();
+
         $search = trim((string) request()->string('q'));
         // Dashboard Payment History includes B2B tax invoices with cash/credit bills.
         $includeB2b = request()->boolean('include_b2b');
@@ -120,6 +123,9 @@ class CustomerInvoiceController extends Controller
 
     public function create(Request $request): View|RedirectResponse
     {
+        // Only one open "New" bill at a time: drop the previous untouched shell.
+        $this->discardAbandonedNewBills();
+
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
             'gst_type' => 'minus',
@@ -567,6 +573,38 @@ class CustomerInvoiceController extends Controller
                 $deleted => 'Draft discarded.',
                 default => 'Changes discarded.',
             });
+    }
+
+    /**
+     * Delete "New" bills that were opened but never saved.
+     *
+     * create() writes a draft row so the form has an id (Pay, Verify, Hold, Print,
+     * Discard and F12 all need one), but a bill the operator left with Back must not
+     * stay on record. An abandoned shell is an unsaved draft with no lines, so
+     * removing it loses nothing and frees the R#### number for the next bill.
+     */
+    protected function discardAbandonedNewBills(): void
+    {
+        $userId = auth()->id();
+
+        $abandoned = CustomerInvoice::query()
+            ->whereNull('saved_at')
+            ->where('state', 'draft')
+            ->where('status', 'draft')
+            ->where('is_holding_invoice', false)
+            ->where('is_packing_invoice', false)
+            ->where('is_quotation_invoice', false)
+            ->where('is_credit_note', false)
+            ->where('is_debit_note', false)
+            ->whereDoesntHave('lines')
+            ->when($userId, fn ($query) => $query->where('billed_by', $userId))
+            ->get();
+
+        foreach ($abandoned as $invoice) {
+            if ($invoice->isFreshDraft()) {
+                $invoice->delete();
+            }
+        }
     }
 
     /**
