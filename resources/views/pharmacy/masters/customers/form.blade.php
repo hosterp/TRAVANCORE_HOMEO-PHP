@@ -355,7 +355,7 @@
         daysEl.addEventListener('change', syncEndDateFromDays);
     }
 })();
-</script>
+
     // Combine place into the name field (e.g. "name, manamel").
     (function () {
         var nameEl = document.getElementById('name');
@@ -371,7 +371,7 @@
         placeEl.addEventListener('change', sync);
         placeEl.addEventListener('blur', sync);
     })();
-
+</script>
 @endpush
 
 @push('styles')
