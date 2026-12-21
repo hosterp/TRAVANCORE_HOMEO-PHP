@@ -207,6 +207,7 @@
         <div class="customer-form-actions">
             <button type="submit" class="cm-btn cm-btn-primary"><i class="fa fa-check" aria-hidden="true"></i> Save</button>
             <a class="cm-btn cm-btn-outline" href="{{ route('masters.customers.index') }}">Cancel</a>
+            <a class="cm-btn cm-btn-outline" href="{{ route('masters.customers.index') }}">Discard</a>
         </div>
     </form>
 </div>

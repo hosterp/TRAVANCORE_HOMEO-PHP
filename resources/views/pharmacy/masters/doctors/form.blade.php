@@ -28,6 +28,7 @@
         </div>
         <div class="form-actions">
             <button class="btn-primary" type="submit">Save</button>
+            <a class="btn-ghost" href="{{ route('masters.doctors.index') }}">Discard</a>
         </div>
     </form>
     </div>

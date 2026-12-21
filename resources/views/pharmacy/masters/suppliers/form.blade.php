@@ -112,6 +112,7 @@
 
             <div class="odoo-form-actions" style="margin-top:1rem">
                 <button type="submit" class="btn-primary">Save</button>
+                <a class="btn-ghost" href="{{ route('masters.suppliers.index') }}">Discard</a>
             </div>
         </div>
     </form>
