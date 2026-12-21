@@ -30,7 +30,7 @@
         </div>
     </div>
 
-    <form method="post" action="{{ $item->exists ? route('masters.customers.update', $item) : route('masters.customers.store') }}" class="master-form customer-master-form" id="customer-form">
+    <form method="post" action="{{ $item->exists ? route('masters.customers.update', $item) : route('masters.customers.store') }}" enctype="multipart/form-data" class="master-form customer-master-form" id="customer-form">
         @csrf
         @if ($item->exists) @method('PUT') @endif
 
@@ -95,6 +95,13 @@
                     <div class="form-row">
                         <label for="address">Address</label>
                         <textarea id="address" name="address" rows="3">{{ old('address', $item->address) }}</textarea>
+                    </div>
+                    <div class="form-row">
+                        <label for="photo">Photo</label>
+                        @if($item->photo_path)
+                            <img src="{{ str_starts_with($item->photo_path, 'http') ? $item->photo_path : '/storage/'.ltrim($item->photo_path, '/') }}" alt="" style="width:96px;height:96px;border-radius:4px;object-fit:cover;border:2px solid #dee2e6;display:block;margin-bottom:0.5rem;">
+                        @endif
+                        <input id="photo" type="file" name="photo" accept="image/*">
                     </div>
                     <div class="form-row">
                         <label for="state_code">Statewise Number</label>

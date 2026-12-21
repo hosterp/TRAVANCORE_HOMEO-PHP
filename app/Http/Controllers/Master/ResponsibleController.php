@@ -8,6 +8,7 @@ use App\Http\Controllers\Master\Concerns\QuickStoresByName;
 use App\Models\PharmacyResponsible;
 use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -121,6 +122,7 @@ class ResponsibleController extends Controller
             'mobile' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string'],
+            'photo' => ['nullable', 'image', 'max:2048'],
         ]);
 
         $data['name'] = trim((string) $data['name']);
@@ -133,6 +135,25 @@ class ResponsibleController extends Controller
             throw ValidationException::withMessages([
                 'name' => 'The responsible person name has already been taken.',
             ]);
+        }
+
+        unset($data['photo'], $data['photo_path']);
+
+        $upload = $request->file('photo');
+        if ($upload && $upload->isValid()) {
+            $storedPath = $upload->store('responsibles', 'public');
+            if ($storedPath) {
+                $responsible = $ignoreId ? PharmacyResponsible::query()->find($ignoreId) : null;
+                $previous = $responsible?->photo_path;
+                $data['photo_path'] = $storedPath;
+                if (
+                    $previous
+                    && $previous !== $storedPath
+                    && ! str_starts_with((string) $previous, 'http')
+                ) {
+                    Storage::disk('public')->delete($previous);
+                }
+            }
         }
 
         return $data;

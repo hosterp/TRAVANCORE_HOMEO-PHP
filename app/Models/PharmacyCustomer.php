@@ -19,6 +19,7 @@ class PharmacyCustomer extends Model
         'mobile',
         'email',
         'address',
+        'photo_path',
         'place',
         'state',
         'reg_no',

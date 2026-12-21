@@ -43,6 +43,7 @@
 
     <form method="post"
           action="{{ $item->exists ? route('masters.responsibles.update', $item) : route('masters.responsibles.store') }}"
+          enctype="multipart/form-data"
           class="odoo-form-sheet-wrap">
         @csrf
         @if($item->exists) @method('PUT') @endif
@@ -66,6 +67,13 @@
                 <div class="odoo-form-group odoo-inline-field">
                     <label class="odoo-field-label" for="responsible_address">Address</label>
                     <textarea id="responsible_address" class="odoo-input" name="address" rows="3">{{ old('address', $item->address) }}</textarea>
+                </div>
+                <div class="odoo-form-group odoo-inline-field">
+                    <label class="odoo-field-label" for="responsible_photo">Photo</label>
+                    @if($item->photo_path)
+                        <img src="{{ str_starts_with($item->photo_path, 'http') ? $item->photo_path : '/storage/'.ltrim($item->photo_path, '/') }}" alt="" style="width:96px;height:96px;border-radius:4px;object-fit:cover;border:2px solid #dee2e6;display:block;margin-bottom:0.5rem;">
+                    @endif
+                    <input id="responsible_photo" class="odoo-input" type="file" name="photo" accept="image/*">
                 </div>
             </div>
         </div>

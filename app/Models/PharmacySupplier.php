@@ -22,6 +22,7 @@ class PharmacySupplier extends Model
         'gst_no',
         'dl_no',
         'address',
+        'photo_path',
         'mobile',
         'email',
         'credit_limit_amount',

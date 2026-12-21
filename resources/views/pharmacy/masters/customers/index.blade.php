@@ -7,108 +7,99 @@
     $from = method_exists($items, 'firstItem') ? ($items->firstItem() ?? 0) : 0;
     $to = method_exists($items, 'lastItem') ? ($items->lastItem() ?? 0) : 0;
     $total = method_exists($items, 'total') ? $items->total() : $items->count();
+    $initialsFor = function ($name) {
+        $name = trim((string) $name);
+        $name = preg_replace('/\s*,.*/', '', $name);
+        $parts = preg_split('/\s+/', $name, -1, PREG_SPLIT_NO_EMPTY);
+        if (count($parts) >= 2) {
+            return mb_strtoupper(mb_substr($parts[0], 0, 1) . mb_substr($parts[1], 0, 1));
+        }
+        return mb_strtoupper(mb_substr($name, 0, 2));
+    };
 @endphp
-<div class="list-page master-page-wrap">
+<div class="customer-redesign" style="font-family:Inter,sans-serif;background:#f5faf7;padding:24px;min-height:100vh;">
     @include('pharmacy.masters._flash')
 
-    <div class="list-page-header">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
         <div>
-            <h1 class="list-page-title">Customers</h1>
-            <p class="list-page-subtitle">Master data</p>
+            <h1 style="margin:0;font-size:26px;">Customers</h1>
+            <div style="color:#4b5563;">Master data</div>
         </div>
-        <a class="btn-new" href="{{ route('masters.customers.create') }}"><i class="fa fa-plus"></i> Create</a>
+        <a href="{{ route('masters.customers.create') }}" style="min-height:44px;padding:0 16px;border-radius:8px;font:600 14px Inter,sans-serif;cursor:pointer;background:#15803d;color:#fff;border:0;display:inline-flex;align-items:center;text-decoration:none;">+ Create</a>
     </div>
 
-    <div class="customer-list-toolbar">
-        <form method="get" class="odoo-search customer-list-search" role="search">
-            <i class="fa fa-search" aria-hidden="true"></i>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin:20px 0 12px;">
+        <form method="get" style="display:flex;gap:8px;flex:0 1 520px;" role="search">
             <input
                 type="search"
                 name="q"
                 value="{{ $q ?? '' }}"
-                placeholder="Search name, mobile, phone, email, place, GST…"
+                placeholder="Search name, mobile, phone, email, place"
                 autocomplete="off"
+                style="flex:1;min-width:0;height:44px;box-sizing:border-box;padding:0 14px;border:1px solid #cbd5e1;border-radius:8px;font:14px Inter,sans-serif;"
             >
-            <button type="submit" class="btn-primary btn-sm">Search</button>
+            <button type="submit" style="min-height:44px;padding:0 16px;border-radius:8px;font:600 14px Inter,sans-serif;cursor:pointer;background:#15803d;color:#fff;border:0;">Search</button>
             @if (! empty($q))
-                <a class="btn-ghost btn-sm" href="{{ route('masters.customers.index') }}">Clear</a>
+                <a href="{{ route('masters.customers.index') }}" style="min-height:44px;padding:0 16px;border-radius:8px;font:600 14px Inter,sans-serif;cursor:pointer;background:#fff;border:1px solid #cbd5e1;color:#14532d;display:inline-flex;align-items:center;text-decoration:none;">Clear</a>
             @endif
         </form>
-        <span class="customer-list-count">{{ $from }}-{{ $to }} / {{ $total }}</span>
+        <span style="color:#4b5563;">{{ $from }}-{{ $to }} / {{ $total }}</span>
     </div>
 
-    <div class="list-panel">
-        <div class="table-scroll">
-            <table class="pro-table">
-                <thead>
-                <tr>
-                    <th>Name</th>
-                    <th>Mobile</th>
-                    <th class="num">Old Balance</th>
-                    <th class="num">Credit Limit</th>
-                    <th class="num">Remaining</th>
-                    <th class="actions-col"></th>
-                </tr>
-                </thead>
-                <tbody>
-                @forelse ($items as $item)
-                    <tr class="odoo-clickable-row" data-href="{{ route('masters.customers.edit', $item) }}" role="link" tabindex="0">
-                        <td class="cell-strong">{{ $item->name }}</td>
-                        <td>{{ $item->mobile }}</td>
-                        <td class="num">{{ number_format((float) ($item->old_balance ?? 0), 2, '.', '') }}</td>
-                        <td class="num">{{ number_format($item->creditLimitValue(), 2, '.', '') }}</td>
-                        <td class="num">{{ number_format($item->effectiveCreditRemaining(), 2, '.', '') }}</td>
-                        <td class="actions-col">
-                            <a class="btn-ghost" href="{{ route('masters.customers.edit', $item) }}">Edit</a>
-                            <form style="display:inline" method="post" action="{{ route('masters.customers.destroy', $item) }}" onsubmit="return confirm('Delete?')">
-                                @csrf @method('DELETE')
-                                <button class="btn-danger btn-sm" type="submit">Delete</button>
-                            </form>
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="6" class="empty-row">
-                            @if (! empty($q))
-                                No customers match “{{ $q }}”.
-                            @else
-                                No records yet.
-                            @endif
-                        </td>
-                    </tr>
-                @endforelse
-                </tbody>
-            </table>
+    <div style="overflow-x:auto;background:#fff;border-radius:10px;border:1px solid #e5e7eb;">
+        <div style="min-width:1100px;">
+            <div style="display:grid;grid-template-columns:100px minmax(220px,1fr) 130px 120px 120px 120px 160px;column-gap:12px;align-items:center;padding:0 20px;height:48px;background:#1d4ed8;color:#fff;font-weight:700;">
+                <span>Photo</span>
+                <span>Name</span>
+                <span>Mobile</span>
+                <span style="text-align:right;">Old balance</span>
+                <span style="text-align:right;">Credit limit</span>
+                <span style="text-align:right;">Remaining</span>
+                <span></span>
+            </div>
+
+            @forelse ($items as $item)
+                @php
+                    $photoUrl = $item->photo_path
+                        ? (str_starts_with($item->photo_path, 'http') ? $item->photo_path : '/storage/'.ltrim($item->photo_path, '/'))
+                        : null;
+                @endphp
+                <div style="display:grid;grid-template-columns:100px minmax(220px,1fr) 130px 120px 120px 120px 160px;column-gap:12px;align-items:center;padding:0 20px;height:96px;border-bottom:1px solid #edf0f3;">
+                    <div style="width:72px;height:72px;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#e3ecfd;color:#1d4ed8;font-size:22px;font-weight:700;">
+                        @if ($photoUrl)
+                            <img src="{{ $photoUrl }}" alt="" style="width:72px;height:72px;border-radius:12px;object-fit:cover;" onerror="this.style.display='none'; this.parentElement.querySelector('.initials-fallback').style.display='flex';">
+                            <span class="initials-fallback" style="display:none;width:72px;height:72px;border-radius:12px;align-items:center;justify-content:center;background:#e3ecfd;color:#1d4ed8;font-size:22px;font-weight:700;">{{ $initialsFor($item->name) }}</span>
+                        @else
+                            <span style="width:72px;height:72px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:#e3ecfd;color:#1d4ed8;font-size:22px;font-weight:700;">{{ $initialsFor($item->name) }}</span>
+                        @endif
+                    </div>
+                    <strong style="font-size:15px;">{{ $item->name }}</strong>
+                    <span>{{ $item->mobile }}</span>
+                    <span style="text-align:right;">{{ number_format((float) ($item->old_balance ?? 0), 2, '.', '') }}</span>
+                    <span style="text-align:right;">{{ number_format($item->creditLimitValue(), 2, '.', '') }}</span>
+                    <span style="text-align:right;">{{ number_format($item->effectiveCreditRemaining(), 2, '.', '') }}</span>
+                    <div style="display:flex;gap:8px;justify-content:flex-end;">
+                        <a href="{{ route('masters.customers.edit', $item) }}" style="min-height:44px;padding:0 16px;border-radius:8px;font:600 14px Inter,sans-serif;cursor:pointer;background:#fff;border:1px solid #cbd5e1;color:#14532d;display:inline-flex;align-items:center;text-decoration:none;">Edit</a>
+                        <form style="display:inline" method="post" action="{{ route('masters.customers.destroy', $item) }}" onsubmit="return confirm('Delete?')">
+                            @csrf @method('DELETE')
+                            <button type="submit" style="min-height:44px;padding:0 16px;border-radius:8px;font:600 14px Inter,sans-serif;cursor:pointer;background:#fee2e2;border:1px solid #fecaca;color:#b91c1c;">Delete</button>
+                        </form>
+                    </div>
+                </div>
+            @empty
+                <div style="padding:24px;text-align:center;color:#4b5563;">
+                    @if (! empty($q))
+                        No customers match “{{ $q }}”.
+                    @else
+                        No records yet.
+                    @endif
+                </div>
+            @endforelse
         </div>
-        @if(method_exists($items, 'links'))
-            <div class="list-pagination">{{ $items->links() }}</div>
-        @endif
     </div>
+
+    @if(method_exists($items, 'links'))
+        <div style="margin-top:12px;">{{ $items->links() }}</div>
+    @endif
 </div>
 @endsection
-
-@push('styles')
-<style>
-.customer-list-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    margin: 0 0 0.85rem;
-}
-.customer-list-search {
-    flex: 1;
-    max-width: 520px;
-}
-.customer-list-search button,
-.customer-list-search a {
-    flex-shrink: 0;
-}
-.customer-list-count {
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: #64748b;
-}
-</style>
-@endpush

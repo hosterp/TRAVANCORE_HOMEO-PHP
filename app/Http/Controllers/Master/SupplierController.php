@@ -7,6 +7,7 @@ use App\Models\PharmacySupplier;
 use App\Support\IndianStates;
 use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -52,7 +53,7 @@ class SupplierController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $supplier = PharmacySupplier::create($this->validated($request));
+        $supplier = PharmacySupplier::create($this->validated($request, null));
         PharmacyMasterOptions::forgetAll();
 
         return redirect()->route('masters.suppliers.edit', $supplier)->with('success', 'Supplier created.');
@@ -65,7 +66,7 @@ class SupplierController extends Controller
 
     public function update(Request $request, PharmacySupplier $supplier): RedirectResponse
     {
-        $supplier->update($this->validated($request));
+        $supplier->update($this->validated($request, $supplier));
         PharmacyMasterOptions::forgetAll();
 
         return redirect()->route('masters.suppliers.edit', $supplier)->with('success', 'Supplier updated.');
@@ -124,7 +125,7 @@ class SupplierController extends Controller
         ];
     }
 
-    private function validated(Request $request): array
+    private function validated(Request $request, ?PharmacySupplier $existing = null): array
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -137,6 +138,7 @@ class SupplierController extends Controller
             'gst_no' => ['nullable', 'string', 'max:20'],
             'dl_no' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string'],
+            'photo' => ['nullable', 'image', 'max:2048'],
             'mobile' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],
         ]);
@@ -158,6 +160,23 @@ class SupplierController extends Controller
                 ]);
             }
             $data['gst_no'] = $gst;
+        }
+
+        unset($data['photo'], $data['photo_path']);
+        $upload = $request->file('photo');
+        if ($upload && $upload->isValid()) {
+            $storedPath = $upload->store('suppliers', 'public');
+            if ($storedPath) {
+                $previous = $existing?->photo_path;
+                $data['photo_path'] = $storedPath;
+                if (
+                    $previous
+                    && $previous !== $storedPath
+                    && ! str_starts_with((string) $previous, 'http')
+                ) {
+                    Storage::disk('public')->delete($previous);
+                }
+            }
         }
 
         // Combine place into the name when provided (e.g. "name, manamel").

@@ -10,6 +10,7 @@ use App\Support\IndianGst;
 use App\Support\IndianStates;
 use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -249,6 +250,7 @@ class CustomerController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string'],
             'place' => ['nullable', 'string', 'max:255'],
+            'photo' => ['nullable', 'image', 'max:2048'],
             'state' => ['nullable', 'string', 'max:255', Rule::in(IndianStates::acceptedValues())],
             'reg_no' => ['nullable', 'string', 'max:255'],
             'is_b2b' => ['sometimes', 'boolean'],
@@ -327,6 +329,23 @@ class CustomerController extends Controller
 
         if ($data['credit_limit_amount'] > 0 || $data['credit_remaining_amount'] > 0) {
             $data['is_credit_customer'] = true;
+        }
+
+        unset($data['photo'], $data['photo_path']);
+        $upload = $request->file('photo');
+        if ($upload && $upload->isValid()) {
+            $storedPath = $upload->store('customers', 'public');
+            if ($storedPath) {
+                $previous = $existing?->photo_path;
+                $data['photo_path'] = $storedPath;
+                if (
+                    $previous
+                    && $previous !== $storedPath
+                    && ! str_starts_with((string) $previous, 'http')
+                ) {
+                    Storage::disk('public')->delete($previous);
+                }
+            }
         }
 
         // Combine place into the name when provided (e.g. "name, manamel").

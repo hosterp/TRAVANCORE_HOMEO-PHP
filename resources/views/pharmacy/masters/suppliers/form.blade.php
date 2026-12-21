@@ -26,6 +26,7 @@
 
     <form method="post"
           action="{{ $item->exists ? route('masters.suppliers.update', $item) : route('masters.suppliers.store') }}"
+          enctype="multipart/form-data"
           class="odoo-form-sheet-wrap"
           id="supplier-form">
         @csrf
@@ -66,6 +67,13 @@
                     <div class="form-row">
                         <label for="address">Address</label>
                         <textarea id="address" name="address">{{ old('address', $item->address) }}</textarea>
+                    </div>
+                    <div class="form-row">
+                        <label for="photo">Photo</label>
+                        @if($item->photo_path)
+                            <img src="{{ str_starts_with($item->photo_path, 'http') ? $item->photo_path : '/storage/'.ltrim($item->photo_path, '/') }}" alt="" style="width:96px;height:96px;border-radius:4px;object-fit:cover;border:2px solid #dee2e6;display:block;margin-bottom:0.5rem;">
+                        @endif
+                        <input id="photo" type="file" name="photo" accept="image/*">
                     </div>
                     <div class="form-row">
                         <label for="mobile">Mobile</label>

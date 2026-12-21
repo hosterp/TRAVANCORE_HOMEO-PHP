@@ -6,5 +6,5 @@ use Illuminate\Database\Eloquent\Model;
 
 class PharmacyResponsible extends Model
 {
-    protected $fillable = ['name', 'mobile', 'email', 'address'];
+    protected $fillable = ['name', 'mobile', 'email', 'address', 'photo_path'];
 }
