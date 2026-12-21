@@ -150,11 +150,11 @@
                     </label>
                     <label>
                         <span>Date</span>
-                        <input type="text" name="date" id="cpay-date" value="{{ old('date', optional($payment)->date?->format('d/m/Y') ?? now()->format('d/m/Y')) }}" required placeholder="DD/MM/YYYY" autocomplete="off">
+                        <input type="text" name="date" id="cpay-date" class="rpt-date-input" value="{{ old('date', optional($payment)->date?->format('d/m/Y') ?? now()->format('d/m/Y')) }}" required placeholder="DD/MM/YYYY" autocomplete="off">
                     </label>
                     <label>
                         <span>Clearance Date</span>
-                        <input type="text" name="deposit_date" value="{{ old('deposit_date', optional($payment)->deposit_date?->format('d/m/Y')) }}" placeholder="DD/MM/YYYY" autocomplete="off">
+                        <input type="text" name="deposit_date" class="rpt-date-input" value="{{ old('deposit_date', optional($payment)->deposit_date?->format('d/m/Y')) }}" placeholder="DD/MM/YYYY" autocomplete="off">
                     </label>
                 </div>
             </section>
@@ -283,7 +283,7 @@
                     </label>
                     <label>
                         <span>Cheque Date</span>
-                        <input type="text" name="cheque_date" value="{{ old('cheque_date', optional($payment)->cheque_date?->format('d/m/Y')) }}" placeholder="DD/MM/YYYY" autocomplete="off">
+                        <input type="text" name="cheque_date" class="rpt-date-input" value="{{ old('cheque_date', optional($payment)->cheque_date?->format('d/m/Y')) }}" placeholder="DD/MM/YYYY" autocomplete="off">
                     </label>
                 </div>
             </section>
@@ -337,7 +337,16 @@
     </form>
 </div>
 
+@push('styles')
+<style>
+.rpt-date-wrap { position: relative; display: block; width: 100%; }
+.rpt-date-wrap .rpt-date-input { width: 100%; padding-right: 2.35rem !important; box-sizing: border-box; }
+.rpt-date-wrap .rpt-date-native { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; left: 0; bottom: 0; border: 0; padding: 0; margin: 0; }
+.rpt-date-wrap .rpt-date-cal-btn { position: absolute; top: 50%; right: 0.2rem; transform: translateY(-50%); width: 30px; height: 30px; border: 0; border-radius: 4px; background: transparent; color: #475569; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+</style>
+@endpush
 @push('scripts')
+<script src="{{ asset('js/pharmacy/report-date-picker.js') }}?v={{ @filemtime(public_path('js/pharmacy/report-date-picker.js')) ?: time() }}"></script>
 <script>
 (() => {
     const money = (value) => '₹ ' + Number(value || 0).toLocaleString('en-IN', {
