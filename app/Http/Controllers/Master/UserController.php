@@ -125,6 +125,12 @@ class UserController extends Controller
             unset($data['staff_password']);
         }
 
+        // Keep the billing (staff) password in sync with the login password
+        // when a new login password is set and no separate staff password is given.
+        if (! blank($data['password'] ?? null) && ! array_key_exists('staff_password', $data)) {
+            $data['staff_password'] = $data['password'];
+        }
+
         return $data;
     }
 }

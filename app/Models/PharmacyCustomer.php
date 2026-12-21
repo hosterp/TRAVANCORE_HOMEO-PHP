@@ -131,9 +131,9 @@ class PharmacyCustomer extends Model
                         FROM partner_payment_lines AS ppl
                         INNER JOIN partner_payments AS pp ON pp.id = ppl.partner_payment_id
                         WHERE ppl.customer_invoice_id = customer_invoices.id
-                          AND pp.state IN (?, ?, ?)
+                          AND pp.state IN (?, ?)
                     ), 0) + 0.009',
-                    ['draft', 'paid', 'confirmed']
+                    ['draft', 'paid']
                 );
         });
     }
