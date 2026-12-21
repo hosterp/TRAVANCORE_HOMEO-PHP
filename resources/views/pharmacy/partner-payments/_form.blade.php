@@ -445,11 +445,7 @@
         syncOldBalanceDisplay();
     };
 
-    const syncOldBalancePaymentAmount = () => {
-        // Old-balance auto-fill is handled manually; keep this as a safe no-op.
-    };
-
-    payOldBalance?.addEventListener('change', () => syncOldBalancePaymentAmount());
+            payOldBalance?.addEventListener('change', () => { /* old-balance auto-fill handled manually */ });
     receivedAmount?.addEventListener('input', () => {
         if (autoOldBalancePaymentAmount !== null
             && Math.abs(parseMoneyInput(receivedAmount.value) - autoOldBalancePaymentAmount) >= 0.005) {
@@ -545,7 +541,6 @@
             const data = await response.json();
             setOldBalanceBase(data.old_balance);
             setAdvanceAmtDisplay(data.advance_amt);
-            syncOldBalancePaymentAmount(true);
             invoiceRows = Array.isArray(data.invoices) ? data.invoices : [];
             renderInvoices(invoiceRows);
         } catch (error) {
@@ -606,7 +601,7 @@
             }
             syncAdvancePaymentMode();
             if (!useAdvance.checked) {
-                syncOldBalancePaymentAmount();
+                // old-balance auto-fill handled manually
             }
         });
         if (useAdvance.checked) {
@@ -625,7 +620,6 @@
                 }
             } else if (useAdvance.checked) {
                 useAdvance.checked = false;
-                syncOldBalancePaymentAmount();
             }
         });
     }
