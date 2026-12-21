@@ -10,6 +10,7 @@ use App\Services\Pharmacy\ChequePaymentSyncService;
 use App\Services\Pharmacy\CustomerPaymentHistoryService;
 use App\Services\Pharmacy\PaymentAllocationService;
 use App\Services\Pharmacy\WkhtmlToPdf;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -348,7 +349,7 @@ class PartnerPaymentController extends Controller
 
         $data = $request->validate([
             'name' => ['nullable', 'string', 'max:64'],
-            'date' => ['required', 'date'],
+            'date' => ['required', 'string', 'max:20'],
             'pharmacy_customer_id' => [
                 'required',
                 'integer',
@@ -373,8 +374,8 @@ class PartnerPaymentController extends Controller
             'cheque_bank' => ['nullable', 'string', 'max:150'],
             'cheque_branch' => ['nullable', 'string', 'max:150'],
             'cheque_ifsc' => ['nullable', 'string', 'max:32'],
-            'cheque_date' => ['nullable', 'date'],
-            'deposit_date' => ['nullable', 'date'],
+            'cheque_date' => ['nullable', 'string', 'max:20'],
+            'deposit_date' => ['nullable', 'string', 'max:20'],
             'bank_detail_id' => ['nullable', 'exists:bank_details,id'],
             'after_action' => ['nullable', 'in:pay_bill,confirm'],
             'selected_invoice_ids' => ['nullable', 'array'],
@@ -384,6 +385,32 @@ class PartnerPaymentController extends Controller
 
         $data['paid_old_balance'] = $request->boolean('paid_old_balance');
         $data['use_advance'] = $request->boolean('use_advance') || $data['payment_mode'] === 'advance';
+
+        // Normalize flexible date inputs (DD/MM/YYYY etc.) to ISO.
+        foreach (['date', 'cheque_date', 'deposit_date'] as $dateKey) {
+            if (! empty($data[$dateKey])) {
+                $parsed = null;
+                foreach (['Y-m-d', 'd/m/Y', 'd-m-Y', 'd.m.Y', 'd/m/y'] as $format) {
+                    try {
+                        $carbon = Carbon::createFromFormat($format, trim((string) $data[$dateKey]));
+                        if ($carbon !== false) {
+                            $parsed = $carbon->toDateString();
+                            break;
+                        }
+                    } catch (\Throwable) {
+                        // try next format
+                    }
+                }
+                if ($parsed === null) {
+                    try {
+                        $parsed = Carbon::parse((string) $data[$dateKey])->toDateString();
+                    } catch (\Throwable) {
+                        $parsed = null;
+                    }
+                }
+                $data[$dateKey] = $parsed;
+            }
+        }
         if ($data['use_advance']) {
             $data['payment_mode'] = 'advance';
         }
