@@ -9,6 +9,7 @@ class PharmacyDoctor extends Model
 {
     protected $fillable = [
         'name',
+        'photo_path',
     ];
 
     public function invoices(): HasMany

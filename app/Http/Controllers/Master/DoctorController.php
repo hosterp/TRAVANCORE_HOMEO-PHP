@@ -8,6 +8,7 @@ use App\Models\PharmacyDoctor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -51,11 +52,7 @@ class DoctorController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:pharmacy_doctors,name'],
-        ]);
-
-        $doctor = PharmacyDoctor::query()->create($data);
+        $doctor = PharmacyDoctor::query()->create($this->validated($request, null));
 
         return redirect()
             ->route('masters.doctors.edit', $doctor)
@@ -69,11 +66,7 @@ class DoctorController extends Controller
 
     public function update(Request $request, PharmacyDoctor $doctor): RedirectResponse
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('pharmacy_doctors', 'name')->ignore($doctor->id)],
-        ]);
-
-        $doctor->update($data);
+        $doctor->update($this->validated($request, $doctor));
 
         return redirect()
             ->route('masters.doctors.edit', $doctor)
@@ -87,5 +80,33 @@ class DoctorController extends Controller
         return redirect()
             ->route('masters.doctors.index')
             ->with('success', 'Doctor deleted.');
+    }
+
+    private function validated(Request $request, ?PharmacyDoctor $existing = null): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255', Rule::unique('pharmacy_doctors', 'name')->ignore($existing?->id)],
+            'photo' => ['nullable', 'image', 'max:2048'],
+        ]);
+
+        unset($data['photo'], $data['photo_path']);
+
+        $upload = $request->file('photo');
+        if ($upload && $upload->isValid()) {
+            $storedPath = $upload->store('doctors', 'public');
+            if ($storedPath) {
+                $previous = $existing?->photo_path;
+                $data['photo_path'] = $storedPath;
+                if (
+                    $previous
+                    && $previous !== $storedPath
+                    && ! str_starts_with((string) $previous, 'http')
+                ) {
+                    Storage::disk('public')->delete($previous);
+                }
+            }
+        }
+
+        return $data;
     }
 }

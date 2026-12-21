@@ -18,12 +18,18 @@
         <a class="btn-ghost" href="{{ route('masters.doctors.index') }}">Back</a>
     </div>
     <div class="list-panel form-panel">
-    <form method="post" action="{{ $item->exists ? route('masters.doctors.update', $item) : route('masters.doctors.store') }}">
+    <form method="post" action="{{ $item->exists ? route('masters.doctors.update', $item) : route('masters.doctors.store') }}" enctype="multipart/form-data">
         @csrf
         @if($item->exists) @method('PUT') @endif
         <div class="form-grid">
         <label><span>Name</span>
             <input type="text" name="name" value="{{ old('name', $item->name) }}" required autofocus>
+        </label>
+        <label><span>Photo</span>
+            @if($item->photo_path)
+                <img src="{{ str_starts_with($item->photo_path, 'http') ? $item->photo_path : '/storage/'.ltrim($item->photo_path, '/') }}" alt="" style="width:96px;height:96px;border-radius:4px;object-fit:cover;border:2px solid #dee2e6;display:block;margin-bottom:0.5rem;">
+            @endif
+            <input type="file" name="photo" accept="image/*">
         </label>
         </div>
         <div class="form-actions">
