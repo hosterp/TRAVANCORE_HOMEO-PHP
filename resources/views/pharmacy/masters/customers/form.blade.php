@@ -356,6 +356,22 @@
     }
 })();
 </script>
+    // Combine place into the name field (e.g. "name, manamel").
+    (function () {
+        var nameEl = document.getElementById('name');
+        var placeEl = document.getElementById('place');
+        if (!nameEl || !placeEl) return;
+        var sync = function () {
+            var nm = (nameEl.value || '').trim();
+            var pl = (placeEl.value || '').trim();
+            if (pl === '') return;
+            if (nm.toLowerCase().indexOf(pl.toLowerCase()) !== -1) return;
+            nameEl.value = nm + ', ' + pl;
+        };
+        placeEl.addEventListener('change', sync);
+        placeEl.addEventListener('blur', sync);
+    })();
+
 @endpush
 
 @push('styles')

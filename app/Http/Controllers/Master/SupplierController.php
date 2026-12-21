@@ -151,6 +151,13 @@ class SupplierController extends Controller
             $data['gst_no'] = $gst;
         }
 
+        // Combine place into the name when provided (e.g. "name, manamel").
+        $place = trim((string) ($data['place'] ?? ''));
+        $name = trim((string) ($data['name'] ?? ''));
+        if ($place !== '' && $name !== '' && stripos($name, $place) === false) {
+            $data['name'] = $name.', '.$place;
+        }
+
         return $data;
     }
 }

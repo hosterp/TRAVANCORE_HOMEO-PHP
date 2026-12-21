@@ -329,6 +329,13 @@ class CustomerController extends Controller
             $data['is_credit_customer'] = true;
         }
 
+        // Combine place into the name when provided (e.g. "name, manamel").
+        $place = trim((string) ($data['place'] ?? ''));
+        $name = trim((string) ($data['name'] ?? ''));
+        if ($place !== '' && $name !== '' && stripos($name, $place) === false) {
+            $data['name'] = $name.', '.$place;
+        }
+
         return $data;
     }
 
