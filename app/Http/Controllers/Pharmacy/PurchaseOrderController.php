@@ -538,15 +538,19 @@ class PurchaseOrderController extends Controller
             'pdfMode' => true,
         ])->render();
 
-        $pdf = $this->wkhtmlToPdf->fromHtml($html, [
-            'page_size' => 'A4',
-            'orientation' => 'Portrait',
-            'margin_top' => '5mm',
-            'margin_bottom' => '5mm',
-            'margin_left' => '5mm',
-            'margin_right' => '5mm',
-            'viewport_size' => '794x1123',
-        ]);
+        try {
+            $pdf = $this->wkhtmlToPdf->fromHtml($html, [
+                'page_size' => 'A4',
+                'orientation' => 'Portrait',
+                'margin_top' => '5mm',
+                'margin_bottom' => '5mm',
+                'margin_left' => '5mm',
+                'margin_right' => '5mm',
+                'viewport_size' => '794x1123',
+            ]);
+        } catch (\RuntimeException $e) {
+            return response('PDF generation failed: '.$e->getMessage(), 500);
+        }
 
         $filename = 'Purchase Order Report - '.str_replace('/', '_', (string) $purchaseOrder->name).'.pdf';
 

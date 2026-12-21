@@ -29,6 +29,7 @@ return [
     ],
 
     'wkhtmltopdf' => [
+        'bin' => env('WKHTMLTOPDF_BINARY'),
         'binary' => env('WKHTMLTOPDF_BINARY'),
     ],
 
