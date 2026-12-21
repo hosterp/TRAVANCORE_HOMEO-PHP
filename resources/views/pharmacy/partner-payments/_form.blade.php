@@ -560,7 +560,13 @@
     if (customerSearch) {
         customerSearch.addEventListener('change', onCustomerPicked);
         customerSearch.addEventListener('blur', onCustomerPicked);
-        customerSearch.addEventListener('input', () => { syncCustomerFromSearch(); });
+        customerSearch.addEventListener('input', () => {
+            const opt = syncCustomerFromSearch();
+            const id = opt ? (opt.getAttribute('data-id') || '') : '';
+            if (id) {
+                loadCustomerInvoices(id);
+            }
+        });
     }
     if (responsibleSearch) {
         responsibleSearch.addEventListener('change', syncResponsibleFromSearch);
