@@ -549,11 +549,12 @@
     };
 
     const onCustomerPicked = () => {
-        syncCustomerFromSearch();
+        const option = syncCustomerFromSearch();
         if (useAdvance?.checked) {
             useAdvance.checked = false;
         }
-        loadCustomerInvoices(customer?.value || '');
+        const customerId = option ? (option.getAttribute('data-id') || '') : (customer?.value || '');
+        loadCustomerInvoices(customerId);
     };
 
     if (customerSearch) {
