@@ -9,12 +9,12 @@ class PartnerPaymentLine extends Model
 {
     protected $fillable = [
         'partner_payment_id', 'customer_invoice_id', 'invoice_number',
-        'total', 'balance_due', 'amount_to_pay', 'balance_after', 'selected',
+        'total', 'balance_due', 'amount_to_pay', 'applied_amount', 'balance_after', 'selected',
     ];
 
     protected $casts = [
         'total' => 'float', 'balance_due' => 'float', 'amount_to_pay' => 'float',
-        'balance_after' => 'float', 'selected' => 'boolean',
+        'applied_amount' => 'float', 'balance_after' => 'float', 'selected' => 'boolean',
     ];
 
     public function payment(): BelongsTo

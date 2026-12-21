@@ -158,6 +158,87 @@ class PaymentAllocationFifoTest extends TestCase
         $this->assertEquals(2500.0, $customer->effectiveCreditRemaining());
     }
 
+    public function test_double_confirm_does_not_subtract_again_and_cancel_restores_original_balances(): void
+    {
+        $customer = PharmacyCustomer::query()->create([
+            'name' => 'Double Confirm Customer',
+            'is_credit_customer' => true,
+            'credit_limit' => 10000,
+            'credit_limit_amount' => 10000,
+        ]);
+
+        $jan = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'CR-DC-1',
+            'invoice_date' => '2026-01-01',
+            'total' => 1000,
+            'balance' => 1000,
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'payment_state' => 'not_paid',
+            'status' => 'posted',
+            'is_credit_customer' => true,
+        ]);
+
+        $feb = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'CR-DC-2',
+            'invoice_date' => '2026-02-01',
+            'total' => 1500,
+            'balance' => 1500,
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'payment_state' => 'not_paid',
+            'status' => 'posted',
+            'is_credit_customer' => true,
+        ]);
+
+        $mar = CustomerInvoice::query()->create([
+            'pharmacy_customer_id' => $customer->id,
+            'invoice_number' => 'CR-DC-3',
+            'invoice_date' => '2026-03-01',
+            'total' => 2000,
+            'balance' => 2000,
+            'payment_mode' => 'credit',
+            'state' => 'posted',
+            'payment_state' => 'not_paid',
+            'status' => 'posted',
+            'is_credit_customer' => true,
+        ]);
+
+        $payment = PartnerPayment::query()->create([
+            'name' => 'PAY/DOUBLE-CONFIRM',
+            'date' => now()->toDateString(),
+            'pharmacy_customer_id' => $customer->id,
+            'payment_mode' => 'cash',
+            'received_amount' => 1200,
+            'state' => 'draft',
+        ]);
+
+        $service = app(PaymentAllocationService::class);
+        $paid = $service->markPaid($payment);
+        $confirmed = $service->confirm($paid->fresh());
+
+        $this->assertEquals(0.0, (float) $jan->fresh()->balance);
+        $this->assertEquals(1300.0, (float) $feb->fresh()->balance);
+        $this->assertEquals(2000.0, (float) $mar->fresh()->balance);
+
+        // Second confirm with the stale paid model (the old bug path) and with a fresh model.
+        $service->confirm($paid);
+        $service->confirm($confirmed->fresh());
+
+        $this->assertEquals(0.0, (float) $jan->fresh()->balance);
+        $this->assertEquals(1300.0, (float) $feb->fresh()->balance);
+        $this->assertEquals(2000.0, (float) $mar->fresh()->balance);
+
+        $service->cancel($confirmed->fresh());
+
+        $this->assertEquals(1000.0, (float) $jan->fresh()->balance);
+        $this->assertEquals(1500.0, (float) $feb->fresh()->balance);
+        $this->assertEquals(2000.0, (float) $mar->fresh()->balance);
+        $this->assertEquals(4500.0, (float) $customer->fresh()->credit_used_amount);
+    }
+
     public function test_partial_payment_marks_invoice_partial(): void
     {
         $customer = PharmacyCustomer::query()->create([

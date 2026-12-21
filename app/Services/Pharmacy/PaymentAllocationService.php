@@ -171,7 +171,10 @@ class PaymentAllocationService
      */
     public function confirm(PartnerPayment $payment, ?array $selectedInvoiceIds = null): PartnerPayment
     {
-        return DB::transaction(function () use ($payment, $selectedInvoiceIds) {
+        return DB::transaction(function () use ($payment, $selectedInvoiceIds): PartnerPayment {
+            // Lock and reload so two confirm calls (double click, two workers)
+            // read the same current state and the same applied allocations.
+            $payment = PartnerPayment::query()->lockForUpdate()->findOrFail($payment->id);
             $alreadyConfirmed = $payment->state === 'confirmed';
 
             if (! $alreadyConfirmed && ! in_array($payment->state, ['draft', 'paid'], true)) {
@@ -186,17 +189,24 @@ class PaymentAllocationService
             }
 
             $payment->unsetRelation('lines');
-            $lines = $payment->lines()->get();
+            $lines = $payment->lines()->lockForUpdate()->get();
 
             foreach ($lines as $line) {
                 if (! $line->customer_invoice_id || (float) $line->amount_to_pay <= 0.004) {
                     continue;
                 }
+
+                // A line with a stored applied amount already reduced its invoice.
+                // Re-confirming only settles lines that were not applied yet.
+                if (round((float) ($line->applied_amount ?? 0), 2) > 0.004) {
+                    continue;
+                }
+
                 $invoice = CustomerInvoice::query()->lockForUpdate()->find($line->customer_invoice_id);
                 if (! $invoice) {
                     continue;
                 }
-                $pay = min((float) $line->amount_to_pay, (float) $invoice->balance);
+                $pay = round(min((float) $line->amount_to_pay, (float) $invoice->balance), 2);
                 if ($pay <= 0.004) {
                     continue;
                 }
@@ -210,6 +220,9 @@ class PaymentAllocationService
                     $invoice->status = 'partial';
                 }
                 $invoice->save();
+
+                $line->applied_amount = $pay;
+                $line->save();
             }
 
             $customer = PharmacyCustomer::query()->lockForUpdate()->find($payment->pharmacy_customer_id);
@@ -241,9 +254,13 @@ class PaymentAllocationService
      */
     public function cancel(PartnerPayment $payment): PartnerPayment
     {
-        return DB::transaction(function () use ($payment) {
+        return DB::transaction(function () use ($payment): PartnerPayment {
+            // Lock and reload: a stale model must not hide a confirmed payment
+            // from the reversal branch below.
+            $payment = PartnerPayment::query()->lockForUpdate()->findOrFail($payment->id);
+
             if ($payment->state === 'cancelled') {
-                return $payment;
+                return $payment->fresh(['lines', 'customer']);
             }
 
             if ($payment->state === 'confirmed') {
@@ -357,7 +374,18 @@ class PaymentAllocationService
         $payment->loadMissing('lines');
 
         foreach ($payment->lines as $line) {
-            if (! $line->customer_invoice_id || (float) $line->amount_to_pay <= 0.004) {
+            if (! $line->customer_invoice_id) {
+                continue;
+            }
+
+            // Reverse the amount confirm() actually applied. Rows saved before
+            // applied_amount existed (or created confirmed in old code) fall
+            // back to the allocated amount.
+            $applied = round((float) ($line->applied_amount ?? 0), 2);
+            if ($applied <= 0.004) {
+                $applied = round((float) $line->amount_to_pay, 2);
+            }
+            if ($applied <= 0.004) {
                 continue;
             }
 
@@ -366,7 +394,7 @@ class PaymentAllocationService
                 continue;
             }
 
-            $invoice->balance = round((float) $invoice->balance + (float) $line->amount_to_pay, 2);
+            $invoice->balance = round((float) $invoice->balance + $applied, 2);
             if ($invoice->balance >= ((float) $invoice->total - 0.009)) {
                 $invoice->balance = round((float) $invoice->total, 2);
                 $invoice->payment_state = 'not_paid';
@@ -376,6 +404,10 @@ class PaymentAllocationService
                 $invoice->status = 'partial';
             }
             $invoice->save();
+
+            // Mark the allocation as reversed so it can never be applied again.
+            $line->applied_amount = 0;
+            $line->save();
         }
 
         $customer = PharmacyCustomer::query()->lockForUpdate()->find($payment->pharmacy_customer_id);
