@@ -28,7 +28,9 @@
                 <tr>
                     <th>Name</th>
                     <th>Reg No</th>
+                    <th>B2B</th>
                     <th>B2C</th>
+                    <th>GST No</th>
                     <th>DL No</th>
                     <th>Mobile</th>
                     <th>Email</th>
@@ -40,7 +42,9 @@
                     <tr class="odoo-clickable-row" data-href="{{ route('masters.suppliers.edit', $item) }}" role="link" tabindex="0">
                         <td class="cell-strong">{{ $item->name }}</td>
                         <td>{{ $item->reg_no }}</td>
+                        <td>{{ $item->is_b2b ? 'Yes' : 'No' }}</td>
                         <td>{{ $item->is_b2c ? 'Yes' : 'No' }}</td>
+                        <td>{{ $item->gst_no }}</td>
                         <td>{{ $item->dl_no }}</td>
                         <td>{{ $item->mobile }}</td>
                         <td>{{ $item->email }}</td>
@@ -53,7 +57,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="empty-row">No records yet.</td></tr>
+                    <tr><td colspan="9" class="empty-row">No records yet.</td></tr>
                 @endforelse
                 </tbody>
             </table>
