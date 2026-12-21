@@ -532,9 +532,11 @@
         applyCustomerBalancesFromOption();
         body.innerHTML = `<tr class="cpay-empty-row"><td colspan="9" class="empty-row">Loading invoices…</td></tr>`;
         try {
+            console.log('loading invoices for customer id:', customerId);
             const response = await fetch(invoicesUrlTemplate.replace('__ID__', encodeURIComponent(customerId)), {
                 headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
             });
+            console.log('response status:', response.status);
             if (!response.ok) {
                 throw new Error('Failed to load invoices');
             }
