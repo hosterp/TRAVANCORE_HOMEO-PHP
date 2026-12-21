@@ -12,8 +12,8 @@
 <td>{{ $item->cheque_no }}</td>
 <td>{{ $item->customer?->name }}</td>
 <td class="num">{{ number_format($item->cheque_amount,2) }}</td>
-<td>{{ optional($item->cheque_date)->format('d-m-Y') }}</td>
-<td>{{ optional($item->deposit_date)->format('d-m-Y') }}</td>
+<td>{{ optional($item->cheque_date)->format('d/m/Y') }}</td>
+<td>{{ optional($item->deposit_date)->format('d/m/Y') }}</td>
 <td><span class="badge badge-{{ $item->state }}">{{ $item->state }}</span></td>
 <td>
 @if($item->state==='draft')

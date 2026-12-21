@@ -11,7 +11,7 @@
 <tr>
 <td>{{ $item->name }}</td>
 <td>{{ $item->customer?->name }}</td>
-<td>{{ optional($item->date)->format('d-m-Y') }}</td>
+<td>{{ optional($item->date)->format('d/m/Y') }}</td>
 <td class="num">{{ number_format($item->received_amount,2) }}</td>
 <td>{{ $item->payment_mode }}</td>
 <td><span class="badge badge-{{ $item->state }}">{{ $item->state }}</span></td>
