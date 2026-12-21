@@ -52,10 +52,10 @@ class SupplierController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        PharmacySupplier::create($this->validated($request));
+        $supplier = PharmacySupplier::create($this->validated($request));
         PharmacyMasterOptions::forgetAll();
 
-        return redirect()->route('masters.suppliers.index')->with('success', 'Supplier created.');
+        return redirect()->route('masters.suppliers.edit', $supplier)->with('success', 'Supplier created.');
     }
 
     public function edit(PharmacySupplier $supplier): View
@@ -68,7 +68,7 @@ class SupplierController extends Controller
         $supplier->update($this->validated($request));
         PharmacyMasterOptions::forgetAll();
 
-        return redirect()->route('masters.suppliers.index')->with('success', 'Supplier updated.');
+        return redirect()->route('masters.suppliers.edit', $supplier)->with('success', 'Supplier updated.');
     }
 
     public function destroy(PharmacySupplier $supplier): RedirectResponse

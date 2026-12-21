@@ -62,10 +62,10 @@ class CustomerController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request, null);
-        PharmacyCustomer::create($data);
+        $customer = PharmacyCustomer::create($data);
         PharmacyMasterOptions::forgetAll();
 
-        return redirect()->route('masters.customers.index')->with('success', 'Customer created.');
+        return redirect()->route('masters.customers.edit', $customer)->with('success', 'Customer created.');
     }
 
     public function edit(PharmacyCustomer $customer): View
@@ -78,7 +78,7 @@ class CustomerController extends Controller
         $customer->update($this->validated($request, $customer));
         PharmacyMasterOptions::forgetAll();
 
-        return redirect()->route('masters.customers.index')->with('success', 'Customer updated.');
+        return redirect()->route('masters.customers.edit', $customer)->with('success', 'Customer updated.');
     }
 
     public function destroy(PharmacyCustomer $customer): RedirectResponse
