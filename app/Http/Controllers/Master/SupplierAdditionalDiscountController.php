@@ -43,9 +43,9 @@ class SupplierAdditionalDiscountController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        SupplierAdditionalDiscount::create($this->validated($request));
+        $supplier_additional_discount = SupplierAdditionalDiscount::create($this->validated($request));
 
-        return redirect()->route('masters.supplier-additional-discounts.index')->with('success', 'Additional discount created.');
+        return redirect()->route('masters.supplier-additional-discounts.edit', $supplier_additional_discount)->with('success', 'Additional discount created.');
     }
 
     public function edit(SupplierAdditionalDiscount $supplier_additional_discount): View
@@ -57,7 +57,7 @@ class SupplierAdditionalDiscountController extends Controller
     {
         $supplier_additional_discount->update($this->validated($request));
 
-        return redirect()->route('masters.supplier-additional-discounts.index')->with('success', 'Additional discount updated.');
+        return redirect()->route('masters.supplier-additional-discounts.edit', $supplier_additional_discount)->with('success', 'Additional discount updated.');
     }
 
     public function destroy(SupplierAdditionalDiscount $supplier_additional_discount): RedirectResponse

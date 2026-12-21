@@ -48,7 +48,7 @@ class StockLocationController extends Controller
         $location = PharmacyStockLocation::create(['name' => $data['name']]);
         $location->racks()->sync($data['rack_ids'] ?? []);
 
-        return redirect()->route('masters.stock-locations.index')->with('success', 'Stock location created.');
+        return redirect()->route('masters.stock-locations.edit', $location)->with('success', 'Stock location created.');
     }
 
     public function edit(PharmacyStockLocation $stock_location): View
@@ -71,7 +71,7 @@ class StockLocationController extends Controller
         $stock_location->update(['name' => $data['name']]);
         $stock_location->racks()->sync($data['rack_ids'] ?? []);
 
-        return redirect()->route('masters.stock-locations.index')->with('success', 'Stock location updated.');
+        return redirect()->route('masters.stock-locations.edit', $stock_location)->with('success', 'Stock location updated.');
     }
 
     public function destroy(PharmacyStockLocation $stock_location): RedirectResponse

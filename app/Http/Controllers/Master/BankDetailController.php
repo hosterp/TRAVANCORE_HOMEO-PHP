@@ -43,9 +43,9 @@ class BankDetailController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
-        BankDetail::create($data);
+        $bank_detail = BankDetail::create($data);
 
-        return redirect()->route('masters.bank-details.index')->with('success', 'Bank detail created.');
+        return redirect()->route('masters.bank-details.edit', $bank_detail)->with('success', 'Bank detail created.');
     }
 
     public function edit(BankDetail $bank_detail): View
@@ -57,7 +57,7 @@ class BankDetailController extends Controller
     {
         $bank_detail->update($this->validated($request));
 
-        return redirect()->route('masters.bank-details.index')->with('success', 'Bank detail updated.');
+        return redirect()->route('masters.bank-details.edit', $bank_detail)->with('success', 'Bank detail updated.');
     }
 
     public function destroy(BankDetail $bank_detail): RedirectResponse

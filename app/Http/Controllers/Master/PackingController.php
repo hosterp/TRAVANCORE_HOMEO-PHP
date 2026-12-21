@@ -51,9 +51,9 @@ class PackingController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        PharmacyPacking::create($this->validatedName($request));
+        $packing = PharmacyPacking::create($this->validatedName($request));
 
-        return redirect()->route('masters.packings.index')->with('success', 'Packing Created.');
+        return redirect()->route('masters.packings.edit', $packing)->with('success', 'Packing Created.');
     }
 
     public function edit(PharmacyPacking $packing): View
@@ -65,7 +65,7 @@ class PackingController extends Controller
     {
         $packing->update($this->validatedName($request, $packing->id));
 
-        return redirect()->route('masters.packings.index')->with('success', 'Packing updated.');
+        return redirect()->route('masters.packings.edit', $packing)->with('success', 'Packing updated.');
     }
 
     public function destroy(PharmacyPacking $packing): RedirectResponse

@@ -47,9 +47,9 @@ class AccountPeriodController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        AccountPeriod::create($this->validated($request));
+        $account_period = AccountPeriod::create($this->validated($request));
 
-        return redirect()->route('masters.account-periods.index')->with('success', 'Account period created.');
+        return redirect()->route('masters.account-periods.edit', $account_period)->with('success', 'Account period created.');
     }
 
     public function edit(AccountPeriod $account_period): View
@@ -64,7 +64,7 @@ class AccountPeriodController extends Controller
     {
         $account_period->update($this->validated($request));
 
-        return redirect()->route('masters.account-periods.index')->with('success', 'Account period updated.');
+        return redirect()->route('masters.account-periods.edit', $account_period)->with('success', 'Account period updated.');
     }
 
     public function destroy(AccountPeriod $account_period): RedirectResponse

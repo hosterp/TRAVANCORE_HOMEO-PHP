@@ -45,12 +45,13 @@ class SupplierDiscountController extends Controller
     {
         $data = $this->validated($request);
 
-        DB::transaction(function () use ($data) {
+        $discount = null;
+        DB::transaction(function () use ($data, &$discount) {
             $discount = SupplierDiscount::create(['pharmacy_supplier_id' => $data['pharmacy_supplier_id']]);
             $this->syncLines($discount, $data['lines'] ?? []);
         });
 
-        return redirect()->route('masters.supplier-discounts.index')->with('success', 'Supplier discount created.');
+        return redirect()->route('masters.supplier-discounts.edit', $discount)->with('success', 'Supplier discount created.');
     }
 
     public function edit(SupplierDiscount $supplier_discount): View
@@ -70,7 +71,7 @@ class SupplierDiscountController extends Controller
             $this->syncLines($supplier_discount, $data['lines'] ?? []);
         });
 
-        return redirect()->route('masters.supplier-discounts.index')->with('success', 'Supplier discount updated.');
+        return redirect()->route('masters.supplier-discounts.edit', $supplier_discount)->with('success', 'Supplier discount updated.');
     }
 
     public function destroy(SupplierDiscount $supplier_discount): RedirectResponse

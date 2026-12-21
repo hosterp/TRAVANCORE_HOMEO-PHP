@@ -41,9 +41,9 @@ class FiscalYearController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        FiscalYear::create($this->validated($request));
+        $fiscal_year = FiscalYear::create($this->validated($request));
 
-        return redirect()->route('masters.fiscal-years.index')->with('success', 'Fiscal year created.');
+        return redirect()->route('masters.fiscal-years.edit', $fiscal_year)->with('success', 'Fiscal year created.');
     }
 
     public function edit(FiscalYear $fiscal_year): View
@@ -55,7 +55,7 @@ class FiscalYearController extends Controller
     {
         $fiscal_year->update($this->validated($request));
 
-        return redirect()->route('masters.fiscal-years.index')->with('success', 'Fiscal year updated.');
+        return redirect()->route('masters.fiscal-years.edit', $fiscal_year)->with('success', 'Fiscal year updated.');
     }
 
     public function destroy(FiscalYear $fiscal_year): RedirectResponse

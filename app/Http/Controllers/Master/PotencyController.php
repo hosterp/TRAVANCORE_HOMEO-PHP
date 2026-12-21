@@ -52,10 +52,10 @@ class PotencyController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        PharmacyPotency::create($this->validatedName($request));
+        $potency = PharmacyPotency::create($this->validatedName($request));
         PharmacyMasterOptions::forgetAll();
 
-        return redirect()->route('masters.potencies.index')->with('success', 'Potency created.');
+        return redirect()->route('masters.potencies.edit', $potency)->with('success', 'Potency created.');
     }
 
     public function edit(PharmacyPotency $potency): View
@@ -68,7 +68,7 @@ class PotencyController extends Controller
         $potency->update($this->validatedName($request, $potency->id));
         PharmacyMasterOptions::forgetAll();
 
-        return redirect()->route('masters.potencies.index')->with('success', 'Potency updated.');
+        return redirect()->route('masters.potencies.edit', $potency)->with('success', 'Potency updated.');
     }
 
     public function destroy(PharmacyPotency $potency): RedirectResponse

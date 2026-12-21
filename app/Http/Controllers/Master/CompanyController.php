@@ -57,9 +57,9 @@ class CompanyController extends Controller
             'name' => ['required', 'string', 'max:255', 'unique:pharmacy_companies,name'],
         ]);
 
-        PharmacyCompany::create($data);
+        $company = PharmacyCompany::create($data);
 
-        return redirect()->route('masters.companies.index')->with('success', 'Company created.');
+        return redirect()->route('masters.companies.edit', $company)->with('success', 'Company created.');
     }
 
     public function edit(PharmacyCompany $company): View
@@ -75,7 +75,7 @@ class CompanyController extends Controller
 
         $company->update($data);
 
-        return redirect()->route('masters.companies.index')->with('success', 'Company updated.');
+        return redirect()->route('masters.companies.edit', $company)->with('success', 'Company updated.');
     }
 
     public function destroy(PharmacyCompany $company): RedirectResponse

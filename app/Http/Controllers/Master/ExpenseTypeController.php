@@ -42,9 +42,9 @@ class ExpenseTypeController extends Controller
         ]);
         $data['active'] = $request->boolean('active', true);
 
-        PharmacyExpenseType::query()->create($data);
+        $expense_type = PharmacyExpenseType::query()->create($data);
 
-        return redirect()->route('masters.expense-types.index')->with('success', 'Expense type created.');
+        return redirect()->route('masters.expense-types.edit', $expense_type)->with('success', 'Expense type created.');
     }
 
     public function edit(PharmacyExpenseType $expense_type): View
@@ -62,7 +62,7 @@ class ExpenseTypeController extends Controller
 
         $expense_type->update($data);
 
-        return redirect()->route('masters.expense-types.index')->with('success', 'Expense type updated.');
+        return redirect()->route('masters.expense-types.edit', $expense_type)->with('success', 'Expense type updated.');
     }
 
     public function destroy(PharmacyExpenseType $expense_type): RedirectResponse
