@@ -9,6 +9,7 @@ use App\Models\SupplierInvoiceLine;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -19,12 +20,16 @@ class DebitNoteController extends CustomerInvoiceController
      * Print a debit note. Override so the route-model binding parameter name
      * (`debit_note`) matches the method argument (avoids a blank preview).
      */
-    public function print(\App\Models\CustomerInvoice $debit_note): \Illuminate\Http\Response|\Illuminate\View\View|\Illuminate\Http\RedirectResponse
+    public function print(CustomerInvoice $debit_note): Response|View|RedirectResponse
     {
         return parent::print($debit_note);
     }
+
     public function index(): View
     {
+        // Coming back to the list (browser Back / menu) means the "New" debit note was abandoned.
+        $this->discardAbandonedNewBills('debit-note');
+
         return view('pharmacy.customer-invoices.index', [
             'title' => 'Debit Note',
             'invoices' => CustomerInvoice::with(['supplier', 'customer', 'sourceSupplierInvoice', 'billedByUser'])
@@ -38,6 +43,9 @@ class DebitNoteController extends CustomerInvoiceController
 
     public function create(Request $request): RedirectResponse
     {
+        // Only one open "New" debit note at a time: drop the previous untouched shell.
+        $this->discardAbandonedNewBills('debit-note');
+
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
             'gst_type' => 'plus',
@@ -74,10 +82,20 @@ class DebitNoteController extends CustomerInvoiceController
             'is_quotation_invoice' => false,
         ]);
         $this->syncLines($invoice, $lines);
-        $recalculated = $this->service->recalculate($invoice);
-        $recalculated->update([
-            'invoice_amount' => (float) $recalculated->total,
-        ]);
+
+        try {
+            $recalculated = $this->service->recalculate($invoice);
+            $recalculated->update([
+                'invoice_amount' => (float) $recalculated->total,
+            ]);
+            // Debit notes return goods to the supplier: deduct the returned qty
+            // from the pharmacy's entry-stock batches (row-locked, once per save).
+            $this->service->allocateStockForInvoice($recalculated);
+        } catch (ValidationException $e) {
+            return redirect()->route('debit-notes.edit', $invoice)
+                ->withInput()->withErrors($e->errors());
+        }
+
         $this->markSaved($invoice);
 
         return redirect()->route('debit-notes.edit', $invoice)->with('status', 'Debit note created.');
@@ -146,20 +164,34 @@ class DebitNoteController extends CustomerInvoiceController
         }
 
         $lines = $this->validatedLines($request);
-        $debit_note->update($this->validatedDebitNoteHeader($request) + [
+        $debit_note->loadMissing('lines');
+        $previousAllocations = $this->service->stockAllocationSnapshot($debit_note);
+        $header = $this->validatedDebitNoteHeader($request) + [
             'is_debit_note' => true,
             'is_credit_note' => false,
             'is_holding_invoice' => false,
             'is_packing_invoice' => false,
             'is_quotation_invoice' => false,
-        ]);
-        $debit_note->lines()->delete();
-        $debit_note->unsetRelation('lines');
-        $this->syncLines($debit_note, $lines);
-        $recalculated = $this->service->recalculate($debit_note->fresh('lines'));
-        $recalculated->update([
-            'invoice_amount' => (float) $recalculated->total,
-        ]);
+        ];
+
+        try {
+            // Reverse the stock previously deducted for this debit note, then
+            // re-deduct for the (possibly changed) lines — one atomic edit.
+            $this->service->releaseStockAllocations($previousAllocations);
+            $debit_note->update($header);
+            $debit_note->lines()->delete();
+            $debit_note->unsetRelation('lines');
+            $this->syncLines($debit_note, $lines);
+            $recalculated = $this->service->recalculate($debit_note->fresh('lines'));
+            $recalculated->update([
+                'invoice_amount' => (float) $recalculated->total,
+            ]);
+            // Deduct the (possibly changed) returned qty from entry stock once.
+            $this->service->allocateStockForInvoice($debit_note->fresh('lines'));
+        } catch (ValidationException $e) {
+            return back()->withInput()->withErrors($e->errors());
+        }
+
         $this->markSaved($debit_note);
 
         // F12 / Pay password: save debit note, then register payment → Status Paid.
