@@ -386,13 +386,15 @@
         if (!needle) {
             return null;
         }
+        const normalize = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const normNeedle = normalize(needle);
         const options = Array.from(listEl.querySelectorAll('option'));
-        let match = options.find((opt) => String(opt.value || '').trim().toLowerCase() === needle);
+        let match = options.find((opt) => normalize(opt.value) === normNeedle);
         if (!match) {
             match = options.find((opt) => String(opt.getAttribute('data-id') || '').trim() === needle);
         }
         if (!match) {
-            match = options.find((opt) => String(opt.value || '').trim().toLowerCase().includes(needle));
+            match = options.find((opt) => normalize(opt.value).includes(normNeedle));
         }
         return match || null;
     };
