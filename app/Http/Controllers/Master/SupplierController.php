@@ -79,7 +79,7 @@ class SupplierController extends Controller
             || $supplier->purchaseOrders()->exists()
             || $supplier->customerInvoices()->exists()) {
             return redirect()->route('masters.suppliers.index')
-                ->with('error', 'Cannot delete: this supplier is still used in invoices, purchase orders, or discounts. Remove those references first.');
+                ->withErrors(['supplier' => 'Cannot delete: this supplier is still used in invoices, purchase orders, or discounts. Remove those references first.']);
         }
 
         $supplier->delete();
