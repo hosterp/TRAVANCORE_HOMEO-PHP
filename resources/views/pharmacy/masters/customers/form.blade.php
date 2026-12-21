@@ -56,7 +56,7 @@
                 <div class="cm-card-body">
                     <div class="form-row">
                         <label for="name">Name</label>
-                        <input id="name" name="name" value="{{ old('name', $item->name) }}" required autofocus>
+                        <input id="name" name="name" value="{{ old('name', $item->exists ? explode(',', (string) $item->name)[0] : $item->name) }}" required autofocus>
                     </div>
                     <div class="customer-field-pair">
                         <div class="form-row">
@@ -71,10 +71,6 @@
                     <div class="form-row">
                         <label for="email">Email</label>
                         <input id="email" type="email" name="email" value="{{ old('email', $item->email) }}">
-                    </div>
-                    <div class="form-row">
-                        <label for="address">Address</label>
-                        <textarea id="address" name="address" rows="3">{{ old('address', $item->address) }}</textarea>
                     </div>
                     <div class="customer-field-pair">
                         <div class="form-row">
@@ -95,6 +91,10 @@
                             </select>
                             <small class="form-hint">Includes GST statewise number (e.g. Kerala-32).</small>
                         </div>
+                    </div>
+                    <div class="form-row">
+                        <label for="address">Address</label>
+                        <textarea id="address" name="address" rows="3">{{ old('address', $item->address) }}</textarea>
                     </div>
                     <div class="form-row">
                         <label for="state_code">Statewise Number</label>
