@@ -73,6 +73,15 @@ class SupplierController extends Controller
 
     public function destroy(PharmacySupplier $supplier): RedirectResponse
     {
+        if ($supplier->invoices()->exists()
+            || $supplier->discounts()->exists()
+            || $supplier->additionalDiscounts()->exists()
+            || $supplier->purchaseOrders()->exists()
+            || $supplier->customerInvoices()->exists()) {
+            return redirect()->route('masters.suppliers.index')
+                ->with('error', 'Cannot delete: this supplier is still used in invoices, purchase orders, or discounts. Remove those references first.');
+        }
+
         $supplier->delete();
         PharmacyMasterOptions::forgetAll();
 

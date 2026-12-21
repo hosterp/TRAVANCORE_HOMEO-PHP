@@ -76,4 +76,14 @@ class PharmacySupplier extends Model
     {
         return $this->hasMany(SupplierInvoice::class, 'pharmacy_supplier_id');
     }
+
+    public function purchaseOrders(): HasMany
+    {
+        return $this->hasMany(PurchaseOrder::class, 'pharmacy_supplier_id');
+    }
+
+    public function customerInvoices(): HasMany
+    {
+        return $this->hasMany(CustomerInvoice::class, 'pharmacy_supplier_id');
+    }
 }
