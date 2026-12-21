@@ -146,9 +146,9 @@ class SupplierInvoiceCalcTest extends TestCase
         $line = $invoice->lines->first();
 
         $this->assertSame(11.0, (float) $line->received_qty);
-        $this->assertSame(11.0, (float) $line->qty);
-        $this->assertSame(110.0, (float) $invoice->subtotal);
-        $this->assertSame(5.5, (float) $invoice->tax);
-        $this->assertSame(115.5, (float) $invoice->total);
+        $this->assertSame(10.0, (float) $line->qty);
+        $this->assertSame(100.0, (float) $invoice->subtotal);
+        $this->assertSame(5.0, (float) $invoice->tax);
+        $this->assertSame(105.0, (float) $invoice->total);
     }
 }

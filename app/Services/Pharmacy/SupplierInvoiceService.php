@@ -28,8 +28,11 @@ class SupplierInvoiceService
         $inclusiveTotal = 0.0;
 
         foreach ($invoice->lines as $line) {
-            // Free is folded into received_qty on the form when Free is entered.
-            $qty = (float) ($line->received_qty ?: $line->ordered_qty ?: $line->qty);
+            // received_qty includes the free units folded in on the form; bill only
+            // the paid (non-free) portion so free stock is not charged.
+            $receivedQty = (float) ($line->received_qty ?: $line->ordered_qty ?: $line->qty);
+            $freeQty = (float) ($line->free_qty ?? 0);
+            $qty = max(0.0, $receivedQty - $freeQty);
             $line->qty = $qty;
             if ((float) $line->received_qty <= 0 && $qty > 0) {
                 $line->received_qty = $qty;

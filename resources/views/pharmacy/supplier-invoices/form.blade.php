@@ -2406,6 +2406,7 @@
 
         var qtyEl = row.querySelector('.js-line-received');
         var orderedEl = row.querySelector('.js-line-ordered');
+        var freeEl = row.querySelector('.js-line-free');
         var priceEl = row.querySelector('.js-line-uprice');
         var mrpEl = row.querySelector('.js-line-mrp');
         var discEl = row.querySelector('.js-line-disc');
@@ -2416,6 +2417,12 @@
         if (qty <= 0) {
             // Ord is only a maths fallback — never write it into Received.
             qty = num(orderedEl);
+        }
+        // Received includes free units folded in by applyFreeQtyToReceived;
+        // bill only the paid (non-free) portion.
+        var freeQty = num(freeEl);
+        if (freeQty > 0) {
+            qty = Math.max(0, qty - freeQty);
         }
 
         var mrp = num(mrpEl);
