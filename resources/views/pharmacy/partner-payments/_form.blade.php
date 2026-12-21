@@ -445,12 +445,18 @@
         syncOldBalanceDisplay();
     };
 
-            payOldBalance?.addEventListener('change', () => { /* old-balance auto-fill handled manually */ });
+    paidOldBalance?.addEventListener('change', () => {
+        if (paidOldBalance.checked && parseMoneyInput(receivedAmount?.value) > baseOldBalance + 0.004) {
+            window.alert('Payment amount is greater than the old balance.');
+        }
+        syncOldBalanceDisplay();
+    });
     receivedAmount?.addEventListener('input', () => {
         if (autoOldBalancePaymentAmount !== null
             && Math.abs(parseMoneyInput(receivedAmount.value) - autoOldBalancePaymentAmount) >= 0.005) {
             autoOldBalancePaymentAmount = null;
         }
+        syncOldBalanceDisplay();
     });
 
     const setAdvanceAmtDisplay = (amount) => {

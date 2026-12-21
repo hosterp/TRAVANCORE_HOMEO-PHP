@@ -15,7 +15,10 @@
     $advanceUsed = in_array($state, ['cancelled', 'bounced'], true)
         ? 0.0
         : (float) ($payment->advance_used ?? 0);
-    $oldBalance = (float) ($payment->old_balance ?? $payment->customer?->old_balance ?? 0);
+    $oldBalance = max(0, (float) ($payment->old_balance ?? 0) - (float) ($payment->old_balance_paid ?? 0));
+    if ($oldBalance === 0.0 && (float) ($payment->old_balance ?? 0) === 0.0) {
+        $oldBalance = (float) ($payment->customer?->old_balance ?? 0);
+    }
     $validatedBy = $payment->validated_by ?: ($payment->isConfirmed() ? (auth()->user()?->name ?? 'Administrator') : '—');
     $clearanceDate = optional($payment->deposit_date)->format('d/m/Y');
     $position = $nav['position'] ?? null;
