@@ -547,6 +547,7 @@
             invoiceRows = Array.isArray(data.invoices) ? data.invoices : [];
             renderInvoices(invoiceRows);
         } catch (error) {
+            console.error('loadCustomerInvoices error:', error);
             invoiceRows = [];
             renderEmpty('Could not load invoices for this customer.');
         }
