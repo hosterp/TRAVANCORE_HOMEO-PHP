@@ -9,6 +9,7 @@ use App\Models\SupplierInvoiceLine;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -20,12 +21,16 @@ class CreditNoteController extends CustomerInvoiceController
      * Print a credit note. Override so the route-model binding parameter name
      * (`credit_note`) matches the method argument (avoids a 404/blank preview).
      */
-    public function print(\App\Models\CustomerInvoice $credit_note): \Illuminate\Http\Response|\Illuminate\View\View|\Illuminate\Http\RedirectResponse
+    public function print(CustomerInvoice $credit_note): Response|View|RedirectResponse
     {
         return parent::print($credit_note);
     }
+
     public function index(): View
     {
+        // Coming back to the list (browser Back / menu) means the "New" credit note was abandoned.
+        $this->discardAbandonedNewBills('credit-note');
+
         return view('pharmacy.customer-invoices.index', [
             'title' => 'Credit Note',
             'invoices' => CustomerInvoice::with(['customer', 'supplier', 'sourceSupplierInvoice', 'billedByUser'])
@@ -39,6 +44,9 @@ class CreditNoteController extends CustomerInvoiceController
 
     public function create(Request $request): RedirectResponse
     {
+        // Only one open "New" credit note at a time: drop the previous untouched shell.
+        $this->discardAbandonedNewBills('credit-note');
+
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
             'gst_type' => 'minus',

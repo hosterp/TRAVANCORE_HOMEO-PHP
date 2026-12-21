@@ -56,6 +56,9 @@ class HoldingInvoiceController extends CustomerInvoiceController
 
     public function index(): View
     {
+        // Coming back to the list (browser Back / menu) means the "New" bill was abandoned.
+        $this->discardAbandonedNewBills('holding');
+
         return view('pharmacy.customer-invoices.index', [
             'title' => 'Holding Invoice',
             'invoices' => CustomerInvoice::with(['customer', 'billedByUser', 'movedToCustomerInvoice'])
@@ -73,6 +76,9 @@ class HoldingInvoiceController extends CustomerInvoiceController
      */
     public function create(Request $request): RedirectResponse
     {
+        // Only one open "New" bill at a time: drop the previous untouched shell.
+        $this->discardAbandonedNewBills('holding');
+
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
             'gst_type' => 'minus',

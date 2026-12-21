@@ -11,6 +11,9 @@ class QuotationController extends CustomerInvoiceController
 {
     public function index(): View
     {
+        // Coming back to the list (browser Back / menu) means the "New" quotation was abandoned.
+        $this->discardAbandonedNewBills('quotation');
+
         return view('pharmacy.customer-invoices.index', [
             'title' => 'Quotations',
             'invoices' => CustomerInvoice::with(['customer', 'billedByUser'])
@@ -24,6 +27,9 @@ class QuotationController extends CustomerInvoiceController
 
     public function create(Request $request): RedirectResponse
     {
+        // Only one open "New" quotation at a time: drop the previous untouched shell.
+        $this->discardAbandonedNewBills('quotation');
+
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
             'gst_type' => 'minus',

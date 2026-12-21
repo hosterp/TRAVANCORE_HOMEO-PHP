@@ -13,6 +13,9 @@ class B2bInvoiceController extends CustomerInvoiceController
 {
     public function index(): View
     {
+        // Coming back to the list (browser Back / menu) means the "New" bill was abandoned.
+        $this->discardAbandonedNewBills('b2b');
+
         return view('pharmacy.customer-invoices.index', [
             'title' => 'B2B Tax Invoices',
             'invoices' => CustomerInvoice::with(['customer', 'billedByUser'])
@@ -37,6 +40,9 @@ class B2bInvoiceController extends CustomerInvoiceController
 
     public function create(Request $request): RedirectResponse
     {
+        // Only one open "New" bill at a time: drop the previous untouched shell.
+        $this->discardAbandonedNewBills('b2b');
+
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
             'gst_type' => 'minus',
@@ -47,6 +53,9 @@ class B2bInvoiceController extends CustomerInvoiceController
             'is_holding_invoice' => false,
             'is_packing_invoice' => false,
             'is_quotation_invoice' => false,
+            'is_credit_note' => false,
+            'is_debit_note' => false,
+            'billed_by' => auth()->id(),
         ]);
 
         $redirect = redirect()->route('b2b-invoices.edit', $invoice)->with('fresh_bill', true);

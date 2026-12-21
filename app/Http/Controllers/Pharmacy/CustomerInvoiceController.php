@@ -576,26 +576,81 @@ class CustomerInvoiceController extends Controller
     }
 
     /**
-     * Delete "New" bills that were opened but never saved.
+     * Delete "New" bills of a module that were opened but never saved.
      *
      * create() writes a draft row so the form has an id (Pay, Verify, Hold, Print,
      * Discard and F12 all need one), but a bill the operator left with Back must not
      * stay on record. An abandoned shell is an unsaved draft with no lines, so
-     * removing it loses nothing and frees the R#### number for the next bill.
+     * removing it loses nothing and frees the number for the next bill.
      */
-    protected function discardAbandonedNewBills(): void
+    protected function discardAbandonedNewBills(string $module = 'customer'): void
     {
         $userId = auth()->id();
+
+        $flags = match ($module) {
+            'b2b' => [
+                'is_b2b_invoice' => true,
+                'is_holding_invoice' => false,
+                'is_packing_invoice' => false,
+                'is_quotation_invoice' => false,
+                'is_credit_note' => false,
+                'is_debit_note' => false,
+            ],
+            'holding' => [
+                'is_holding_invoice' => true,
+                'is_b2b_invoice' => false,
+                'is_packing_invoice' => false,
+                'is_quotation_invoice' => false,
+                'is_credit_note' => false,
+                'is_debit_note' => false,
+            ],
+            'packing' => [
+                'is_packing_invoice' => true,
+                'is_b2b_invoice' => false,
+                'is_holding_invoice' => false,
+                'is_quotation_invoice' => false,
+                'is_credit_note' => false,
+                'is_debit_note' => false,
+            ],
+            'quotation' => [
+                'is_quotation_invoice' => true,
+                'is_b2b_invoice' => false,
+                'is_holding_invoice' => false,
+                'is_packing_invoice' => false,
+                'is_credit_note' => false,
+                'is_debit_note' => false,
+            ],
+            'credit-note' => [
+                'is_credit_note' => true,
+                'is_b2b_invoice' => false,
+                'is_holding_invoice' => false,
+                'is_packing_invoice' => false,
+                'is_quotation_invoice' => false,
+                'is_debit_note' => false,
+            ],
+            'debit-note' => [
+                'is_debit_note' => true,
+                'is_b2b_invoice' => false,
+                'is_holding_invoice' => false,
+                'is_packing_invoice' => false,
+                'is_quotation_invoice' => false,
+                'is_credit_note' => false,
+            ],
+            default => [
+                'is_b2b_invoice' => false,
+                'is_holding_invoice' => false,
+                'is_packing_invoice' => false,
+                'is_quotation_invoice' => false,
+                'is_credit_note' => false,
+                'is_debit_note' => false,
+            ],
+        };
 
         $abandoned = CustomerInvoice::query()
             ->whereNull('saved_at')
             ->where('state', 'draft')
             ->where('status', 'draft')
-            ->where('is_holding_invoice', false)
-            ->where('is_packing_invoice', false)
-            ->where('is_quotation_invoice', false)
-            ->where('is_credit_note', false)
-            ->where('is_debit_note', false)
+            ->where($flags)
             ->whereDoesntHave('lines')
             ->when($userId, fn ($query) => $query->where('billed_by', $userId))
             ->get();

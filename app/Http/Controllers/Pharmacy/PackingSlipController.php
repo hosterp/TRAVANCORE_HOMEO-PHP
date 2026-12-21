@@ -11,6 +11,9 @@ class PackingSlipController extends CustomerInvoiceController
 {
     public function index(): View
     {
+        // Coming back to the list (browser Back / menu) means the "New" bill was abandoned.
+        $this->discardAbandonedNewBills('packing');
+
         return view('pharmacy.customer-invoices.index', [
             'title' => 'Packing Slips',
             'invoices' => CustomerInvoice::with(['customer', 'billedByUser'])
@@ -24,6 +27,9 @@ class PackingSlipController extends CustomerInvoiceController
 
     public function create(Request $request): RedirectResponse
     {
+        // Only one open "New" bill at a time: drop the previous untouched shell.
+        $this->discardAbandonedNewBills('packing');
+
         $invoice = CustomerInvoice::query()->create([
             'invoice_date' => now()->toDateString(),
             'gst_type' => 'minus',
@@ -34,6 +40,10 @@ class PackingSlipController extends CustomerInvoiceController
             'packing_is_open' => true,
             'is_holding_invoice' => false,
             'is_quotation_invoice' => false,
+            'is_credit_note' => false,
+            'is_debit_note' => false,
+            'is_b2b_invoice' => false,
+            'billed_by' => auth()->id(),
         ]);
 
         // Keep post-confirm flash (print the saved slip) across this redirect.
