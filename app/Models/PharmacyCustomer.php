@@ -115,7 +115,10 @@ class PharmacyCustomer extends Model
                 ->whereIn('state', ['draft', 'posted', 'partial'])
                 ->where(function ($inner): void {
                     $inner->where('payment_mode', 'credit')
-                        ->orWhere('is_credit_customer', true);
+                        ->orWhere('is_credit_customer', true)
+                        ->orWhereHas('customer', function ($customer): void {
+                            $customer->where('is_credit_customer', true);
+                        });
                 })
                 ->where('balance', '>', 0)
                 ->where(function ($inner): void {
