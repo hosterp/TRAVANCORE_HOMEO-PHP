@@ -306,6 +306,7 @@ class CreditNoteController extends CustomerInvoiceController
                         'rack_id' => $line->rack_id,
                         'entry_stock_id' => $line->entry_stock_id,
                         'stock_in_hand' => $line->stock_in_hand,
+                        'stock_allocated' => true,
                         'batch' => $line->batch,
                         'mfg' => $line->mfg,
                         'exp' => $line->exp,

@@ -198,6 +198,8 @@ Route::middleware('auth')->group(function () {
         ->name('packing-slips.lines.restock');
     Route::post('/packing-slips/{packing_slip}/confirm-save', [PackingSlipController::class, 'confirmSave'])
         ->name('packing-slips.confirm-save');
+    Route::post('/packing-slips/{packing_slip}/import-to-invoice', [PackingSlipController::class, 'importToInvoice'])
+        ->name('packing-slips.import-to-invoice');
     Route::resource('quotations', QuotationController::class)->except(['destroy']);
     Route::post('/quotations/{quotation}/lines/restock', [QuotationController::class, 'restockLines'])
         ->name('quotations.lines.restock');

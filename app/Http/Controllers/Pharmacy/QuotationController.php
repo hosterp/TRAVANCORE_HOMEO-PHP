@@ -187,6 +187,7 @@ class QuotationController extends CustomerInvoiceController
             'group_id' => $line->group_id,
             'rack_id' => $line->rack_id,
             'entry_stock_id' => $line->entry_stock_id,
+            'stock_allocated' => true,
             'batch' => $line->batch,
             'mfg' => $line->mfg,
             'exp' => optional($line->exp)->toDateString(),

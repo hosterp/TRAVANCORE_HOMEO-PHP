@@ -22,7 +22,7 @@ class CustomerInvoiceService
     {
         $allocations = [];
         foreach ($invoice->lines as $line) {
-            if (! $line->entry_stock_id || (float) $line->qty <= 0) {
+            if (! $line->entry_stock_id || (float) $line->qty <= 0 || $line->stock_allocated) {
                 continue;
             }
             $id = (int) $line->entry_stock_id;
@@ -83,7 +83,7 @@ class CustomerInvoiceService
         $invoice->loadMissing('lines');
 
         foreach ($invoice->lines as $line) {
-            if (! $line->entry_stock_id || (float) $line->qty <= 0) {
+            if (! $line->entry_stock_id || (float) $line->qty <= 0 || $line->stock_allocated) {
                 continue;
             }
 
@@ -537,6 +537,7 @@ class CustomerInvoiceService
                     'rack_id' => $line->rack_id,
                     'entry_stock_id' => $line->entry_stock_id,
                     'stock_in_hand' => $line->stock_in_hand,
+                    'stock_allocated' => true,
                     'batch' => $line->batch,
                     'mfg' => $line->mfg,
                     'exp' => $line->exp,
@@ -561,6 +562,105 @@ class CustomerInvoiceService
 
             return [
                 'holding' => $holding->fresh('lines'),
+                'invoice' => $invoice->fresh('lines'),
+            ];
+        });
+    }
+
+    /**
+     * Import an open packing slip into a new cash/credit customer invoice.
+     */
+    public function importPackingToCustomerInvoice(CustomerInvoice $packing): array
+    {
+        $packing = $packing->fresh('lines') ?? $packing;
+
+        if (! $packing->is_packing_invoice) {
+            throw ValidationException::withMessages([
+                'import' => 'Not a packing slip.',
+            ]);
+        }
+
+        if (in_array($packing->state, ['cancelled', 'moved'], true) || ! $packing->packing_is_open) {
+            throw ValidationException::withMessages([
+                'import' => 'This packing slip was already imported or is not open.',
+            ]);
+        }
+
+        if ($packing->lines->isEmpty()) {
+            throw ValidationException::withMessages([
+                'import' => 'Add at least one product line before importing.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($packing) {
+            $invoice = CustomerInvoice::query()->create([
+                'pharmacy_customer_id' => $packing->pharmacy_customer_id,
+                'phone_no' => $packing->phone_no,
+                'address' => $packing->address,
+                'gst_type' => $packing->gst_type ?: 'minus',
+                'payment_mode' => $packing->payment_mode ?: 'cash',
+                'responsible_person_id' => $packing->responsible_person_id,
+                'pharmacy_doctor_id' => $packing->pharmacy_doctor_id,
+                'discount_category_id' => $packing->discount_category_id,
+                'discount_type' => $packing->discount_type ?: 'percentage',
+                'discount_rate' => $packing->discount_rate ?: 0,
+                'discount_total' => $packing->discount_total ?: 0,
+                'expense' => $packing->expense_amt ?: ($packing->expense ?: 0),
+                'expense_amt' => $packing->expense_amt ?: ($packing->expense ?: 0),
+                'expense_note' => $packing->expense_note,
+                'product_search_enabled' => (bool) $packing->product_search_enabled,
+                'expiry_medicine' => (bool) $packing->expiry_medicine,
+                'invoice_date' => now()->toDateString(),
+                'state' => 'draft',
+                'status' => 'draft',
+                'is_quotation_invoice' => false,
+                'quotation_is_open' => false,
+                'is_holding_invoice' => false,
+                'holding_is_open' => false,
+                'is_packing_invoice' => false,
+                'packing_is_open' => false,
+                'is_credit_note' => false,
+                'is_debit_note' => false,
+                'is_b2b_invoice' => (bool) $packing->is_b2b_invoice,
+                'source_customer_invoice_id' => $packing->id,
+                'billed_by' => auth()->id(),
+            ]);
+
+            foreach ($packing->lines as $line) {
+                $invoice->lines()->create([
+                    'medicine_id' => $line->medicine_id,
+                    'potency_id' => $line->potency_id,
+                    'company_id' => $line->company_id,
+                    'packing_id' => $line->packing_id,
+                    'group_id' => $line->group_id,
+                    'rack_id' => $line->rack_id,
+                    'entry_stock_id' => $line->entry_stock_id,
+                    'stock_in_hand' => $line->stock_in_hand,
+                    'stock_allocated' => true,
+                    'batch' => $line->batch,
+                    'mfg' => $line->mfg,
+                    'exp' => $line->exp,
+                    'qty' => $line->qty,
+                    'mrp' => $line->mrp,
+                    'discount_percent' => $line->discount_percent,
+                    'tax_percent' => $line->tax_percent,
+                    'unit_tp' => $line->unit_tp,
+                    'unit_p' => $line->unit_p,
+                    'tax_amt' => $line->tax_amt,
+                    'total' => $line->total,
+                    'hsn' => $line->hsn,
+                ]);
+            }
+
+            $this->recalculate($invoice->fresh('lines'));
+
+            $packing->packing_is_open = false;
+            $packing->state = 'moved';
+            $packing->status = 'moved';
+            $packing->save();
+
+            return [
+                'packing' => $packing->fresh('lines'),
                 'invoice' => $invoice->fresh('lines'),
             ];
         });

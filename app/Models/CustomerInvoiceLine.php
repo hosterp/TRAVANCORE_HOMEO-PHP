@@ -9,7 +9,7 @@ class CustomerInvoiceLine extends Model
 {
     protected $fillable = [
         'customer_invoice_id', 'medicine_id', 'potency_id', 'company_id', 'packing_id', 'group_id', 'rack_id',
-        'entry_stock_id', 'stock_in_hand', 'batch', 'mfg', 'exp', 'mrp', 'qty',
+        'entry_stock_id', 'stock_in_hand', 'stock_allocated', 'batch', 'mfg', 'exp', 'mrp', 'qty',
         'ordered_qty', 'received_qty', 'free_qty', 'discount_percent',
         'unit_tp', 'unit_p', 'tax_percent', 'tax_amt', 'total', 'hsn',
     ];
@@ -18,9 +18,40 @@ class CustomerInvoiceLine extends Model
         'exp' => 'date', 'mrp' => 'float', 'qty' => 'float',
         'ordered_qty' => 'float', 'received_qty' => 'float', 'free_qty' => 'float',
         'discount_percent' => 'float',
-        'stock_in_hand' => 'float', 'unit_tp' => 'float', 'unit_p' => 'float', 'tax_percent' => 'float',
+        'stock_in_hand' => 'float', 'stock_allocated' => 'boolean', 'unit_tp' => 'float', 'unit_p' => 'float', 'tax_percent' => 'float',
         'tax_amt' => 'float', 'total' => 'float',
     ];
+
+    // Alias accessors so imported lines can be recognised under several names.
+    public function getAlreadyAllocatedAttribute(): bool
+    {
+        return (bool) $this->stock_allocated;
+    }
+
+    public function setAlreadyAllocatedAttribute($value): void
+    {
+        $this->attributes['stock_allocated'] = (bool) $value;
+    }
+
+    public function getIsStockAllocatedAttribute(): bool
+    {
+        return (bool) $this->stock_allocated;
+    }
+
+    public function setIsStockAllocatedAttribute($value): void
+    {
+        $this->attributes['stock_allocated'] = (bool) $value;
+    }
+
+    public function getStockAlreadyAllocatedAttribute(): bool
+    {
+        return (bool) $this->stock_allocated;
+    }
+
+    public function setStockAlreadyAllocatedAttribute($value): void
+    {
+        $this->attributes['stock_allocated'] = (bool) $value;
+    }
 
     public function invoice(): BelongsTo
     {

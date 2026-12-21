@@ -1048,6 +1048,7 @@ class CustomerInvoiceController extends Controller
             'total' => $line->total,
             'hsn' => $line->hsn,
             'stock_in_hand' => $line->stock_in_hand,
+            'stock_allocated' => true,
         ])->all();
 
         $this->syncLines($customerInvoice, $payload);

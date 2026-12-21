@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pharmacy;
 use App\Models\CustomerInvoice;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class PackingSlipController extends CustomerInvoiceController
@@ -168,5 +169,41 @@ class PackingSlipController extends CustomerInvoiceController
         return redirect()->route('packing-slips.create')
             ->with('status', 'Packing slip confirmed.')
             ->with('print_after_pay_id', $packing_slip->id);
+    }
+
+    /**
+     * Import an open packing slip into a new cash/credit customer invoice.
+     */
+    public function importToInvoice(Request $request, CustomerInvoice $packing_slip): RedirectResponse
+    {
+        if (! $packing_slip->is_packing_invoice) {
+            return back()->withErrors(['import' => 'Not a packing slip.']);
+        }
+
+        if (in_array($packing_slip->state, ['cancelled', 'moved'], true) || ! $packing_slip->packing_is_open) {
+            return back()->withErrors(['import' => 'This packing slip was already imported or is not open.']);
+        }
+
+        $data = $request->validate(['password' => ['required', 'string']]);
+
+        if (! $request->user() || ! $request->user()->verifyStaffPassword($data['password'])) {
+            return back()->withErrors(['password' => 'Invalid Staff Password.']);
+        }
+
+        $packing_slip = $packing_slip->fresh('lines') ?? $packing_slip;
+
+        if ($packing_slip->lines->isEmpty()) {
+            return back()->withErrors(['import' => 'Add at least one product line before importing.']);
+        }
+
+        try {
+            $result = $this->service->importPackingToCustomerInvoice($packing_slip);
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return redirect()
+            ->route('customer-invoices.edit', $result['invoice'])
+            ->with('status', 'Packing slip imported to invoice '.$result['invoice']->displayNumber().'.');
     }
 }
