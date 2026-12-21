@@ -386,9 +386,15 @@
         if (!needle) {
             return null;
         }
-        return Array.from(listEl.querySelectorAll('option')).find((opt) => {
-            return String(opt.value || '').trim().toLowerCase() === needle;
-        }) || null;
+        const options = Array.from(listEl.querySelectorAll('option'));
+        let match = options.find((opt) => String(opt.value || '').trim().toLowerCase() === needle);
+        if (!match) {
+            match = options.find((opt) => String(opt.getAttribute('data-id') || '').trim() === needle);
+        }
+        if (!match) {
+            match = options.find((opt) => String(opt.value || '').trim().toLowerCase().includes(needle));
+        }
+        return match || null;
     };
 
     const syncCustomerFromSearch = () => {
@@ -553,6 +559,7 @@
     if (customerSearch) {
         customerSearch.addEventListener('change', onCustomerPicked);
         customerSearch.addEventListener('blur', onCustomerPicked);
+        customerSearch.addEventListener('input', () => { syncCustomerFromSearch(); });
     }
     if (responsibleSearch) {
         responsibleSearch.addEventListener('change', syncResponsibleFromSearch);
