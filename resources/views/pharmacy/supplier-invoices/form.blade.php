@@ -2779,6 +2779,25 @@
         if (active && active !== el && active.classList && active.classList.contains('js-master-combobox-search')) {
             var leaving = active.closest('.invoice-master-combobox');
             if (leaving) {
+                // Close any open suggestion list immediately so it cannot linger
+                // after focus moves to another field (ArrowLeft/Tab navigation).
+                var leavingList = leaving._masterSuggestionsList || leaving.querySelector('.invoice-master-suggestions');
+                if (leavingList) {
+                    leavingList.hidden = true;
+                    leavingList.innerHTML = '';
+                    leavingList.classList.remove('is-fixed-placement');
+                    leavingList.style.top = '';
+                    leavingList.style.left = '';
+                    leavingList.style.width = '';
+                    leavingList.style.maxHeight = '';
+                    leavingList.style.right = '';
+                    leavingList.style.minWidth = '';
+                    if (leavingList.parentNode !== leaving) {
+                        leaving.appendChild(leavingList);
+                    }
+                }
+                leaving._masterFiltered = [];
+                leaving._masterActiveIndex = -1;
                 leaving._masterIgnoreBlur = true;
                 leaving._masterAdvanceGen = (leaving._masterAdvanceGen || 0) + 1;
                 var leaveGen = leaving._masterAdvanceGen;
@@ -3026,6 +3045,18 @@
                 return;
             }
             if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
+                // Line number cells and Rack move back on one Left press: number
+                // inputs reject selection APIs, and Rack is the end of the row.
+                var lineMasterTarget = masterFieldTarget(target);
+                var immediateBack = !!target.closest('.invoice-line-row') && (
+                    target.type === 'number'
+                    || (lineMasterTarget && lineMasterTarget.classList && lineMasterTarget.classList.contains('js-line-rack'))
+                );
+                if (immediateBack) {
+                    e.preventDefault();
+                    moveBackOneField(target);
+                    return;
+                }
                 // Left arrow selects the whole value on the first press so the
                 // next keystroke replaces it. A second press steps back.
                 var valueLength = String(target.value || '').length;
