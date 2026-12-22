@@ -481,6 +481,17 @@
         z-index: 1;
         background: #fff;
     }
+    /* Invoice grid: fixed viewport about 8 rows with its own scrollbars and sticky header. */
+    .invoice-form-page .table-scroll.ci-grid-scroll {
+        max-height: 400px !important;
+        overflow: auto !important;
+        overscroll-behavior: contain;
+    }
+    .invoice-form-page .ci-grid-scroll .invoice-lines-table thead th {
+        position: sticky !important;
+        top: 0 !important;
+        z-index: 60 !important;
+    }
     .invoice-form-page .invoice-lines-table {
         width: 100% !important;
         min-width: 1120px;
@@ -1304,7 +1315,7 @@
                 </div>
                 <div class="cci-lines-tools" hidden><strong>Invoice Lines</strong></div>
 
-                <div class="table-scroll">
+                <div class="table-scroll ci-grid-scroll">
                     <table class="pro-table invoice-lines-table" id="invoice-lines-table">
                         <thead>
                         <tr>
@@ -2811,6 +2822,37 @@
         // Focus immediately (no rAF) so the purple ring does not flash on the previous cell.
         el.focus({ preventScroll: true });
         showFieldCaret(el);
+        scrollCiLineIntoView(el);
+    }
+
+    function ciGridScroller() {
+        return form.querySelector('.table-scroll.ci-grid-scroll');
+    }
+    function scrollCiLineIntoView(el) {
+        if (!el) {
+            return;
+        }
+        var scroller = ciGridScroller();
+        if (!scroller) {
+            return;
+        }
+        var scRect = scroller.getBoundingClientRect();
+        var elRect = el.getBoundingClientRect();
+        var headerH = 0;
+        var header = scroller.querySelector('.invoice-lines-table thead');
+        if (header) {
+            headerH = header.getBoundingClientRect().height;
+        }
+        if (elRect.top < scRect.top + headerH) {
+            scroller.scrollTop -= (scRect.top + headerH - elRect.top) + 8;
+        } else if (elRect.bottom > scRect.bottom) {
+            scroller.scrollTop += (elRect.bottom - scRect.bottom) + 8;
+        }
+        if (elRect.left < scRect.left) {
+            scroller.scrollLeft -= (scRect.left - elRect.left) + 8;
+        } else if (elRect.right > scRect.right) {
+            scroller.scrollLeft += (elRect.right - scRect.right) + 8;
+        }
     }
 
     var lineFieldClasses = [
@@ -3949,6 +3991,17 @@
             var row = addLine();
             if (row) {
                 focusField(row.querySelector('.js-line-medicine'));
+            }
+        });
+    }
+
+    if (form) {
+        form.addEventListener('focusin', function (e) {
+            var target = e.target;
+            if (target && target.closest && target.closest('.invoice-line-row')) {
+                window.setTimeout(function () {
+                    scrollCiLineIntoView(target);
+                }, 0);
             }
         });
     }
