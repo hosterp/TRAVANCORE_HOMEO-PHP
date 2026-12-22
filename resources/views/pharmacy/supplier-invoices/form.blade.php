@@ -1500,7 +1500,7 @@
             </div>
             <div class="si-warning-actions">
                 <button type="button" class="si-btn si-btn-ghost" id="si-new-warning-cancel">Cancel</button>
-                <button type="button" class="si-btn si-btn-danger" id="si-new-warning-discard">Don't save</button>
+                <button type="button" class="si-btn si-btn-danger" id="si-new-warning-discard" hidden>Don't save</button>
                 <button type="button" class="si-btn si-btn-primary" id="si-new-warning-save">Save &amp; New</button>
             </div>
         </div>
@@ -4401,7 +4401,8 @@
     var discardButton = document.getElementById('si-new-warning-discard');
     var cancelButton = document.getElementById('si-new-warning-cancel');
     var navAfterSaveInput = document.getElementById('si-nav-after-save');
-    var newUrl = newLink.getAttribute('href') || '/supplier-invoices/create';
+    // route() renders an absolute URL; safeInternalRedirect() needs a root-relative path.
+    var newUrl = (newLink && newLink.pathname) ? newLink.pathname : '/supplier-invoices/create';
     var isReadonlyPage = !!document.querySelector('.invoice-form-page.is-readonly');
 
     function allowUnload() {
