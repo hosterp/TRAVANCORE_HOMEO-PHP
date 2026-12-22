@@ -332,6 +332,17 @@
         position: relative;
         z-index: 1;
     }
+    /* Invoice grid: fixed viewport about 8 rows with its own scrollbars and sticky header. */
+    .invoice-form-page .table-scroll.ci-grid-scroll {
+        max-height: 400px !important;
+        overflow: auto !important;
+        overscroll-behavior: contain;
+    }
+    .invoice-form-page .ci-grid-scroll .invoice-lines-table thead th {
+        position: sticky !important;
+        top: 0 !important;
+        z-index: 60 !important;
+    }
     .invoice-form-page .invoice-lines-table {
         width: 100% !important;
         min-width: 1680px !important;
@@ -1817,7 +1828,7 @@
                 </div>
             </div>
 
-            <div class="table-scroll">
+            <div class="table-scroll ci-grid-scroll">
                 <table class="pro-table invoice-lines-table" id="invoice-lines-table">
                     <thead>
                     <tr>
@@ -3037,6 +3048,8 @@
     if (!form) {
         return;
     }
+
+    var ciScrollLastLineOnLoad = @json(str_contains(strtolower((string) session('status')), 'holding bill imported'));
 
     var invoiceJustSaved = @json(session()->has('status') && str_contains(strtolower((string) session('status')), 'saved'));
     var navAfterSaveKey = 'cci_nav_after_save';
@@ -4452,7 +4465,47 @@
         // Focus immediately (no rAF) so the purple ring does not flash on the previous cell.
         el.focus({ preventScroll: true });
         showFieldCaret(el);
+        scrollCiLineIntoView(el);
         rememberFormField(el);
+    }
+
+    function ciGridScroller() {
+        return form.querySelector('.table-scroll.ci-grid-scroll');
+    }
+
+    // Keep a line row / active field visible inside the grid scroll box,
+    // accounting for the sticky header so fields never hide behind it.
+    function scrollCiLineIntoView(el) {
+        var scroller = ciGridScroller();
+        if (!scroller || !el || !scroller.contains(el)) {
+            return;
+        }
+        var row = el.closest ? el.closest('.invoice-line-row') : null;
+        var verticalEl = row || el;
+        var header = scroller.querySelector('thead');
+        var headerHeight = header ? Math.ceil(header.getBoundingClientRect().height) : 0;
+        var viewport = scroller.getBoundingClientRect();
+        var topLimit = viewport.top + scroller.clientTop + headerHeight + 2;
+        var bottomLimit = viewport.top + scroller.clientTop + scroller.clientHeight - 2;
+        var leftLimit = viewport.left + scroller.clientLeft + 2;
+        var rightLimit = viewport.left + scroller.clientLeft + scroller.clientWidth - 2;
+
+        var vRect = verticalEl.getBoundingClientRect();
+        if (vRect.top < topLimit) {
+            scroller.scrollTop += vRect.top - topLimit;
+        } else if (vRect.bottom > bottomLimit) {
+            scroller.scrollTop += vRect.bottom - bottomLimit;
+        }
+
+        // Row elements span the full table width — only adjust X for a focused field.
+        if (row && el !== row) {
+            var hRect = el.getBoundingClientRect();
+            if (hRect.left < leftLimit) {
+                scroller.scrollLeft += hRect.left - leftLimit;
+            } else if (hRect.right > rightLimit) {
+                scroller.scrollLeft += hRect.right - rightLimit;
+            }
+        }
     }
 
     form.addEventListener('focusin', function (e) {
@@ -4461,6 +4514,7 @@
         if (e.target && e.target.dataset) {
             delete e.target.dataset.arrowSelectedAll;
         }
+        scrollCiLineIntoView(e.target);
     });
 
     // Typing replaces a Left-arrow select-all, so drop the marker after any edit.
@@ -7122,6 +7176,7 @@
         var row = tbody.lastElementChild;
         bindLineRow(row);
         syncLineRequiredFlags(row);
+        scrollCiLineIntoView(row);
         return row;
     }
 
@@ -8677,6 +8732,7 @@
             if (prodField) {
                 try { prodField.focus(); } catch (e) {}
             }
+            scrollCiLineIntoView(row);
         } else if (activeRow && lineLooksEmpty(activeRow)) {
             row = activeRow;
         } else {
@@ -8800,6 +8856,9 @@
 
         // Picking stock only fills in the line on screen. The invoice is persisted when
         // the user presses Save, so a stock pick never auto-saves or reloads the page.
+        if (lastRow) {
+            scrollCiLineIntoView(lastRow);
+        }
         addLineAndFocusProduct();
     }
 
@@ -10319,6 +10378,16 @@
             }
         });
     })();
+
+    // After a holding bill is imported into an invoice, show its last line.
+    if (ciScrollLastLineOnLoad) {
+        window.setTimeout(function () {
+            var rows = form.querySelectorAll('#invoice-lines-body .invoice-line-row');
+            if (rows.length) {
+                scrollCiLineIntoView(rows[rows.length - 1]);
+            }
+        }, 0);
+    }
 })();
 </script>
 @endpush
