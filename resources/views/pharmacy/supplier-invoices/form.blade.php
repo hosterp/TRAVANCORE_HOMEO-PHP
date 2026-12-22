@@ -1404,6 +1404,7 @@
                             </tr>
                         </table>
                         <div class="si-footer-actions">
+                            @if (! $isWizard)
                             <a
                                 class="si-btn si-btn-primary"
                                 id="si-open-search-link"
@@ -1414,6 +1415,7 @@
                                     'from' => $invoice->id,
                                 ])) }}"
                             >Open Search</a>
+                            @endif
                         </div>
                     </div>
                 </section>
