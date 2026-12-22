@@ -10,11 +10,11 @@ use App\Support\IndianGst;
 use App\Support\IndianStates;
 use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -144,11 +144,22 @@ class CustomerController extends Controller
     public function quickStore(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255', Rule::unique('pharmacy_customers', 'name')],
             'phone' => ['nullable', 'string', 'max:20'],
             'is_b2b' => ['sometimes', 'boolean'],
             'is_b2c' => ['sometimes', 'boolean'],
         ]);
+
+        $name = trim($data['name']);
+        $exists = PharmacyCustomer::query()
+            ->whereRaw('LOWER(name) = ?', [strtolower($name)])
+            ->exists();
+
+        if ($exists) {
+            throw ValidationException::withMessages([
+                'name' => 'The customer name has already been taken.',
+            ]);
+        }
 
         $customer = PharmacyCustomer::query()->create([
             'name' => trim($data['name']),
