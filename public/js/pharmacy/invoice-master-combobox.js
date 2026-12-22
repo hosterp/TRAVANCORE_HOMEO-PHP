@@ -1077,7 +1077,11 @@
                 } else if (item && item.value) {
                     // Product Search on: pick medicine then open the product search wizard.
                     var openProductSearchAfterPick = select.classList.contains('js-line-medicine')
-                        && typeof wrap._onMedicineArrowDown === 'function';
+                        && typeof wrap._onMedicineArrowDown === 'function'
+                        && (
+                            typeof wrap._isMedicineProductSearchEnabled !== 'function'
+                            || wrap._isMedicineProductSearchEnabled()
+                        );
                     applySelection(wrap, item, { advance: !openProductSearchAfterPick });
                     if (openProductSearchAfterPick) {
                         wrap._onMedicineArrowDown(e);

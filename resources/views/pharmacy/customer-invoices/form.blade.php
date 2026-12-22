@@ -5802,6 +5802,9 @@
         if (medicineSelect) {
             var medicineWrap = medicineSelect.closest('.invoice-master-combobox');
             if (medicineWrap) {
+                medicineWrap._isMedicineProductSearchEnabled = function () {
+                    return isProductSearchEnabled();
+                };
                 medicineWrap._onMedicineArrowDown = function (e) {
                     if (!isProductSearchEnabled()) {
                         return false;
