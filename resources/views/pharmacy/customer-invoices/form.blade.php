@@ -9692,6 +9692,63 @@
         });
     })();
 
+    // Holding Import wizard → save current form lines first (import_after_save), then import.
+    (function setupHoldingImportAfterSaveSubmit() {
+        var importForm = document.getElementById('holding-import-password-form');
+        var invoiceForm = document.getElementById('invoice-form');
+        if (!importForm || !invoiceForm) {
+            return;
+        }
+
+        function ensureHiddenOnInvoiceForm(name, value) {
+            var el = invoiceForm.querySelector('input[name="' + name + '"]');
+            if (!el) {
+                el = document.createElement('input');
+                el.type = 'hidden';
+                el.name = name;
+                invoiceForm.appendChild(el);
+            }
+            el.value = value == null ? '' : String(value);
+            return el;
+        }
+
+        importForm.addEventListener('submit', function (e) {
+            // Already-imported / read-only holding bills: POST password only to the import route.
+            if (invoiceForm.getAttribute('data-paid-readonly') === '1') {
+                return;
+            }
+
+            e.preventDefault();
+            e.stopPropagation();
+
+            var passwordInput = document.getElementById('holding-import-password-wizard-password');
+            var password = passwordInput ? String(passwordInput.value || '').trim() : '';
+            if (!password) {
+                if (passwordInput) {
+                    passwordInput.focus();
+                    if (typeof passwordInput.reportValidity === 'function') {
+                        passwordInput.setCustomValidity('Staff password is required.');
+                        passwordInput.reportValidity();
+                        passwordInput.setCustomValidity('');
+                    }
+                }
+                return;
+            }
+
+            ensureHiddenOnInvoiceForm('import_after_save', '1');
+            ensureHiddenOnInvoiceForm('password', password);
+            ensureHiddenOnInvoiceForm('staff_password', password);
+            if (typeof window.pharmacyAllowUnload === 'function') {
+                window.pharmacyAllowUnload();
+            }
+            if (typeof invoiceForm.requestSubmit === 'function') {
+                invoiceForm.requestSubmit();
+            } else {
+                invoiceForm.submit();
+            }
+        });
+    })();
+
     // Hold wizard → save invoice with hold_after_save (same pattern as Pay / pay_after_save).
     (function setupHoldAfterSaveSubmit() {
         var holdForm = document.getElementById('hold-password-form');

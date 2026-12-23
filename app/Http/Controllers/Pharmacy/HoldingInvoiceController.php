@@ -145,6 +145,12 @@ class HoldingInvoiceController extends CustomerInvoiceController
     {
         $state = strtolower((string) $customerInvoice->state);
 
+        // Import to Invoice: posted/open/holding bills have no editable lines, so run
+        // the import straight away using the already-saved holding lines.
+        if ($request->boolean('import_after_save') && in_array($state, ['moved_to_holding', 'open', 'holding', 'posted'], true)) {
+            return $this->importToInvoice($request, $customerInvoice);
+        }
+
         // Locked holding bills stay line-readonly, but expense must still save for print.
         if (in_array($state, ['moved_to_holding', 'open', 'holding', 'posted'], true)) {
             return $this->updateHoldingExpenseForPrint($request, $customerInvoice);
@@ -175,6 +181,11 @@ class HoldingInvoiceController extends CustomerInvoiceController
         );
         $this->service->resyncStockAllocations($customerInvoice->fresh('lines'), $previousAllocations);
         $this->markSaved($customerInvoice);
+
+        // Import to Invoice wizard: persist current form lines first, then copy onto a customer invoice.
+        if ($request->boolean('import_after_save')) {
+            return $this->importToInvoice($request, $customerInvoice->fresh('lines') ?? $customerInvoice);
+        }
 
         // F12 Save & Print: the wizard submits the invoice form with the staff password.
         if ($request->boolean('confirm_holding_after_save')) {
