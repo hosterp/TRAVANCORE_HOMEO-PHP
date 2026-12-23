@@ -424,6 +424,7 @@ class CustomerInvoiceController extends Controller
         $wasCreditNote = (bool) $customerInvoice->is_credit_note;
         $wasDebitNote = (bool) $customerInvoice->is_debit_note;
         $wasQuotation = (bool) $customerInvoice->is_quotation_invoice;
+        $wasB2b = (bool) $customerInvoice->is_b2b_invoice;
 
         try {
             $this->service->cancel(
@@ -441,6 +442,7 @@ class CustomerInvoiceController extends Controller
             $wasCreditNote => 'credit-notes.index',
             $wasDebitNote => 'debit-notes.index',
             $wasQuotation => 'quotations.index',
+            $wasB2b => 'b2b-invoices.index',
             default => 'customer-invoices.index',
         };
 
