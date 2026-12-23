@@ -79,44 +79,7 @@
     <tr>
         <td class="invoice-header-label">Invoice Number</td>
         <td class="invoice-header-value">
-            @php
-                $selectedSourceLabel = '';
-                foreach ($debitNoteSourceInvoices as $si) {
-                    if ((string) $selectedSourceSupplierInvoiceId === (string) $si->id) {
-                        $selectedSourceLabel = $si->displayNumber()
-                            .' · '.(optional($si->invoice_date)->format('d/m/Y') ?: '—')
-                            .' · ₹'.number_format((float) $si->total, 2);
-                        break;
-                    }
-                }
-                if ($selectedSourceLabel === '' && old('previous_invoice', $invoice->previous_invoice)) {
-                    $selectedSourceLabel = (string) old('previous_invoice', $invoice->previous_invoice);
-                }
-            @endphp
-            <div class="cci-invoice-lookup" data-debit-source="1">
-                <input type="hidden" name="source_supplier_invoice_id" id="source-supplier-invoice" value="{{ $selectedSourceSupplierInvoiceId ?: '' }}">
-                <input
-                    type="text"
-                    id="source-supplier-invoice-search"
-                    class="cci-lookup-search"
-                    list="debit-previous-invoice-options"
-                    value="{{ $selectedSourceLabel }}"
-                    placeholder="Type supplier invoice number…"
-                    autocomplete="off"
-                    title="Supplier invoice number"
-                >
-                <datalist id="debit-previous-invoice-options">
-                    @foreach ($debitNoteSourceInvoices as $si)
-                        @php
-                            $siLabel = $si->displayNumber()
-                                .' · '.(optional($si->invoice_date)->format('d/m/Y') ?: '—')
-                                .' · ₹'.number_format((float) $si->total, 2);
-                        @endphp
-                        <option value="{{ $siLabel }}" data-id="{{ $si->id }}" data-number="{{ $si->displayNumber() }}"></option>
-                    @endforeach
-                </datalist>
-            </div>
-            <input type="hidden" name="previous_invoice" id="debit-previous-invoice" value="{{ old('previous_invoice', $invoice->previous_invoice) }}">
+            <input type="text" name="previous_invoice" id="debit-previous-invoice" value="{{ old('previous_invoice', $invoice->previous_invoice) }}" autocomplete="off" placeholder="Invoice number">
         </td>
         <td class="invoice-header-label">Invoice Amt</td>
         <td class="invoice-header-value">
@@ -126,7 +89,6 @@
                 name="invoice_amount"
                 id="debit-invoice-amount"
                 value="{{ number_format((float) old('invoice_amount', $invoice->invoice_amount ?? $invoice->total ?? 0), 2, '.', '') }}"
-                readonly
             >
         </td>
         <td class="invoice-header-label">Delivery Date</td>

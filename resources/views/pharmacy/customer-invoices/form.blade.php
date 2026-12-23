@@ -4291,6 +4291,13 @@
         if (!row) {
             return null;
         }
+        // Enter on Batch jumps straight to Pack (skip MFG/EXP), as originally.
+        if (fromEl.matches('.js-line-batch') || fromEl.classList.contains('js-line-batch')) {
+            var packField = row.querySelector('.js-line-packing');
+            if (packField && !packField.disabled && !packField.readOnly) {
+                return packField;
+            }
+        }
         var order = lineFieldOrder();
         var idx = -1;
         for (var i = 0; i < order.length; i++) {
