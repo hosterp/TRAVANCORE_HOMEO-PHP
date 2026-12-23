@@ -357,7 +357,7 @@ class CustomerInvoiceController extends Controller
             : route('customer-invoices.edit', $customerInvoice);
 
         return redirect($returnUrl)
-            ->with('status', 'Invoice verified and posted.');
+            ->with('status', 'Invoice verified.');
     }
 
     public function hold(Request $request, CustomerInvoice $customerInvoice): RedirectResponse

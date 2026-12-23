@@ -55,7 +55,7 @@ class CustomerInvoiceVerifyTest extends TestCase
         $response->assertSessionHas('status');
 
         $fresh = $invoice->fresh();
-        $this->assertSame('posted', $fresh->state);
+        $this->assertSame('draft', $fresh->state);
         $this->assertNotNull($fresh->staff_verified_at);
         $this->assertSame($user->id, (int) $fresh->verified_by);
 
@@ -156,7 +156,7 @@ class CustomerInvoiceVerifyTest extends TestCase
         $response->assertSessionHas('status');
 
         $fresh = $invoice->fresh();
-        $this->assertSame('posted', $fresh->state);
+        $this->assertSame('draft', $fresh->state);
         $this->assertSame($verifier->id, (int) $fresh->verified_by);
 
         $edit = $this->get(route('customer-invoices.edit', $invoice));

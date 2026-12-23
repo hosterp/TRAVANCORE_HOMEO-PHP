@@ -847,17 +847,15 @@ class CustomerInvoiceService
     {
         $this->assertStaffPassword($user, $password);
 
+        // Verify only stamps verification; it never posts, pays, or changes state.
         $verified = $this->verifyPaidInvoice($invoice, $user);
-        if ($verified) {
-            return $verified;
+        if (! $verified) {
+            throw ValidationException::withMessages([
+                'verify' => 'This bill cannot be verified.',
+            ]);
         }
 
-        $posted = $this->post($invoice->fresh('lines'), $user, $timing);
-        $posted->verified_by = $user->id;
-        $posted->staff_verified_at = $posted->staff_verified_at ?? now();
-        $posted->save();
-
-        return $posted->fresh(['lines', 'customer']) ?? $posted;
+        return $verified;
     }
 
     /**
@@ -879,17 +877,15 @@ class CustomerInvoiceService
         // Password alone identifies the verifier; staff_name is ignored for identity.
         $staff = $this->resolveStaffByPassword($password);
 
+        // Verify only stamps verification; it never posts, pays, or changes state.
         $verified = $this->verifyPaidInvoice($invoice, $staff);
-        if ($verified) {
-            return $verified;
+        if (! $verified) {
+            throw ValidationException::withMessages([
+                'verify' => 'This bill cannot be verified.',
+            ]);
         }
 
-        $posted = $this->post($invoice->fresh('lines'), $staff, $timing);
-        $posted->verified_by = $staff->id;
-        $posted->staff_verified_at = $posted->staff_verified_at ?? now();
-        $posted->save();
-
-        return $posted->fresh(['lines', 'customer']) ?? $posted;
+        return $verified;
     }
 
     /**
@@ -900,10 +896,6 @@ class CustomerInvoiceService
         $fresh = $invoice->fresh(['lines', 'customer']) ?? $invoice;
         $state = strtolower((string) $fresh->state);
 
-        // Draft/holding bills are not yet posted: fall through to post().
-        if (in_array($state, ['draft', 'holding'], true)) {
-            return null;
-        }
         // Frozen source rows and cancelled/moved bills must not be verified here.
         if ($state === 'cancelled' || $state === 'moved' || $state === 'moved_to_holding') {
             return null;
@@ -912,7 +904,7 @@ class CustomerInvoiceService
             return null;
         }
 
-        // Already posted/paid: stamp verification only, keep state/payment/balance/total.
+        // Verify only stamps verification; it never posts, pays, or changes state/balance/total.
         $fresh->verified_by = $staff->id;
         $fresh->staff_verified_at = $fresh->staff_verified_at ?? now();
         $fresh->save();
