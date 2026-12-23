@@ -604,10 +604,15 @@ body.pharmacy-app {
     z-index: 1;
 }
 
-.invoice-customer-suggestion:hover,
-.invoice-customer-suggestion.is-active {
+.invoice-customer-suggestion:hover {
     background: #eff6ff;
     color: #1d4ed8;
+}
+
+.invoice-customer-suggestion.is-active,
+.invoice-customer-suggestion.is-create.is-active {
+    background: #2563eb;
+    color: #fff;
 }
 
 .invoice-customer-suggestion.is-create {
@@ -616,8 +621,7 @@ body.pharmacy-app {
     font-weight: 600;
 }
 
-.invoice-customer-suggestion.is-create:hover,
-.invoice-customer-suggestion.is-create.is-active {
+.invoice-customer-suggestion.is-create:hover {
     background: #ecfdf5;
     color: #166534;
 }

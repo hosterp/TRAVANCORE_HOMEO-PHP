@@ -344,8 +344,8 @@
     var placeEl = document.getElementById('place');
     if (!nameEl || !placeEl) return;
     var sync = function () {
-        var nm = (nameEl.value || '').trim();
-        var pl = (placeEl.value || '').trim();
+        var nm = String(nameEl.value || '');
+        var pl = String(placeEl.value || '').trim();
         if (pl === '') return;
         if (nm.toLowerCase().indexOf(pl.toLowerCase()) !== -1) return;
         nameEl.value = nm + ', ' + pl;

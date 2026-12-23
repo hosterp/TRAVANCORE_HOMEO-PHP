@@ -3911,9 +3911,9 @@
     }
 
     function customerNameMatchesQuery(name, query) {
-        name = String(name || '').trim().toLowerCase();
-        query = String(query || '').trim().toLowerCase();
-        if (!query) {
+        name = String(name || '').toLowerCase();
+        query = String(query || '').toLowerCase();
+        if (query === '') {
             return false;
         }
         if (name.indexOf(query) === 0) {
@@ -6090,13 +6090,49 @@
     var customerSuggestions = document.getElementById('invoice-customer-suggestions');
     var customerHint = document.getElementById('invoice-customer-hint');
     var customerResolveBusy = false;
+    var customerResolvePromise = null;
     var customerIgnoreBlur = false;
     var customerPointerFocus = false;
     var customerActiveIndex = -1;
     var customerFiltered = [];
 
     function customerOptionName(opt) {
-        return opt ? String(opt.textContent || '').trim() : '';
+        return opt ? String(opt.textContent || '') : '';
+    }
+
+    function customerDisplayText(value) {
+        // Display only: saved names keep their exact trailing spaces.
+        return String(value || '').trim();
+    }
+
+    function customerOptionMeta(opt) {
+        return opt && typeof opt.getAttribute === 'function'
+            ? String(opt.getAttribute('data-phone') || '').trim()
+            : '';
+    }
+
+    function customerNameEquals(a, b) {
+        return String(a || '').toLowerCase() === String(b || '').toLowerCase();
+    }
+
+    function findExactCustomerOption(rawValue) {
+        var value = String(rawValue || '');
+        if (!/\S/.test(value)) {
+            return null;
+        }
+        var lower = value.toLowerCase();
+        var exact = null;
+        listCustomerOptions().some(function (opt) {
+            if (!opt || opt.__create || !opt.value) {
+                return false;
+            }
+            if (customerOptionName(opt).toLowerCase() === lower) {
+                exact = opt;
+                return true;
+            }
+            return false;
+        });
+        return exact;
     }
 
     function setCustomerHint(message, isError) {
@@ -6534,8 +6570,8 @@
     }
 
     function createCustomerRecord(name) {
-        name = String(name || '').trim();
-        if (!name) {
+        name = String(name || '');
+        if (!/\S/.test(name)) {
             return Promise.reject(new Error('Name is required.'));
         }
         var payload = { name: name, phone: '' };
@@ -6584,27 +6620,30 @@
     }
 
     function filterCustomerOptions(query) {
-        query = String(query || '').trim();
+        query = String(query || '');
         // Empty query: browse customer names (CI / B2B / CN / Quotation list-out).
-        if (!query) {
+        if (query === '') {
             return listCustomerOptions().slice(0, 50);
         }
+        var q = query.toLowerCase();
+        var exact = [];
         var starts = [];
         var wordStarts = [];
         listCustomerOptions().forEach(function (opt) {
             var name = customerOptionName(opt);
-            var lower = name.toLowerCase();
-            var q = query.toLowerCase();
             if (!name) {
                 return;
             }
-            if (lower.indexOf(q) === 0) {
+            var lower = name.toLowerCase();
+            if (lower === q) {
+                exact.push(opt);
+            } else if (lower.indexOf(q) === 0) {
                 starts.push(opt);
             } else if (customerNameMatchesQuery(name, query)) {
                 wordStarts.push(opt);
             }
         });
-        return starts.concat(wordStarts).slice(0, 50);
+        return exact.concat(starts, wordStarts).slice(0, 50);
     }
 
     function clearCustomerSuggestionPlacement() {
@@ -6682,20 +6721,22 @@
         if (!customerSuggestions || !customerSearchField) {
             return;
         }
-        var typed = String(query || '').trim();
-        customerFiltered = filterCustomerOptions(typed);
+        var rawTyped = String(query || '');
+        var hasTyped = /\S/.test(rawTyped);
+        // Match against the exact typed text; trailing spaces are significant.
+        customerFiltered = filterCustomerOptions(rawTyped);
         customerSuggestions.innerHTML = '';
         if (!customerFiltered.length) {
             var empty = document.createElement('li');
             empty.setAttribute('role', 'option');
-            if (typed && allowCustomerCreate) {
+            if (hasTyped && allowCustomerCreate) {
                 empty.className = 'invoice-customer-suggestion is-create';
-                empty.textContent = 'Create "' + typed + '"';
+                empty.textContent = 'New customer "' + rawTyped + '"';
                 empty.dataset.create = '1';
-                customerFiltered = [{ __create: true, name: typed }];
+                customerFiltered = [{ __create: true, name: rawTyped }];
             } else {
                 empty.className = 'invoice-customer-suggestion';
-                empty.textContent = typed ? 'No customer found' : 'No customers in list';
+                empty.textContent = rawTyped !== '' ? 'No customer found' : 'No customers in list';
                 empty.dataset.create = '0';
                 customerFiltered = [];
             }
@@ -6706,23 +6747,36 @@
                 li.className = 'invoice-customer-suggestion';
                 li.setAttribute('role', 'option');
                 li.dataset.index = String(index);
-                li.textContent = customerOptionName(opt);
+                var displayName = customerDisplayText(customerOptionName(opt));
+                var meta = customerOptionMeta(opt);
+                li.textContent = meta ? (displayName + ' — ' + meta) : displayName;
                 customerSuggestions.appendChild(li);
             });
-            var hasExact = typed && customerFiltered.some(function (opt) {
-                return customerOptionName(opt).toLowerCase() === typed.toLowerCase();
-            });
-            if (typed && allowCustomerCreate && !hasExact) {
+            var exactOpt = hasTyped ? findExactCustomerOption(rawTyped) : null;
+            if (hasTyped && allowCustomerCreate && !exactOpt) {
                 var createLi = document.createElement('li');
                 createLi.className = 'invoice-customer-suggestion is-create';
                 createLi.setAttribute('role', 'option');
-                createLi.textContent = 'Create "' + typed + '"';
+                createLi.textContent = 'New customer "' + rawTyped + '"';
                 createLi.dataset.create = '1';
                 customerSuggestions.appendChild(createLi);
-                customerFiltered.push({ __create: true, name: typed });
+                customerFiltered.push({ __create: true, name: rawTyped });
             }
         }
-        customerActiveIndex = customerFiltered.length ? 0 : -1;
+        // Prefer the first result by default so typing + Enter picks it.
+        // For a trailing-space query, only an exact match (or the create row)
+        // may be pre-selected; longer names still need an explicit arrow pick.
+        customerActiveIndex = -1;
+        if (customerFiltered.length) {
+            var firstItem = customerFiltered[0];
+            var firstIsCreate = !!(firstItem && firstItem.__create);
+            var firstIsExact = !firstIsCreate
+                && customerNameEquals(customerOptionName(firstItem), rawTyped);
+            var trailingSpaceQuery = /\s$/.test(rawTyped);
+            if (firstIsCreate || firstIsExact || !trailingSpaceQuery) {
+                customerActiveIndex = 0;
+            }
+        }
         updateCustomerActiveSuggestion();
         customerSuggestions.hidden = false;
         customerSearchField.setAttribute('aria-expanded', 'true');
@@ -6783,18 +6837,22 @@
 
     function resolveCustomerInput(options) {
         options = options || {};
-        if (!customerSearchField || !customerField || customerResolveBusy || isDebitNoteForm) {
+        if (!customerSearchField || !customerField || isDebitNoteForm) {
             return Promise.resolve();
+        }
+        if (customerResolveBusy) {
+            return customerResolvePromise || Promise.resolve();
         }
         customerResolveBusy = true;
 
         var finish = function () {
             customerResolveBusy = false;
+            customerResolvePromise = null;
             return Promise.resolve();
         };
 
-        var typed = String(customerSearchField.value || '').trim();
-        if (!typed) {
+        var rawTypedValue = String(customerSearchField.value || '');
+        if (rawTypedValue === '') {
             // Keep an already-selected customer when focus left for lines / Search Stock.
             // Only clear when the search box was emptied with no selected id.
             var existingSelected = customerField.value ? findCustomerRec(customerField.value) : null;
@@ -6809,9 +6867,15 @@
             setCustomerHint('');
             return finish();
         }
+        if (!/\S/.test(rawTypedValue)) {
+            // All-space names are invalid; never trim them into another customer.
+            hideCustomerSuggestions();
+            setCustomerHint('Name is required.', true);
+            return finish();
+        }
 
         var current = selectedCustomerOption();
-        if (current && customerOptionName(current).toLowerCase() === typed.toLowerCase()) {
+        if (current && customerNameEquals(customerOptionName(current), rawTypedValue)) {
             hideCustomerSuggestions();
             setCustomerHint('');
             return finish();
@@ -6820,7 +6884,7 @@
         if (options.fromSuggestionIndex != null && customerFiltered[options.fromSuggestionIndex]) {
             var picked = customerFiltered[options.fromSuggestionIndex];
             if (picked && picked.__create) {
-                typed = picked.name || typed;
+                rawTypedValue = picked.name || rawTypedValue;
                 options.forceCreate = true;
             } else if (picked && picked.value) {
                 selectCustomerOption(picked);
@@ -6828,47 +6892,19 @@
             }
         }
 
-        var lowered = typed.toLowerCase();
-        var exact = null;
-        var prefixMatches = [];
-        listCustomerOptions().forEach(function (opt) {
-            var name = customerOptionName(opt);
-            var nameLower = name.toLowerCase();
-            if (nameLower === lowered) {
-                exact = opt;
-            } else if (customerNameMatchesQuery(name, typed)) {
-                prefixMatches.push(opt);
-            }
-        });
-
         if (!options.forceCreate) {
+            // Only an exact match (with the exact trailing-space count) reuses a customer.
+            var exact = findExactCustomerOption(rawTypedValue);
             if (exact) {
                 selectCustomerOption(exact);
                 return finish();
             }
-            // Blur while filtering: keep browsing — do not create "a" etc.
-            if (options.allowCreate === false) {
-                if (prefixMatches.length === 1) {
-                    selectCustomerOption(prefixMatches[0]);
-                } else if (current) {
-                    customerSearchField.value = customerOptionName(current);
-                }
-                hideCustomerSuggestions();
-                setCustomerHint('');
-                return finish();
-            }
-            if (options.preferMatch !== false && prefixMatches.length === 1) {
-                selectCustomerOption(prefixMatches[0]);
-                return finish();
-            }
-            // Enter with no unique match but some hits — keep list, don't create yet.
-            if (prefixMatches.length > 0) {
-                renderCustomerSuggestions(typed);
-                setCustomerHint(allowCustomerCreate
-                    ? 'Pick a customer from the list, or choose Create.'
-                    : 'Pick a customer from the list.');
-                return finish();
-            }
+        }
+
+        if (options.allowCreate === false) {
+            hideCustomerSuggestions();
+            setCustomerHint('');
+            return finish();
         }
 
         if (!allowCustomerCreate) {
@@ -6878,12 +6914,12 @@
         }
 
         setCustomerHint('Creating customer…');
-        return createCustomerRecord(typed)
+        customerResolvePromise = createCustomerRecord(rawTypedValue)
             .then(function (rec) {
                 notifyMastersChanged();
                 applyCustomerRecord(rec);
                 hideCustomerSuggestions();
-                setCustomerHint('Created "' + (rec.name || typed) + '"');
+                setCustomerHint('Created "' + customerDisplayText(rec.name || rawTypedValue) + '"');
                 window.setTimeout(function () { setCustomerHint(''); }, 1800);
             })
             .catch(function (err) {
@@ -6891,7 +6927,9 @@
             })
             .finally(function () {
                 customerResolveBusy = false;
+                customerResolvePromise = null;
             });
+        return customerResolvePromise;
     }
 
     // Enter on Customer hands the operator to Phone No for the rest of the header.
@@ -6912,15 +6950,19 @@
     if (customerSearchField && customerField && !isDebitNoteForm) {
         customerSearchField.addEventListener('input', function () {
             setCustomerHint('');
-            var typed = String(customerSearchField.value || '').trim();
-            if (! typed) {
+            var rawInput = String(customerSearchField.value || '');
+            if (rawInput === '') {
                 // Backspacing the name away drops the old customer and its dropdown, so a
                 // later Enter cannot re-apply the customer the operator just cleared.
                 applyCustomerRecord(null);
                 hideCustomerSuggestions();
                 return;
             }
-            renderCustomerSuggestions(customerSearchField.value);
+            renderCustomerSuggestions(rawInput);
+            if (!/\S/.test(rawInput)) {
+                // All-space names are invalid; keep the typed spaces without creating.
+                setCustomerHint('Name is required.', true);
+            }
         });
 
         // Mouse re-clicks: keep caret in Customer; don't let blur-resolve fight the click.
@@ -6975,13 +7017,18 @@
         customerSearchField.addEventListener('keydown', function (e) {
             if (e.key === 'ArrowDown') {
                 e.preventDefault();
-                if (customerSuggestions && customerSuggestions.hidden) {
-                    renderCustomerSuggestions(String(customerSearchField.value || '').trim()
-                        ? customerSearchField.value
-                        : '');
+                var arrowDownWasHidden = !customerSuggestions || customerSuggestions.hidden;
+                if (arrowDownWasHidden) {
+                    renderCustomerSuggestions(customerSearchField.value);
                 }
                 if (customerFiltered.length) {
-                    customerActiveIndex = (customerActiveIndex + 1) % customerFiltered.length;
+                    if (arrowDownWasHidden && customerActiveIndex >= 0) {
+                        // Keep the auto-highlighted first result when opening by keyboard.
+                    } else {
+                        customerActiveIndex = customerActiveIndex < 0
+                            ? 0
+                            : (customerActiveIndex + 1) % customerFiltered.length;
+                    }
                     updateCustomerActiveSuggestion();
                 }
                 return;
@@ -7002,32 +7049,19 @@
             }
             if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
                 e.preventDefault();
-                // Only a visible list can supply an item: a closed/stale list must never
-                // overwrite what the operator just typed.
+                // The highlighted result (first preference by default, or the
+                // arrowed row) is committed by Enter/Tab.
                 var listOpen = customerSuggestions && !customerSuggestions.hidden;
                 var idx = listOpen ? customerActiveIndex : -1;
                 var item = idx >= 0 ? customerFiltered[idx] : null;
-                var typedName = String(customerSearchField.value || '').trim().toLowerCase();
-                var exactItem = null;
-                if (typedName) {
-                    customerFiltered.concat(listCustomerOptions()).some(function (opt) {
-                        if (!opt || opt.__create || !opt.value) {
-                            return false;
-                        }
-                        if (customerOptionName(opt).toLowerCase() === typedName) {
-                            exactItem = opt;
-                            return true;
-                        }
-                        return false;
-                    });
-                }
-                if (exactItem) {
-                    // The typed name wins over whatever row happened to be highlighted.
-                    selectCustomerOption(exactItem);
-                } else if (item && item.__create) {
+                var rawValue = String(customerSearchField.value || '');
+                var exactItem = findExactCustomerOption(rawValue);
+                if (item && item.__create) {
                     resolveCustomerInput({ forceCreate: true, fromSuggestionIndex: idx });
                 } else if (item && item.value) {
                     selectCustomerOption(item);
+                } else if (exactItem) {
+                    selectCustomerOption(exactItem);
                 } else {
                     resolveCustomerInput({ preferMatch: true });
                 }
@@ -7057,14 +7091,19 @@
                     && form.contains(active)
                 ) {
                     var kept = findCustomerRec(customerField.value);
-                    if (kept && !String(customerSearchField.value || '').trim()) {
+                    var searchText = String(customerSearchField.value || '');
+                    if (kept && searchText === '') {
                         customerSearchField.value = kept.name || '';
+                        hideCustomerSuggestions();
+                        return;
                     }
-                    hideCustomerSuggestions();
-                    return;
+                    if (kept && String(kept.name || '') === searchText) {
+                        hideCustomerSuggestions();
+                        return;
+                    }
                 }
-                // Typing filters the list; blur only selects an exact/unique match — never auto-creates.
-                resolveCustomerInput({ preferMatch: true, allowCreate: false });
+                // Typing without picking: exact match (trailing-space sensitive) or create exact text.
+                resolveCustomerInput({ preferMatch: true });
             }, 150);
         });
 
@@ -7135,6 +7174,42 @@
     });
 
     form.addEventListener('submit', function (e) {
+        if (!isDebitNoteForm && customerSearchField && customerField) {
+            var rawCustomerText = String(customerSearchField.value || '');
+            var selectedCustomer = selectedCustomerOption();
+            var customerUnchanged = (rawCustomerText === '' && !customerField.value)
+                || (selectedCustomer && customerNameEquals(customerOptionName(selectedCustomer), rawCustomerText));
+            if (!customerUnchanged) {
+                e.preventDefault();
+                e.stopPropagation();
+                var submitter = e.submitter || null;
+                if (form.dataset.customerSubmitPending === '1') {
+                    return;
+                }
+                form.dataset.customerSubmitPending = '1';
+                // Commit typed customer text first so Save creates/uses the exact name.
+                resolveCustomerInput({ preferMatch: true }).then(function () {
+                    form.dataset.customerSubmitPending = '';
+                    var settledSearch = String(customerSearchField.value || '');
+                    var settledSelected = selectedCustomerOption();
+                    var settled = (settledSearch === '' && !customerField.value)
+                        || (settledSelected && customerNameEquals(customerOptionName(settledSelected), settledSearch));
+                    if (!settled) {
+                        return;
+                    }
+                    if (typeof form.requestSubmit === 'function') {
+                        if (submitter && form.contains(submitter)) {
+                            form.requestSubmit(submitter);
+                        } else {
+                            form.requestSubmit();
+                        }
+                    } else {
+                        form.submit();
+                    }
+                });
+                return;
+            }
+        }
         if (!validateRequiredLineFields() || !validateResponsibleForCredit()) {
             e.preventDefault();
             e.stopPropagation();
@@ -8896,7 +8971,7 @@
             customerIgnoreBlur = true;
             if (customerField && customerField.value && customerSearchField) {
                 var keptCustomer = findCustomerRec(customerField.value);
-                if (keptCustomer && !String(customerSearchField.value || '').trim()) {
+                if (keptCustomer && String(customerSearchField.value || '') === '') {
                     customerSearchField.value = keptCustomer.name || '';
                 }
             }

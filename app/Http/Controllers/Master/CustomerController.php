@@ -144,25 +144,22 @@ class CustomerController extends Controller
     public function quickStore(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('pharmacy_customers', 'name')],
+            'name' => ['required', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:20'],
             'is_b2b' => ['sometimes', 'boolean'],
             'is_b2c' => ['sometimes', 'boolean'],
         ]);
 
-        $name = trim($data['name']);
-        $exists = PharmacyCustomer::query()
-            ->whereRaw('LOWER(name) = ?', [strtolower($name)])
-            ->exists();
-
-        if ($exists) {
+        $name = (string) $data['name'];
+        $this->ensureValidCustomerName($name);
+        if ($this->customerNameExists($name)) {
             throw ValidationException::withMessages([
                 'name' => 'The customer name has already been taken.',
             ]);
         }
 
         $customer = PharmacyCustomer::query()->create([
-            'name' => trim($data['name']),
+            'name' => $name,
             'phone' => filled($data['phone'] ?? null) ? trim((string) $data['phone']) : null,
             'credit_limit_amount' => 0,
             'credit_limit' => 0,
@@ -187,8 +184,17 @@ class CustomerController extends Controller
             'phone' => ['nullable', 'string', 'max:20'],
         ]);
 
+        $name = (string) $data['name'];
+        $this->ensureValidCustomerName($name);
+        if (! $this->customerNameMatchesExisting($name, $customer->name)
+            && $this->customerNameExists($name, (int) $customer->getKey())) {
+            throw ValidationException::withMessages([
+                'name' => 'The customer name has already been taken.',
+            ]);
+        }
+
         $customer->forceFill([
-            'name' => trim($data['name']),
+            'name' => $name,
             'phone' => filled($data['phone'] ?? null) ? trim((string) $data['phone']) : null,
         ])->save();
         PharmacyMasterOptions::forgetAll();
@@ -361,12 +367,42 @@ class CustomerController extends Controller
 
         // Combine place into the name when provided (e.g. "name, manamel").
         $place = trim((string) ($data['place'] ?? ''));
-        $name = trim((string) ($data['name'] ?? ''));
-        if ($place !== '' && $name !== '' && stripos($name, $place) === false) {
-            $data['name'] = $name.', '.$place;
+        $name = (string) ($data['name'] ?? '');
+        $this->ensureValidCustomerName($name);
+        if ($place !== '' && stripos($name, $place) === false) {
+            $name .= ', '.$place;
         }
+        if (! $this->customerNameMatchesExisting($name, $existing?->name)
+            && $this->customerNameExists($name, $existing?->id === null ? null : (int) $existing->id)) {
+            throw ValidationException::withMessages([
+                'name' => 'The customer name has already been taken.',
+            ]);
+        }
+        $data['name'] = $name;
 
         return $data;
+    }
+
+    private function ensureValidCustomerName(string $name): void
+    {
+        if (trim($name) === '') {
+            throw ValidationException::withMessages([
+                'name' => 'The name field is required.',
+            ]);
+        }
+    }
+
+    private function customerNameMatchesExisting(string $name, ?string $existingName): bool
+    {
+        return $existingName !== null && mb_strtolower($name) === mb_strtolower($existingName);
+    }
+
+    private function customerNameExists(string $name, ?int $ignoreId = null): bool
+    {
+        return PharmacyCustomer::query()
+            ->when($ignoreId !== null, fn ($query) => $query->whereKeyNot($ignoreId))
+            ->whereRaw("LOWER(CONCAT(name, '|')) = LOWER(CONCAT(?, '|'))", [$name])
+            ->exists();
     }
 
     /**
