@@ -3,6 +3,7 @@
     $wizardId = $wizardId ?? 'verify-password-wizard';
     $formId = $formId ?? 'verify-password-form';
     $action = $action ?? '#';
+    $returnPrefix = $returnPrefix ?? '';
 @endphp
 <div class="pay-modal" id="{{ $wizardId }}" hidden aria-hidden="true">
     <div class="pay-modal-backdrop js-close-{{ $wizardId }}"></div>
@@ -14,6 +15,9 @@
         <form method="post" action="{{ $action }}" id="{{ $formId }}" class="pay-modal-body">
             @csrf
             <input type="hidden" name="staff_name" value="">
+            @if ($returnPrefix !== '')
+                <input type="hidden" name="return_prefix" value="{{ $returnPrefix }}">
+            @endif
             <div class="pay-modal-field">
                 <label for="{{ $wizardId }}-password">Staff Password</label>
                 <div class="password-field">

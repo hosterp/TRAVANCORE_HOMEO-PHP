@@ -2276,6 +2276,7 @@
             'wizardId' => 'verify-password-wizard',
             'formId' => 'verify-password-form',
             'action' => route('customer-invoices.verify', $invoice),
+            'returnPrefix' => $prefix,
         ])
     @endif
     @if ($canImportHoldingToInvoice)

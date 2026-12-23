@@ -93,11 +93,16 @@ class CustomerInvoiceVerifyTest extends TestCase
             ->assertOk()
             ->assertSee('id="btn-verify-invoice"', false);
 
+        $this->get(route('customer-invoices.edit', $invoice))
+            ->assertOk()
+            ->assertSee('name="return_prefix" value="customer-invoices"', false);
+
         $this->from(route('customer-invoices.edit', $invoice))
             ->post(route('customer-invoices.verify', $invoice), [
                 'password' => $staffPassword,
+                'return_prefix' => 'b2b-invoices',
             ])
-            ->assertRedirect(route('customer-invoices.edit', $invoice));
+            ->assertRedirect(route('b2b-invoices.edit', $invoice));
 
         $fresh = $invoice->fresh();
         $this->assertSame('posted', $fresh->state);

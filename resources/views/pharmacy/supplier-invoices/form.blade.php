@@ -1559,6 +1559,14 @@
                 style="flex:1 1 auto;width:100%;height:100%;border:0;background:#fff;"
             ></iframe>
         </div>
+        <iframe
+            id="si-hidden-print-frame"
+            title="Invoice print"
+            aria-hidden="true"
+            tabindex="-1"
+            src="about:blank"
+            style="position:fixed;left:-10000px;top:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none;"
+        ></iframe>
         <script>
         (function () {
             var overlay = document.getElementById('pay-print-overlay');
@@ -1566,7 +1574,20 @@
             var printPending = false;
             var printTimer = null;
             var frameAfterPrintBound = false;
+            var directPrintFrame = document.getElementById('si-hidden-print-frame');
+            var directPrintActive = false;
+            var directPrintBusy = false;
+            var directPrintLoaded = false;
+            var directPrintWatch = null;
+            var directPrintBlurred = false;
+            var directPrintBlurHandler = null;
             var focusProductOnClose = @json((bool) session('print_after_pay_id'));
+
+            window.addEventListener('afterprint', function () {
+                if (directPrintActive) {
+                    finishDirectSupplierPrint();
+                }
+            });
 
             function withHtmlPrintParam(path) {
                 if (!path || path === 'about:blank') {
@@ -1693,8 +1714,188 @@
                 return true;
             }
 
+            function persistSupplierInvoiceFormForPrint() {
+                var invoiceForm = document.getElementById('invoice-form');
+                if (!invoiceForm) {
+                    return Promise.resolve(false);
+                }
+                if (invoiceForm.getAttribute('data-readonly') === '1') {
+                    // Paid supplier bill: nothing to save, print the saved invoice.
+                    return Promise.resolve(true);
+                }
+                var fd = new FormData(invoiceForm);
+                fd.delete('open_print');
+                fd.delete('open_pay');
+                fd.delete('nav_after_save');
+                return fetch(invoiceForm.getAttribute('action'), {
+                    method: 'POST',
+                    body: fd,
+                    credentials: 'same-origin',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'text/html'
+                    }
+                }).then(function (response) {
+                    if (!response || !response.ok) {
+                        return false;
+                    }
+                    var responsePath = '';
+                    try {
+                        responsePath = new URL(response.url, window.location.origin).pathname.replace(/\/+$/, '');
+                    } catch (err) {}
+                    var currentPath = String(window.location.pathname || '').replace(/\/+$/, '');
+                    if (responsePath && currentPath && responsePath !== currentPath) {
+                        return false;
+                    }
+                    return response.text().then(function (html) {
+                        try {
+                            var doc = new DOMParser().parseFromString(html, 'text/html');
+                            var flash = doc.querySelector('.invoice-form-page > .flash');
+                            return !(flash && flash.classList.contains('flash-error'));
+                        } catch (err) {
+                            return false;
+                        }
+                    });
+                }).catch(function () {
+                    return false;
+                });
+            }
+
+            function currentSupplierInvoicePrintPath() {
+                var printBtn = document.getElementById('btn-print-invoice');
+                var path = printBtn && printBtn.getAttribute('href')
+                    ? printPathFromHref(printBtn.getAttribute('href'))
+                    : '';
+                if (!path && overlay) {
+                    path = overlay.getAttribute('data-current-print-path') || '';
+                }
+                return path ? withHtmlPrintParam(path) : '';
+            }
+
+            function finishDirectSupplierPrint() {
+                if (!directPrintActive) {
+                    return;
+                }
+                directPrintActive = false;
+                directPrintBusy = false;
+                directPrintLoaded = false;
+                if (directPrintWatch) {
+                    window.clearInterval(directPrintWatch);
+                    directPrintWatch = null;
+                }
+                if (directPrintBlurHandler) {
+                    window.removeEventListener('blur', directPrintBlurHandler);
+                    directPrintBlurHandler = null;
+                }
+                if (directPrintFrame) {
+                    directPrintFrame.onload = null;
+                    if (String(directPrintFrame.getAttribute('src') || '') !== 'about:blank') {
+                        directPrintFrame.src = 'about:blank';
+                    }
+                }
+                window.setTimeout(function () {
+                    if (typeof window.pharmacyFocusProductField === 'function') {
+                        window.pharmacyFocusProductField();
+                    }
+                }, 50);
+            }
+
+            function watchDirectSupplierPrintClose() {
+                directPrintBlurred = false;
+                if (directPrintWatch) {
+                    window.clearInterval(directPrintWatch);
+                    directPrintWatch = null;
+                }
+                if (directPrintBlurHandler) {
+                    window.removeEventListener('blur', directPrintBlurHandler);
+                }
+                directPrintBlurHandler = function () {
+                    directPrintBlurred = true;
+                };
+                window.addEventListener('blur', directPrintBlurHandler, { once: true });
+                var started = Date.now();
+                directPrintWatch = window.setInterval(function () {
+                    if (!directPrintActive || Date.now() - started > 60000) {
+                        window.clearInterval(directPrintWatch);
+                        directPrintWatch = null;
+                        return;
+                    }
+                    if (directPrintBlurred && document.hasFocus()) {
+                        window.clearInterval(directPrintWatch);
+                        directPrintWatch = null;
+                        window.setTimeout(function () {
+                            if (directPrintActive) {
+                                finishDirectSupplierPrint();
+                            }
+                        }, 200);
+                    }
+                }, 300);
+            }
+
+            function openHiddenSupplierPrint(path) {
+                if (!directPrintFrame || !path) {
+                    directPrintActive = false;
+                    directPrintBusy = false;
+                    return;
+                }
+                directPrintActive = true;
+                directPrintLoaded = false;
+                var separator = path.indexOf('?') === -1 ? '?' : '&';
+                directPrintFrame.onload = function () {
+                    if (!directPrintActive || directPrintLoaded) {
+                        return;
+                    }
+                    var frameWindow = null;
+                    try {
+                        frameWindow = directPrintFrame.contentWindow;
+                        if (!frameWindow || !directPrintFrame.contentDocument) {
+                            return;
+                        }
+                        var frameHref = String(frameWindow.location.href || '');
+                        if (!frameHref || frameHref === 'about:blank') {
+                            return;
+                        }
+                    } catch (err) {
+                        return;
+                    }
+                    directPrintLoaded = true;
+                    try {
+                        frameWindow.addEventListener('afterprint', finishDirectSupplierPrint);
+                    } catch (err) {}
+                    watchDirectSupplierPrintClose();
+                    try {
+                        frameWindow.focus();
+                        frameWindow.print();
+                    } catch (err) {
+                        finishDirectSupplierPrint();
+                    }
+                };
+                directPrintFrame.src = path + separator + '_si_print=' + Date.now();
+            }
+
+            function printCurrentSupplierInvoiceDirect() {
+                if (directPrintBusy) {
+                    return;
+                }
+                var path = currentSupplierInvoicePrintPath();
+                if (!path) {
+                    return;
+                }
+                directPrintBusy = true;
+                persistSupplierInvoiceFormForPrint().then(function (saved) {
+                    if (!saved) {
+                        directPrintBusy = false;
+                        return;
+                    }
+                    openHiddenSupplierPrint(path);
+                }).catch(function () {
+                    directPrintBusy = false;
+                });
+            }
+
             window.closePharmacyPrintOverlay = closePayPrintOverlay;
             window.openPharmacyPrintOverlay = openPharmacyPrintOverlay;
+            window.pharmacyPrintCurrentSupplierInvoice = printCurrentSupplierInvoiceDirect;
 
             var closeBtn = document.getElementById('pay-print-overlay-close');
             if (closeBtn) {
@@ -1720,9 +1921,7 @@
                         return;
                     }
                     e.preventDefault();
-                    var path = printPathFromHref(invoicePrintBtn.getAttribute('href'))
-                        || (overlay ? overlay.getAttribute('data-current-print-path') : '');
-                    openPharmacyPrintOverlay(path, { autoPrint: true });
+                    printCurrentSupplierInvoiceDirect();
                 });
             }
 
@@ -3443,7 +3642,9 @@
                     $f10PrintUrl = route('supplier-invoices.print', $invoice);
                     $f10PrintPath = rtrim((string) parse_url($f10PrintUrl, PHP_URL_PATH), '/').'?html=1';
                 @endphp
-                if (window.pharmacyPayFlow && typeof window.pharmacyPayFlow.openPrintWizard === 'function') {
+                if (typeof window.pharmacyPrintCurrentSupplierInvoice === 'function') {
+                    window.pharmacyPrintCurrentSupplierInvoice();
+                } else if (window.pharmacyPayFlow && typeof window.pharmacyPayFlow.openPrintWizard === 'function') {
                     window.pharmacyPayFlow.openPrintWizard();
                 } else if (typeof window.openPharmacyPrintOverlay === 'function') {
                     window.openPharmacyPrintOverlay(@json($f10PrintPath), { autoPrint: true });

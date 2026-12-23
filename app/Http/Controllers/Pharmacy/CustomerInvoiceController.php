@@ -22,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -349,7 +350,13 @@ class CustomerInvoiceController extends Controller
             return back()->withInput()->withErrors($e->errors());
         }
 
-        return redirect()->route('customer-invoices.edit', $customerInvoice)
+        $returnPrefix = strtolower((string) $request->input('return_prefix', ''));
+        $allowedPrefixes = ['customer-invoices', 'b2b-invoices', 'holding-invoices', 'packing-slips', 'credit-notes', 'debit-notes', 'quotations'];
+        $returnUrl = in_array($returnPrefix, $allowedPrefixes, true) && Route::has($returnPrefix.'.edit')
+            ? route($returnPrefix.'.edit', $customerInvoice)
+            : route('customer-invoices.edit', $customerInvoice);
+
+        return redirect($returnUrl)
             ->with('status', 'Invoice verified and posted.');
     }
 
