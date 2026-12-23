@@ -1437,6 +1437,7 @@
                             <span class="cci-status-pill {{ $invoiceState === 'draft' && ! $isPaidInvoice ? 'is-active' : '' }}">Draft</span>
                             <span class="cci-status-pill {{ in_array($invoiceState, ['posted', 'open'], true) && ! $isPaidInvoice ? 'is-active' : '' }}">Posted</span>
                             <span class="cci-status-pill {{ $isPaidInvoice ? 'is-active' : '' }}">Paid</span>
+                            <span class="cci-status-pill {{ $invoice->staff_verified_at ? 'is-active' : '' }}">Verified</span>
                             <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
                         @elseif ($isPackingForm)
                             <span class="cci-status-pill {{ $invoiceState === 'draft' ? 'is-active' : '' }}">Draft</span>
@@ -1480,7 +1481,9 @@
                                     @endif
                                 </span>
                             @endif
-                            <span class="cci-status-pill {{ $isPaidInvoice ? 'is-active' : '' }}">Paid</span>
+                                                        <span class="cci-status-pill {{ $isPaidInvoice ? 'is-active' : '' }}">Paid</span>
+                            <span class="cci-status-pill {{ $invoice->staff_verified_at ? 'is-active' : '' }}">Verified</span>
+
                             <span class="cci-status-pill {{ $invoiceState === 'cancelled' ? 'is-active' : '' }}">Cancelled</span>
                         @endif
                     </div>
