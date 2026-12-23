@@ -85,6 +85,7 @@
             min-height: 78px;
         }
         .header img {
+            display: none;
             position: absolute;
             left: 2px;
             top: 0;

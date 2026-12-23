@@ -105,6 +105,7 @@
         }
         .header .hl { margin-left: 33mm; }
         .header .logo {
+            display: none;
             position: absolute;
             left: 2mm;
             top: 0.5mm;
