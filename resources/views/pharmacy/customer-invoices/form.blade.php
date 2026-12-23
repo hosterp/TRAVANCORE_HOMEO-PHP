@@ -1842,23 +1842,23 @@
                     <thead>
                     <tr>
                         @if ($isDebitNoteForm)
-                            <th style="width:14%">Product</th>
+                            <th style="width:15%">Product</th>
                             <th style="width:9%">Potency</th>
                             <th style="width:11%">Company</th>
-                            <th style="width:6%">Batch</th>
+                            <th style="width:5.5%">Batch</th>
                             <th style="width:8%">Pack</th>
                             <th style="width:8%">Group</th>
-                            <th style="width:5.5%">Manf</th>
-                            <th style="width:5.5%">Exp</th>
-                            <th class="num">MRP</th>
-                            <th class="num">Ordered Qty</th>
-                            <th class="num">Received Qty</th>
-                            <th class="num">Free Qty</th>
-                            <th class="num">Disc</th>
-                            <th class="num">Unit Price</th>
-                            <th class="num">Tax</th>
-                            <th class="num">Total</th>
-                            <th>Rack</th>
+                            <th style="width:5%">Manf</th>
+                            <th style="width:6%">Exp</th>
+                            <th class="num" style="width:4.5%">MRP</th>
+                            <th class="num" style="width:4%">Ordered Qty</th>
+                            <th class="num" style="width:4%">Received Qty</th>
+                            <th class="num" style="width:4%">Free Qty</th>
+                            <th class="num" style="width:4%">Disc</th>
+                            <th class="num" style="width:5%">Unit Price</th>
+                            <th class="num" style="width:4%">Tax</th>
+                            <th class="num" style="width:5%">Total</th>
+                            <th style="width:7%">Rack</th>
                             <th class="actions-col">Del</th>
                         @else
                             <th style="width:15%">Product</th>
@@ -4264,6 +4264,25 @@
     }
 
     function lineFieldOrder() {
+        if (isDebitNoteForm) {
+            return [
+                '.js-line-medicine',
+                '.js-line-potency',
+                '.js-line-company',
+                '.js-line-batch',
+                '.js-line-packing',
+                '.js-line-group',
+                '.js-line-mfg',
+                '.js-line-exp',
+                '.js-line-mrp',
+                '.js-line-ordered',
+                '.js-line-received',
+                '.js-line-free',
+                '.js-line-disc',
+                '.js-line-tax',
+                '.js-line-rack'
+            ];
+        }
         return [
             '.js-line-medicine',
             '.js-line-potency',
@@ -4761,6 +4780,45 @@
         }
     }, true);
 
+    // Debit note: Disc -> Tax skips Unit Price; Rack -> Add a line.
+    if (isDebitNoteForm) {
+        form.addEventListener('keydown', function (e) {
+            if (e.key !== 'Tab' || e.shiftKey) {
+                return;
+            }
+            var target = e.target;
+            if (!target || !target.closest('.invoice-line-row')) {
+                return;
+            }
+            var row = target.closest('.invoice-line-row');
+
+            if (target.classList.contains('js-line-disc')) {
+                e.preventDefault();
+                e.stopPropagation();
+                var taxEl = row.querySelector('.js-line-tax');
+                if (taxEl && !taxEl.disabled && !taxEl.readOnly) {
+                    taxEl.focus();
+                    if (typeof selectFieldText === 'function') {
+                        selectFieldText(taxEl);
+                    }
+                }
+                return;
+            }
+
+            if (target.classList.contains('js-master-combobox-search')) {
+                var rackWrap = target.closest('.invoice-master-combobox');
+                if (rackWrap && rackWrap.querySelector('.js-line-rack')) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    var addLineBtn = document.getElementById('add-invoice-line');
+                    if (addLineBtn) {
+                        addLineBtn.focus();
+                    }
+                }
+            }
+        });
+    }
+
     // ArrowLeft at caret-start steps to the previous form field (reverse of Enter).
     form.addEventListener('keydown', function (e) {
         if (e.key !== 'ArrowLeft') {
@@ -5146,6 +5204,13 @@
             if (dnQty <= 0) {
                 // Ord is only a maths fallback — never write it into Received.
                 dnQty = num(orderedEl);
+            }
+            // Received includes free units folded in by applyFreeQtyToReceived;
+            // bill only the paid (non-free) portion.
+            var dnFreeEl = row.querySelector('.js-line-free');
+            var dnFreeQty = num(dnFreeEl);
+            if (dnFreeQty > 0) {
+                dnQty = Math.max(0, dnQty - dnFreeQty);
             }
             if (receivedEl && qtySyncEl) {
                 qtySyncEl.value = receivedEl.value || (dnQty > 0 ? String(dnQty) : '');
