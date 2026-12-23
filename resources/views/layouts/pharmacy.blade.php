@@ -54,7 +54,7 @@
 <header class="pharmacy-topnav" id="pharmacy-topnav" aria-label="Main menu">
     <a href="{{ route('pharmacy.home') }}" class="brand pharmacy-topnav-brand" title="Athurasramam Homoeo">
         <img src="{{ asset('images/login/athurasramam-logo.jpg') }}" alt="Athurasramam Homoeo Medicals and Bookstall" class="nav-logo">
-        <span>Athurasramam Homeo</span>
+        <span>Travancore Homeo</span>
     </a>
 
     <label for="pharmacy-topnav-toggle" class="pharmacy-topnav-burger" aria-label="Open menu" title="Menu">☰</label>
