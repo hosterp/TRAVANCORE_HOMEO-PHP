@@ -11,7 +11,7 @@
         }
     }
     $invoiceDateValue = old('invoice_date', optional($invoice->invoice_date)->toDateString() ?? now()->toDateString());
-    $deliveryDateValue = old('delivery_date', optional($invoice->delivery_date)->toDateString() ?? '');
+    $deliveryDateValue = old('delivery_date', optional($invoice->delivery_date)->format('d/m/Y') ?? '');
 @endphp
 {{-- Debit note header: supplier-style two-row layout (no Responsible / GST Type / Phone). --}}
 <table class="invoice-header-table">
@@ -131,7 +131,7 @@
         </td>
         <td class="invoice-header-label">Delivery Date</td>
         <td class="invoice-header-value">
-            <input type="date" name="delivery_date" id="delivery-date" value="{{ $deliveryDateValue }}">
+            <input type="text" class="rpt-date-input" name="delivery_date" id="delivery-date" value="{{ $deliveryDateValue }}" placeholder="DD/MM/YYYY" autocomplete="off">
         </td>
         <td class="invoice-header-label">PO Number</td>
         <td class="invoice-header-value">
@@ -155,3 +155,16 @@
 </table>
 <input type="hidden" name="gst_type" value="{{ old('gst_type', $invoice->gst_type ?: 'plus') }}">
 <input type="hidden" name="expiry_medicine" value="0">
+
+@push('styles')
+<style>
+.rpt-date-wrap { position: relative; display: block; width: 100%; }
+.rpt-date-wrap .rpt-date-input { width: 100%; padding-right: 2.35rem !important; box-sizing: border-box; }
+.rpt-date-wrap .rpt-date-native { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; left: 0; bottom: 0; border: 0; padding: 0; margin: 0; }
+.rpt-date-wrap .rpt-date-cal-btn { position: absolute; top: 50%; right: 0.2rem; transform: translateY(-50%); width: 30px; height: 30px; border: 0; border-radius: 4px; background: transparent; color: #475569; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+</style>
+@endpush
+
+@push('scripts')
+<script src="{{ asset('js/pharmacy/report-date-picker.js') }}?v={{ @filemtime(public_path('js/pharmacy/report-date-picker.js')) ?: time() }}"></script>
+@endpush

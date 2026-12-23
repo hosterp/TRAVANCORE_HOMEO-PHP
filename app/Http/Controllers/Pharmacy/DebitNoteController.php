@@ -6,6 +6,7 @@ use App\Models\CustomerInvoice;
 use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoice;
 use App\Models\SupplierInvoiceLine;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -351,12 +352,11 @@ class DebitNoteController extends CustomerInvoiceController
             'address' => ['nullable', 'string'],
             'gst_type' => ['required', 'in:plus,minus'],
             'responsible_person_id' => ['nullable', 'exists:pharmacy_responsibles,id'],
-            'discount_category_id' => ['nullable', 'exists:customer_discounts,id'],
             'discount_type' => ['nullable', 'in:percentage,amount'],
             'discount_rate' => ['nullable', 'numeric', 'min:0'],
             'discount_total' => ['nullable', 'numeric', 'min:0'],
             'invoice_date' => ['nullable', 'date'],
-            'delivery_date' => ['nullable', 'date'],
+            'delivery_date' => ['nullable', 'string', 'max:30'],
             'po_number' => ['nullable', 'string', 'max:100'],
             'invoice_amount' => ['nullable', 'numeric', 'min:0'],
             'previous_invoice' => ['nullable', 'string', 'max:100'],
@@ -395,6 +395,8 @@ class DebitNoteController extends CustomerInvoiceController
         $supplierId = (int) $header['pharmacy_supplier_id'];
         $header['is_b2b_invoice'] = (bool) PharmacySupplier::query()->whereKey($supplierId)->value('is_b2b');
 
+        $header['delivery_date'] = $this->normalizeDebitNoteDate($header['delivery_date'] ?? null);
+
         if (! empty($header['source_supplier_invoice_id'])) {
             $source = SupplierInvoice::query()->find((int) $header['source_supplier_invoice_id']);
             if (! $source || (int) $source->pharmacy_supplier_id !== $supplierId) {
@@ -408,6 +410,32 @@ class DebitNoteController extends CustomerInvoiceController
         }
 
         return $header;
+    }
+
+    private function normalizeDebitNoteDate(mixed $value): ?string
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        $value = trim($value);
+
+        foreach (['Y-m-d', 'd/m/Y', 'd-m-Y', 'd.m.Y', 'd/m/y'] as $format) {
+            try {
+                $carbon = Carbon::createFromFormat($format, $value);
+                if ($carbon !== false && $carbon->format($format) === $value) {
+                    return $carbon->toDateString();
+                }
+            } catch (\Throwable) {
+                // Try next format.
+            }
+        }
+
+        try {
+            return Carbon::parse($value)->toDateString();
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**

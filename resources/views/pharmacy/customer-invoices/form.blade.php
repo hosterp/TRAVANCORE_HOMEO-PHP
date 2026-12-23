@@ -2082,7 +2082,7 @@
                             </td>
                         </tr>
                     @else
-                        <input type="hidden" name="discount_category_id" value="{{ old('discount_category_id', $invoice->discount_category_id) }}">
+                        {{-- Debit notes do not use customer discount groups. --}}
                     @endunless
                     @unless ($isQuotationForm)
                         @unless ($isDebitNoteForm)
@@ -2164,18 +2164,6 @@
 
                 <table class="cci-summary-table">
                     @if ($isDebitNoteForm)
-                        <tr>
-                            <td class="cci-summary-label">Remark</td>
-                            <td>
-                                <textarea
-                                    name="expense_note"
-                                    id="invoice-expense-note"
-                                    rows="3"
-                                    placeholder="Remark"
-                                    autocomplete="off"
-                                >{{ old('expense_note', old('remarks', $invoice->expense_note ?? '')) }}</textarea>
-                            </td>
-                        </tr>
                         <input type="hidden" id="invoice-expense-amt" value="{{ old('expense_amt', $invoice->expense_amt ?? $invoice->expense ?? 0) }}">
                     @elseif (! $isCreditNoteForm)
                         <tr>

@@ -94,7 +94,6 @@ class DebitNoteFormTest extends TestCase
             ->assertDontSee('btn-debit-post-invoice', false)
             ->assertSee('delete-selected-line', false)
             ->assertSee('findLineRowToDelete', false)
-            ->assertSee('>Remark</td>', false)
             ->assertSee('name="expense_note"', false)
             ->assertDontSee('>Discount Category</td>', false)
             ->assertDontSee('>Expense Amt</td>', false)
