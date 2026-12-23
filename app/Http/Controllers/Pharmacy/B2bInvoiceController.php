@@ -204,6 +204,12 @@ class B2bInvoiceController extends CustomerInvoiceController
             return $holdRedirect;
         }
 
+        // Prev/Next "Save changes": continue to the chosen invoice after save.
+        $navAfterSave = $this->safeInternalRedirect($request->input('nav_after_save'));
+        if ($navAfterSave) {
+            return redirect($navAfterSave)->with('status', 'Invoice saved.');
+        }
+
         $redirect = redirect()->route('b2b-invoices.edit', $b2b_invoice)->with('status', 'Invoice saved.');
 
         if ($request->boolean('open_hold')) {
