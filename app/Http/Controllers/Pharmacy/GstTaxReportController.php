@@ -54,9 +54,9 @@ class GstTaxReportController extends Controller
         $title = $isPurchase ? 'Purchase Tax Report' : 'Sales Tax Report';
         if (! $isPurchase) {
             if ($mode === 'b2c') {
-                $title = 'ATHURASRAMAM BTOC TAX REPORT';
+                $title = 'TRAVANCORE BTOC TAX REPORT';
             } elseif ($mode === 'b2b') {
-                $title = 'ATHURASRAMAM BTOB TAX REPORT BY BILL';
+                $title = 'TRAVANCORE BTOB TAX REPORT BY BILL';
             } elseif ($mode === 'b2b_hsn_bill') {
                 $title = 'Sales BtoB HSN Report by Bill ('.$this->typeLabel($filters, upper: false).')';
             } elseif ($mode === 'b2c_hsn_code') {
@@ -65,9 +65,9 @@ class GstTaxReportController extends Controller
                 $title = 'Sales BtoB HSN Report ('.$this->typeLabel($filters, upper: false).')';
             }
         } elseif ($mode === 'b2b') {
-            $title = 'ATHURASRAMAM BTOB PURCHASE TAX REPORT BY BILL';
+            $title = 'TRAVANCORE BTOB PURCHASE TAX REPORT BY BILL';
         } elseif ($mode === 'b2c') {
-            $title = 'ATHURASRAMAM BTOC PURCHASE TAX REPORT';
+            $title = 'TRAVANCORE BTOC PURCHASE TAX REPORT';
         } elseif ($mode === 'b2b_hsn_bill') {
             $title = 'Purchase BtoB HSN Report by Bill';
         } elseif ($mode === 'b2b_hsn_code') {
@@ -88,8 +88,8 @@ class GstTaxReportController extends Controller
             'title' => $title,
             'dateRangeLabel' => $dateRangeLabel,
             'hsnDateRangeLabel' => $this->hsnDateRangeLabel($filters),
-            'companyName' => 'ATHURASRAMAM HOMOEO MEDICALS',
-            'companyGstin' => '32AGKPJ1493Q1ZX',
+            'companyName' => 'TRAVANCORE HOMEO MEDICALS',
+            'companyGstin' => '32AYAPS1856Q1ZY',
         ];
 
         if ($request->boolean('html') || $request->boolean('noprint')) {
@@ -372,7 +372,7 @@ class GstTaxReportController extends Controller
             [
                 'name' => 'BTOC TAX BY BILL',
                 'xml' => $byBill->toWorksheetXml($b2cBillRows, false, [
-                    'title' => 'ATHURASRAMAM BTOC TAX REPORT BY BILL',
+                    'title' => 'TRAVANCORE BTOC TAX REPORT BY BILL',
                 ]),
             ],
             [
@@ -398,13 +398,13 @@ class GstTaxReportController extends Controller
             [
                 'name' => 'CREDIT NOTE REFUND',
                 'xml' => $byBill->toWorksheetXml($creditRows, false, [
-                    'title' => 'ATHURASRAMAM CREDIT NOTE REFUND',
+                    'title' => 'TRAVANCORE CREDIT NOTE REFUND',
                 ]),
             ],
             [
                 'name' => 'DEBIT NOTE',
                 'xml' => $byBill->toWorksheetXml($debitRows, false, [
-                    'title' => 'ATHURASRAMAM DEBIT NOTE',
+                    'title' => 'TRAVANCORE DEBIT NOTE',
                 ]),
             ],
         ]);

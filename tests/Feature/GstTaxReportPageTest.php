@@ -147,7 +147,7 @@ class GstTaxReportPageTest extends TestCase
         $this->assertStringContainsString('PURCHASE (Supplier)', $workbook);
         $this->assertStringContainsString('CREDIT NOTE REFUND', $workbook);
         $this->assertStringContainsString('DEBIT NOTE', $workbook);
-        $this->assertStringContainsString('ATHURASRAMAM BTOC TAX REPORT', $sheet1);
+        $this->assertStringContainsString('TRAVANCORE BTOC TAX REPORT', $sheet1);
     }
 
     public function test_purchase_tax_report_defaults_to_purchase_and_excel_exports(): void
@@ -214,7 +214,7 @@ class GstTaxReportPageTest extends TestCase
 
         $this->assertIsString($sheet);
         $this->assertIsString($workbook);
-        $this->assertStringContainsString('ATHURASRAMAM BTOC TAX REPORT', $sheet);
+        $this->assertStringContainsString('TRAVANCORE BTOC TAX REPORT', $sheet);
         $this->assertStringContainsString('Sales5%', $sheet);
         $this->assertStringContainsString('CGST', $sheet);
         $this->assertStringContainsString('SGST', $sheet);
@@ -235,7 +235,7 @@ class GstTaxReportPageTest extends TestCase
             'section' => 'b2c',
         ]));
         $pdf->assertOk();
-        $pdf->assertSee('ATHURASRAMAM BTOC TAX REPORT');
+        $pdf->assertSee('TRAVANCORE BTOC TAX REPORT');
         $pdf->assertSee('Sales 5%');
         $pdf->assertSee('Sales 12%');
         $pdf->assertSee('Sales 18%');
@@ -312,7 +312,7 @@ class GstTaxReportPageTest extends TestCase
 
         $this->assertIsString($sheet);
         $this->assertIsString($workbook);
-        $this->assertStringContainsString('ATHURASRAMAM BTOB TAX REPORT BY BILL', $sheet);
+        $this->assertStringContainsString('TRAVANCORE BTOB TAX REPORT BY BILL', $sheet);
         $this->assertStringContainsString('Sl No', $sheet);
         $this->assertStringContainsString('Bill Date', $sheet);
         $this->assertStringContainsString('Bill No', $sheet);
@@ -338,7 +338,7 @@ class GstTaxReportPageTest extends TestCase
             'section' => 'b2b',
         ]));
         $pdf->assertOk();
-        $pdf->assertSee('ATHURASRAMAM BTOB TAX REPORT BY BILL');
+        $pdf->assertSee('TRAVANCORE BTOB TAX REPORT BY BILL');
         $pdf->assertSee('Sl No');
         $pdf->assertSee('Bill Date');
         $pdf->assertSee('Bill No');
@@ -401,8 +401,8 @@ class GstTaxReportPageTest extends TestCase
             'section' => 'b2b_hsn_bill',
         ]));
         $pdf->assertOk();
-        $pdf->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
-        $pdf->assertSee('GSTIN:32AGKPJ1493Q1ZX');
+        $pdf->assertSee('TRAVANCORE HOMEO MEDICALS');
+        $pdf->assertSee('GSTIN:32AYAPS1856Q1ZY');
         $pdf->assertSee('Sales BtoB HSN Report by Bill (All)');
         $pdf->assertSee('Customer Name');
         $pdf->assertSee('Bill NO');
@@ -483,7 +483,7 @@ class GstTaxReportPageTest extends TestCase
 
         $this->assertIsString($sheet);
         $this->assertIsString($workbook);
-        $this->assertStringContainsString('ATHURASRAMAM HOMOEO-GST TAX REPORT', $sheet);
+        $this->assertStringContainsString('TRAVANCORE HOMEO-GST TAX REPORT', $sheet);
         $this->assertStringContainsString('B2C TAX REPORT BY HSN WISE', $sheet);
         $this->assertStringContainsString('Item Description', $sheet);
         $this->assertStringContainsString('Count Of Qty', $sheet);
@@ -595,8 +595,8 @@ class GstTaxReportPageTest extends TestCase
             'section' => 'b2b_hsn_code',
         ]));
         $pdf->assertOk();
-        $pdf->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
-        $pdf->assertSee('GSTIN :32AGKPJ1493Q1ZX');
+        $pdf->assertSee('TRAVANCORE HOMEO MEDICALS');
+        $pdf->assertSee('GSTIN :32AYAPS1856Q1ZY');
         $pdf->assertSee('Sales BtoB HSN Report (All)');
         $pdf->assertSee('SL No');
         $pdf->assertSee('Item Description');
@@ -651,7 +651,7 @@ class GstTaxReportPageTest extends TestCase
             'section' => 'b2c',
         ]));
         $pdf->assertOk();
-        $pdf->assertSee('ATHURASRAMAM BTOC PURCHASE TAX REPORT');
+        $pdf->assertSee('TRAVANCORE BTOC PURCHASE TAX REPORT');
         $pdf->assertDontSee('BY BILL');
         $pdf->assertSee('Sl No');
         $pdf->assertSee('Bill Date');
@@ -694,7 +694,7 @@ class GstTaxReportPageTest extends TestCase
 
         $this->assertIsString($sheet);
         $this->assertIsString($workbook);
-        $this->assertStringContainsString('ATHURASRAMAM BTOC PURCHASE TAX REPORT', $sheet);
+        $this->assertStringContainsString('TRAVANCORE BTOC PURCHASE TAX REPORT', $sheet);
         $this->assertStringContainsString('Purchase5%', $sheet);
         $this->assertStringContainsString('Purchase12%', $sheet);
         $this->assertStringContainsString('Purchase18%', $sheet);
@@ -745,7 +745,7 @@ class GstTaxReportPageTest extends TestCase
             'section' => 'b2b',
         ]));
         $pdf->assertOk();
-        $pdf->assertSee('ATHURASRAMAM BTOB PURCHASE TAX REPORT BY BILL');
+        $pdf->assertSee('TRAVANCORE BTOB PURCHASE TAX REPORT BY BILL');
         $pdf->assertSee('Sl No');
         $pdf->assertSee('Bill Date');
         $pdf->assertSee('Bill No');
@@ -791,7 +791,7 @@ class GstTaxReportPageTest extends TestCase
 
         $this->assertIsString($sheet);
         $this->assertIsString($workbook);
-        $this->assertStringContainsString('ATHURASRAMAM BTOB PURCHASE TAX REPORT BY BILL', $sheet);
+        $this->assertStringContainsString('TRAVANCORE BTOB PURCHASE TAX REPORT BY BILL', $sheet);
         $this->assertStringContainsString('Sl No', $sheet);
         $this->assertStringContainsString('Supplier', $sheet);
         $this->assertStringContainsString('Purchase5%', $sheet);
@@ -835,7 +835,7 @@ class GstTaxReportPageTest extends TestCase
         @unlink($tmpEmpty);
 
         $this->assertIsString($sheetEmpty);
-        $this->assertStringContainsString('ATHURASRAMAM BTOB PURCHASE TAX REPORT BY BILL', $sheetEmpty);
+        $this->assertStringContainsString('TRAVANCORE BTOB PURCHASE TAX REPORT BY BILL', $sheetEmpty);
         $this->assertStringContainsString('Purchase5%', $sheetEmpty);
         $this->assertStringContainsString('Supplier', $sheetEmpty);
         $this->assertStringNotContainsString('TRAVANCORE HOMEO MEDICALS', $sheetEmpty);
@@ -884,8 +884,8 @@ class GstTaxReportPageTest extends TestCase
             'section' => 'b2b_hsn_code',
         ]));
         $pdf->assertOk();
-        $pdf->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
-        $pdf->assertSee('GSTIN :32AGKPJ1493Q1ZX');
+        $pdf->assertSee('TRAVANCORE HOMEO MEDICALS');
+        $pdf->assertSee('GSTIN :32AYAPS1856Q1ZY');
         $pdf->assertSee('Purchase BtoB HSN Report (All)');
         $pdf->assertSee('SL No');
         $pdf->assertSee('ItemDescri');
@@ -977,7 +977,7 @@ class GstTaxReportPageTest extends TestCase
         ]));
 
         $response->assertOk();
-        $response->assertSee('ATHURASRAMAM BTOC TAX REPORT');
+        $response->assertSee('TRAVANCORE BTOC TAX REPORT');
         $response->assertDontSee('window.print', false);
     }
 }

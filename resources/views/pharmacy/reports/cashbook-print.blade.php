@@ -164,10 +164,10 @@
 
 <div class="report-wrap">
     <div class="company-box">
-        <div class="company-name">ATHURASRAMAM HOMOEO MEDICALS</div>
-        <div class="line">SACHIVOTHAMAPURAM PO, KERALA-32</div>
-        <div class="line">KOTTAYAM - 686532, Email: athurasramammedicals@gmail.com</div>
-        <div class="line">GSTIN : 32AGKPJ1493Q1ZX, DLNO:4-01/20 C/2007/ADC-SZ</div>
+        <div class="company-name">TRAVANCORE HOMEO MEDICALS</div>
+        <div class="line">TC 25/1613(1) SS KOVIL ROAD THAMPANOOR, TRIVANDRUM - 695001, KERALA-32</div>
+        <div class="line">PH: 0471-4010102, 2335863, Email: travancorehomeo@gmail.com</div>
+        <div class="line">GSTIN : 32AYAPS1856Q1ZY, DLNO: TVM-111350, TVM-111351 [20C 20D]</div>
     </div>
 
     <div class="meta-row">

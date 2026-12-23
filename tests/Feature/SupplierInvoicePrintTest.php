@@ -42,7 +42,7 @@ class SupplierInvoicePrintTest extends TestCase
         $html = $this->get(route('supplier-invoices.print', ['supplier_invoice' => $invoice, 'html' => 1]));
         $html->assertOk();
         $html->assertSee('SUPPLIER INVOICE', false);
-        $html->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
+        $html->assertSee('TRAVANCORE HOMEO MEDICALS');
         $html->assertSee('Party');
         $html->assertSee('party-meta', false);
         $html->assertSee('PRODUCT NAME');
@@ -63,7 +63,7 @@ class SupplierInvoicePrintTest extends TestCase
         $html->assertSee('Invoice Amount');
         $html->assertSee('Authorised Signatory');
         $html->assertSee('Computer Generated Invoice');
-        $html->assertSee('athurasramammedicals@gmail.com');
+        $html->assertSee('travancorehomeo@gmail.com');
         $html->assertSee('3003');
         $html->assertSee('B1');
 

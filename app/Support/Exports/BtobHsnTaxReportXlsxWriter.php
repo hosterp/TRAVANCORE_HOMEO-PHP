@@ -132,7 +132,7 @@ class BtobHsnTaxReportXlsxWriter
 
         $rowsXml = '';
         $rowsXml .= $this->rowXml(1, [
-            ['A', 'inline', 'ATHURASRAMAM HOMOEO MEDICALS, GSTIN :32AGKPJ1493Q1ZX', 1],
+            ['A', 'inline', 'TRAVANCORE HOMEO MEDICALS, GSTIN :32AYAPS1856Q1ZY', 1],
         ], 20);
         $rowsXml .= $this->rowXml(2, [
             ['A', 'inline', 'Purchase BtoB HSN Report (All)', 1],

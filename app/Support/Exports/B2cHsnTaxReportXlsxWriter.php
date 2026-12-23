@@ -65,7 +65,7 @@ class B2cHsnTaxReportXlsxWriter
 
         $rowsXml = '';
         $rowsXml .= $this->rowXml(1, [
-            ['A', 'inline', 'ATHURASRAMAM HOMOEO-GST TAX REPORT', 1],
+            ['A', 'inline', 'TRAVANCORE HOMEO-GST TAX REPORT', 1],
         ], 20);
         $rowsXml .= $this->rowXml(2, [
             ['A', 'inline', $subtitle, 2],

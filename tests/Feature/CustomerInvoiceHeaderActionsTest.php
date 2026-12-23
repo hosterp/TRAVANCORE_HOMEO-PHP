@@ -454,7 +454,7 @@ class CustomerInvoiceHeaderActionsTest extends TestCase
 
         $response = $this->get(route('customer-invoices.print', ['customer_invoice' => $invoice, 'html' => 1]));
         $response->assertOk();
-        $response->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
+        $response->assertSee('TRAVANCORE HOMEO MEDICALS');
         $response->assertSee('TAX INVOICE');
         $response->assertSee('(Goods and services tax invoice rule)');
         $response->assertSee('Party');

@@ -83,7 +83,7 @@ class PharmacyPrintFontStyleTest extends TestCase
         $response->assertSee('pharmacy-print-odoo-font', false);
         $response->assertSee('font-family: Arial, "Liberation Sans"', false);
         $response->assertSee('font-weight: bold', false);
-        $response->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
+        $response->assertSee('TRAVANCORE HOMEO MEDICALS');
         $response->assertDontSee('text-decoration: underline', false);
     }
 

@@ -131,7 +131,7 @@
     @endunless
 
     @if ($mode === 'b2c' && ($filters['report_type'] ?? 'sales') === 'sales')
-        <h1>ATHURASRAMAM BTOC TAX REPORT</h1>
+        <h1>TRAVANCORE BTOC TAX REPORT</h1>
         <div class="date-range">{{ $dateRangeLabel ?? '' }}</div>
 
         <table class="gst_table" border="1" cellspacing="0" cellpadding="2">
@@ -198,7 +198,7 @@
             @endif
         </table>
     @elseif ($mode === 'b2b' && ($filters['report_type'] ?? 'sales') === 'sales')
-        <h1>ATHURASRAMAM BTOB TAX REPORT BY BILL</h1>
+        <h1>TRAVANCORE BTOB TAX REPORT BY BILL</h1>
         <div class="date-range">{{ $dateRangeLabel ?? '' }}</div>
 
         <table class="gst_table" border="1" cellspacing="0" cellpadding="2">
@@ -268,7 +268,7 @@
             @endif
         </table>
     @elseif ($mode === 'b2c' && ($filters['report_type'] ?? 'sales') === 'purchase')
-        <h1>ATHURASRAMAM BTOC PURCHASE TAX REPORT</h1>
+        <h1>TRAVANCORE BTOC PURCHASE TAX REPORT</h1>
         <div class="date-range">{{ $dateRangeLabel ?? '' }}</div>
 
         <table class="gst_table" border="1" cellspacing="0" cellpadding="2">
@@ -432,7 +432,7 @@
             </tbody>
         </table>
     @elseif ($mode === 'b2b_hsn_code' && ($filters['report_type'] ?? 'sales') === 'sales')
-        <div class="hsn-company">{{ $companyName ?? 'ATHURASRAMAM HOMOEO MEDICALS' }}, GSTIN :{{ $companyGstin ?? '32AGKPJ1493Q1ZX' }}</div>
+        <div class="hsn-company">{{ $companyName ?? 'TRAVANCORE HOMEO MEDICALS' }}, GSTIN :{{ $companyGstin ?? '32AYAPS1856Q1ZY' }}</div>
         <div class="hsn-title">{{ $title }} {{ $hsnDateRangeLabel ?? $dateRangeLabel ?? '' }}</div>
 
         <table class="gst_table" border="1" cellspacing="0" cellpadding="4" style="font-size: 11px; table-layout: auto;">
@@ -469,7 +469,7 @@
             </tfoot>
         </table>
     @elseif ($mode === 'b2b_hsn_code' && ($filters['report_type'] ?? 'sales') === 'purchase')
-        <div class="hsn-company">{{ $companyName ?? 'ATHURASRAMAM HOMOEO MEDICALS' }}, GSTIN :{{ $companyGstin ?? '32AGKPJ1493Q1ZX' }}</div>
+        <div class="hsn-company">{{ $companyName ?? 'TRAVANCORE HOMEO MEDICALS' }}, GSTIN :{{ $companyGstin ?? '32AYAPS1856Q1ZY' }}</div>
         <div class="hsn-title">{{ $title }} {{ $hsnDateRangeLabel ?? $dateRangeLabel ?? '' }}</div>
 
         <table class="gst_table" border="1" cellspacing="0" cellpadding="4" style="font-size: 11px; table-layout: auto;">
@@ -506,7 +506,7 @@
             </tfoot>
         </table>
     @elseif ($mode === 'b2c_hsn_code' && ($filters['report_type'] ?? 'sales') === 'purchase')
-        <div class="hsn-company">{{ $companyName ?? 'ATHURASRAMAM HOMOEO MEDICALS' }}, GSTIN :{{ $companyGstin ?? '32AGKPJ1493Q1ZX' }}</div>
+        <div class="hsn-company">{{ $companyName ?? 'TRAVANCORE HOMEO MEDICALS' }}, GSTIN :{{ $companyGstin ?? '32AYAPS1856Q1ZY' }}</div>
         <div class="hsn-title">{{ $title }} {{ $hsnDateRangeLabel ?? $dateRangeLabel ?? '' }}</div>
 
         <table class="gst_table" border="1" cellspacing="0" cellpadding="4" style="font-size: 11px; table-layout: auto;">
@@ -542,8 +542,8 @@
             </tfoot>
         </table>
     @elseif ($mode === 'b2b_hsn_bill')
-        <div class="hsn-company">{{ $companyName ?? 'ATHURASRAMAM HOMOEO MEDICALS' }}</div>
-        <div class="hsn-gstin">GSTIN:{{ $companyGstin ?? '32AGKPJ1493Q1ZX' }}</div>
+        <div class="hsn-company">{{ $companyName ?? 'TRAVANCORE HOMEO MEDICALS' }}</div>
+        <div class="hsn-gstin">GSTIN:{{ $companyGstin ?? '32AYAPS1856Q1ZY' }}</div>
         <div class="hsn-title">{{ $title }}</div>
         <div class="date-range">{{ $hsnDateRangeLabel ?? $dateRangeLabel ?? '' }}</div>
 

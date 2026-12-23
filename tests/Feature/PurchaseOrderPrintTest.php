@@ -45,7 +45,7 @@ class PurchaseOrderPrintTest extends TestCase
 
         $response = $this->get(route('purchase-orders.print-pdf', ['purchase_order' => $order, 'html' => 1]));
         $response->assertOk();
-        $response->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
+        $response->assertSee('TRAVANCORE HOMEO MEDICALS');
         $response->assertSee('PURCHASE ORDER', false);
         $response->assertSee('(Goods and services tax invoice rule)', false);
         $response->assertSee('Supplier:');
@@ -65,7 +65,7 @@ class PurchaseOrderPrintTest extends TestCase
         $response->assertSee('BANK DETAILS');
         $response->assertSee('Federal Bank 19520200000244');
         $response->assertSee('Google Pay No: 8086304533');
-        $response->assertSee('athurasramammedicals@gmail.com');
+        $response->assertSee('travancorehomeo@gmail.com');
         $response->assertDontSee('>Company</th>', false);
         $response->assertDontSee('>Group</th>', false);
         $response->assertDontSee('>Rack</th>', false);

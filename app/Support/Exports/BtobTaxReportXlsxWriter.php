@@ -74,8 +74,8 @@ class BtobTaxReportXlsxWriter
 
         $slabPrefix = $options['slab_prefix'] ?? ($isPurchase ? 'Purchase' : 'Sales');
         $title = $options['title'] ?? ($isPurchase
-            ? 'ATHURASRAMAM BTOB PURCHASE TAX REPORT BY BILL'
-            : 'ATHURASRAMAM BTOB TAX REPORT BY BILL');
+            ? 'TRAVANCORE BTOB PURCHASE TAX REPORT BY BILL'
+            : 'TRAVANCORE BTOB TAX REPORT BY BILL');
         $partnerLabel = $options['partner_label'] ?? ($isPurchase ? 'Supplier' : 'Customer');
         $slab5 = $slabPrefix.'5%';
         $slab12 = $slabPrefix.'12%';

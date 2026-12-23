@@ -68,7 +68,7 @@ class CustomerInvoicePrintFontStyleTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('CREDIT NOTE', false);
-        $response->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
+        $response->assertSee('TRAVANCORE HOMEO MEDICALS');
         $response->assertSee('HAJIAR');
         $response->assertSee('ACID MUR ADEL');
         $response->assertSee(strtoupper('1M '.$suffix));
@@ -81,7 +81,7 @@ class CustomerInvoicePrintFontStyleTest extends TestCase
         $response->assertSee('.header h1', false);
         $response->assertSee('.header .line', false);
         $response->assertSee('.header .gst', false);
-        $response->assertSee('SACHIVOTHAMAPURAM PO');
+        $response->assertSee('TC 25/1613(1) SS KOVIL ROAD THAMPANOOR');
         $response->assertSee('font-size: 24px', false);
         $response->assertSee('table.items td.l', false);
         $response->assertSee('table.items td', false);

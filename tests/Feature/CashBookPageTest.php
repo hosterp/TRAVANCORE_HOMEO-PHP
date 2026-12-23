@@ -107,8 +107,8 @@ class CashBookPageTest extends TestCase
         ]));
 
         $response->assertOk();
-        $response->assertSee('ATHURASRAMAM HOMOEO MEDICALS');
-        $response->assertSee('SACHIVOTHAMAPURAM PO');
+        $response->assertSee('TRAVANCORE HOMEO MEDICALS');
+        $response->assertSee('TC 25/1613(1) SS KOVIL ROAD THAMPANOOR');
         $response->assertSee('GSTIN');
         $response->assertSee('Cashbook Collection');
         $response->assertSee('Date From:');

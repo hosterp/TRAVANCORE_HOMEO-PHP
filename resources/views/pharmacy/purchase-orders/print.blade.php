@@ -220,17 +220,17 @@
 
 <div class="page">
     <div class="top-dl">
-        <span>DLNO:4-01/20 C/2007/ADC-SZ</span>
-        <span>4-02/20 D/2007/ADC-SZ</span>
+        <span>DLNO:TVM-111350</span>
+        <span>TVM-111351 [20C 20D]</span>
     </div>
 
     <div class="header">
         <img src="{{ $logoSrc }}" alt="Logo">
-        <h1>ATHURASRAMAM HOMOEO MEDICALS</h1>
-        <div class="line">SACHIVOTHAMAPURAM PO ,KERALA-32</div>
-        <div class="line">KOTTAYAM - 686532 , EMAIL : athurasramammedicals@gmail.com</div>
-        <div class="line">MOB : 9446201433,9446570243,8086304533</div>
-        <div class="gst">GSTNO :32AGKPJ1493Q1ZX , DLNO:4-01/20 C/2007/ADC-SZ 4-02/20 D/2007/ADC-SZ</div>
+        <h1>TRAVANCORE HOMEO MEDICALS</h1>
+        <div class="line">TC 25/1613(1) SS KOVIL ROAD THAMPANOOR</div>
+        <div class="line">TRIVANDRUM - 695001, KERALA-32 , EMAIL : travancorehomeo@gmail.com</div>
+        <div class="line">PH: 0471-4010102, 2335863</div>
+        <div class="gst">GSTNO :32AYAPS1856Q1ZY , DLNO:TVM-111350, TVM-111351 [20C 20D]</div>
     </div>
 
     <div class="title">

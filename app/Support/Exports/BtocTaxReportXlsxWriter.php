@@ -78,7 +78,7 @@ class BtocTaxReportXlsxWriter
             $index++;
         }
 
-        $title = $isPurchase ? 'ATHURASRAMAM BTOC PURCHASE TAX REPORT' : 'ATHURASRAMAM BTOC TAX REPORT';
+        $title = $isPurchase ? 'TRAVANCORE BTOC PURCHASE TAX REPORT' : 'TRAVANCORE BTOC TAX REPORT';
         $slab5 = $isPurchase ? 'Purchase5%' : 'Sales5%';
         $slab12 = $isPurchase ? 'Purchase12%' : 'Sales12%';
         $slab18 = $isPurchase ? 'Purchase18%' : 'Sales18%';
