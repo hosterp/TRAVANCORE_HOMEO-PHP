@@ -2385,6 +2385,7 @@
             var frameLoadedPath = false;
             var systemPrintWatch = null;
             var systemPrintBlurred = false;
+            var focusProductOnClose = @json((bool) session('print_after_pay_id'));
 
             function withHtmlPrintParam(path) {
                 if (!path || path === 'about:blank') {
@@ -2518,6 +2519,9 @@
                 }
                 frameAfterPrintBound = false;
                 frameLoadedPath = false;
+                if (focusProductOnClose && typeof window.pharmacyFocusProductField === 'function') {
+                    window.setTimeout(window.pharmacyFocusProductField, 0);
+                }
             }
 
             function closePrintOverlayAndOpenNewInvoice() {
@@ -3150,6 +3154,13 @@
     // New bills (F12 → pay → print → new invoice) must land on Customer even when the
     // print overlay or an iframe grabbed focus during load, for every bill type.
     var isNewBillForm = @json(! $invoice->exists || (bool) session('fresh_bill'));
+    if (@json((bool) session('print_after_pay_id'))) {
+        // After successful payment, land on Product (not Customer).
+        window.setTimeout(focusFirstProductField, 0);
+        window.addEventListener('load', function () {
+            focusFirstProductField();
+        });
+    }
     function focusCustomerForNewBill() {
         if (! isNewBillForm || focusLineAfterStockPick) {
             return;
@@ -4400,7 +4411,7 @@
 
     // Native reportValidity on a hidden master <select> steals focus and hides the caret.
     function reportFieldValidity(el) {
-        if (!el) {
+        if (!el || paymentPasswordWizardOpen()) {
             return;
         }
         var search = visibleMasterSearch(el);
@@ -4419,8 +4430,33 @@
         showFieldCaret(target);
     }
 
+    function paymentPasswordWizardOpen() {
+        var payWizard = document.getElementById('pay-password-wizard');
+        if (payWizard && !payWizard.hidden) {
+            return true;
+        }
+        var paidWizard = document.getElementById('paid-password-wizard');
+        return !!(paidWizard && !paidWizard.hidden);
+    }
+
+    function focusFirstProductField() {
+        if (!form) {
+            return false;
+        }
+        var product = form.querySelector('.invoice-line-row .js-line-medicine-search')
+            || form.querySelector('.invoice-line-row .js-master-combobox-search')
+            || form.querySelector('.invoice-line-row .js-line-medicine');
+        if (!product) {
+            return false;
+        }
+        focusField(product);
+        return true;
+    }
+
+    window.pharmacyFocusProductField = focusFirstProductField;
+
     function focusField(el) {
-        if (!el) {
+        if (!el || paymentPasswordWizardOpen()) {
             return;
         }
         // Prefer the visible combobox search when focusing a hidden master select.
@@ -4538,6 +4574,9 @@
     // ArrowLeft at caret-start steps to the previous form field (reverse of Enter).
     form.addEventListener('keydown', function (e) {
         if (e.key !== 'ArrowLeft') {
+            return;
+        }
+        if (paymentPasswordWizardOpen()) {
             return;
         }
         var wizard = document.getElementById('product-search-wizard');
@@ -4678,6 +4717,9 @@
     }
 
     form.addEventListener('keydown', function (e) {
+        if (paymentPasswordWizardOpen()) {
+            return;
+        }
         var isForwardTab = e.key === 'Tab' && !e.shiftKey;
         var isEnterNav = e.key === 'Enter';
         var isBackTab = e.key === 'Tab' && e.shiftKey;
@@ -4780,7 +4822,7 @@
     });
 
     function advanceFromLineMasterSelect(target) {
-        if (!target || !target.closest('.invoice-line-row')) {
+        if (!target || !target.closest('.invoice-line-row') || paymentPasswordWizardOpen()) {
             return;
         }
         if (isRequiredEmpty(target)) {
@@ -5963,7 +6005,7 @@
 
     // ArrowDown on a focused line select opens the dropdown list.
     form.addEventListener('keydown', function (e) {
-        if (e.key !== 'ArrowDown') {
+        if (e.key !== 'ArrowDown' || paymentPasswordWizardOpen()) {
             return;
         }
         var target = e.target;
@@ -7181,6 +7223,9 @@
     }
 
     function focusNextRowProduct(fromField) {
+        if (paymentPasswordWizardOpen()) {
+            return;
+        }
         var row = fromField.closest('.invoice-line-row');
         if (!row) {
             return;
@@ -7214,6 +7259,9 @@
 
     // Prefer an existing blank row; only append when every line already has values.
     function addLineAndFocusProduct() {
+        if (paymentPasswordWizardOpen()) {
+            return false;
+        }
         var row = firstEmptyLineRow() || addLine();
         if (!row) {
             return false;

@@ -85,6 +85,52 @@
     var remarksHidden = document.getElementById('pay-remarks-hidden');
     var payInvoiceId = @json($invoice->id ?? null);
     var printAfterPayStorageKey = 'cci_print_after_pay_id';
+    var productFocusBeforeOpen = null;
+
+    function focusProductField() {
+        if (typeof window.pharmacyFocusProductField === 'function' && window.pharmacyFocusProductField()) {
+            return true;
+        }
+        var product = document.querySelector('#invoice-form .invoice-line-row .js-line-medicine-search, #invoice-form .invoice-line-row .js-master-combobox-search');
+        if (!product) {
+            return false;
+        }
+        try {
+            product.focus({ preventScroll: true });
+        } catch (err) {
+            product.focus();
+        }
+        return true;
+    }
+
+    function rememberProductFocus() {
+        var active = document.activeElement;
+        if (!active || !active.closest || !active.classList) {
+            return;
+        }
+        var row = active.closest('.invoice-line-row');
+        if (!row || !row.querySelector('.js-line-medicine')) {
+            return;
+        }
+        if (active.classList.contains('js-line-medicine-search')
+            || active.classList.contains('js-master-combobox-search')) {
+            productFocusBeforeOpen = active;
+        }
+    }
+
+    function restoreProductFocus() {
+        var target = productFocusBeforeOpen;
+        productFocusBeforeOpen = null;
+        if (target && target.isConnected && !target.disabled && target.offsetParent !== null) {
+            try {
+                target.focus({ preventScroll: true });
+            } catch (err) {
+                target.focus();
+            }
+            return;
+        }
+        focusProductField();
+    }
 
     function money(n) {
         var v = parseFloat(n);
@@ -137,6 +183,7 @@
         try {
             sessionStorage.removeItem(printAfterPayStorageKey);
         } catch (err) {}
+        rememberProductFocus();
         passwordWizard.hidden = false;
         passwordWizard.setAttribute('aria-hidden', 'false');
         document.body.classList.add('pay-modal-open');
@@ -152,10 +199,13 @@
         return true;
     }
 
-    function closePasswordWizard() {
+    function closePasswordWizard(options) {
         passwordWizard.hidden = true;
         passwordWizard.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('pay-modal-open');
+        if (!options || options.restoreFocus !== false) {
+            restoreProductFocus();
+        }
     }
 
     function ensureHiddenOnForm(targetForm, name, value) {
@@ -173,7 +223,7 @@
     function submitWithPassword() {
         if (typeof window.pharmacyValidateResponsibleForCredit === 'function'
             && ! window.pharmacyValidateResponsibleForCredit()) {
-            closePasswordWizard();
+            closePasswordWizard({ restoreFocus: false });
             var responsibleSearch = document.getElementById('invoice-responsible-search');
             if (responsibleSearch) {
                 window.setTimeout(function () {
@@ -244,10 +294,16 @@
                 }
             });
 
-            if (typeof invoiceForm.requestSubmit === 'function') {
-                invoiceForm.requestSubmit();
-            } else {
-                invoiceForm.submit();
+            var hadNoValidate = invoiceForm.noValidate;
+            invoiceForm.noValidate = true;
+            try {
+                if (typeof invoiceForm.requestSubmit === 'function') {
+                    invoiceForm.requestSubmit();
+                } else {
+                    invoiceForm.submit();
+                }
+            } finally {
+                invoiceForm.noValidate = hadNoValidate;
             }
             return;
         }
@@ -372,6 +428,23 @@
             }
         });
     }
+
+    // While payment is open, the grid must not take focus from the password field.
+    document.addEventListener('focusin', function (e) {
+        if (passwordWizard.hidden) {
+            return;
+        }
+        if (passwordWizard.contains(e.target)) {
+            return;
+        }
+        if (staffPasswordEl) {
+            try {
+                staffPasswordEl.focus({ preventScroll: true });
+            } catch (err) {
+                staffPasswordEl.focus();
+            }
+        }
+    });
 
     document.addEventListener('keydown', function (e) {
         if (passwordWizard.hidden) {

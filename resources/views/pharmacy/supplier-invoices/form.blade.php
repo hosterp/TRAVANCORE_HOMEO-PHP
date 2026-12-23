@@ -1566,6 +1566,7 @@
             var printPending = false;
             var printTimer = null;
             var frameAfterPrintBound = false;
+            var focusProductOnClose = @json((bool) session('print_after_pay_id'));
 
             function withHtmlPrintParam(path) {
                 if (!path || path === 'about:blank') {
@@ -1655,6 +1656,9 @@
                     frame.onload = null;
                     frameAfterPrintBound = false;
                     frame.src = 'about:blank';
+                }
+                if (focusProductOnClose && typeof window.pharmacyFocusProductField === 'function') {
+                    window.setTimeout(window.pharmacyFocusProductField, 0);
                 }
             }
 
@@ -2196,6 +2200,14 @@
         supplierSearchField.removeAttribute('autofocus');
     }
 
+    if (@json((bool) session('print_after_pay_id'))) {
+        // After successful payment, land on Product (not Supplier).
+        window.setTimeout(focusFirstProductField, 0);
+        window.addEventListener('load', function () {
+            focusFirstProductField();
+        });
+    }
+
     function applySupplierOptionDetails(option) {
         if (addressField) {
             addressField.value = option ? (option.getAttribute('data-address') || '') : '';
@@ -2617,6 +2629,9 @@
             return;
         }
         missing.setAttribute('aria-required', 'true');
+        if (paymentPasswordWizardOpen()) {
+            return;
+        }
         var label = missing.getAttribute('data-required-label') || 'This field';
         // Always alert — master selects are visually hidden (combobox), so native
         // reportValidity often shows nothing and Save looks like it "did nothing".
@@ -2659,7 +2674,9 @@
                 || first.querySelector('.js-line-packing')
                 || first.querySelector('.js-line-group');
             // Alert first so dismissing it cannot pull focus back to the old field.
-            alert('Product, Potency, Company, Pack and Group are required before saving.');
+            if (!paymentPasswordWizardOpen()) {
+                alert('Product, Potency, Company, Pack and Group are required before saving.');
+            }
             if (firstMissing) {
                 firstMissing.setAttribute('aria-required', 'true');
                 focusField(firstMissing);
@@ -2759,7 +2776,7 @@
 
     // Native reportValidity on a hidden master <select> steals focus and hides the caret.
     function reportFieldValidity(el) {
-        if (!el) {
+        if (!el || paymentPasswordWizardOpen()) {
             return;
         }
         var search = visibleMasterSearch(el);
@@ -2778,8 +2795,29 @@
         showFieldCaret(target);
     }
 
+    function paymentPasswordWizardOpen() {
+        var payWizard = document.getElementById('pay-password-wizard');
+        return !!(payWizard && !payWizard.hidden);
+    }
+
+    function focusFirstProductField() {
+        if (!form) {
+            return false;
+        }
+        var product = form.querySelector('.invoice-line-row .js-line-medicine-search')
+            || form.querySelector('.invoice-line-row .js-master-combobox-search')
+            || form.querySelector('.invoice-line-row .js-line-medicine');
+        if (!product) {
+            return false;
+        }
+        focusField(product);
+        return true;
+    }
+
+    window.pharmacyFocusProductField = focusFirstProductField;
+
     function focusField(el) {
-        if (!el) {
+        if (!el || paymentPasswordWizardOpen()) {
             return;
         }
         // Prefer the visible combobox search when focusing a hidden master select.
@@ -2882,6 +2920,9 @@
     }
 
     function focusNextLineProduct(row) {
+        if (paymentPasswordWizardOpen()) {
+            return;
+        }
         // Do not leave the current row until all required fields are filled.
         var missing = firstIncompleteRequiredInRow(row);
         if (missing) {
@@ -2950,6 +2991,9 @@
     });
 
     function moveFromLineField(target) {
+        if (paymentPasswordWizardOpen()) {
+            return false;
+        }
         target = masterFieldTarget(target) || target;
         var row = target.closest('.invoice-line-row');
         if (!row) {
@@ -3059,7 +3103,7 @@
     // between cells; Enter, the arrow keys and clicking move through the grid.
     // Capture phase keeps the combobox/line handlers from also acting on Tab.
     form.addEventListener('keydown', function (e) {
-        if (e.key !== 'Tab') {
+        if (e.key !== 'Tab' || paymentPasswordWizardOpen()) {
             return;
         }
         var tabTarget = e.target;
@@ -3070,6 +3114,9 @@
     }, true);
 
     form.addEventListener('keydown', function (e) {
+        if (paymentPasswordWizardOpen()) {
+            return;
+        }
         var target = e.target;
         if (!target) {
             return;

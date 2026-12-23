@@ -95,6 +95,52 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
     var openedOnce = false;
     var passwordHasFocus = false;
     var focusRetryTimers = [];
+    var productFocusBeforeOpen = null;
+
+    function focusProductField() {
+        if (typeof window.pharmacyFocusProductField === 'function' && window.pharmacyFocusProductField()) {
+            return true;
+        }
+        var product = document.querySelector('#invoice-form .invoice-line-row .js-line-medicine-search, #invoice-form .invoice-line-row .js-master-combobox-search');
+        if (!product) {
+            return false;
+        }
+        try {
+            product.focus({ preventScroll: true });
+        } catch (err) {
+            product.focus();
+        }
+        return true;
+    }
+
+    function rememberProductFocus() {
+        var active = document.activeElement;
+        if (!active || !active.closest || !active.classList) {
+            return;
+        }
+        var row = active.closest('.invoice-line-row');
+        if (!row || !row.querySelector('.js-line-medicine')) {
+            return;
+        }
+        if (active.classList.contains('js-line-medicine-search')
+            || active.classList.contains('js-master-combobox-search')) {
+            productFocusBeforeOpen = active;
+        }
+    }
+
+    function restoreProductFocus() {
+        var target = productFocusBeforeOpen;
+        productFocusBeforeOpen = null;
+        if (target && target.isConnected && !target.disabled && target.offsetParent !== null) {
+            try {
+                target.focus({ preventScroll: true });
+            } catch (err) {
+                target.focus();
+            }
+            return;
+        }
+        focusProductField();
+    }
 
     function money(n) {
         var v = parseFloat(n);
@@ -226,6 +272,7 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
             sessionStorage.removeItem(printAfterPayStorageKey);
         } catch (err) {}
         clearCompetingAutofocus();
+        rememberProductFocus();
         passwordWizard.hidden = false;
         passwordWizard.setAttribute('aria-hidden', 'false');
         document.body.classList.add('pay-modal-open');
@@ -248,6 +295,7 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
         passwordWizard.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('pay-modal-open');
         window.pharmacySupplierPayPasswordPending = false;
+        restoreProductFocus();
     }
 
     function submitWithPassword() {
@@ -319,10 +367,16 @@ window.pharmacySupplierPayPasswordPending = @json($openPayPending)
                 }
             });
 
-            if (typeof invoiceForm.requestSubmit === 'function') {
-                invoiceForm.requestSubmit();
-            } else {
-                invoiceForm.submit();
+            var hadNoValidate = invoiceForm.noValidate;
+            invoiceForm.noValidate = true;
+            try {
+                if (typeof invoiceForm.requestSubmit === 'function') {
+                    invoiceForm.requestSubmit();
+                } else {
+                    invoiceForm.submit();
+                }
+            } finally {
+                invoiceForm.noValidate = hadNoValidate;
             }
             return;
         }
