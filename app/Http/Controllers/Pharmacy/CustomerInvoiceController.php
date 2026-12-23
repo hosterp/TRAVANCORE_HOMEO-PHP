@@ -541,7 +541,9 @@ class CustomerInvoiceController extends Controller
         $customerId = $customerInvoice->pharmacy_customer_id
             ? (int) $customerInvoice->pharmacy_customer_id
             : null;
-        if ($this->isDiscardableDraft($customerInvoice)) {
+        $hasRebillSnapshot = is_array($customerInvoice->rebill_snapshot)
+            && ! empty($customerInvoice->rebill_snapshot);
+        if ($hasRebillSnapshot) {
             // Rebill turns a paid bill into a draft of the same row: discard must put the
             // paid bill back, not throw it away.
             $restored = $this->service->restoreRebilledDraft($customerInvoice);

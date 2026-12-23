@@ -1509,7 +1509,7 @@
                     <x-discard-button
                         :invoice="$invoice"
                         :show="$invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions"
-                        :show-now="$invoice->isFreshDraft()"
+                        :show-now="$invoice->isFreshDraft() || (is_array($invoice->rebill_snapshot ?? null) && ! empty($invoice->rebill_snapshot))"
                     />
                     @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
                         <button type="button" class="btn-danger js-open-cancel-wizard" id="btn-cancel-invoice">Cancel Invoice</button>
@@ -2245,9 +2245,11 @@
 
     @if ($invoice->exists && $invoiceState !== 'cancelled' && ! $hideMutatingHeaderActions)
         @php
-            $discardMessage = $invoice->saved_at === null
-                ? 'Discard this new invoice? The data you entered will be lost.'
-                : 'Discard changes? Your saved invoice will not be affected.';
+            $discardMessage = (is_array($invoice->rebill_snapshot ?? null) && ! empty($invoice->rebill_snapshot))
+                ? 'Discard this rebill? The bill will be restored to its previous paid state.'
+                : ($invoice->saved_at === null
+                    ? 'Discard this new invoice? The data you entered will be lost.'
+                    : 'Discard changes? Your saved invoice will not be affected.');
         @endphp
         <form
             id="discard-changes-form"
