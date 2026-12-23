@@ -134,7 +134,12 @@
                         $editRoute = str_replace('.show', '.edit', $rowShowRoute);
                         $invoiceState = strtolower((string) ($inv->state ?? 'draft'));
                         $isStandardInvoiceList = false;
-                        $openRoute = $invoiceState !== 'cancelled' && \Illuminate\Support\Facades\Route::has($editRoute)
+                        // Customer bills (incl. cancelled) open the normal invoice form.
+                        // Other lists keep the summary page for cancelled bills.
+                        $openCancelledInForm = $invoiceState === 'cancelled'
+                            && $showRoute === 'customer-invoices.show';
+                        $openRoute = ($invoiceState !== 'cancelled' || $openCancelledInForm)
+                            && \Illuminate\Support\Facades\Route::has($editRoute)
                             ? route($editRoute, $inv)
                             : route($rowShowRoute, $inv);
                         $verifyStatus = $inv->staff_verified_at ? 'Verified' : 'Not Verified';

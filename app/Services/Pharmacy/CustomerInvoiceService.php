@@ -847,7 +847,8 @@ class CustomerInvoiceService
     {
         $this->assertStaffPassword($user, $password);
 
-        return $this->post($invoice->fresh('lines'), $user, $timing);
+        return $this->verifyPaidInvoice($invoice, $user)
+            ?? $this->post($invoice->fresh('lines'), $user, $timing);
     }
 
     /**
@@ -869,7 +870,28 @@ class CustomerInvoiceService
         // Password alone identifies the verifier; staff_name is ignored for identity.
         $staff = $this->resolveStaffByPassword($password);
 
-        return $this->post($invoice->fresh('lines'), $staff, $timing);
+        return $this->verifyPaidInvoice($invoice, $staff)
+            ?? $this->post($invoice->fresh('lines'), $staff, $timing);
+    }
+
+    /**
+     * Verify a paid bill without changing its paid state, balance, or totals.
+     */
+    protected function verifyPaidInvoice(CustomerInvoice $invoice, User $staff): ?CustomerInvoice
+    {
+        $fresh = $invoice->fresh(['lines', 'customer']) ?? $invoice;
+        $isPaid = strtolower((string) ($fresh->payment_state ?? '')) === 'paid'
+            || strtolower((string) $fresh->state) === 'paid';
+
+        if (! $isPaid) {
+            return null;
+        }
+
+        $fresh->verified_by = $staff->id;
+        $fresh->staff_verified_at = $fresh->staff_verified_at ?? now();
+        $fresh->save();
+
+        return $fresh->fresh(['lines', 'customer']) ?? $fresh;
     }
 
     /**

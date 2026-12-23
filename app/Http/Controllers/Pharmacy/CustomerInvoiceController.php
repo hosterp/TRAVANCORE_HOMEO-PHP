@@ -206,11 +206,7 @@ class CustomerInvoiceController extends Controller
 
     public function edit(CustomerInvoice $customerInvoice): View|RedirectResponse
     {
-        if (strtolower((string) $customerInvoice->state) === 'cancelled') {
-            return redirect()->route('customer-invoices.index')
-                ->with('status', 'Cancelled invoices open from the tree view only.');
-        }
-
+        // Cancelled bills open in the normal invoice form (read-only, with the Cancelled pill).
         $customerInvoice->load('lines');
 
         // Backup for pay→edit?print_paid=… when flash was dropped by an intermediate hop.

@@ -1080,7 +1080,7 @@
     .invoice-form.is-paid-readonly .cash-credit-invoice input:not([type="hidden"]),
     .invoice-form.is-paid-readonly .cash-credit-invoice select,
     .invoice-form.is-paid-readonly .cash-credit-invoice textarea,
-    .invoice-form.is-paid-readonly .cash-credit-invoice button:not(.js-open-cancel-wizard):not(#btn-print-invoice):not(#btn-rebill-invoice):not(#btn-holding-import-to-invoice):not(.js-open-holding-import-wizard):not(.cci-back-btn),
+    .invoice-form.is-paid-readonly .cash-credit-invoice button:not(.js-open-cancel-wizard):not(#btn-print-invoice):not(#btn-rebill-invoice):not(#btn-verify-invoice):not(#btn-holding-import-to-invoice):not(.js-open-holding-import-wizard):not(.cci-back-btn),
     .invoice-form.is-paid-readonly .cash-credit-invoice .cci-add-line,
     .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-stock-wizard,
     .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-qr-scan,
@@ -1093,6 +1093,7 @@
     .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-cancel-wizard,
     .invoice-form.is-paid-readonly .cash-credit-invoice #btn-print-invoice,
     .invoice-form.is-paid-readonly .cash-credit-invoice #btn-rebill-invoice,
+    .invoice-form.is-paid-readonly .cash-credit-invoice #btn-verify-invoice,
     .invoice-form.is-paid-readonly .cash-credit-invoice #btn-holding-import-to-invoice,
     .invoice-form.is-paid-readonly .cash-credit-invoice .js-open-holding-import-wizard,
     .invoice-form.is-paid-readonly .cash-credit-invoice a.btn-primary[href] {
@@ -1267,7 +1268,9 @@
     $isCustomerMovedReadonly = $isMovedToHolding && ! $isHoldingRoute;
     // Open Search wizard previews are always read-only.
     $isWizardReadonly = request()->boolean('readonly');
-    $isFormReadonly = $isPaidInvoice || $isCustomerMovedReadonly || $isOpenHoldingReadonly || $isWizardReadonly || $isMovedHoldingReadonly;
+    // Cancelled bills show the same form layout, locked read-only with the Cancelled pill.
+    $isCancelledInvoice = $invoiceState === 'cancelled';
+    $isFormReadonly = $isPaidInvoice || $isCancelledInvoice || $isCustomerMovedReadonly || $isOpenHoldingReadonly || $isWizardReadonly || $isMovedHoldingReadonly;
     $hideMutatingHeaderActions = $isFormReadonly || ($isHoldingRoute && $isMovedToHolding);
     // Import/Print stay on the holding route only; hide them on customer-invoice edit of the same record.
     $canImportHoldingToInvoice = $isHoldingRoute
@@ -1419,11 +1422,14 @@
                         && in_array($invoiceState, ['draft', 'holding', 'posted'], true)
                         && ($invoice->payment_state ?? '') !== 'paid';
                     $canVerifyInvoice = $invoice->exists
-                        && ! $hideMutatingHeaderActions
-                        && in_array($invoiceState, ['draft', 'holding'], true)
                         && ! $isPackingForm
                         && ! $isReturnNoteForm
-                        && ! $isQuotationForm;
+                        && ! $isQuotationForm
+                        && $invoiceState !== 'cancelled'
+                        && (
+                            (! $hideMutatingHeaderActions && in_array($invoiceState, ['draft', 'holding'], true))
+                            || ($isPaidInvoice && ! $invoice->staff_verified_at)
+                        );
                 @endphp
                 <div class="cci-topbar-right">
                     <div class="cci-status">
@@ -2374,6 +2380,14 @@
                 style="flex:1 1 auto;width:100%;height:100%;border:0;background:#fff;"
             ></iframe>
         </div>
+        <iframe
+            id="ci-hidden-print-frame"
+            title="Invoice print"
+            aria-hidden="true"
+            tabindex="-1"
+            src="about:blank"
+            style="position:fixed;left:-10000px;top:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none;"
+        ></iframe>
         <script>
         (function () {
             var overlay = document.getElementById('pay-print-overlay');
@@ -2385,6 +2399,13 @@
             var frameLoadedPath = false;
             var systemPrintWatch = null;
             var systemPrintBlurred = false;
+            var directPrintFrame = document.getElementById('ci-hidden-print-frame');
+            var directPrintActive = false;
+            var directPrintBusy = false;
+            var directPrintLoaded = false;
+            var directPrintWatch = null;
+            var directPrintBlurred = false;
+            var directPrintBlurHandler = null;
             var focusProductOnClose = @json((bool) session('print_after_pay_id'));
 
             function withHtmlPrintParam(path) {
@@ -2494,6 +2515,10 @@
 
             // Fallback for browsers that fire afterprint on the top document only.
             window.addEventListener('afterprint', function () {
+                if (directPrintActive) {
+                    finishDirectInvoicePrint();
+                    return;
+                }
                 if (overlay && !overlay.hidden) {
                     dismissPayPrintOverlay();
                 }
@@ -2612,10 +2637,178 @@
                         'X-Requested-With': 'XMLHttpRequest',
                         'Accept': 'text/html'
                     }
-                }).then(function () {
-                    return true;
+                }).then(function (response) {
+                    if (!response || !response.ok) {
+                        return false;
+                    }
+                    var responsePath = '';
+                    try {
+                        responsePath = new URL(response.url, window.location.origin).pathname.replace(/\/+$/, '');
+                    } catch (err) {}
+                    var currentPath = String(window.location.pathname || '').replace(/\/+$/, '');
+                    if (responsePath && currentPath && responsePath !== currentPath) {
+                        return false;
+                    }
+                    return response.text().then(function (html) {
+                        // Parse the returned edit page; the top flash tells success vs validation error.
+                        try {
+                            var doc = new DOMParser().parseFromString(html, 'text/html');
+                            var flash = doc.querySelector('.invoice-form-page > .flash');
+                            return !(flash && flash.classList.contains('flash-error'));
+                        } catch (err) {
+                            return false;
+                        }
+                    });
                 }).catch(function () {
                     return false;
+                });
+            }
+
+            function saveInvoiceForDirectPrint() {
+                var invoiceForm = document.getElementById('invoice-form');
+                if (!invoiceForm) {
+                    return Promise.resolve(false);
+                }
+                var isHoldingForm = invoiceForm.getAttribute('data-is-holding') === '1';
+                if (invoiceForm.getAttribute('data-paid-readonly') === '1' && !isHoldingForm) {
+                    // Paid / read-only bill: nothing to save, print the saved invoice.
+                    return Promise.resolve(true);
+                }
+                return persistInvoiceFormForPrint();
+            }
+
+            function currentInvoicePrintPath() {
+                var printBtn = document.getElementById('btn-print-invoice');
+                var path = printBtn && printBtn.getAttribute('href')
+                    ? printPathFromHref(printBtn.getAttribute('href'))
+                    : '';
+                if (!path && overlay) {
+                    path = overlay.getAttribute('data-current-print-path') || '';
+                }
+                if (!path) {
+                    return '';
+                }
+                return normalizePrintPath(appendLiveExpenseToPrintPath(path));
+            }
+
+            function finishDirectInvoicePrint() {
+                if (!directPrintActive) {
+                    return;
+                }
+                directPrintActive = false;
+                directPrintBusy = false;
+                directPrintLoaded = false;
+                if (directPrintWatch) {
+                    window.clearInterval(directPrintWatch);
+                    directPrintWatch = null;
+                }
+                if (directPrintBlurHandler) {
+                    window.removeEventListener('blur', directPrintBlurHandler);
+                    directPrintBlurHandler = null;
+                }
+                if (directPrintFrame) {
+                    directPrintFrame.onload = null;
+                    if (String(directPrintFrame.getAttribute('src') || '') !== 'about:blank') {
+                        directPrintFrame.src = 'about:blank';
+                    }
+                }
+                window.setTimeout(function () {
+                    if (typeof window.pharmacyFocusProductField === 'function') {
+                        window.pharmacyFocusProductField();
+                    }
+                }, 50);
+            }
+
+            function watchDirectPrintClose() {
+                directPrintBlurred = false;
+                if (directPrintWatch) {
+                    window.clearInterval(directPrintWatch);
+                    directPrintWatch = null;
+                }
+                if (directPrintBlurHandler) {
+                    window.removeEventListener('blur', directPrintBlurHandler);
+                }
+                directPrintBlurHandler = function () {
+                    directPrintBlurred = true;
+                };
+                window.addEventListener('blur', directPrintBlurHandler, { once: true });
+                var started = Date.now();
+                directPrintWatch = window.setInterval(function () {
+                    if (!directPrintActive || Date.now() - started > 60000) {
+                        window.clearInterval(directPrintWatch);
+                        directPrintWatch = null;
+                        return;
+                    }
+                    if (directPrintBlurred && document.hasFocus()) {
+                        window.clearInterval(directPrintWatch);
+                        directPrintWatch = null;
+                        window.setTimeout(function () {
+                            if (directPrintActive) {
+                                finishDirectInvoicePrint();
+                            }
+                        }, 200);
+                    }
+                }, 300);
+            }
+
+            function openHiddenInvoicePrint(path) {
+                if (!directPrintFrame || !path) {
+                    directPrintActive = false;
+                    directPrintBusy = false;
+                    return;
+                }
+                directPrintActive = true;
+                directPrintLoaded = false;
+                var separator = path.indexOf('?') === -1 ? '?' : '&';
+                directPrintFrame.onload = function () {
+                    if (!directPrintActive || directPrintLoaded) {
+                        return;
+                    }
+                    var frameWindow = null;
+                    try {
+                        frameWindow = directPrintFrame.contentWindow;
+                        if (!frameWindow || !directPrintFrame.contentDocument) {
+                            return;
+                        }
+                        var frameHref = String(frameWindow.location.href || '');
+                        if (!frameHref || frameHref === 'about:blank') {
+                            return;
+                        }
+                    } catch (err) {
+                        return;
+                    }
+                    directPrintLoaded = true;
+                    try {
+                        frameWindow.addEventListener('afterprint', finishDirectInvoicePrint);
+                    } catch (err) {}
+                    watchDirectPrintClose();
+                    try {
+                        frameWindow.focus();
+                        frameWindow.print();
+                    } catch (err) {
+                        finishDirectInvoicePrint();
+                    }
+                };
+                directPrintFrame.src = path + separator + '_ci_print=' + Date.now();
+            }
+
+            function printCurrentInvoiceDirect() {
+                if (directPrintBusy) {
+                    return;
+                }
+                var path = currentInvoicePrintPath();
+                if (!path) {
+                    return;
+                }
+                directPrintBusy = true;
+                saveInvoiceForDirectPrint().then(function (saved) {
+                    if (!saved) {
+                        directPrintBusy = false;
+                        return;
+                    }
+                    openHiddenInvoicePrint(path);
+                }).catch(function () {
+                    directPrintBusy = false;
                 });
             }
 
@@ -2701,6 +2894,7 @@
             window.closePharmacyPrintOverlay = closePayPrintOverlay;
             window.closePharmacyPrintOverlayAndOpenNew = closePrintOverlayAndOpenNewInvoice;
             window.openPharmacyPrintOverlay = openPharmacyPrintOverlay;
+            window.pharmacyPrintCurrentInvoice = printCurrentInvoiceDirect;
             window.pharmacyAppendLiveExpenseToPrintPath = appendLiveExpenseToPrintPath;
             window.pharmacyPersistInvoiceFormForPrint = persistInvoiceFormForPrint;
 
@@ -2730,12 +2924,7 @@
                         return;
                     }
                     e.preventDefault();
-                    var path = printPathFromHref(invoicePrintBtn.getAttribute('href'))
-                        || (overlay ? overlay.getAttribute('data-current-print-path') : '');
-                    // Persist form (incl. Expense Amt), then open print preview of this invoice.
-                    persistInvoiceFormForPrint().finally(function () {
-                        openPharmacyPrintOverlay(path, { autoPrint: false });
-                    });
+                    printCurrentInvoiceDirect();
                 });
             }
 
@@ -10162,6 +10351,10 @@
                 return;
             }
             var printBtn = document.getElementById('btn-print-invoice');
+            if (printBtn && typeof window.pharmacyPrintCurrentInvoice === 'function') {
+                window.pharmacyPrintCurrentInvoice();
+                return;
+            }
             var path = '';
             if (printBtn) {
                 try {

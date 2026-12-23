@@ -65,6 +65,53 @@ class CustomerInvoiceVerifyTest extends TestCase
         $edit->assertSee($user->name);
     }
 
+    public function test_paid_unverified_invoice_shows_verify_button_and_stays_paid_after_verify(): void
+    {
+        $staffPassword = 'paid-staff-'.uniqid();
+        $user = User::factory()->create([
+            'name' => 'Paid Verifier '.uniqid(),
+            'email' => 'paid-verifier-'.uniqid().'@homeo.local',
+            'password' => Hash::make('login-'.uniqid()),
+            'staff_password' => Hash::make($staffPassword),
+        ]);
+
+        $invoice = CustomerInvoice::query()->create([
+            'invoice_date' => now()->toDateString(),
+            'payment_mode' => 'cash',
+            'gst_type' => 'minus',
+            'state' => 'posted',
+            'status' => 'posted',
+            'payment_state' => 'paid',
+            'total' => 100,
+            'balance' => 0,
+            'billed_by' => $user->id,
+        ]);
+
+        $this->actingAs($user);
+
+        $this->get(route('customer-invoices.edit', $invoice))
+            ->assertOk()
+            ->assertSee('id="btn-verify-invoice"', false);
+
+        $this->from(route('customer-invoices.edit', $invoice))
+            ->post(route('customer-invoices.verify', $invoice), [
+                'password' => $staffPassword,
+            ])
+            ->assertRedirect(route('customer-invoices.edit', $invoice));
+
+        $fresh = $invoice->fresh();
+        $this->assertSame('posted', $fresh->state);
+        $this->assertSame('paid', $fresh->payment_state);
+        $this->assertEqualsWithDelta(0, (float) $fresh->balance, 0.001);
+        $this->assertEqualsWithDelta(100, (float) $fresh->total, 0.001);
+        $this->assertNotNull($fresh->staff_verified_at);
+        $this->assertSame($user->id, (int) $fresh->verified_by);
+
+        $this->get(route('customer-invoices.edit', $invoice))
+            ->assertOk()
+            ->assertDontSee('id="btn-verify-invoice"', false);
+    }
+
     public function test_verify_password_alone_sets_verified_by_to_password_owner(): void
     {
         $cashierPassword = 'cashier-staff-'.uniqid();
