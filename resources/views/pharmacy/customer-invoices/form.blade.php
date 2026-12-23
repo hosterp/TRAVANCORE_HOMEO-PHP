@@ -10390,16 +10390,37 @@
             } else {
                 invoiceSaveBtn.click();
             }
-            // If client validation blocked submit, clear nav target so a later save stays on-page.
-            window.setTimeout(function () {
-                if (form.dataset.busy === '1') {
-                    return;
-                }
-                clearNavAfterSave();
-            }, 0);
+            keepNavTargetUntilSubmit();
             return;
         }
         allowUnloadAndGo(href);
+    }
+
+    // The customer-name resolve submits the form again after its async lookup.
+    // Keep nav_after_save until that real submit starts; clear it only when
+    // client validation blocks the save so a later Save stays on this invoice.
+    function keepNavTargetUntilSubmit() {
+        var startedAt = Date.now();
+        window.setTimeout(function () {
+            if (form.dataset.busy === '1') {
+                return;
+            }
+            if (form.dataset.customerSubmitPending !== '1') {
+                clearNavAfterSave();
+                return;
+            }
+            var timer = window.setInterval(function () {
+                if (form.dataset.busy === '1') {
+                    window.clearInterval(timer);
+                    return;
+                }
+                if (form.dataset.customerSubmitPending === '1' && Date.now() - startedAt < 15000) {
+                    return;
+                }
+                window.clearInterval(timer);
+                clearNavAfterSave();
+            }, 100);
+        }, 0);
     }
 
     navLinks.forEach(function (link) {

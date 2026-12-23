@@ -4514,11 +4514,30 @@
             }
             closeDialog();
             allowUnload();
-            if (typeof form.requestSubmit === 'function') {
-                form.requestSubmit(saveInvoiceButton);
-            } else {
+            if (typeof form.requestSubmit !== 'function') {
                 form.submit();
+                return;
             }
+            var submitEvent = null;
+            function onSubmit(e) {
+                submitEvent = e;
+            }
+            form.addEventListener('submit', onSubmit, true);
+            form.requestSubmit(saveInvoiceButton);
+            // Keep the New target only when the save really starts. Clear it when
+            // validation blocks the save so a later Save stays on this invoice.
+            window.setTimeout(function () {
+                form.removeEventListener('submit', onSubmit, true);
+                if (submitEvent && !submitEvent.defaultPrevented) {
+                    return;
+                }
+                if (!submitEvent && form.dataset.busy === '1') {
+                    return;
+                }
+                if (navAfterSaveInput) {
+                    navAfterSaveInput.value = '';
+                }
+            }, 0);
         });
     }
 
