@@ -553,9 +553,14 @@ class CustomerInvoiceController extends Controller
         if (! $restored && $this->isDiscardableDraft($customerInvoice)) {
             $deleted = DB::transaction(function () use ($customerInvoice): bool {
                 // Give reserved qty back before the draft row disappears.
-                $this->service->releaseStockAllocations(
-                    $this->service->stockAllocationSnapshot($customerInvoice->loadMissing('lines'))
-                );
+                $snapshot = $this->service->stockAllocationSnapshot($customerInvoice->loadMissing('lines'));
+                if ($customerInvoice->is_credit_note) {
+                    foreach (array_keys($snapshot) as $stockId) {
+                        EntryStock::query()->whereKey((int) $stockId)->delete();
+                    }
+                } else {
+                    $this->service->releaseStockAllocations($snapshot);
+                }
                 $customerInvoice->lines()->delete();
 
                 return (bool) $customerInvoice->delete();

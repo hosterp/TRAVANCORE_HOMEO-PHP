@@ -192,7 +192,7 @@
                             'moved_to_holding' => ! empty($inv->is_packing_invoice)
                                 ? 'Import from packing slip'
                                 : (! empty($inv->is_credit_note)
-                                    ? 'Move from credit note'
+                                    ? ($inv->customer?->is_b2b ? 'Add it as B2B invoice' : 'Add it onto customer invoice')
                                     : ($isHoldingList
                                         ? 'Imported from Customer Invoice'
                                         : 'Move to Holding Invoice')),

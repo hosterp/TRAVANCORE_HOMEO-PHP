@@ -176,8 +176,10 @@ class CreditNoteController extends CustomerInvoiceController
 
         try {
             DB::transaction(function () use ($credit_note, $header, $lines, $previousAllocations): void {
-                // Reverse the stock previously ADDED by this credit note.
-                $this->service->allocateStockAllocations($previousAllocations);
+                // Remove the dedicated return batches created by the previous lines.
+                foreach (array_keys($previousAllocations) as $stockId) {
+                    EntryStock::query()->whereKey((int) $stockId)->delete();
+                }
                 $credit_note->update($header);
                 $credit_note->lines()->delete();
                 $credit_note->unsetRelation('lines');
@@ -422,8 +424,56 @@ class CreditNoteController extends CustomerInvoiceController
     }
 
     /**
-     * Return lines from a supplier invoice for credit-note product returns.
+     * Delete a credit-note line: the stock it ADDED (a dedicated return
+     * batch) must be removed from the stock entry too.
      */
+    public function restockLines(Request $request, CustomerInvoice $credit_note): JsonResponse
+    {
+        $state = strtolower((string) $credit_note->state);
+        $paymentState = strtolower((string) ($credit_note->payment_state ?? ''));
+        if ($state === 'cancelled' || $state === 'paid' || $paymentState === 'paid' || $state === 'moved_to_holding') {
+            return response()->json(['restored' => 0, 'skipped' => [], 'message' => 'Invoice is read-only.'], 423);
+        }
+
+        $data = $request->validate([
+            'line_ids' => ['required', 'array'],
+            'line_ids.*' => ['integer'],
+        ]);
+
+        $lineIds = array_values(array_unique(array_map('intval', $data['line_ids'])));
+        $restocked = 0;
+        $skipped = [];
+
+        DB::transaction(function () use ($credit_note, $lineIds, &$restocked, &$skipped): void {
+            foreach ($lineIds as $lineId) {
+                $line = $credit_note->lines()->lockForUpdate()->find($lineId);
+                if (! $line) {
+                    $skipped[] = $lineId;
+
+                    continue;
+                }
+
+                // Credit notes create a dedicated return stock batch per line.
+                // Deleting the line removes that batch from the stock entry.
+                if ($line->entry_stock_id && (float) $line->qty > 0) {
+                    EntryStock::query()->whereKey((int) $line->entry_stock_id)->delete();
+                }
+
+                $line->delete();
+                $restocked += 1;
+            }
+
+            if ($restocked > 0) {
+                $this->service->recalculate($credit_note->fresh('lines') ?? $credit_note);
+            }
+        });
+
+        return response()->json([
+            'restored' => $restocked,
+            'skipped' => $skipped,
+        ]);
+    }
+
     public function supplierInvoiceLines(Request $request): JsonResponse
     {
         $data = $request->validate([

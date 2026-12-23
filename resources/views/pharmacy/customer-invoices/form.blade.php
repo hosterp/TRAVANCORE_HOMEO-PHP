@@ -1471,7 +1471,7 @@
                             @if ($invoiceState === 'moved_to_holding')
                                 <span class="cci-status-pill is-active">
                                     @if ($isCreditNoteForm)
-                                        Move from credit note
+                                        {{ ! empty($invoice->customer?->is_b2b) ? 'Add it as B2B invoice' : 'Add it onto customer invoice' }}
                                     @elseif ($isPackingForm)
                                         Import from packing slip
                                     @elseif ($isHoldingRoute)

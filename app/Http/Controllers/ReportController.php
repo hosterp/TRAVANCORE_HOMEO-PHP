@@ -344,7 +344,10 @@ class ReportController extends Controller
                 $invoice->where('state', '!=', 'cancelled')
                     ->where(function ($notes): void {
                         $notes->where('is_debit_note', true)
-                            ->orWhere('is_credit_note', true);
+                            ->orWhere(function ($credit) {
+                                $credit->where('is_credit_note', true)
+                                    ->whereNotIn('state', ['moved_to_holding', 'moved']);
+                            });
                     })
                     ->when(filled($filters['date_from']), fn ($q) => $q->whereDate('invoice_date', '>=', $filters['date_from']))
                     ->when(filled($filters['date_to']), fn ($q) => $q->whereDate('invoice_date', '<=', $filters['date_to']));

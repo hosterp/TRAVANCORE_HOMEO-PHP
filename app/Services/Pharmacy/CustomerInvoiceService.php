@@ -711,10 +711,13 @@ class CustomerInvoiceService
             $wasHolding = (bool) $invoice->is_holding_invoice;
 
             // Draft/holding/posted lines already changed stock on save — reverse it.
-            // Credit notes ADD stock on save, so cancel must DEDUCT it back.
+            // Credit notes ADD stock on save as dedicated return batches, so
+            // cancel removes those batches from the stock entry.
             $snapshot = $this->stockAllocationSnapshot($invoice);
             if ($invoice->is_credit_note) {
-                $this->allocateStockAllocations($snapshot);
+                foreach (array_keys($snapshot) as $stockId) {
+                    EntryStock::query()->whereKey((int) $stockId)->delete();
+                }
             } else {
                 $this->releaseStockAllocations($snapshot);
             }
