@@ -847,8 +847,17 @@ class CustomerInvoiceService
     {
         $this->assertStaffPassword($user, $password);
 
-        return $this->verifyPaidInvoice($invoice, $user)
-            ?? $this->post($invoice->fresh('lines'), $user, $timing);
+        $verified = $this->verifyPaidInvoice($invoice, $user);
+        if ($verified) {
+            return $verified;
+        }
+
+        $posted = $this->post($invoice->fresh('lines'), $user, $timing);
+        $posted->verified_by = $user->id;
+        $posted->staff_verified_at = $posted->staff_verified_at ?? now();
+        $posted->save();
+
+        return $posted->fresh(['lines', 'customer']) ?? $posted;
     }
 
     /**
@@ -870,8 +879,17 @@ class CustomerInvoiceService
         // Password alone identifies the verifier; staff_name is ignored for identity.
         $staff = $this->resolveStaffByPassword($password);
 
-        return $this->verifyPaidInvoice($invoice, $staff)
-            ?? $this->post($invoice->fresh('lines'), $staff, $timing);
+        $verified = $this->verifyPaidInvoice($invoice, $staff);
+        if ($verified) {
+            return $verified;
+        }
+
+        $posted = $this->post($invoice->fresh('lines'), $staff, $timing);
+        $posted->verified_by = $staff->id;
+        $posted->staff_verified_at = $posted->staff_verified_at ?? now();
+        $posted->save();
+
+        return $posted->fresh(['lines', 'customer']) ?? $posted;
     }
 
     /**
@@ -880,13 +898,21 @@ class CustomerInvoiceService
     protected function verifyPaidInvoice(CustomerInvoice $invoice, User $staff): ?CustomerInvoice
     {
         $fresh = $invoice->fresh(['lines', 'customer']) ?? $invoice;
-        $isPaid = strtolower((string) ($fresh->payment_state ?? '')) === 'paid'
-            || strtolower((string) $fresh->state) === 'paid';
+        $state = strtolower((string) $fresh->state);
 
-        if (! $isPaid) {
+        // Draft/holding bills are not yet posted: fall through to post().
+        if (in_array($state, ['draft', 'holding'], true)) {
+            return null;
+        }
+        // Frozen source rows and cancelled/moved bills must not be verified here.
+        if ($state === 'cancelled' || $state === 'moved' || $state === 'moved_to_holding') {
+            return null;
+        }
+        if ($fresh->is_holding_invoice && $state === 'moved_to_holding' && ! $fresh->holding_is_open) {
             return null;
         }
 
+        // Already posted/paid: stamp verification only, keep state/payment/balance/total.
         $fresh->verified_by = $staff->id;
         $fresh->staff_verified_at = $fresh->staff_verified_at ?? now();
         $fresh->save();
@@ -982,7 +1008,7 @@ class CustomerInvoiceService
             ]);
         }
 
-        return DB::transaction(function () use ($invoice, $payment, $amount, $due, $user, $wasCreditInvoice) {
+        return DB::transaction(function () use ($invoice, $payment, $amount, $due, $wasCreditInvoice) {
             $mode = (string) ($payment['payment_mode'] ?? $invoice->payment_mode ?: 'cash');
             $wasCreditOutstanding = $wasCreditInvoice
                 && in_array((string) $invoice->payment_state, ['not_paid', 'partial', 'partially_paid'], true);
@@ -1003,11 +1029,7 @@ class CustomerInvoiceService
                     : $newBalance;
                 $invoice->payment_state = 'partially_paid';
             }
-            // Password owner (passed as $user) is recorded as Verified By.
-            if ($user) {
-                $invoice->verified_by = $user->id;
-                $invoice->staff_verified_at = $invoice->staff_verified_at ?? now();
-            }
+            // Verification is done only when the user clicks Verify; do not auto-verify on pay.
             // The payment replaces the rebill snapshot: the paid state is current again.
             $invoice->rebill_snapshot = null;
             $invoice->save();
@@ -1079,10 +1101,7 @@ class CustomerInvoiceService
             // Cash and credit both stay unpaid until Pay is registered.
             $invoice->payment_state = 'not_paid';
             $invoice->balance = (float) $invoice->total;
-            $invoice->staff_verified_at = now();
-            if ($user) {
-                $invoice->verified_by = $user->id;
-            }
+            // Verification is done only when the user clicks Verify; do not auto-verify on post.
             $invoice->rebill_snapshot = null;
             $invoice->save();
 

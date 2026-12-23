@@ -1426,10 +1426,10 @@
                         && ! $isReturnNoteForm
                         && ! $isQuotationForm
                         && $invoiceState !== 'cancelled'
-                        && (
-                            (! $hideMutatingHeaderActions && in_array($invoiceState, ['draft', 'holding'], true))
-                            || ($isPaidInvoice && ! $invoice->staff_verified_at)
-                        );
+                        && $invoiceState !== 'moved'
+                        && $invoiceState !== 'moved_to_holding'
+                        && ! $invoice->staff_verified_at
+                        && in_array($invoiceState, ['draft', 'holding', 'posted', 'paid', 'open'], true);
                 @endphp
                 <div class="cci-topbar-right">
                     <div class="cci-status">
