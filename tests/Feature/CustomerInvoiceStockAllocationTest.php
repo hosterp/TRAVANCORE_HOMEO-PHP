@@ -31,7 +31,7 @@ class CustomerInvoiceStockAllocationTest extends TestCase
         return $user;
     }
 
-    public function test_saving_qty_reduces_stock_and_deleting_line_restores_it(): void
+    public function test_saving_qty_reduces_stock_and_cancel_restores_it(): void
     {
         $user = $this->staffUser();
         $this->actingAs($user);
@@ -93,21 +93,30 @@ class CustomerInvoiceStockAllocationTest extends TestCase
 
         $this->assertSame(9.0, (float) $stock->fresh()->stock);
 
-        // Delete the line by saving with no product lines — qty returns to stock.
+        // A saved bill cannot be saved with zero items. The existing line is kept.
         $this->put(route('customer-invoices.update', $invoice), [
             'payment_mode' => 'cash',
             'gst_type' => 'minus',
             'invoice_date' => now()->toDateString(),
             'lines' => [],
-        ])->assertRedirect(route('customer-invoices.edit', $invoice));
+        ])->assertRedirect(route('customer-invoices.edit', $invoice))
+            ->assertSessionHasErrors('lines');
 
-        $this->assertSame(10.0, (float) $stock->fresh()->stock);
+        $this->assertSame(
+            'This save did not include any invoice items. The existing items were kept.',
+            session('errors')->first('lines')
+        );
+        $this->assertSame(9.0, (float) $stock->fresh()->stock);
         $fresh = $invoice->fresh('lines');
-        $this->assertCount(0, $fresh->lines);
-        // Header totals must not stay behind after lines were wiped.
-        $this->assertSame(0.0, (float) $fresh->total);
-        $this->assertSame(0.0, (float) $fresh->subtotal);
-        $this->assertSame(0.0, (float) $fresh->tax_total);
+        $this->assertCount(1, $fresh->lines);
+
+        // Cancelling the bill returns the reserved qty to stock.
+        $this->post(route('customer-invoices.cancel', $invoice), [
+            'password' => 'staff123',
+        ])->assertRedirect(route('customer-invoices.index'));
+
+        $this->assertSame('cancelled', $invoice->fresh()->state);
+        $this->assertSame(10.0, (float) $stock->fresh()->stock);
     }
 
     public function test_edit_form_exposes_saved_stock_allocations_for_the_stock_wizard(): void
@@ -284,7 +293,7 @@ class CustomerInvoiceStockAllocationTest extends TestCase
         $this->assertSame(1.0, (float) $line->qty);
     }
 
-    public function test_stock_pick_without_group_seeds_group_from_medicine(): void
+    public function test_stock_pick_without_group_is_rejected_as_group_required(): void
     {
         $user = $this->staffUser();
         $this->actingAs($user);
@@ -340,14 +349,14 @@ class CustomerInvoiceStockAllocationTest extends TestCase
                 'qty' => 2,
                 'mrp' => 15,
             ]],
-        ])->assertRedirect(route('customer-invoices.edit', $invoice));
+        ])->assertSessionHasErrors('lines.0.group_id');
 
-        $line = $invoice->fresh('lines')->lines->first();
-        $this->assertNotNull($line);
-        $this->assertSame($group->id, (int) $line->group_id);
-        $this->assertSame('12/2022', $line->mfg);
-        $this->assertSame('2025-12-31', optional($line->exp)->toDateString());
-        $this->assertSame(18.0, (float) $stock->fresh()->stock);
+        $this->assertStringContainsString(
+            'Group is required.',
+            (string) session('errors')->first('lines.0.group_id')
+        );
+        $this->assertCount(0, $invoice->fresh('lines')->lines);
+        $this->assertSame(20.0, (float) $stock->fresh()->stock);
     }
 
     public function test_discard_draft_invoice_returns_stock_qty(): void

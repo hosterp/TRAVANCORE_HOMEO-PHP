@@ -2,11 +2,28 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
+use App\Support\Auditing\AuditContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class CustomerInvoiceLine extends Model
+class CustomerInvoiceLine extends Model implements AuditableContract
 {
+    use Auditable;
+
+    public function auditModule(): string
+    {
+        $module = AuditContext::customerInvoice((int) $this->customer_invoice_id)['module'] ?? 'customer_invoice';
+
+        return $module.'_line';
+    }
+
+    public function auditInvoiceNumber(): ?string
+    {
+        return AuditContext::customerInvoice((int) $this->customer_invoice_id)['number'] ?? null;
+    }
+
     protected $fillable = [
         'customer_invoice_id', 'medicine_id', 'potency_id', 'company_id', 'packing_id', 'group_id', 'rack_id',
         'entry_stock_id', 'stock_in_hand', 'stock_allocated', 'batch', 'mfg', 'exp', 'mrp', 'qty',

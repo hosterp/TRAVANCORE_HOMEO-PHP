@@ -5,6 +5,11 @@
 /public/storage
 /storage/*.key
 /storage/pail
+/storage/backups/
+/database/backups/
+*.sql
+*.sql.gz
+*.dump
 /vendor
 .env
 .env.backup

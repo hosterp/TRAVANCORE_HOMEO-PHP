@@ -2,13 +2,22 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class SupplierInvoice extends Model
+class SupplierInvoice extends Model implements AuditableContract
 {
+    use Auditable;
+
+    public function auditModule(): string
+    {
+        return 'supplier_invoice';
+    }
+
     protected static function booted(): void
     {
         static::creating(function (SupplierInvoice $invoice): void {

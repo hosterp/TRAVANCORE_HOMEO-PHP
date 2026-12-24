@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\ChequeEntryController;
 use App\Http\Controllers\DashboardController;
@@ -354,4 +355,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/stock-alerts/nearest', [StockAlertController::class, 'nearest'])->name('stock-alerts.nearest');
     Route::get('/stock-alerts/item-to-expire', [StockAlertController::class, 'itemToExpire'])->name('stock-alerts.item-to-expire');
     Route::get('/stock-alerts/low-stock', [StockAlertController::class, 'lowStock'])->name('stock-alerts.low-stock');
+
+    Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
 });

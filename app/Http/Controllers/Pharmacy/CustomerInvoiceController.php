@@ -14,6 +14,7 @@ use App\Services\Pharmacy\CustomerGroupDiscountResolver;
 use App\Services\Pharmacy\CustomerInvoiceService;
 use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\WkhtmlToPdf;
+use App\Support\Auditing\AuditLogger;
 use App\Support\DbCompat;
 use App\Support\PharmacyMasterOptions;
 use Illuminate\Http\JsonResponse;
@@ -509,7 +510,7 @@ class CustomerInvoiceController extends Controller
                 if ($line->entry_stock_id && (float) $line->qty > 0) {
                     $this->service->releaseStockAllocations([
                         (int) $line->entry_stock_id => (float) $line->qty,
-                    ]);
+                    ], $customerInvoice->displayNumber());
                 }
 
                 $line->delete();
@@ -556,10 +557,16 @@ class CustomerInvoiceController extends Controller
                 $snapshot = $this->service->stockAllocationSnapshot($customerInvoice->loadMissing('lines'));
                 if ($customerInvoice->is_credit_note) {
                     foreach (array_keys($snapshot) as $stockId) {
-                        EntryStock::query()->whereKey((int) $stockId)->delete();
+                        $stock = EntryStock::query()->lockForUpdate()->find((int) $stockId);
+                        if (! $stock) {
+                            continue;
+                        }
+                        $before = (float) $stock->stock;
+                        $stock->delete();
+                        AuditLogger::stock($stock, 'stock_delete', $before, 0.0, 'Credit note discarded: return batch removed', $customerInvoice->displayNumber());
                     }
                 } else {
-                    $this->service->releaseStockAllocations($snapshot);
+                    $this->service->releaseStockAllocations($snapshot, $customerInvoice->displayNumber());
                 }
                 $customerInvoice->lines()->delete();
 
@@ -682,6 +689,16 @@ class CustomerInvoiceController extends Controller
     {
         if ($invoice->saved_at === null) {
             $invoice->forceFill(['saved_at' => now()])->saveQuietly();
+
+            AuditLogger::record([
+                'event' => 'updated',
+                'module' => $invoice->auditModule(),
+                'invoice_number' => $invoice->auditInvoiceNumber(),
+                'auditable_type' => $invoice->getMorphClass(),
+                'auditable_id' => $invoice->getKey(),
+                'old_values' => ['saved_at' => null],
+                'new_values' => ['saved_at' => optional($invoice->saved_at)->toDateTimeString()],
+            ]);
         }
     }
 

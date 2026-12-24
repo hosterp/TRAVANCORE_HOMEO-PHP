@@ -2,14 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\HasApiTokens;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class User extends Authenticatable
+class User extends Authenticatable implements AuditableContract
 {
+    use Auditable;
     use HasApiTokens, HasFactory, Notifiable;
 
     protected $fillable = [
@@ -19,6 +22,11 @@ class User extends Authenticatable
         'password',
         'staff_password',
     ];
+
+    public function isAdmin(): bool
+    {
+        return (bool) ($this->is_admin ?? false);
+    }
 
     protected $hidden = [
         'password',

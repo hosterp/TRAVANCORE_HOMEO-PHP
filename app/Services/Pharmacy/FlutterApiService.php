@@ -18,6 +18,7 @@ use App\Models\PharmacySupplier;
 use App\Models\SupplierInvoice;
 use App\Models\SupplierInvoiceLine;
 use App\Models\User;
+use App\Support\Auditing\AuditLogger;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -744,8 +745,10 @@ class FlutterApiService
                     'stock' => 'Insufficient stock',
                 ]);
             }
-            $locked->stock = round((float) $locked->stock - $quantity, 2);
+            $stockBefore = (float) $locked->stock;
+            $locked->stock = round($stockBefore - $quantity, 2);
             $locked->save();
+            AuditLogger::stock($locked, 'stock_out', $stockBefore, (float) $locked->stock, 'Flutter API: added to invoice', $invoice->displayNumber());
 
             $freshInvoice = $invoice->fresh('lines') ?? $invoice;
             $this->customerInvoices->recalculate($freshInvoice);

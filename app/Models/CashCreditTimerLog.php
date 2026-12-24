@@ -2,15 +2,19 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Database\Factories\CashCreditTimerLogFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class CashCreditTimerLog extends Model
+class CashCreditTimerLog extends Model implements AuditableContract
 {
+    use Auditable;
+
     /** @use HasFactory<CashCreditTimerLogFactory> */
     use HasFactory;
 

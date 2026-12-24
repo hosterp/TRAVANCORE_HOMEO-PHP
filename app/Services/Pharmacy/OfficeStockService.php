@@ -10,6 +10,7 @@ use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
 use App\Models\PharmacyRack;
 use App\Models\PharmacyStockTransfer;
+use App\Support\Auditing\AuditLogger;
 use App\Support\PharmacyOffice;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -152,8 +153,13 @@ class OfficeStockService
                         ]);
                     }
 
-                    $source->stock = (float) $source->stock - $qty;
+                    $sourceBefore = (float) $source->stock;
+                    $source->stock = round($sourceBefore - $qty, 2);
                     $source->save();
+                    AuditLogger::stock($source, 'stock_transfer', $sourceBefore, (float) $source->stock, 'Office stock transfer out', null, [
+                        'reference' => 'Transfer #'.$transfer->id,
+                        'office' => $fromOffice,
+                    ]);
 
                     $medicineId = $this->resolveMasterId(
                         PharmacyMedicine::class,
@@ -215,9 +221,14 @@ class OfficeStockService
                         $dest->stock_date = now()->toDateString();
                     }
 
-                    $dest->stock = (float) $dest->stock + $qty;
+                    $destBefore = (float) $dest->stock;
+                    $dest->stock = round($destBefore + $qty, 2);
                     $dest->item_qty = (float) $dest->stock;
                     $dest->save();
+                    AuditLogger::stock($dest, 'stock_transfer', $destBefore, (float) $dest->stock, 'Office stock transfer in', null, [
+                        'reference' => 'Transfer #'.$transfer->id,
+                        'office' => $toOffice,
+                    ]);
                 }
 
                 $transfer->to_office_key = $toOffice;

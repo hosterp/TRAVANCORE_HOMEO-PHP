@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\ValidationException;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class PharmacyGroup extends Model
+class PharmacyGroup extends Model implements AuditableContract
 {
+    use Auditable;
+
     protected $fillable = ['name', 'hsn', 'type', 'tax'];
 
     protected function casts(): array

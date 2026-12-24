@@ -2,11 +2,25 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class PurchaseOrderLine extends Model
+class PurchaseOrderLine extends Model implements AuditableContract
 {
+    use Auditable;
+
+    public function auditModule(): string
+    {
+        return 'purchase_order_line';
+    }
+
+    public function auditInvoiceNumber(): ?string
+    {
+        return $this->purchaseOrder()->value('name');
+    }
+
     protected $fillable = [
         'purchase_order_id',
         'entry_stock_id',

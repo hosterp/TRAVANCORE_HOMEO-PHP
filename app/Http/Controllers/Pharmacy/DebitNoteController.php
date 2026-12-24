@@ -178,7 +178,7 @@ class DebitNoteController extends CustomerInvoiceController
         try {
             // Reverse the stock previously deducted for this debit note, then
             // re-deduct for the (possibly changed) lines — one atomic edit.
-            $this->service->releaseStockAllocations($previousAllocations);
+            $this->service->releaseStockAllocations($previousAllocations, $debit_note->displayNumber());
             $debit_note->update($header);
             $debit_note->lines()->delete();
             $debit_note->unsetRelation('lines');

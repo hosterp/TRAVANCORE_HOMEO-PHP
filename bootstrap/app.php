@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\ForceUppercaseInput;
+use App\Http\Middleware\LogReportAccess;
 use App\Http\Middleware\TrimStrings;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -20,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->replace(Illuminate\Foundation\Http\Middleware\TrimStrings::class, TrimStrings::class);
         $middleware->web(append: [
             ForceUppercaseInput::class,
+            LogReportAccess::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

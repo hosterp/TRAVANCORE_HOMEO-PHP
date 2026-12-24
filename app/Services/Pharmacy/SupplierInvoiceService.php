@@ -5,6 +5,7 @@ namespace App\Services\Pharmacy;
 use App\Models\CustomerInvoiceLine;
 use App\Models\EntryStock;
 use App\Models\SupplierInvoice;
+use App\Support\Auditing\AuditLogger;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -207,6 +208,10 @@ class SupplierInvoiceService
         }
 
         EntryStock::query()->whereIn('id', $stockIds)->delete();
+
+        foreach ($stocks as $stock) {
+            AuditLogger::stock($stock, 'stock_delete', (float) ($stock->stock ?? 0), 0.0, 'Supplier invoice cancelled: stock removed', $invoice->displayNumber());
+        }
     }
 
     public function ensureHasSupplier(SupplierInvoice $invoice): void
@@ -277,6 +282,20 @@ class SupplierInvoiceService
             }
 
             $stock->save();
+
+            $before = $wasNew ? 0.0 : $previousStock;
+            $after = (float) $stock->stock;
+            if (abs($after - $before) > 0.0001) {
+                AuditLogger::stock(
+                    $stock,
+                    $after >= $before ? 'stock_in' : 'stock_out',
+                    $before,
+                    $after,
+                    $wasNew ? 'Supplier invoice: new batch added' : 'Supplier invoice: stock synced',
+                    $invoice->displayNumber(),
+                    ['product' => $productName]
+                );
+            }
         }
     }
 
@@ -290,11 +309,17 @@ class SupplierInvoiceService
             return;
         }
 
-        EntryStock::query()
+        $orphans = EntryStock::query()
             ->whereIn('line_uid', $uids)
             ->whereColumn('stock', 'item_qty')
             ->where('hold_qty', 0)
-            ->delete();
+            ->get();
+
+        foreach ($orphans as $stock) {
+            $before = (float) $stock->stock;
+            $stock->delete();
+            AuditLogger::stock($stock, 'stock_delete', $before, 0.0, 'Supplier invoice: orphan stock removed');
+        }
     }
 
     public function postAndCreateStock(SupplierInvoice $invoice): void

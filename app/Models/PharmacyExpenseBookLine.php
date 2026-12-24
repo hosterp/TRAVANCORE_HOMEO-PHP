@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class PharmacyExpenseBookLine extends Model
+class PharmacyExpenseBookLine extends Model implements AuditableContract
 {
+    use Auditable;
+
     protected $fillable = [
         'pharmacy_expense_book_id',
         'pharmacy_expense_type_id',

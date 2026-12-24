@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class CashCreditTimerUserTiming extends Model
+class CashCreditTimerUserTiming extends Model implements AuditableContract
 {
+    use Auditable;
+
     protected $fillable = [
         'cash_credit_timer_log_id',
         'invoice_no',

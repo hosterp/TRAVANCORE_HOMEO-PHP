@@ -34,7 +34,8 @@ class PurgeAbandonedDrafts extends Command
                     try {
                         DB::transaction(function () use ($invoice, $customerInvoices): void {
                             $customerInvoices->releaseStockAllocations(
-                                $customerInvoices->stockAllocationSnapshot($invoice->loadMissing('lines'))
+                                $customerInvoices->stockAllocationSnapshot($invoice->loadMissing('lines')),
+                                $invoice->displayNumber()
                             );
                             $invoice->lines()->delete();
                             $invoice->delete();

@@ -2,17 +2,24 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Database\Factories\PurchaseOrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class PurchaseOrder extends Model
+class PurchaseOrder extends Model implements AuditableContract
 {
     /** @use HasFactory<PurchaseOrderFactory> */
-    use HasFactory;
+    use Auditable, HasFactory;
+
+    public function auditModule(): string
+    {
+        return 'purchase_order';
+    }
 
     protected $fillable = [
         'name',

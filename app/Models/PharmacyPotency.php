@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class PharmacyPotency extends Model
+class PharmacyPotency extends Model implements AuditableContract
 {
+    use Auditable;
     use SoftDeletes;
 
     protected $fillable = ['name'];

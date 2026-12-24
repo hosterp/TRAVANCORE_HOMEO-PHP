@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class EmployeeAttendance extends Model
+class EmployeeAttendance extends Model implements AuditableContract
 {
+    use Auditable;
+
     public const STATUS_PRESENT = 'present';
 
     public const STATUS_HALF_DAY = 'half_day';

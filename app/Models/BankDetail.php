@@ -2,10 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class BankDetail extends Model
+class BankDetail extends Model implements AuditableContract
 {
+    use Auditable;
+
     protected $fillable = [
         'bank_name',
         'account_no',

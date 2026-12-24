@@ -2,15 +2,19 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use App\Support\PharmacyMasterOptions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class PharmacyCustomer extends Model
+class PharmacyCustomer extends Model implements AuditableContract
 {
+    use Auditable;
+
     protected $fillable = [
         'name',
         'is_credit_customer',

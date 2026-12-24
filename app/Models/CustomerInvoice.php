@@ -2,18 +2,59 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class CustomerInvoice extends Model
+class CustomerInvoice extends Model implements AuditableContract
 {
+    use Auditable;
+
+    public function auditModule(): string
+    {
+        if ($this->is_credit_note) {
+            return 'credit_note';
+        }
+        if ($this->is_debit_note) {
+            return 'debit_note';
+        }
+        if ($this->is_packing_invoice) {
+            return 'packing_slip';
+        }
+        if ($this->is_quotation_invoice) {
+            return 'quotation';
+        }
+        if ($this->is_holding_invoice) {
+            return 'holding_invoice';
+        }
+        if ($this->is_b2b_invoice) {
+            return 'b2b_invoice';
+        }
+
+        return 'customer_invoice';
+    }
+
+    public function auditInvoiceNumber(): ?string
+    {
+        $number = $this->attributes['invoice_number'] ?? null;
+        if (is_string($number) && trim($number) !== '') {
+            return $number;
+        }
+
+        $sequence = $this->attributes['sequence_name'] ?? null;
+
+        return is_string($sequence) && trim($sequence) !== '' ? $sequence : null;
+    }
+
     protected static function booted(): void
     {
-        static::created(function (CustomerInvoice $invoice): void {
+        // Number is set before insert so the created audit row also carries it.
+        static::creating(function (CustomerInvoice $invoice): void {
             if ($invoice->is_credit_note) {
                 if ($invoice->invoice_number && preg_match('/^CR\/\d+\/\d{4}-\d{2}$/', $invoice->invoice_number)) {
                     return;
@@ -23,10 +64,8 @@ class CustomerInvoice extends Model
                     $invoice->invoice_date?->toDateString() ?? now()->toDateString()
                 );
 
-                $invoice->forceFill([
-                    'invoice_number' => $number,
-                    'sequence_name' => $number,
-                ])->saveQuietly();
+                $invoice->invoice_number = $number;
+                $invoice->sequence_name = $number;
 
                 return;
             }
@@ -40,10 +79,8 @@ class CustomerInvoice extends Model
                     $invoice->invoice_date?->toDateString() ?? now()->toDateString()
                 );
 
-                $invoice->forceFill([
-                    'invoice_number' => $number,
-                    'sequence_name' => $number,
-                ])->saveQuietly();
+                $invoice->invoice_number = $number;
+                $invoice->sequence_name = $number;
 
                 return;
             }
@@ -57,10 +94,8 @@ class CustomerInvoice extends Model
                     $invoice->invoice_date?->toDateString() ?? now()->toDateString()
                 );
 
-                $invoice->forceFill([
-                    'invoice_number' => $number,
-                    'sequence_name' => $number,
-                ])->saveQuietly();
+                $invoice->invoice_number = $number;
+                $invoice->sequence_name = $number;
 
                 return;
             }
@@ -74,10 +109,8 @@ class CustomerInvoice extends Model
                     $invoice->invoice_date?->toDateString() ?? now()->toDateString()
                 );
 
-                $invoice->forceFill([
-                    'invoice_number' => $number,
-                    'sequence_name' => $number,
-                ])->saveQuietly();
+                $invoice->invoice_number = $number;
+                $invoice->sequence_name = $number;
 
                 return;
             }
@@ -91,10 +124,8 @@ class CustomerInvoice extends Model
                     $invoice->invoice_date?->toDateString() ?? now()->toDateString()
                 );
 
-                $invoice->forceFill([
-                    'invoice_number' => $number,
-                    'sequence_name' => $number,
-                ])->saveQuietly();
+                $invoice->invoice_number = $number;
+                $invoice->sequence_name = $number;
 
                 return;
             }
@@ -104,9 +135,7 @@ class CustomerInvoice extends Model
                     return;
                 }
 
-                $invoice->forceFill([
-                    'invoice_number' => static::nextB2bInvoiceNumber(),
-                ])->saveQuietly();
+                $invoice->invoice_number = static::nextB2bInvoiceNumber();
 
                 return;
             }
@@ -115,9 +144,7 @@ class CustomerInvoice extends Model
                 return;
             }
 
-            $invoice->forceFill([
-                'invoice_number' => static::nextRegularInvoiceNumber(),
-            ])->saveQuietly();
+            $invoice->invoice_number = static::nextRegularInvoiceNumber();
         });
     }
 

@@ -11,6 +11,7 @@ use App\Models\PharmacyPacking;
 use App\Models\PharmacyPotency;
 use App\Models\PharmacyRack;
 use App\Services\Pharmacy\OfficeStockService;
+use App\Support\Auditing\AuditLogger;
 use App\Support\PharmacyOffice;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -156,6 +157,8 @@ class StockEntryController extends Controller
             ]);
         }
 
+        $beforeStock = (float) $entry_stock->stock;
+
         $entry_stock->update([
             'medicine_id' => $data['medicine_id'],
             'potency_id' => $data['potency_id'] ?? null,
@@ -173,6 +176,38 @@ class StockEntryController extends Controller
             'hsn_code' => $data['hsn_code'] ?? null,
             'gst_percent' => $data['gst_percent'] ?? 0,
         ]);
+
+        $afterStock = (float) $entry_stock->stock;
+
+        // EntryStock is logged manually (it is not package-auditable).
+        $changes = $entry_stock->getChanges();
+        unset($changes['updated_at']);
+        if ($changes !== []) {
+            $old = [];
+            foreach (array_keys($changes) as $field) {
+                $old[$field] = $entry_stock->getOriginal($field);
+            }
+            AuditLogger::record([
+                'event' => 'updated',
+                'module' => 'entry_stock',
+                'auditable_type' => $entry_stock->getMorphClass(),
+                'auditable_id' => $entry_stock->getKey(),
+                'old_values' => $old,
+                'new_values' => $changes,
+            ]);
+        }
+
+        if (abs($afterStock - $beforeStock) > 0.0001) {
+            AuditLogger::stock(
+                $entry_stock,
+                $afterStock >= $beforeStock ? 'stock_in' : 'stock_out',
+                $beforeStock,
+                $afterStock,
+                'Stock entry manual edit',
+                null,
+                ['reference' => 'Stock Entry #'.$entry_stock->id]
+            );
+        }
 
         return redirect()
             ->route('stock.entries.edit', $entry_stock)

@@ -5,6 +5,7 @@ namespace App\Services\Pharmacy;
 use App\Models\EntryStock;
 use App\Models\PharmacyStockIn;
 use App\Models\PharmacyStockTransfer;
+use App\Support\Auditing\AuditLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -90,8 +91,12 @@ class StockService
                         'transfer_qty' => "Insufficient stock for batch {$source->batch}.",
                     ]);
                 }
-                $source->stock = (float) $source->stock - $qty;
+                $sourceBefore = (float) $source->stock;
+                $source->stock = round($sourceBefore - $qty, 2);
                 $source->save();
+                AuditLogger::stock($source, 'stock_transfer', $sourceBefore, (float) $source->stock, 'Rack stock transfer out', null, [
+                    'reference' => 'Transfer #'.$transfer->id,
+                ]);
 
                 $dest = EntryStock::query()->firstOrNew([
                     'medicine_id' => $source->medicine_id,
@@ -110,9 +115,13 @@ class StockService
                     $dest->hold_qty = 0;
                     $dest->stock_date = now()->toDateString();
                 }
-                $dest->stock = (float) $dest->stock + $qty;
+                $destBefore = (float) $dest->stock;
+                $dest->stock = round($destBefore + $qty, 2);
                 $dest->item_qty = (float) $dest->stock;
                 $dest->save();
+                AuditLogger::stock($dest, 'stock_transfer', $destBefore, (float) $dest->stock, 'Rack stock transfer in', null, [
+                    'reference' => 'Transfer #'.$transfer->id,
+                ]);
             }
             $transfer->state = 'done';
             $transfer->save();
@@ -144,6 +153,8 @@ class StockService
                     'line_uid' => $line->line_uid ?: (string) Str::uuid(),
                 ]);
 
+                $stockBefore = (float) ($stock->stock ?? 0);
+
                 if (! $stock->exists) {
                     $stock->line_uid = $line->line_uid ?: (string) Str::uuid();
                     $stock->hold_qty = 0;
@@ -167,6 +178,9 @@ class StockService
                     'gst_percent' => $line->gst_percent,
                 ]);
                 $stock->save();
+                AuditLogger::stock($stock, 'stock_in', $stockBefore, (float) $stock->stock, 'Stock In confirmed', null, [
+                    'reference' => $stockIn->name,
+                ]);
 
                 if (! $line->line_uid) {
                     $line->line_uid = $stock->line_uid;

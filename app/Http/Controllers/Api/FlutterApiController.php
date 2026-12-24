@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Pharmacy\FlutterApiService;
 use App\Services\Pharmacy\PaymentBookService;
 use App\Services\Pharmacy\WkhtmlToPdf;
+use App\Support\Auditing\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -49,6 +50,11 @@ class FlutterApiController extends Controller
             ->first();
 
         if (! $user || ! Hash::check($password, $user->password)) {
+            AuditLogger::auth('failed_login', null, $login, [
+                'guard' => 'api',
+                'source' => 'flutter',
+            ]);
+
             return response()->json(['status' => 'error', 'message' => 'Login failed'], 401);
         }
 

@@ -15,6 +15,7 @@ use App\Models\SupplierInvoice;
 use App\Services\Pharmacy\GroupWiseLinkResolver;
 use App\Services\Pharmacy\SupplierInvoiceService;
 use App\Services\Pharmacy\WkhtmlToPdf;
+use App\Support\Auditing\AuditLogger;
 use App\Support\DbCompat;
 use App\Support\PharmacyMasterOptions;
 use Carbon\Carbon;
@@ -554,6 +555,16 @@ class SupplierInvoiceController extends Controller
     {
         if ($supplierInvoice->saved_at === null) {
             $supplierInvoice->forceFill(['saved_at' => now()])->saveQuietly();
+
+            AuditLogger::record([
+                'event' => 'updated',
+                'module' => $supplierInvoice->auditModule(),
+                'invoice_number' => $supplierInvoice->auditInvoiceNumber(),
+                'auditable_type' => $supplierInvoice->getMorphClass(),
+                'auditable_id' => $supplierInvoice->getKey(),
+                'old_values' => ['saved_at' => null],
+                'new_values' => ['saved_at' => optional($supplierInvoice->saved_at)->toDateTimeString()],
+            ]);
         }
     }
 

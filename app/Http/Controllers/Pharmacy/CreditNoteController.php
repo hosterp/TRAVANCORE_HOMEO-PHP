@@ -6,6 +6,7 @@ use App\Models\CustomerInvoice;
 use App\Models\EntryStock;
 use App\Models\SupplierInvoice;
 use App\Models\SupplierInvoiceLine;
+use App\Support\Auditing\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -178,7 +179,13 @@ class CreditNoteController extends CustomerInvoiceController
             DB::transaction(function () use ($credit_note, $header, $lines, $previousAllocations): void {
                 // Remove the dedicated return batches created by the previous lines.
                 foreach (array_keys($previousAllocations) as $stockId) {
-                    EntryStock::query()->whereKey((int) $stockId)->delete();
+                    $stock = EntryStock::query()->lockForUpdate()->find((int) $stockId);
+                    if (! $stock) {
+                        continue;
+                    }
+                    $before = (float) $stock->stock;
+                    $stock->delete();
+                    AuditLogger::stock($stock, 'stock_delete', $before, 0.0, 'Credit note updated: old return batch removed', $credit_note->displayNumber());
                 }
                 $credit_note->update($header);
                 $credit_note->lines()->delete();
@@ -418,6 +425,8 @@ class CreditNoteController extends CustomerInvoiceController
                 'gst_percent' => (float) ($line->tax_percent ?? 0),
             ]);
 
+            AuditLogger::stock($stock, 'stock_in', 0.0, (float) $stock->stock, 'Credit note: return batch created', $invoice->displayNumber());
+
             $line->entry_stock_id = $stock->id;
             $line->save();
         }
@@ -456,7 +465,12 @@ class CreditNoteController extends CustomerInvoiceController
                 // Credit notes create a dedicated return stock batch per line.
                 // Deleting the line removes that batch from the stock entry.
                 if ($line->entry_stock_id && (float) $line->qty > 0) {
-                    EntryStock::query()->whereKey((int) $line->entry_stock_id)->delete();
+                    $stock = EntryStock::query()->lockForUpdate()->find((int) $line->entry_stock_id);
+                    if ($stock) {
+                        $before = (float) $stock->stock;
+                        $stock->delete();
+                        AuditLogger::stock($stock, 'stock_delete', $before, 0.0, 'Credit note line removed: return batch removed', $credit_note->displayNumber());
+                    }
                 }
 
                 $line->delete();

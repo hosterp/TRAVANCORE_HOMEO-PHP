@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class AccountPeriod extends Model
+class AccountPeriod extends Model implements AuditableContract
 {
+    use Auditable;
+
     protected $fillable = [
         'fiscal_year_id',
         'name',

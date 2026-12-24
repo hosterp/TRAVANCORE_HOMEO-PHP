@@ -202,6 +202,13 @@
             <i class="fa fa-history" aria-hidden="true"></i> Invoice History
         </a>
 
+        @if (auth()->user()?->isAdmin())
+            @php $isAuditLog = str_starts_with($routeName, 'audit-logs.'); @endphp
+            <a href="{{ route('audit-logs.index') }}" class="topnav-link {{ $isAuditLog ? 'is-active' : '' }}">
+                <i class="fa fa-shield" aria-hidden="true"></i> Audit Log
+            </a>
+        @endif
+
         <details class="topnav-group nav-dropdown">
             <summary class="topnav-summary {{ $isEmployeeAttendance ? 'is-active' : '' }}">
                 <i class="fa fa-calendar" aria-hidden="true"></i> Employee Attendance

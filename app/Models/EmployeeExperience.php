@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class EmployeeExperience extends Model
+class EmployeeExperience extends Model implements AuditableContract
 {
+    use Auditable;
+
     protected $fillable = [
         'employee_id',
         'date_start',

@@ -6,6 +6,7 @@ use App\Models\CustomerInvoice;
 use App\Models\EntryStock;
 use App\Models\PharmacyCustomer;
 use App\Models\User;
+use App\Support\Auditing\AuditLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -37,7 +38,7 @@ class CustomerInvoiceService
      *
      * @param  array<int, float>  $allocations
      */
-    public function releaseStockAllocations(array $allocations): void
+    public function releaseStockAllocations(array $allocations, ?string $invoiceNumber = null): void
     {
         foreach ($allocations as $stockId => $qty) {
             $qty = (float) $qty;
@@ -48,8 +49,10 @@ class CustomerInvoiceService
             if (! $stock) {
                 continue;
             }
-            $stock->stock = round((float) $stock->stock + $qty, 2);
+            $before = (float) $stock->stock;
+            $stock->stock = round($before + $qty, 2);
             $stock->save();
+            AuditLogger::stock($stock, 'stock_in', $before, (float) $stock->stock, 'Customer invoice: stock released', $invoiceNumber);
         }
     }
 
@@ -59,7 +62,7 @@ class CustomerInvoiceService
      *
      * @param  array<int, float>  $allocations
      */
-    public function allocateStockAllocations(array $allocations): void
+    public function allocateStockAllocations(array $allocations, ?string $invoiceNumber = null): void
     {
         foreach ($allocations as $stockId => $qty) {
             $qty = (float) $qty;
@@ -70,8 +73,10 @@ class CustomerInvoiceService
             if (! $stock) {
                 continue;
             }
-            $stock->stock = round((float) $stock->stock - $qty, 2);
+            $before = (float) $stock->stock;
+            $stock->stock = round($before - $qty, 2);
             $stock->save();
+            AuditLogger::stock($stock, 'stock_out', $before, (float) $stock->stock, 'Credit note: stock reversed', $invoiceNumber);
         }
     }
 
@@ -106,8 +111,10 @@ class CustomerInvoiceService
                 ]);
             }
 
-            $stock->stock = round((float) $stock->stock - $qty, 2);
+            $before = (float) $stock->stock;
+            $stock->stock = round($before - $qty, 2);
             $stock->save();
+            AuditLogger::stock($stock, 'stock_out', $before, (float) $stock->stock, 'Invoice saved: stock allocated', $invoice->displayNumber());
         }
     }
 
@@ -163,7 +170,7 @@ class CustomerInvoiceService
     public function resyncStockAllocations(CustomerInvoice $invoice, array $previousAllocations): void
     {
         DB::transaction(function () use ($invoice, $previousAllocations): void {
-            $this->releaseStockAllocations($previousAllocations);
+            $this->releaseStockAllocations($previousAllocations, $invoice->displayNumber());
             $this->allocateStockForInvoice($invoice->fresh('lines') ?? $invoice);
         });
     }
@@ -716,10 +723,16 @@ class CustomerInvoiceService
             $snapshot = $this->stockAllocationSnapshot($invoice);
             if ($invoice->is_credit_note) {
                 foreach (array_keys($snapshot) as $stockId) {
-                    EntryStock::query()->whereKey((int) $stockId)->delete();
+                    $stock = EntryStock::query()->lockForUpdate()->find((int) $stockId);
+                    if (! $stock) {
+                        continue;
+                    }
+                    $before = (float) $stock->stock;
+                    $stock->delete();
+                    AuditLogger::stock($stock, 'stock_delete', $before, 0.0, 'Credit note cancelled: return batch removed', $invoice->displayNumber());
                 }
             } else {
-                $this->releaseStockAllocations($snapshot);
+                $this->releaseStockAllocations($snapshot, $invoice->displayNumber());
             }
 
             // Keep holding flag so cancelled holdings remain visible on the holding tree.
@@ -1075,8 +1088,22 @@ class CustomerInvoiceService
                     continue;
                 }
                 if ((float) $stock->hold_qty > 0 && $invoice->is_holding_invoice) {
-                    $stock->hold_qty = max(0, (float) $stock->hold_qty - (float) $line->qty);
+                    $holdBefore = (float) $stock->hold_qty;
+                    $holdAfter = max(0, $holdBefore - (float) $line->qty);
+                    $stock->hold_qty = $holdAfter;
                     $stock->save();
+                    AuditLogger::stock(
+                        $stock,
+                        'stock_hold_clear',
+                        (float) $stock->stock,
+                        (float) $stock->stock,
+                        'Holding invoice posted: hold quantity cleared',
+                        $invoice->displayNumber(),
+                        [
+                            'hold_qty_before' => $holdBefore,
+                            'hold_qty_after' => $holdAfter,
+                        ]
+                    );
                 }
             }
 

@@ -2,13 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\ValidationException;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class PharmacySupplier extends Model
+class PharmacySupplier extends Model implements AuditableContract
 {
+    use Auditable;
+
     public const GST_REGEX = '/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/';
 
     protected $fillable = [

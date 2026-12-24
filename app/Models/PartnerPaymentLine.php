@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
-class PartnerPaymentLine extends Model
+class PartnerPaymentLine extends Model implements AuditableContract
 {
+    use Auditable;
+
     protected $fillable = [
         'partner_payment_id', 'customer_invoice_id', 'invoice_number',
         'total', 'balance_due', 'amount_to_pay', 'applied_amount', 'balance_after', 'selected',
