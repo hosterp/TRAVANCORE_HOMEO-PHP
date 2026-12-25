@@ -8,6 +8,7 @@ use App\Support\Auditing\Auditor;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
@@ -29,6 +30,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        EncryptCookies::except('pharmacy_audit_click');
+
         Paginator::defaultView('pagination::pharmacy');
 
         Route::bind('holding_invoice', fn ($value) => CustomerInvoice::findOrFail($value));

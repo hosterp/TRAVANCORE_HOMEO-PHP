@@ -10502,6 +10502,15 @@
         // F12 is handled by setupInvoiceF12Shortcut (standalone; survives errors in this IIFE).
     }, true);
 
+    // After a holding bill is imported into an invoice, show its last line.
+    if (ciScrollLastLineOnLoad) {
+        window.setTimeout(function () {
+            var rows = form.querySelectorAll('#invoice-lines-body .invoice-line-row');
+            if (rows.length) {
+                scrollCiLineIntoView(rows[rows.length - 1]);
+            }
+        }, 0);
+    }
 })();
 </script>
 {{-- Standalone so Prev/Next confirm still works if the main invoice script errors. --}}
@@ -10839,15 +10848,6 @@
         });
     })();
 
-    // After a holding bill is imported into an invoice, show its last line.
-    if (ciScrollLastLineOnLoad) {
-        window.setTimeout(function () {
-            var rows = form.querySelectorAll('#invoice-lines-body .invoice-line-row');
-            if (rows.length) {
-                scrollCiLineIntoView(rows[rows.length - 1]);
-            }
-        }, 0);
-    }
 })();
 </script>
 @endpush

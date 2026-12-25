@@ -10,6 +10,10 @@ return [
 
     'enabled' => env('AUDITING_ENABLED', true),
 
+    'extra_enabled' => env('AUDIT_EXTRA_ENABLED', false),
+
+    'click_enabled' => env('AUDIT_CLICK_ENABLED', false),
+
     /*
     |--------------------------------------------------------------------------
     | Audit Implementation

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CaptureAuditAction;
 use App\Http\Middleware\ForceUppercaseInput;
 use App\Http\Middleware\LogReportAccess;
 use App\Http\Middleware\TrimStrings;
@@ -21,7 +22,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->replace(Illuminate\Foundation\Http\Middleware\TrimStrings::class, TrimStrings::class);
         $middleware->web(append: [
             ForceUppercaseInput::class,
+            CaptureAuditAction::class,
             LogReportAccess::class,
+        ]);
+        $middleware->api(append: [
+            CaptureAuditAction::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

@@ -4,6 +4,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="audit-click-enabled" content="{{ config('audit.click_enabled', false) ? '1' : '0' }}">
+    <meta name="audit-extra-enabled" content="{{ config('audit.extra_enabled', false) ? '1' : '0' }}">
+    <meta name="audit-click-url" content="{{ route('audit-clicks.store') }}">
+    <meta name="audit-route-name" content="{{ request()->route()?->getName() }}">
+    <meta name="audit-invoice-number" content="{{ \App\Support\Auditing\AuditActionLogger::resolvePageInvoiceNumber(request()) }}">
     <title>@yield('title', 'Pharmacy Management') — HOMEO</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -251,6 +256,7 @@
 <script src="{{ asset('js/pharmacy/password-toggle.js') }}?v={{ @filemtime(public_path('js/pharmacy/password-toggle.js')) ?: time() }}" defer></script>
 <script src="{{ asset('js/pharmacy/searchable-select.js') }}?v={{ @filemtime(public_path('js/pharmacy/searchable-select.js')) ?: time() }}" defer></script>
 <script src="{{ asset('js/pharmacy/dropdown-carets.js') }}?v={{ @filemtime(public_path('js/pharmacy/dropdown-carets.js')) ?: time() }}" defer></script>
+<script src="{{ asset('js/pharmacy/audit-click-logger.js') }}?v={{ @filemtime(public_path('js/pharmacy/audit-click-logger.js')) ?: time() }}"></script>
 <script>
 (function () {
     // Instant feedback on master/invoice saves — avoids "frozen for 3–4s" feel while redirecting.

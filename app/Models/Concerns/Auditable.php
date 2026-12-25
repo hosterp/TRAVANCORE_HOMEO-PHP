@@ -2,6 +2,7 @@
 
 namespace App\Models\Concerns;
 
+use App\Support\Auditing\AuditActionContext;
 use App\Support\Auditing\AuditLogger;
 use Illuminate\Support\Str;
 use OwenIt\Auditing\Auditable as PackageAuditable;
@@ -41,6 +42,15 @@ trait Auditable
             $data['user_type'] = $user->getMorphClass();
             $data['user_name'] = $user->name;
             $data['user_email'] = $user->email;
+        } elseif (AuditActionContext::actorName()) {
+            $data['user_id'] = AuditActionContext::actorId();
+            $data['user_type'] = AuditActionContext::actorType();
+            $data['user_name'] = AuditActionContext::actorName();
+            $data['user_email'] = AuditActionContext::actorEmail();
+        }
+
+        if (AuditActionContext::currentId() !== null) {
+            $data['audit_action_id'] = AuditActionContext::currentId();
         }
 
         return $data;

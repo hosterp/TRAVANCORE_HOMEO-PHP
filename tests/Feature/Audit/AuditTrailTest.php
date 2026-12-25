@@ -31,7 +31,21 @@ class AuditTrailTest extends TestCase
 
     private function admin(): User
     {
-        return User::where('email', 'admin@homeo.local')->firstOrFail();
+        $admin = User::where('email', 'admin@homeo.local')->first();
+
+        if (! $admin) {
+            return User::factory()->create([
+                'email' => 'admin@homeo.local',
+                'is_admin' => true,
+                'office_key' => 'main',
+            ]);
+        }
+
+        if (! $admin->isAdmin()) {
+            $admin->forceFill(['is_admin' => true])->save();
+        }
+
+        return $admin;
     }
 
     public function test_customer_master_create_and_update_are_logged(): void

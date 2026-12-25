@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AuditClickController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\ChequeEntryController;
@@ -357,4 +358,5 @@ Route::middleware('auth')->group(function () {
     Route::get('/stock-alerts/low-stock', [StockAlertController::class, 'lowStock'])->name('stock-alerts.low-stock');
 
     Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
+    Route::post('/audit-clicks', [AuditClickController::class, 'store'])->name('audit-clicks.store');
 });

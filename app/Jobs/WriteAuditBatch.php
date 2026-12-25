@@ -22,6 +22,7 @@ class WriteAuditBatch implements ShouldQueue
     private const COLUMNS = [
         'auditable_type',
         'auditable_id',
+        'audit_action_id',
         'event',
         'old_values',
         'new_values',

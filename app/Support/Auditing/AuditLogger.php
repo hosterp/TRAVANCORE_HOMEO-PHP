@@ -6,6 +6,8 @@ use App\Models\Audit;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Laravel\Sanctum\PersonalAccessToken;
+use Throwable;
 
 class AuditLogger
 {
@@ -18,6 +20,23 @@ class AuditLogger
             $user = Auth::guard($guard)->user();
             if ($user instanceof User) {
                 return $user;
+            }
+        }
+
+        // Flutter tokens: resolve the token owner without changing API authentication.
+        $request = app()->bound('request') ? request() : null;
+        if ($request && $request->is('api/*')) {
+            try {
+                $token = $request->bearerToken();
+                if (is_string($token) && $token !== '') {
+                    $accessToken = PersonalAccessToken::findToken($token);
+                    $tokenOwner = $accessToken?->tokenable;
+                    if ($tokenOwner instanceof User) {
+                        return $tokenOwner;
+                    }
+                }
+            } catch (Throwable) {
+                return null;
             }
         }
 
@@ -35,11 +54,12 @@ class AuditLogger
         $user = self::resolveUser();
 
         return [
-            'user_type' => $user?->getMorphClass(),
-            'user_id' => $user?->getAuthIdentifier(),
-            'user_name' => $user?->name,
-            'user_email' => $user?->email,
-            'url' => $request ? mb_substr($request->fullUrl(), 0, 65000) : null,
+            'user_type' => $user?->getMorphClass() ?? AuditActionContext::actorType(),
+            'user_id' => $user?->getAuthIdentifier() ?? AuditActionContext::actorId(),
+            'user_name' => $user?->name ?? AuditActionContext::actorName(),
+            'user_email' => $user?->email ?? AuditActionContext::actorEmail(),
+            'audit_action_id' => AuditActionContext::currentId(),
+            'url' => $request ? mb_substr($request->url(), 0, 65000) : null,
             'ip_address' => $request?->ip(),
             'user_agent' => $request ? mb_substr((string) $request->userAgent(), 0, 1023) : null,
         ];

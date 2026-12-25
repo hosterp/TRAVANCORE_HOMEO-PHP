@@ -3,6 +3,12 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="audit-click-enabled" content="{{ config('audit.click_enabled', false) ? '1' : '0' }}">
+    <meta name="audit-extra-enabled" content="{{ config('audit.extra_enabled', false) ? '1' : '0' }}">
+    <meta name="audit-click-url" content="{{ route('audit-clicks.store') }}">
+    <meta name="audit-route-name" content="{{ request()->route()?->getName() }}">
+    <meta name="audit-invoice-number" content="{{ \App\Support\Auditing\AuditActionLogger::resolvePageInvoiceNumber(request()) }}">
     <title>@yield('title', 'Stock Search') — HOMEO</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
     <link rel="stylesheet" href="{{ asset('css/pharmacy/dashboard.css') }}">
@@ -32,6 +38,7 @@
     @yield('content')
 </main>
 <script src="{{ asset('js/pharmacy/force-uppercase.js') }}" defer></script>
+<script src="{{ asset('js/pharmacy/audit-click-logger.js') }}?v={{ @filemtime(public_path('js/pharmacy/audit-click-logger.js')) ?: time() }}"></script>
 <script>
 (function () {
     var customerInvoiceCreateUrl = @json(route('customer-invoices.create'), JSON_UNESCAPED_SLASHES);
