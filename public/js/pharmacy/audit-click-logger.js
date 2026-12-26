@@ -84,6 +84,13 @@
         var text = normalizeName(el.textContent || '');
         var href = String(el.getAttribute('href') || '').toLowerCase();
         var id = String(el.id || '').toLowerCase();
+        var isEnquiryPrint = href.indexOf('/enquiries/') !== -1;
+        if (isEnquiryPrint && href.indexOf('/print-pdf') !== -1) {
+            return 'Print PDF';
+        }
+        if (isEnquiryPrint && href.indexOf('/print-excel') !== -1) {
+            return 'Export Excel';
+        }
         if (text === 'PDF' || /(^|[-_ ])pdf($|[-_ ])/.test(text.toLowerCase()) || href.indexOf('pdf') !== -1 || id.indexOf('pdf') !== -1) {
             return 'Export PDF';
         }
